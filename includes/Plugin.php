@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer;
 
+use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
@@ -39,9 +40,12 @@ final class Plugin {
 			}
 		);
 		FileResponse::register();
+		// Jobs finish in REST requests; the notice shows on the next admin page.
+		add_action( 'open_optimizer_purge_cache', array( MediaIntegration::class, 'remember_cache_notice' ) );
 
 		if ( is_admin() ) {
 			Setup::register();
+			MediaIntegration::register();
 		}
 	}
 }

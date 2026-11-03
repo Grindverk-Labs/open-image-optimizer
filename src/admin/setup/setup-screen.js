@@ -16,6 +16,8 @@ import {
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
+import BackupStatus from './backup-status';
+
 export default function SetupScreen( { initialSettings, mediaUrl } ) {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
@@ -130,6 +132,7 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 							checked={ settings.backups }
 							onChange={ ( value ) => set( 'backups', value ) }
 						/>
+						<BackupStatus />
 					</CardBody>
 				</Card>
 

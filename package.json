@@ -22,6 +22,7 @@
 		"@jsquash/oxipng": "^2.3.0",
 		"@jsquash/png": "^3.1.1",
 		"@jsquash/webp": "^1.5.0",
+		"@wordpress/a11y": "^5.0.0",
 		"@wordpress/api-fetch": "^8.0.0",
 		"@wordpress/components": "^43.0.0",
 		"@wordpress/element": "^10.0.0",

@@ -1,0 +1,41 @@
+.open-optimizer-panel {
+	p {
+		margin: 0 0 6px;
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 6px 0;
+	}
+
+	&__progress:empty {
+		display: none;
+	}
+
+	&__files {
+		margin-top: 6px;
+
+		ul {
+			margin: 4px 0 0;
+		}
+
+		li {
+			margin-bottom: 2px;
+		}
+	}
+
+	.components-notice {
+		margin: 6px 0;
+	}
+}
+
+.fixed .column-open_optimizer {
+	width: 16em;
+}
+
+// The modal lays compat fields out as label + field; give the panel room.
+.compat-field-open_optimizer .field {
+	width: 100%;
+}

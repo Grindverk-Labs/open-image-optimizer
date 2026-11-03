@@ -1,0 +1,171 @@
+/**
+ * Text for the optimization panel.
+ */
+import { __, _n, sprintf } from '@wordpress/i18n';
+
+const units = [
+	[ 1024 * 1024, 'megabyte' ],
+	[ 1024, 'kilobyte' ],
+];
+
+/**
+ * @param {number} bytes
+ * @return {string} Localized size, e.g. "1.2 MB".
+ */
+export function formatBytes( bytes ) {
+	// Below 1 kB, still show kilobytes ("0.5 kB"), not "512 byte".
+	const [ divisor, unit ] =
+		units.find( ( [ d ] ) => bytes >= d ) || units[ 1 ];
+	return new Intl.NumberFormat( undefined, {
+		style: 'unit',
+		unit,
+		maximumFractionDigits: 1,
+	} ).format( bytes / divisor );
+}
+
+/**
+ * @param {number} part
+ * @param {number} whole
+ * @return {string} Localized percentage, e.g. "42%".
+ */
+export const formatPercent = ( part, whole ) =>
+	new Intl.NumberFormat( undefined, {
+		style: 'percent',
+		maximumFractionDigits: 0,
+	} ).format( whole ? part / whole : 0 );
+
+/**
+ * @param {string|null} reason Reason code from the server or worker.
+ * @return {string} Explanation.
+ */
+export function reasonText( reason ) {
+	const texts = {
+		'unsupported-format': __( 'format not supported', 'open-optimizer' ),
+		animated: __( 'animated images are not optimized', 'open-optimizer' ),
+		cmyk: __( 'CMYK images are not optimized', 'open-optimizer' ),
+		'too-large-bytes': __(
+			'file is over the size limit',
+			'open-optimizer'
+		),
+		'too-many-pixels': __(
+			'image is over the pixel limit',
+			'open-optimizer'
+		),
+		'no-backup': __(
+			'already optimized and no original was kept',
+			'open-optimizer'
+		),
+		missing: __( 'file is missing', 'open-optimizer' ),
+		stale: __(
+			'file changed while it was being optimized',
+			'open-optimizer'
+		),
+		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
+		'mime-mismatch': __( 'result had the wrong format', 'open-optimizer' ),
+		'dimensions-changed': __(
+			'result had the wrong size',
+			'open-optimizer'
+		),
+		'backup-failed': __(
+			'the original could not be backed up',
+			'open-optimizer'
+		),
+		'write-failed': __( 'the file could not be written', 'open-optimizer' ),
+		vetoed: __( 'blocked by a site customization', 'open-optimizer' ),
+		'browser-unsupported': __(
+			'this browser cannot run the optimizer',
+			'open-optimizer'
+		),
+		'worker-error': __(
+			'the optimizer stopped unexpectedly',
+			'open-optimizer'
+		),
+		corrupt: __( 'file is damaged', 'open-optimizer' ),
+		'decode-failed': __( 'file could not be read', 'open-optimizer' ),
+		'encode-failed': __( 'file could not be compressed', 'open-optimizer' ),
+		'metadata-failed': __( 'metadata could not be kept', 'open-optimizer' ),
+		'verify-failed': __( 'the result did not check out', 'open-optimizer' ),
+		'missing-file': __(
+			'no optimized file was received',
+			'open-optimizer'
+		),
+	};
+	return texts[ reason ] || reason || '';
+}
+
+/**
+ * One-line status of an attachment.
+ *
+ * @param {Object} status From GET /media/{id}.
+ * @return {string} Summary.
+ */
+export function summaryText( status ) {
+	const { totals, files } = status;
+	if ( ! totals.optimized ) {
+		if ( ! totals.eligible ) {
+			const reason = files.find( ( f ) => f.reason )?.reason;
+			return sprintf(
+				/* translators: %s: reason, e.g. "image is over the pixel limit". */
+				__( 'Cannot be optimized: %s.', 'open-optimizer' ),
+				reasonText( reason )
+			);
+		}
+		return __( 'Not optimized.', 'open-optimizer' );
+	}
+	const saved = totals.sourceBytes - totals.optimizedBytes;
+	const text = sprintf(
+		/* translators: 1: bytes saved, e.g. "120 kB", 2: percentage. */
+		__( 'Optimized: %1$s smaller (−%2$s).', 'open-optimizer' ),
+		formatBytes( saved ),
+		formatPercent( saved, totals.sourceBytes )
+	);
+	if ( totals.optimized < totals.files ) {
+		return (
+			text +
+			' ' +
+			sprintf(
+				/* translators: 1: optimized files, 2: all files. */
+				_n(
+					'%1$d of %2$d file.',
+					'%1$d of %2$d files.',
+					totals.files,
+					'open-optimizer'
+				),
+				totals.optimized,
+				totals.files
+			)
+		);
+	}
+	return text;
+}
+
+/**
+ * Status of one file for the details list.
+ *
+ * @param {Object} file   From GET /media/{id}.
+ * @param {Object} [last] This file's result from the last run.
+ * @return {string} Status text.
+ */
+export function fileText( file, last ) {
+	if ( last && last.status !== 'done' ) {
+		return sprintf(
+			/* translators: %s: reason. */
+			__( 'Not replaced: %s', 'open-optimizer' ),
+			reasonText( last.reason )
+		);
+	}
+	if ( file.optimized ) {
+		const { source_bytes: from, optimized_bytes: to } = file.optimized;
+		return sprintf(
+			/* translators: 1: original size, 2: optimized size, 3: percentage. */
+			__( '%1$s → %2$s (−%3$s)', 'open-optimizer' ),
+			formatBytes( from ),
+			formatBytes( to ),
+			formatPercent( from - to, from )
+		);
+	}
+	if ( ! file.eligible ) {
+		return reasonText( file.reason );
+	}
+	return formatBytes( file.bytes );
+}

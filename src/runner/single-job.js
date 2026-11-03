@@ -1,0 +1,191 @@
+/**
+ * Runs one job's items in order in one worker, on the page that started
+ * it. Stage 4's queue runner replaces this for site-wide work.
+ *
+ * For each queued item: fetch the source → optimize in the worker → post
+ * the result. The server queues a failed item once more (retry once); a
+ * network error stops the run and leaves the job resumable.
+ */
+import apiFetch from '@wordpress/api-fetch';
+
+import { browserSupport } from './support';
+
+const BASE = '/open-optimizer/v1';
+
+/**
+ * REST calls used by the runner.
+ */
+export const restApi = {
+	/**
+	 * @param {number} itemId
+	 * @return {Promise<ArrayBuffer>} Source bytes.
+	 */
+	async source( itemId ) {
+		const response = await apiFetch( {
+			path: `${ BASE }/items/${ itemId }/source`,
+			parse: false,
+		} ).catch( async ( error ) => {
+			// With parse: false, apiFetch rejects with the raw Response.
+			const body = error?.json
+				? await error.json().catch( () => ( {} ) )
+				: error;
+			throw Object.assign(
+				new Error( body?.message || 'Could not read the file.' ),
+				{ code: body?.code, status: error?.status }
+			);
+		} );
+		return response.arrayBuffer();
+	},
+
+	/**
+	 * @param {number}    itemId
+	 * @param {string}    leaseToken
+	 * @param {Object}    report     Worker result without its bytes.
+	 * @param {Blob|null} file       Optimized file.
+	 * @return {Promise<{ item: Object, jobStatus: string }>} Server outcome.
+	 */
+	result( itemId, leaseToken, report, file ) {
+		const body = new FormData();
+		body.append( 'leaseToken', leaseToken );
+		body.append( 'report', JSON.stringify( report ) );
+		if ( file ) {
+			body.append( 'file', file, 'optimized' );
+		}
+		return apiFetch( {
+			path: `${ BASE }/items/${ itemId }/result`,
+			method: 'POST',
+			body,
+		} );
+	},
+};
+
+/**
+ * Splits a worker result into the report the server logs and the file.
+ *
+ * @param {Object} result Worker message.
+ * @return {{ report: Object, file: Blob|null }} Report and optimized bytes.
+ */
+export function splitResult( result ) {
+	const { output, type, id, ...report } = result;
+	const file =
+		report.outcome === 'optimized' && output
+			? new Blob( [ output ], { type: report.mime || '' } )
+			: null;
+	return { report, file };
+}
+
+/**
+ * @param {Object}                     job               Job payload: { id, options, items }.
+ * @param {Object}                     deps
+ * @param {Object}                     deps.worker       From createWorkerClient().
+ * @param {Object}                     [deps.api]        REST calls (restApi).
+ * @param {Object}                     [deps.support]    browserSupport() result.
+ * @param {(progress: Object) => void} [deps.onProgress] Called with { done, total, current?, last? }.
+ * @param {Object}                     [deps.signal]     AbortSignal; stops between items.
+ * @return {Promise<{ status: string, results: Object[], jobStatus?: string }>} Outcome.
+ */
+export async function runJob(
+	job,
+	{
+		worker,
+		api = restApi,
+		support = browserSupport(),
+		onProgress = () => {},
+		signal,
+	}
+) {
+	const total = job.items.length;
+	const queue = job.items.filter( ( item ) => item.status === 'queued' );
+	const results = [];
+	let done = total - queue.length;
+	let jobStatus;
+
+	for ( const item of queue ) {
+		if ( signal?.aborted ) {
+			return { status: 'stopped', results, jobStatus };
+		}
+		onProgress( { done, total, current: item } );
+		const last = await runItem( item, job.options, {
+			worker,
+			api,
+			support,
+		} );
+		results.push( last );
+		jobStatus = last.jobStatus;
+		onProgress( { done: ++done, total, last } );
+		if ( jobStatus && jobStatus !== 'running' && jobStatus !== 'queued' ) {
+			break; // Cancelled elsewhere, or finished.
+		}
+	}
+	return { status: 'finished', results, jobStatus };
+}
+
+/**
+ * Processes one item until the server records a final status.
+ *
+ * @param {Object} item
+ * @param {Object} options      Worker options.
+ * @param {Object} deps
+ * @param {Object} deps.worker  From createWorkerClient().
+ * @param {Object} deps.api     REST calls.
+ * @param {Object} deps.support browserSupport() result.
+ * @return {Promise<Object>} Final item result with fileKey and jobStatus.
+ */
+async function runItem( item, options, { worker, api, support } ) {
+	// The server re-queues a failed item once, so at most two rounds.
+	for ( let round = 0; ; round++ ) {
+		let report;
+		let file = null;
+		if ( ! support.supported ) {
+			report = {
+				outcome: 'skipped',
+				reason: 'browser-unsupported',
+				detail: support.missing.join( ', ' ),
+			};
+		} else {
+			const source = await withRetry( () => api.source( item.id ) );
+			try {
+				( { report, file } = splitResult(
+					await worker.optimize( source, options )
+				) );
+			} catch ( error ) {
+				report = {
+					outcome: 'failed',
+					reason: 'worker-error',
+					detail: String( error?.message || error ),
+				};
+			}
+		}
+		const response = await api.result(
+			item.id,
+			item.leaseToken,
+			report,
+			file
+		);
+		if ( response.item.status !== 'queued' || round > 0 ) {
+			return {
+				...response.item,
+				fileKey: item.fileKey,
+				jobStatus: response.jobStatus,
+			};
+		}
+	}
+}
+
+/**
+ * Runs a request, retrying once on a network error (no HTTP status).
+ *
+ * @template T
+ * @param {() => Promise<T>} request
+ * @return {Promise<T>} Its result.
+ */
+async function withRetry( request ) {
+	try {
+		return await request();
+	} catch ( error ) {
+		if ( error?.status ) {
+			throw error;
+		}
+		return request();
+	}
+}

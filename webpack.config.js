@@ -31,6 +31,7 @@ const admin = {
 	...defaultConfig,
 	entry: {
 		setup: './src/admin/setup/index.js',
+		media: './src/admin/media/index.js',
 	},
 	output: { ...defaultConfig.output, clean: false },
 };

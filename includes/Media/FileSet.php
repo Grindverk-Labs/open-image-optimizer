@@ -26,10 +26,11 @@ final class FileSet {
 	/**
 	 * Lists an attachment's files.
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param int  $attachment_id Attachment ID.
+	 * @param bool $fingerprints  Hash each file (needed to start jobs and accept results, not to show status).
 	 * @return array<string, array<string, mixed>> File key => file record (see describe()).
 	 */
-	public static function for_attachment( int $attachment_id ): array {
+	public static function for_attachment( int $attachment_id, bool $fingerprints = true ): array {
 		$attached = get_attached_file( $attachment_id, true );
 		if ( ! $attached ) {
 			return array();
@@ -66,7 +67,7 @@ final class FileSet {
 				$files[ $key ]['size_names'][] = $name;
 				continue;
 			}
-			$files[ $key ] = self::describe( $key, $name, $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null );
+			$files[ $key ] = self::describe( $key, $name, $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null, $fingerprints );
 		}
 		return $files;
 	}
@@ -114,9 +115,10 @@ final class FileSet {
 	 * @param string                    $path      Absolute path.
 	 * @param array<string, mixed>|null $optimized Record from State, if optimized.
 	 * @param array<string, mixed>|null $backup    Backup manifest entry, if any.
+	 * @param bool                      $hash      Compute the fingerprint.
 	 * @return array<string, mixed>
 	 */
-	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $backup ): array {
+	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $backup, bool $hash ): array {
 		$file = array(
 			'key'         => $key,
 			'size_names'  => array( $name ),
@@ -142,7 +144,7 @@ final class FileSet {
 		$file['bytes']       = (int) filesize( $path );
 		$file['width']       = (int) ( $size[0] ?? 0 );
 		$file['height']      = (int) ( $size[1] ?? 0 );
-		$file['fingerprint'] = (string) sha1_file( $path );
+		$file['fingerprint'] = $hash ? (string) sha1_file( $path ) : '';
 		$file['reason']      = self::ineligible_reason( $file );
 		$file['eligible']    = null === $file['reason'];
 		return $file;

@@ -1,0 +1,390 @@
+/**
+ * Optimization status and actions for one attachment, shown in the Media
+ * list column, the Attachment details modal and the edit-screen meta box.
+ */
+import { speak } from '@wordpress/a11y';
+import apiFetch from '@wordpress/api-fetch';
+import {
+	Button,
+	CheckboxControl,
+	Notice,
+	Spinner,
+} from '@wordpress/components';
+import { useCallback, useEffect, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+
+import { fileText, summaryText } from './format';
+import { getRun, startRun, subscribe } from './runs';
+
+const BASE = '/open-optimizer/v1';
+
+const CACHE_NOTICE = __(
+	'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.',
+	'open-optimizer'
+);
+
+/**
+ * @param {Object}      props
+ * @param {number}      props.attachmentId
+ * @param {Object|null} props.initialStatus From GET /media/{id}, or null to fetch.
+ * @param {string}      props.context       column, modal or metabox.
+ * @param {Object}      props.config        { workerUrl, codecBase }.
+ */
+export default function OptimizationPanel( {
+	attachmentId,
+	initialStatus,
+	context,
+	config,
+} ) {
+	const [ status, setStatus ] = useState( initialStatus );
+	const [ action, setAction ] = useState( null );
+	const [ progress, setProgress ] = useState( null );
+	const [ lastRun, setLastRun ] = useState( {} );
+	const [ error, setError ] = useState( null );
+	const [ changed, setChanged ] = useState( false );
+	const [ pngLossy, setPngLossy ] = useState( false );
+	const [ confirmPurge, setConfirmPurge ] = useState( false );
+
+	const refresh = useCallback( async () => {
+		setStatus(
+			await apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
+		);
+	}, [ attachmentId ] );
+
+	/**
+	 * Follows a run (new, or started by an earlier panel) to its end.
+	 *
+	 * @param {Object} run From runs.js.
+	 */
+	const follow = useCallback(
+		async ( run ) => {
+			setAction( 'optimize' );
+			setError( null );
+			setProgress( run.progress );
+			const unsubscribe = subscribe( run, setProgress );
+			try {
+				const outcome = await run.promise;
+				const byKey = Object.fromEntries(
+					outcome.results.map( ( r ) => [ r.fileKey, r ] )
+				);
+				setLastRun( byKey );
+				const replaced = outcome.results.filter(
+					( r ) => r.status === 'done'
+				).length;
+				setChanged( ( was ) => was || replaced > 0 );
+				speak(
+					sprintf(
+						/* translators: 1: replaced files, 2: processed files. */
+						__(
+							'Optimization finished. %1$d of %2$d files replaced.',
+							'open-optimizer'
+						),
+						replaced,
+						outcome.results.length
+					)
+				);
+			} catch ( e ) {
+				setError(
+					sprintf(
+						/* translators: %s: error message. */
+						__(
+							'Optimization was interrupted: %s You can resume it.',
+							'open-optimizer'
+						),
+						e.message
+					)
+				);
+			} finally {
+				unsubscribe();
+				setProgress( null );
+				setAction( null );
+				await refresh().catch( () => {} );
+			}
+		},
+		[ refresh ]
+	);
+
+	useEffect( () => {
+		const run = getRun( attachmentId );
+		if ( run ) {
+			follow( run );
+		} else if ( ! initialStatus ) {
+			refresh().catch( ( e ) => setError( e.message ) );
+		}
+		// Mount only: attach to a running job or load the status once.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [] );
+
+	/**
+	 * Runs a REST call for a button, showing errors.
+	 *
+	 * @param {string}              name Action name (disables the buttons).
+	 * @param {() => Promise<void>} call Async work.
+	 */
+	const perform = async ( name, call ) => {
+		setAction( name );
+		setError( null );
+		try {
+			await call();
+		} catch ( e ) {
+			setError( e.message );
+			await refresh().catch( () => {} );
+		} finally {
+			setAction( ( current ) => ( current === name ? null : current ) );
+		}
+	};
+
+	const optimize = () =>
+		perform( 'start', async () => {
+			const job = await apiFetch( {
+				path: `${ BASE }/media/${ attachmentId }/jobs`,
+				method: 'POST',
+				data: { pngLossy },
+			} );
+			speak( __( 'Optimization started.', 'open-optimizer' ) );
+			follow( startRun( attachmentId, job, config ) );
+		} );
+
+	const resume = () =>
+		follow( startRun( attachmentId, status.activeJob, config ) );
+
+	const cancel = () =>
+		perform( 'cancel', async () => {
+			await apiFetch( {
+				path: `${ BASE }/jobs/${ status.activeJob.id }/cancel`,
+				method: 'POST',
+			} );
+			await refresh();
+		} );
+
+	const restore = () =>
+		perform( 'restore', async () => {
+			const result = await apiFetch( {
+				path: `${ BASE }/media/${ attachmentId }/restore`,
+				method: 'POST',
+			} );
+			setStatus( result.media );
+			setLastRun( {} );
+			setChanged( result.restored.length > 0 );
+			speak( __( 'Original files restored.', 'open-optimizer' ) );
+		} );
+
+	const purge = () =>
+		perform( 'purge', async () => {
+			const result = await apiFetch( {
+				path: `${ BASE }/media/${ attachmentId }/backups`,
+				method: 'DELETE',
+			} );
+			setStatus( result.media );
+			setConfirmPurge( false );
+			speak( __( 'Backups deleted.', 'open-optimizer' ) );
+		} );
+
+	if ( ! status ) {
+		return error ? <p>{ error }</p> : <Spinner />;
+	}
+
+	const { totals, activeJob } = status;
+	const running = action === 'optimize';
+	const disabled = action !== null;
+	const small = context === 'column';
+	const size = small ? 'small' : 'compact';
+
+	return (
+		<div className={ `open-optimizer-panel__body is-${ context }` }>
+			<p className="open-optimizer-panel__summary">
+				{ summaryText( status ) }
+			</p>
+
+			<div role="status" className="open-optimizer-panel__progress">
+				{ running &&
+					progress &&
+					sprintf(
+						/* translators: 1: current file number, 2: total files. */
+						__(
+							'Optimizing %1$d of %2$d files…',
+							'open-optimizer'
+						),
+						Math.min( progress.done + 1, progress.total ),
+						progress.total
+					) }
+			</div>
+
+			{ error && (
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
+			) }
+
+			{ changed && ! running && (
+				<Notice status="info" isDismissible={ false }>
+					{ CACHE_NOTICE }
+				</Notice>
+			) }
+
+			{ activeJob && ! running && (
+				<div className="open-optimizer-panel__job">
+					<p>
+						{ activeJob.mine
+							? sprintf(
+									/* translators: %d: files left. */
+									__(
+										'Optimization was interrupted with %d files left.',
+										'open-optimizer'
+									),
+									activeJob.items.filter(
+										( i ) => i.status === 'queued'
+									).length
+								)
+							: sprintf(
+									/* translators: %s: user name. */
+									__(
+										'Being optimized by %s.',
+										'open-optimizer'
+									),
+									activeJob.ownerName
+								) }
+					</p>
+					<div className="open-optimizer-panel__actions">
+						{ activeJob.mine && (
+							<Button
+								variant="secondary"
+								size={ size }
+								onClick={ resume }
+								disabled={ disabled }
+							>
+								{ __( 'Resume', 'open-optimizer' ) }
+							</Button>
+						) }
+						{ activeJob.canCancel && (
+							<Button
+								variant="tertiary"
+								size={ size }
+								onClick={ cancel }
+								disabled={ disabled }
+								isBusy={ action === 'cancel' }
+							>
+								{ __(
+									'Cancel optimization',
+									'open-optimizer'
+								) }
+							</Button>
+						) }
+					</div>
+				</div>
+			) }
+
+			{ ! activeJob && ! running && (
+				<>
+					{ status.hasPng && totals.eligible > 0 && (
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							label={ __(
+								'Use lossy PNG compression',
+								'open-optimizer'
+							) }
+							checked={ pngLossy }
+							onChange={ setPngLossy }
+						/>
+					) }
+					<div className="open-optimizer-panel__actions">
+						{ totals.eligible > 0 && (
+							<Button
+								variant="primary"
+								size={ size }
+								onClick={ optimize }
+								disabled={ disabled }
+								isBusy={ action === 'start' }
+							>
+								{ totals.optimized
+									? __( 'Optimize again', 'open-optimizer' )
+									: __( 'Optimize', 'open-optimizer' ) }
+							</Button>
+						) }
+						{ totals.backups > 0 && totals.optimized > 0 && (
+							<Button
+								variant="secondary"
+								size={ size }
+								onClick={ restore }
+								disabled={ disabled }
+								isBusy={ action === 'restore' }
+							>
+								{ __( 'Restore original', 'open-optimizer' ) }
+							</Button>
+						) }
+						{ status.canManage &&
+							totals.backups > 0 &&
+							! confirmPurge && (
+								<Button
+									variant="tertiary"
+									isDestructive
+									size={ size }
+									onClick={ () => setConfirmPurge( true ) }
+									disabled={ disabled }
+								>
+									{ __(
+										'Delete backups…',
+										'open-optimizer'
+									) }
+								</Button>
+							) }
+					</div>
+					{ confirmPurge && (
+						<div
+							className="open-optimizer-panel__confirm"
+							role="group"
+							aria-label={ __(
+								'Confirm deleting backups',
+								'open-optimizer'
+							) }
+						>
+							<p>
+								{ __(
+									'Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image.',
+									'open-optimizer'
+								) }
+							</p>
+							<div className="open-optimizer-panel__actions">
+								<Button
+									variant="primary"
+									isDestructive
+									size={ size }
+									onClick={ purge }
+									disabled={ disabled }
+									isBusy={ action === 'purge' }
+								>
+									{ __( 'Delete backups', 'open-optimizer' ) }
+								</Button>
+								<Button
+									variant="tertiary"
+									size={ size }
+									onClick={ () => setConfirmPurge( false ) }
+									disabled={ disabled }
+								>
+									{ __( 'Keep backups', 'open-optimizer' ) }
+								</Button>
+							</div>
+						</div>
+					) }
+				</>
+			) }
+
+			{ status.files.length > 0 && (
+				<details className="open-optimizer-panel__files">
+					<summary>
+						{ __( 'File details', 'open-optimizer' ) }
+					</summary>
+					<ul>
+						{ status.files.map( ( file ) => (
+							<li key={ file.key }>
+								<strong>{ file.sizeNames.join( ', ' ) }</strong>
+								{ ': ' }
+								{ fileText( file, lastRun[ file.key ] ) }
+							</li>
+						) ) }
+					</ul>
+				</details>
+			) }
+		</div>
+	);
+}

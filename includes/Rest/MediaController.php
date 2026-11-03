@@ -345,7 +345,7 @@ final class MediaController {
 	 */
 	public static function status( int $attachment_id ): array {
 		$supported = Support::is_supported( $attachment_id );
-		$files     = $supported ? FileSet::for_attachment( $attachment_id ) : array();
+		$files     = $supported ? FileSet::for_attachment( $attachment_id, false ) : array();
 		$totals    = array(
 			'files'          => count( $files ),
 			'eligible'       => 0,
