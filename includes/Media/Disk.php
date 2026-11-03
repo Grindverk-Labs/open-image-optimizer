@@ -1,0 +1,105 @@
+<?php
+/**
+ * File writes shared by the replacer and the backup store.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Media;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Byte-exact local file operations inside uploads; WP_Filesystem can't rename atomically.
+
+/**
+ * Atomic file replacement and attachment metadata upkeep.
+ */
+final class Disk {
+
+	/**
+	 * Copies `$source` over `$dest` atomically: a temp file in the target
+	 * directory, checked against `$sha1`, given the target's permissions,
+	 * then renamed over it. Readers never see a partial file.
+	 *
+	 * @param string      $source Source path.
+	 * @param string      $dest   Destination path.
+	 * @param string|null $sha1   Expected SHA-1 of the copy.
+	 */
+	public static function replace( string $source, string $dest, ?string $sha1 = null ): bool {
+		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
+		if ( ! @copy( $source, $tmp ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+			return false;
+		}
+		if ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) {
+			wp_delete_file( $tmp );
+			return false;
+		}
+		if ( file_exists( $dest ) ) {
+			chmod( $tmp, fileperms( $dest ) & 0777 );
+		}
+		if ( ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+			wp_delete_file( $tmp );
+			return false;
+		}
+		clearstatcache( true, $dest );
+		return true;
+	}
+
+	/**
+	 * Updates the `filesize` values in attachment metadata for changed files:
+	 * the top-level one for the attached file and `sizes[*].filesize` for
+	 * every size stored in a changed file.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $keys          Changed file keys.
+	 */
+	public static function update_filesizes( int $attachment_id, array $keys ): void {
+		$meta     = wp_get_attachment_metadata( $attachment_id );
+		$attached = get_attached_file( $attachment_id, true );
+		if ( ! is_array( $meta ) || ! $attached ) {
+			return;
+		}
+		clearstatcache();
+		if ( in_array( FileSet::key_for( $attached ), $keys, true ) ) {
+			$meta['filesize'] = (int) filesize( $attached );
+		}
+		foreach ( $meta['sizes'] ?? array() as $name => $size ) {
+			$path = dirname( $attached ) . '/' . wp_basename( $size['file'] );
+			if ( in_array( FileSet::key_for( $path ), $keys, true ) ) {
+				$meta['sizes'][ $name ]['filesize'] = (int) filesize( $path );
+			}
+		}
+		wp_update_attachment_metadata( $attachment_id, $meta );
+	}
+
+	/**
+	 * Public URLs of uploads files.
+	 *
+	 * @param string[] $keys File keys.
+	 * @return string[]
+	 */
+	public static function urls( array $keys ): array {
+		$base = wp_get_upload_dir()['baseurl'];
+		return array_values( array_map( static fn( string $key ): string => $base . '/' . $key, $keys ) );
+	}
+
+	/**
+	 * Tells caches that an attachment's files changed at the same URLs.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $keys          Changed file keys.
+	 */
+	public static function purge_cache( int $attachment_id, array $keys ): void {
+		if ( ! $keys ) {
+			return;
+		}
+		/**
+		 * Fires once per attachment after its files were replaced in place
+		 * (optimized or restored). Page caches and CDNs should purge these URLs.
+		 *
+		 * @param int      $attachment_id Attachment ID.
+		 * @param string[] $urls          Changed file URLs.
+		 */
+		do_action( 'open_optimizer_purge_cache', $attachment_id, self::urls( $keys ) );
+	}
+}

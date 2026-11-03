@@ -20,26 +20,9 @@ use WP_UnitTestCase;
  */
 class FileSetTest extends WP_UnitTestCase {
 
+	use UploadsFixtures;
+
 	private const FIXTURES = __DIR__ . '/../fixtures';
-
-	public function tear_down(): void {
-		$this->remove_added_uploads();
-		parent::tear_down();
-	}
-
-	/**
-	 * Uploads a fixture through core so its sizes are generated.
-	 *
-	 * @param string $file Fixture path relative to tests/fixtures.
-	 */
-	private function upload( string $file ): int {
-		// Copy first: create_upload_object() moves nothing, but keep fixtures pristine.
-		$tmp = get_temp_dir() . wp_unique_filename( get_temp_dir(), wp_basename( $file ) );
-		copy( self::FIXTURES . '/' . $file, $tmp );
-		$id = self::factory()->attachment->create_upload_object( $tmp );
-		wp_delete_file( $tmp );
-		return (int) $id;
-	}
 
 	public function test_lists_full_then_sizes_small_to_large(): void {
 		$id    = $this->upload( 'photo.jpg' );

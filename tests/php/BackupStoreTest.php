@@ -1,0 +1,203 @@
+<?php
+/**
+ * Backup store tests.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Admin\SiteHealth;
+use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixtures on local disk.
+
+/**
+ * @covers \OpenOptimizer\Backup\BackupStore
+ * @covers \OpenOptimizer\Admin\SiteHealth
+ * @covers \OpenOptimizer\Media\Disk
+ */
+class BackupStoreTest extends WP_UnitTestCase {
+
+	use UploadsFixtures;
+
+	public function test_directory_has_a_stable_random_name_and_guards(): void {
+		$dir = BackupStore::dir();
+		$this->assertMatchesRegularExpression( '#/open-optimizer-backups-[a-z0-9]{24}$#', $dir );
+		$this->assertStringStartsWith( wp_normalize_path( wp_get_upload_dir()['basedir'] ), $dir );
+		$this->assertSame( $dir, BackupStore::dir() );
+
+		$this->assertTrue( BackupStore::ensure_dir() );
+		$this->assertStringContainsString( 'Require all denied', (string) file_get_contents( "$dir/.htaccess" ) );
+		$this->assertStringContainsString( 'accessType="Deny"', (string) file_get_contents( "$dir/web.config" ) );
+		$this->assertFileExists( "$dir/index.php" );
+
+		add_filter( 'open_optimizer_backup_dir', static fn() => '/srv/private/backups/' );
+		$this->assertSame( '/srv/private/backups', BackupStore::dir() );
+	}
+
+	public function test_backup_is_byte_identical_and_never_overwritten(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$sha1 = sha1_file( $file['path'] );
+
+		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$backup = BackupStore::path( $file['key'] );
+		$this->assertSame( $sha1, sha1_file( $backup ) );
+		$this->assertSame( BackupStore::dir() . '/' . $file['key'], $backup );
+
+		$entry = State::backups( $id )[ $file['key'] ];
+		$this->assertSame( $sha1, $entry['sha1'] );
+		$this->assertSame( filesize( $backup ), $entry['bytes'] );
+		$this->assertSame( $entry['bytes'], BackupStore::usage() );
+
+		file_put_contents( $file['path'], 'changed' );
+		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertSame( $sha1, sha1_file( $backup ), 'An existing backup is kept.' );
+		$this->assertSame( $entry['bytes'], BackupStore::usage() );
+
+		$file = $this->first_file( $id );
+		$this->assertSame( $backup, BackupStore::source_for( $file ) );
+	}
+
+	public function test_restore_puts_originals_back_and_keeps_backups(): void {
+		$id       = $this->upload( 'photo.jpg' );
+		$original = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$original[ $key ] = sha1_file( $file['path'] );
+			BackupStore::backup( $id, $file );
+			file_put_contents( $file['path'], 'optimized ' . $key );
+			State::record_file( $id, $key, array( 'source_bytes' => 1 ) );
+		}
+		$purged = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged = $urls;
+			},
+			10,
+			2
+		);
+
+		$result = BackupStore::restore( $id );
+
+		$this->assertEqualsCanonicalizing( array_keys( $original ), $result['restored'] );
+		$this->assertSame( array(), $result['failed'] );
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$this->assertSame( $original[ $key ], sha1_file( $file['path'] ), $key );
+			$this->assertNull( $file['optimized'] );
+			$this->assertNotNull( $file['backup'], 'Backups are kept after restore (S8).' );
+		}
+		$meta = wp_get_attachment_metadata( $id );
+		$this->assertSame( filesize( get_attached_file( $id ) ), $meta['filesize'] );
+		$this->assertContains( wp_get_attachment_url( $id ), $purged );
+		$this->assertSame( 1, did_action( 'open_optimizer_restored' ) );
+	}
+
+	public function test_restore_refuses_keys_outside_uploads(): void {
+		$id = $this->upload( 'photo.jpg' );
+		update_post_meta( $id, State::BACKUPS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
+		$this->assertSame( array( '../../escape.jpg' ), BackupStore::restore( $id )['failed'] );
+	}
+
+	public function test_purge_keeps_files_and_frees_usage(): void {
+		$a = $this->upload( 'photo.jpg' );
+		$b = $this->upload( 'photo.png' );
+		foreach ( array( $a, $b ) as $id ) {
+			foreach ( FileSet::for_attachment( $id ) as $file ) {
+				BackupStore::backup( $id, $file );
+			}
+		}
+		$file  = $this->first_file( $a );
+		$total = BackupStore::usage();
+
+		$freed = BackupStore::purge( $a );
+		$this->assertGreaterThan( 0, $freed );
+		$this->assertSame( $total - $freed, BackupStore::usage() );
+		$this->assertFileDoesNotExist( BackupStore::path( $file['key'] ) );
+		$this->assertFileExists( $file['path'] );
+		$this->assertSame( array(), State::backups( $a ) );
+
+		$this->assertSame( 1, BackupStore::purge_all() );
+		$this->assertSame( 0, BackupStore::usage() );
+		$this->assertSame( array(), State::backups( $b ) );
+	}
+
+	public function test_deleting_the_attachment_removes_its_backups(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		BackupStore::backup( $id, $file );
+
+		wp_delete_attachment( $id, true );
+		$this->assertFileDoesNotExist( BackupStore::path( $file['key'] ) );
+		$this->assertSame( 0, BackupStore::usage() );
+	}
+
+	public function test_each_site_has_its_own_directory(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$main = BackupStore::dir();
+		switch_to_blog( self::factory()->blog->create() );
+		$other = BackupStore::dir();
+		restore_current_blog();
+		$this->assertNotSame( dirname( $main ), dirname( $other ) );
+		$this->assertNotSame( wp_basename( $main ), wp_basename( $other ) );
+	}
+
+	/**
+	 * Answers loopback requests as a server that serves (or refuses) files.
+	 *
+	 * @param bool $serves Whether files in the backup directory are served.
+	 */
+	private function fake_server( bool $serves ): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( $serves ) {
+				$path = BackupStore::dir() . '/' . wp_basename( $url );
+				return array(
+					'headers'  => array(),
+					'body'     => $serves ? (string) file_get_contents( $path ) : 'Forbidden',
+					'response' => array( 'code' => $serves ? 200 : 403 ),
+					'cookies'  => array(),
+				);
+			},
+			10,
+			3
+		);
+	}
+
+	public function test_site_health_flags_exposed_backups(): void {
+		$this->fake_server( true );
+		$result = SiteHealth::run();
+		$this->assertSame( 'critical', $result['status'] );
+		$this->assertStringContainsString( 'deny all;', $result['description'] );
+		$this->assertStringContainsString( 'OPEN_OPTIMIZER_BACKUP_DIR', $result['description'] );
+		$this->assertSame( array( '.htaccess', 'index.php', 'web.config' ), $this->listing(), 'The probe is removed.' );
+	}
+
+	public function test_site_health_passes_when_refused(): void {
+		$this->fake_server( false );
+		$this->assertSame( 'good', SiteHealth::run()['status'] );
+		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-backups-', (string) BackupStore::exposure()['url'] );
+	}
+
+	public function test_site_health_passes_outside_the_web_root(): void {
+		add_filter( 'open_optimizer_backup_dir', static fn() => get_temp_dir() . 'oo-private' );
+		$this->assertSame( 'protected', BackupStore::exposure()['status'] );
+	}
+
+	/**
+	 * Files in the backup directory.
+	 *
+	 * @return string[]
+	 */
+	private function listing(): array {
+		$names = array_values( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) );
+		sort( $names );
+		return $names;
+	}
+}

@@ -137,8 +137,8 @@ final class FileSet {
 			return $file;
 		}
 
-		$size                = wp_getimagesize( $path );
 		$file['mime']        = (string) wp_get_image_mime( $path );
+		$size                = '' === $file['mime'] ? false : wp_getimagesize( $path );
 		$file['bytes']       = (int) filesize( $path );
 		$file['width']       = (int) ( $size[0] ?? 0 );
 		$file['height']      = (int) ( $size[1] ?? 0 );

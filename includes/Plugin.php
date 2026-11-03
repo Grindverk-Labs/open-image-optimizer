@@ -8,6 +8,8 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\Setup;
+use OpenOptimizer\Admin\SiteHealth;
+use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Rest\SettingsController;
 
@@ -24,6 +26,8 @@ final class Plugin {
 	public static function boot(): void {
 		Installer::register();
 		Capabilities::register();
+		BackupStore::register();
+		SiteHealth::register();
 
 		add_action(
 			'rest_api_init',
