@@ -15,3 +15,32 @@ export const SAMPLES = process.env.OO_SAMPLE_IMAGES;
 
 export const sample = ( name ) =>
 	new Uint8Array( fs.readFileSync( path.join( SAMPLES, name ) ) );
+
+/**
+ * Default embedded-metadata whitelist. Mirrors Settings::defaults() in
+ * includes/Settings/Settings.php, which is the source of truth at runtime.
+ */
+export const DEFAULT_EMBEDDED = [
+	'exif:Copyright',
+	'exif:Artist',
+	'iptc:CopyrightNotice',
+	'iptc:By-line',
+	'iptc:Credit',
+	'iptc:Source',
+	'xmp:dc:rights',
+	'xmp:dc:creator',
+	'xmp:photoshop:Credit',
+	'xmp:photoshop:Source',
+	'xmp:xmpRights:UsageTerms',
+	'xmp:xmpRights:WebStatement',
+	'xmp:xmpRights:Marked',
+	'xmp:plus:Licensor',
+	'xmp:Iptc4xmpCore:CreatorContactInfo',
+	'exif:Orientation',
+	'exif:XResolution',
+	'exif:YResolution',
+	'exif:ResolutionUnit',
+	'exif:ColorSpace',
+	'xmp:mwg-rs:Regions',
+	'xmp:Iptc4xmpExt:ImageRegion',
+];
