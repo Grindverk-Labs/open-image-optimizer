@@ -34,6 +34,7 @@
   plan's Outcome section.
 - notes/design-notes.md and notes/notes.md are private (gitignored).
 - Never commit user sample photos (they contain GPS).
+- Handle PR review comments with the /pr-feedback skill (.claude/skills/pr-feedback).
 
 ## Testing notes
 - PHPUnit runs against the live site's wp-content/uploads; tests must delete only what they
