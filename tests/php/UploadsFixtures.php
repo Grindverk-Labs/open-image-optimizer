@@ -32,6 +32,9 @@ trait UploadsFixtures {
 		foreach ( array_diff( $this->backup_dirs(), $this->existing_backup_dirs ) as $dir ) {
 			$this->delete_folders( $dir );
 		}
+		foreach ( (array) glob( get_temp_dir() . 'oo-*' ) as $tmp ) {
+			wp_delete_file( $tmp );
+		}
 		parent::tear_down();
 	}
 

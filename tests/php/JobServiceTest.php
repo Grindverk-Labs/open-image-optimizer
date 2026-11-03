@@ -1,0 +1,373 @@
+<?php
+/**
+ * Job, replacer and logger tests.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Replace\Replacer;
+use OpenOptimizer\Settings\Settings;
+use WP_Error;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Test files on local disk.
+
+/**
+ * @covers \OpenOptimizer\Queue\JobService
+ * @covers \OpenOptimizer\Queue\JobRepository
+ * @covers \OpenOptimizer\Replace\Replacer
+ * @covers \OpenOptimizer\Log\Logger
+ */
+class JobServiceTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	/**
+	 * Author running the jobs.
+	 *
+	 * @var int
+	 */
+	private int $author;
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install(); // Temporary tables, dropped after each test.
+		$this->author = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $this->author );
+	}
+
+	/**
+	 * Writes a recompressed copy of a file, standing in for the browser's
+	 * output: same format and dimensions, fewer bytes.
+	 *
+	 * @param string $path Source file.
+	 * @return string Temp path.
+	 */
+	private function optimized_copy( string $path ): string {
+		$editor = wp_get_image_editor( $path );
+		$this->assertNotWPError( $editor );
+		$editor->set_quality( 30 );
+		$mime  = (string) wp_get_image_mime( $path );
+		$saved = $editor->save( get_temp_dir() . 'oo-' . wp_generate_password( 6, false ) . '.' . wp_get_default_extension_for_mime_type( $mime ), $mime );
+		$this->assertIsArray( $saved );
+		return $saved['path'];
+	}
+
+	/**
+	 * A temp copy of a file.
+	 *
+	 * @param string $path File.
+	 */
+	private function copy_of( string $path ): string {
+		$tmp = get_temp_dir() . 'oo-' . wp_generate_password( 6, false ) . '-' . wp_basename( $path );
+		copy( $path, $tmp );
+		return $tmp;
+	}
+
+	/**
+	 * Starts a job and returns it.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return array<string, mixed>
+	 */
+	private function start( int $id ): array {
+		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertIsArray( $job );
+		return $job;
+	}
+
+	/**
+	 * Submits an optimized file for an item.
+	 *
+	 * @param int         $item_id Item ID.
+	 * @param string|null $upload  Optimized file, or null to make one.
+	 * @return array<string, mixed>
+	 */
+	private function submit( int $item_id, ?string $upload = null ): array {
+		$item   = (array) JobRepository::item( $item_id );
+		$path   = (string) FileSet::path_for( $item['file_key'] );
+		$upload = $upload ?? $this->optimized_copy( $path );
+		$this->assertNull( JobService::authorize( $item, $item['lease_token'] ) );
+		return JobService::record(
+			$item,
+			array(
+				'outcome'   => 'optimized',
+				'elapsedMs' => 5,
+			),
+			$upload
+		);
+	}
+
+	public function test_optimizes_every_file_in_place(): void {
+		$id      = $this->upload( 'photo.jpg' );
+		$before  = FileSet::for_attachment( $id );
+		$url     = wp_get_attachment_url( $id );
+		$purged  = array();
+		$replace = 0;
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged[] = $urls;
+			},
+			10,
+			2
+		);
+		add_action(
+			'open_optimizer_file_replaced',
+			static function () use ( &$replace ): void {
+				++$replace;
+			}
+		);
+
+		$job = $this->start( $id );
+		$this->assertSame( 'running', $job['status'] );
+		$this->assertSame( array_keys( $before ), array_column( $job['items'], 'fileKey' ) );
+		$this->assertSame( 'manual', $job['type'] );
+		$this->assertFalse( $job['options']['pngLossy'] );
+
+		foreach ( $job['items'] as $item ) {
+			$this->assertSame( 'done', $this->submit( $item['id'] )['status'] );
+		}
+
+		$after = FileSet::for_attachment( $id );
+		foreach ( $before as $key => $file ) {
+			$this->assertLessThan( $file['bytes'], $after[ $key ]['bytes'], $key );
+			$this->assertSame( array( $file['width'], $file['height'] ), array( $after[ $key ]['width'], $after[ $key ]['height'] ) );
+			$this->assertSame( $file['fingerprint'], sha1_file( BackupStore::path( $key ) ), 'Backup holds the original.' );
+			$this->assertSame( $after[ $key ]['bytes'], $after[ $key ]['optimized']['optimized_bytes'] );
+			$this->assertTrue( $after[ $key ]['eligible'], 'Re-optimization from the backup is allowed.' );
+		}
+		$this->assertSame( $url, wp_get_attachment_url( $id ) );
+		$this->assertSame( filesize( get_attached_file( $id ) ), wp_get_attachment_metadata( $id )['filesize'] );
+		$this->assertSame( count( $before ), $replace );
+
+		$this->assertSame( 'done', JobRepository::job( $job['id'] )['status'] );
+		$this->assertCount( 1, $purged, 'Cache hook fires once per attachment.' );
+		$this->assertContains( $url, $purged[0] );
+
+		$log = Logger::for_attachment( $id );
+		$this->assertCount( 1, $log );
+		$this->assertSame( 'optimized', $log[0]['outcome'] );
+		$this->assertSame( $this->author, (int) $log[0]['user_id'] );
+		$this->assertSame( array_sum( array_column( $before, 'bytes' ) ), (int) $log[0]['source_bytes'] );
+		$this->assertCount( count( $before ), $log[0]['files'] );
+		$this->assertSame( 82, $log[0]['settings']['quality']['jpeg'] );
+	}
+
+	public function test_start_rejects_busy_unsupported_and_finished_items(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$job = $this->start( $id );
+
+		$busy = JobService::start( $id, $this->author );
+		$this->assertWPError( $busy );
+		$this->assertSame( 409, $busy->get_error_data()['status'] );
+		$this->assertSame( $job['id'], $busy->get_error_data()['job_id'] );
+		$this->assertStringContainsString( get_userdata( $this->author )->display_name, $busy->get_error_message() );
+
+		JobService::cancel( $job['id'] );
+		$this->assertSame( 'cancelled', JobRepository::job( $job['id'] )['status'] );
+		$this->assertSame( array( 'cancelled' ), array_unique( array_column( JobRepository::items( $job['id'] ), 'status' ) ) );
+		$this->assertSame( 'cancelled', Logger::for_attachment( $id )[0]['outcome'] );
+		$this->assertIsArray( JobService::start( $id, $this->author ), 'A cancelled job frees the item.' );
+
+		$gif = self::factory()->attachment->create( array( 'post_mime_type' => 'image/gif' ) );
+		$this->assertSame( 400, JobService::start( $gif, $this->author )->get_error_data()['status'] );
+	}
+
+	public function test_lease_owner_and_token_are_checked(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$item = (array) JobRepository::item( $job['items'][0]['id'] );
+
+		$this->assertSame( 'open_optimizer_bad_lease', JobService::authorize( $item, 'wrong' )->get_error_code() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 403, JobService::authorize( $item, $item['lease_token'] )->get_error_data()['status'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertNull( JobService::authorize( $item, $item['lease_token'] ), 'Managers may act on any job.' );
+
+		wp_set_current_user( $this->author );
+		$this->submit( $item['id'] );
+		$this->assertInstanceOf( WP_Error::class, JobService::authorize( (array) JobRepository::item( $item['id'] ), $item['lease_token'] ), 'A finished item takes no more results.' );
+	}
+
+	/**
+	 * @return array<string, array{0: callable(string): string, 1: string, 2: string}>
+	 */
+	public function rejected_uploads(): array {
+		return array(
+			'wrong format' => array(
+				static function ( string $path ): string {
+					$editor = wp_get_image_editor( $path );
+					return $editor->save( get_temp_dir() . 'oo-wrong.png', 'image/png' )['path'];
+				},
+				'failed',
+				'mime-mismatch',
+			),
+			'resized'      => array(
+				static function ( string $path ): string {
+					$editor = wp_get_image_editor( $path );
+					$editor->resize( 100, 100 );
+					$editor->set_quality( 30 );
+					return $editor->save( get_temp_dir() . 'oo-small.jpg', 'image/jpeg' )['path'];
+				},
+				'failed',
+				'dimensions-changed',
+			),
+			'not smaller'  => array(
+				static function ( string $path ): string {
+					$tmp = get_temp_dir() . 'oo-same.jpg';
+					copy( $path, $tmp );
+					return $tmp;
+				},
+				'skipped',
+				'not-smaller',
+			),
+			'not an image' => array(
+				static function (): string {
+					$tmp = get_temp_dir() . 'oo-text.jpg';
+					file_put_contents( $tmp, 'hello' );
+					return $tmp;
+				},
+				'failed',
+				'mime-mismatch',
+			),
+		);
+	}
+
+	/**
+	 * @dataProvider rejected_uploads
+	 *
+	 * @param callable $make   Builds the upload from the original path.
+	 * @param string   $status Expected item status.
+	 * @param string   $reason Expected reason.
+	 */
+	public function test_rejected_uploads_leave_the_file_alone( callable $make, string $status, string $reason ): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$item = $job['items'][0];
+		$path = (string) FileSet::path_for( $item['fileKey'] );
+		$sha1 = sha1_file( $path );
+
+		$result = $this->submit( $item['id'], $make( $path ) );
+
+		$this->assertSame( $status, $result['status'] );
+		$this->assertSame( $reason, $result['reason'] );
+		$this->assertSame( $sha1, sha1_file( $path ) );
+		$this->assertSame( array(), State::backups( $id ), 'No backup without a replacement.' );
+	}
+
+	public function test_changed_file_is_skipped_as_stale(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$item = $job['items'][0];
+		$path = (string) FileSet::path_for( $item['fileKey'] );
+		$opt  = $this->optimized_copy( $path );
+		file_put_contents( $path, file_get_contents( $path ) . 'x' );
+
+		$this->assertSame( 'stale', $this->submit( $item['id'], $opt )['reason'] );
+
+		wp_delete_attachment( $id, true );
+		$item = $job['items'][1];
+		$this->assertSame( 'stale', JobService::record( (array) JobRepository::item( $item['id'] ), array( 'outcome' => 'optimized' ), $opt )['reason'] );
+	}
+
+	public function test_animated_upload_is_rejected(): void {
+		$id   = $this->upload( 'gen/animated.webp' );
+		$file = $this->first_file( $id );
+		$item = array(
+			'attachment_id' => $id,
+			'file_key'      => $file['key'],
+			'fingerprint'   => $file['fingerprint'],
+		);
+		$this->assertSame( 'animated', Replacer::accept( $item, $this->copy_of( $file['path'] ), '' )['reason'] );
+	}
+
+	public function test_filter_can_veto_a_replacement(): void {
+		add_filter( 'open_optimizer_should_replace', '__return_false' );
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$path = (string) FileSet::path_for( $job['items'][0]['fileKey'] );
+		$sha1 = sha1_file( $path );
+
+		$this->assertSame( 'vetoed', $this->submit( $job['items'][0]['id'] )['reason'] );
+		$this->assertSame( $sha1, sha1_file( $path ) );
+	}
+
+	public function test_without_backups_a_file_is_optimized_once(): void {
+		Settings::update( array( 'backups' => false ) );
+		$id  = $this->upload( 'photo.jpg' );
+		$job = $this->start( $id );
+		foreach ( $job['items'] as $item ) {
+			$this->submit( $item['id'] );
+		}
+
+		$this->assertSame( array(), State::backups( $id ) );
+		foreach ( FileSet::for_attachment( $id ) as $file ) {
+			$this->assertSame( 'no-backup', $file['reason'] );
+		}
+		$this->assertSame( 'open_optimizer_nothing_to_do', JobService::start( $id, $this->author )->get_error_code() );
+	}
+
+	public function test_worker_failure_is_retried_once(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$job    = $this->start( $id );
+		$item   = $job['items'][0];
+		$failed = array(
+			'outcome' => 'failed',
+			'reason'  => 'encode-failed',
+		);
+
+		$first = JobService::record( (array) JobRepository::item( $item['id'] ), $failed, null );
+		$this->assertSame( 'queued', $first['status'] );
+		$this->assertSame( 1, JobRepository::item( $item['id'] )['attempts'] );
+
+		$second = JobService::record( (array) JobRepository::item( $item['id'] ), $failed, null );
+		$this->assertSame( 'failed', $second['status'] );
+		$this->assertSame( 'encode-failed', $second['reason'] );
+
+		foreach ( array_slice( $job['items'], 1 ) as $other ) {
+			JobService::record(
+				(array) JobRepository::item( $other['id'] ),
+				array(
+					'outcome' => 'skipped',
+					'reason'  => 'not-smaller',
+				),
+				null
+			);
+		}
+		$log = Logger::for_attachment( $id )[0];
+		$this->assertSame( 'failed', $log['outcome'] );
+		$this->assertSame( 'encode-failed', $log['reason'] );
+	}
+
+	public function test_report_fields_are_sanitized(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$job    = $this->start( $id );
+		$result = JobService::record(
+			(array) JobRepository::item( $job['items'][0]['id'] ),
+			array(
+				'outcome'  => 'skipped',
+				'reason'   => 'Not <b>Smaller</b>',
+				'metadata' => array( 'kept' => array( '<i>exif</i>', array( 'nested' ) ) ),
+				'bogus'    => 'dropped',
+			),
+			null
+		);
+		$this->assertSame( 'notbsmallerb', $result['reason'] );
+		$this->assertSame( array( 'exif' ), $result['metadata']['kept'] );
+		$this->assertArrayNotHasKey( 'bogus', $result );
+	}
+}
