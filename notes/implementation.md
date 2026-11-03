@@ -113,6 +113,9 @@ Actions: `open_optimizer_job_created|paused|resumed|cancelled|completed`, `open_
 7. **Release hardening.** Uninstall choices, multisite verification, i18n (`wp i18n make-pot`, JS translations), WCAG 2.2 AA
    pass (keyboard, focus, live regions for progress, contrast), readme.txt with codec source and license notes,
    Plugin Check plugin, no outbound requests (verified with `pre_http_request` logging during e2e).
+8. **Server-side optimization (investigate, then build).** After the browser implementation is complete: an optional
+   fallback for items no browser will process (REST/WP-CLI/app uploads), e.g. Imagick/GD recompression or local
+   `cwebp`/`jpegtran` binaries when present, behind a setting and limited to what the host provides.
 
 ## Verification
 - `source ../../../../.envrc` (Local's PHP and wp-cli) → `composer test` (PHPUnit), `composer lint`, `composer phpstan`.

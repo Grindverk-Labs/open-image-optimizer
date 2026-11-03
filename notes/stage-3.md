@@ -37,7 +37,7 @@ job also runs it, in one worker.
 | Cache hook + purge notice after URL-preserving replacement | Step 5 |
 | Logs: timestamps, item, user, outcome, reason, sizes, settings, elapsed | `Logger` writes rows now; the UI comes in stage 6 |
 
-## Decisions (proposed defaults — please review)
+## Decisions (approved 2026-11-03)
 
 | # | Case | Proposal |
 |---|---|---|
@@ -51,7 +51,7 @@ job also runs it, in one worker.
 | S8 | After Restore | Backups are **kept** (the definition keeps them until deletion or purge), so the item can be optimized again from them. |
 | S9 | Two users optimizing the same item | The second start gets **409**: "already being optimized by *name*". An administrator can cancel the other job (full takeover is stage 4). |
 | S10 | Leaving the page mid-job | A `beforeunload` warning. Unfinished items stay `queued` with the job `interrupted`; stage 4's runner resumes them. In stage 3 the item's panel offers **Resume** and **Cancel**. |
-| S11 | Backup exposure check | A **Site Health test** writes a probe file into the backup directory and requests it with a loopback request to the site itself (like core's own loopback checks; not a third-party request). It passes if the request is refused (403/404). |
+| S11 | Backup exposure check | A **Site Health test** writes a probe file into the backup directory and requests it with a loopback request to the site itself (like core's own loopback checks; not a third-party request). It passes if the request is refused (403/404). nginx ignores `.htaccess`/`web.config` (Local serves this site with nginx), so the folder's random part is 24 characters (nginx doesn't list directories by default), and a failing test is a **critical** issue that gives an nginx `location` rule and the `OPEN_OPTIMIZER_BACKUP_DIR` option; the setup screen repeats the warning. The dev site gets the deny rule in Local's nginx config (outside the repo); e2e checks both the protected case and that the warning fires without the rule. |
 | S12 | Lossy PNG for one item | A "Use lossy PNG compression" checkbox next to Optimize, shown only when the attachment has PNG files. Unchecked by default, every time. |
 
 ## Server design
