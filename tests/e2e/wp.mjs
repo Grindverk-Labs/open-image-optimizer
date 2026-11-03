@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
 export const WP_PATH =
-	process.env.WP_PATH || path.resolve( import.meta.dirname, '../../../../..' );
+	process.env.WP_PATH ||
+	path.resolve( import.meta.dirname, '../../../../..' );
 
 /**
  * Runs a wp-cli command against the site under test.
@@ -21,7 +22,7 @@ export function wp( ...args ) {
  * Runs PHP through `wp eval` and parses its JSON output.
  *
  * @param {string} php PHP code that echoes JSON.
- * @return {any} Decoded value.
+ * @return {Object|Array|string|number|boolean|null} Decoded value.
  */
 export function wpJson( php ) {
 	return JSON.parse( wp( 'eval', php ) );
