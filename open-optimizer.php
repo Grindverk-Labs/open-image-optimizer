@@ -1,0 +1,41 @@
+<?php
+/**
+ * Plugin Name:       Open Image Optimizer
+ * Plugin URI:        https://github.com/schnoggo/open-optimizer
+ * Description:       Optimize JPEG, PNG, and WebP Media Library images in your browser with bundled WebAssembly codecs. No accounts, services, or server image libraries required.
+ * Version:           0.1.0
+ * Requires at least: 6.4
+ * Requires PHP:      8.0
+ * Author:            schnoggo
+ * License:           GPL-2.0-or-later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
+ * Text Domain:       open-optimizer
+ * Domain Path:       /languages
+ *
+ * @package OpenOptimizer
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'OPEN_OPTIMIZER_VERSION', '0.1.0' );
+define( 'OPEN_OPTIMIZER_FILE', __FILE__ );
+define( 'OPEN_OPTIMIZER_DIR', plugin_dir_path( __FILE__ ) );
+define( 'OPEN_OPTIMIZER_URL', plugin_dir_url( __FILE__ ) );
+
+spl_autoload_register(
+	static function ( string $class_name ): void {
+		$prefix = 'OpenOptimizer\\';
+		if ( 0 !== strpos( $class_name, $prefix ) ) {
+			return;
+		}
+		$relative = str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) );
+		$file     = OPEN_OPTIMIZER_DIR . 'includes/' . $relative . '.php';
+		if ( is_readable( $file ) ) {
+			require $file;
+		}
+	}
+);
+
+register_activation_hook( __FILE__, array( OpenOptimizer\Install\Installer::class, 'activate' ) );
+
+add_action( 'plugins_loaded', array( OpenOptimizer\Plugin::class, 'boot' ) );

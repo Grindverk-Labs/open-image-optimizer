@@ -1,0 +1,324 @@
+/**
+ * Metadata policy: reads the source container's metadata, applies the
+ * configured mode, and returns a format-neutral bundle for the container
+ * writers plus a report of what was kept and dropped.
+ *
+ * Modes:
+ * - all:       every block is copied unchanged (except C2PA, see below).
+ * - whitelist: only listed keys, plus the always-kept ones.
+ * - strip:     only the always-kept keys.
+ *
+ * Always kept: the EXIF Orientation tag (codecs keep the stored pixel
+ * order, so dropping it would rotate the image), non-sRGB ICC profiles
+ * (D5), PNG color chunks, and, when the gain map is kept, the HDR XMP.
+ *
+ * Always dropped: C2PA/JUMBF content credentials, which re-encoding
+ * invalidates (D2), and EXIF thumbnails outside "all" mode (D7).
+ */
+import { ascii, startsWith, u32be } from '../formats/bytes';
+import { body, readIcc, segment } from '../formats/jpeg';
+import { textKeyword } from '../formats/png';
+import { filterExif } from './exif';
+import { isSrgb } from './icc';
+import { filterIptc } from './iptc';
+import { filterXmp } from './xmp';
+
+const decoder = new TextDecoder();
+
+/** XMP kept with a preserved gain map (Ultra HDR / Adobe gain map). */
+const HDR_PREFIXES = [ 'hdrgm', 'Container', 'Item' ];
+
+/** PNG chunks that describe color and are always kept. */
+const PNG_COLOR = new Set( [ 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCV', 'cLLI' ] );
+
+/** PNG text keywords that map onto EXIF whitelist keys. */
+const PNG_TEXT_KEYS = { Copyright: 'exif:Copyright', Author: 'exif:Artist' };
+
+/**
+ * @typedef {Object} MetadataBundle
+ * @property {Uint8Array|null}                         exif        TIFF bytes (no "Exif\0\0" prefix).
+ * @property {Uint8Array|null}                         xmp         XMP packet bytes.
+ * @property {Uint8Array[]}                            xmpExtended Verbatim JPEG Extended XMP payloads ("all" mode only).
+ * @property {Uint8Array|null}                         iptc        JPEG APP13 payload.
+ * @property {Uint8Array|null}                         icc         ICC profile bytes (JPEG, WebP).
+ * @property {Uint8Array[]}                            isoGainMap  ISO 21496-1 APP2 payloads kept with a gain map.
+ * @property {Uint8Array|null}                         mpf         MPF APP2 payload, set when a gain map is kept.
+ * @property {Uint8Array[]}                            jpegOther   Verbatim other APPn/COM segments, marker+length included ("all" mode).
+ * @property {Array<{type: string, data: Uint8Array}>} pngChunks   PNG metadata chunks, in source order.
+ */
+
+/**
+ * @typedef {Object} MetadataReport
+ * @property {string[]} kept         Keys carried over.
+ * @property {string[]} dropped      Keys removed by policy.
+ * @property {string[]} unretainable Wanted keys that could not be written.
+ * @property {string[]} notes        Log notes.
+ */
+
+/**
+ * @param {Object}   options            Metadata options.
+ * @param {string}   options.mode       'all', 'whitelist' or 'strip'.
+ * @param {string[]} [options.embedded] Whitelisted keys.
+ * @param {boolean}  [options.keepHdr]  Keep gain-map XMP.
+ * @return {(key: string) => boolean} Key filter for the chosen mode.
+ */
+export function keyFilter( { mode, embedded = [], keepHdr = false } ) {
+	const listed = new Set( mode === 'whitelist' ? embedded : [] );
+	const hdr = keepHdr ? HDR_PREFIXES.map( ( p ) => `xmp:${ p }:` ) : [];
+	return ( key ) =>
+		mode === 'all' ||
+		key === 'exif:Orientation' ||
+		listed.has( key ) ||
+		hdr.some( ( p ) => key.startsWith( p ) );
+}
+
+/**
+ * @param {Uint8Array} data iCCP chunk data: name, NUL, method, zlib stream.
+ * @return {Promise<Uint8Array|null>} Decompressed profile.
+ */
+async function inflateIccp( data ) {
+	const nul = data.indexOf( 0 );
+	if ( nul < 0 || typeof DecompressionStream === 'undefined' ) {
+		return null;
+	}
+	try {
+		const stream = new Blob( [ data.subarray( nul + 2 ) ] )
+			.stream()
+			.pipeThrough( new DecompressionStream( 'deflate' ) );
+		return new Uint8Array( await new Response( stream ).arrayBuffer() );
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Reassembles JPEG Extended XMP for the GUID the main packet names.
+ *
+ * @param {Array}  segments JPEG segments.
+ * @param {string} main     Main XMP packet.
+ * @return {string|null} Extended packet.
+ */
+function extendedXmp( segments, main ) {
+	const guid = /HasExtendedXMP(?:="|>)([0-9A-Fa-f]{32})/.exec( main )?.[ 1 ];
+	if ( ! guid ) {
+		return null;
+	}
+	const parts = segments
+		.filter( ( s ) => s.kind === 'xmp-ext' )
+		.map( body )
+		.filter( ( b ) => ascii( b, 0, 32 ) === guid );
+	if ( ! parts.length ) {
+		return null;
+	}
+	const full = new Uint8Array( u32be( parts[ 0 ], 32 ) );
+	for ( const part of parts ) {
+		full.set( part.subarray( 40 ), u32be( part, 36 ) );
+	}
+	return decoder.decode( full );
+}
+
+/**
+ * @param {Object} info    inspect() result for the source.
+ * @param {Object} options { mode, keepIcc, embedded, keepHdr }.
+ * @return {Promise<{ bundle: MetadataBundle, report: MetadataReport }>} Bundle and report.
+ */
+export async function collectMetadata( info, options ) {
+	const all = options.mode === 'all';
+	const keep = keyFilter( options );
+	const bundle = {
+		exif: null,
+		xmp: null,
+		xmpExtended: [],
+		iptc: null,
+		icc: null,
+		isoGainMap: [],
+		mpf: null,
+		jpegOther: [],
+		pngChunks: [],
+	};
+	const report = { kept: [], dropped: [], unretainable: [], notes: [] };
+	const merge = ( result ) => {
+		report.kept.push( ...result.kept );
+		report.dropped.push( ...result.dropped );
+	};
+
+	// Gather raw blocks per container.
+	let exif = null;
+	let xmp = null;
+	let iptc = null;
+	let icc = null;
+	const xmpPackets = [];
+
+	if ( info.format === 'jpeg' ) {
+		const { segments } = info.container;
+		const first = ( kind ) => segments.find( ( s ) => s.kind === kind );
+		exif = first( 'exif' ) && body( first( 'exif' ) );
+		xmp = first( 'xmp' ) && body( first( 'xmp' ) );
+		iptc = first( 'iptc' )?.data || null;
+		icc = readIcc( segments );
+		if ( xmp && ! all ) {
+			const extended = extendedXmp( segments, decoder.decode( xmp ) );
+			if ( extended ) {
+				xmpPackets.push( extended );
+			}
+		}
+		if ( all ) {
+			bundle.xmpExtended = segments
+				.filter( ( s ) => s.kind === 'xmp-ext' )
+				.map( body );
+		}
+		for ( const s of segments ) {
+			if ( s.kind === 'mpf' || s.kind === 'iso-gainmap' ) {
+				// Kept only with the gain map they describe (see gainmap.js).
+				if ( options.keepHdr && s.kind === 'iso-gainmap' ) {
+					bundle.isoGainMap.push( s.data );
+				}
+				( options.keepHdr ? report.kept : report.dropped ).push(
+					s.kind
+				);
+			} else if ( s.kind === 'jumbf' ) {
+				report.dropped.push( 'c2pa' );
+				report.notes.push(
+					'content credentials removed (invalidated by re-encoding)'
+				);
+			} else if ( s.kind === 'comment' || /^app\d+$/.test( s.kind ) ) {
+				if ( all ) {
+					bundle.jpegOther.push( segment( s.marker, s.data ) );
+				}
+				( all ? report.kept : report.dropped ).push( s.kind );
+			}
+		}
+	} else if ( info.format === 'png' ) {
+		for ( const c of info.container.chunks ) {
+			const keyword = textKeyword( c );
+			if ( c.type === 'eXIf' ) {
+				exif = c.data;
+			} else if ( c.type === 'iTXt' && keyword === 'XML:com.adobe.xmp' ) {
+				// iTXt: keyword\0 flag method lang\0 translated\0 text (uncompressed in practice).
+				let at = c.data.indexOf( 0 ) + 3;
+				at = c.data.indexOf( 0, at ) + 1;
+				at = c.data.indexOf( 0, at ) + 1;
+				if ( c.data[ keyword.length + 1 ] === 0 ) {
+					xmp = c.data.subarray( at );
+				} else {
+					report.dropped.push( 'xmp' );
+					report.notes.push( 'compressed PNG XMP dropped' );
+				}
+			} else if ( c.type === 'iCCP' ) {
+				icc = { chunk: c, profile: await inflateIccp( c.data ) };
+			} else if ( PNG_COLOR.has( c.type ) ) {
+				bundle.pngChunks.push( { type: c.type, data: c.data } );
+			} else if ( c.type === 'pHYs' ) {
+				const yes = keep( 'exif:XResolution' );
+				( yes ? report.kept : report.dropped ).push( 'png:pHYs' );
+				if ( yes ) {
+					bundle.pngChunks.push( { type: c.type, data: c.data } );
+				}
+			} else if ( keyword ) {
+				const key = PNG_TEXT_KEYS[ keyword ] || `png:${ keyword }`;
+				const yes = keep( key );
+				( yes ? report.kept : report.dropped ).push( key );
+				if ( yes ) {
+					bundle.pngChunks.push( { type: c.type, data: c.data } );
+				}
+			} else if ( c.type === 'tIME' ) {
+				( all ? report.kept : report.dropped ).push( 'png:tIME' );
+				if ( all ) {
+					bundle.pngChunks.push( { type: c.type, data: c.data } );
+				}
+			}
+		}
+	} else if ( info.format === 'webp' ) {
+		const find = ( fourcc ) =>
+			info.container.chunks.find( ( c ) => c.fourcc === fourcc )?.data ||
+			null;
+		exif = find( 'EXIF' );
+		if ( exif && startsWith( exif, 'Exif\0\0' ) ) {
+			exif = exif.subarray( 6 );
+		}
+		xmp = find( 'XMP ' );
+		icc = find( 'ICCP' );
+	}
+
+	// EXIF.
+	if ( exif ) {
+		try {
+			if ( all ) {
+				bundle.exif = exif;
+				report.kept.push( 'exif' );
+			} else {
+				const result = filterExif( exif, keep );
+				bundle.exif = result.tiff;
+				merge( result );
+				if ( result.dropped.includes( 'exif:GPS' ) ) {
+					report.notes.push( 'GPS location removed' );
+				}
+			}
+		} catch {
+			report.dropped.push( 'exif' );
+			report.notes.push( 'unreadable EXIF dropped' );
+			bundle.exif = null;
+		}
+	}
+
+	// XMP.
+	if ( xmp ) {
+		if ( all ) {
+			bundle.xmp = xmp;
+			report.kept.push( 'xmp' );
+		} else {
+			try {
+				const result = filterXmp(
+					[ decoder.decode( xmp ), ...xmpPackets ],
+					keep
+				);
+				bundle.xmp = result.packet
+					? new TextEncoder().encode( result.packet )
+					: null;
+				merge( result );
+			} catch {
+				report.dropped.push( 'xmp' );
+				report.notes.push( 'unreadable XMP dropped' );
+			}
+		}
+	}
+
+	// IPTC (JPEG only).
+	if ( iptc ) {
+		if ( all ) {
+			bundle.iptc = iptc;
+			report.kept.push( 'iptc' );
+		} else {
+			const result = filterIptc( iptc, keep );
+			bundle.iptc = result.payload;
+			merge( result );
+		}
+	}
+
+	// ICC (D5): kept in "all" mode or with keepIcc; otherwise only non-sRGB.
+	if ( icc ) {
+		const profile = icc.chunk ? icc.profile : icc;
+		const srgb = profile ? isSrgb( profile ) : false;
+		const yes = all || options.keepIcc || ! srgb;
+		( yes ? report.kept : report.dropped ).push( 'icc' );
+		if ( yes && ! all && ! options.keepIcc ) {
+			report.notes.push( 'non-sRGB color profile kept' );
+		}
+		if ( yes ) {
+			if ( icc.chunk ) {
+				bundle.pngChunks.unshift( {
+					type: 'iCCP',
+					data: icc.chunk.data,
+				} );
+			} else {
+				bundle.icc = icc;
+			}
+		}
+	}
+
+	report.kept = [ ...new Set( report.kept ) ];
+	report.dropped = [ ...new Set( report.dropped ) ].filter(
+		( k ) => ! report.kept.includes( k )
+	);
+	return { bundle, report };
+}

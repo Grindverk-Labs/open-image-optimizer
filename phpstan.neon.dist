@@ -1,0 +1,7 @@
+parameters:
+	level: 6
+	paths:
+		- open-optimizer.php
+		- includes/
+	bootstrapFiles:
+		- tests/phpstan-bootstrap.php
