@@ -5,7 +5,7 @@
 	"description": "Browser-based WebAssembly image optimization for the WordPress Media Library.",
 	"license": "GPL-2.0-or-later",
 	"engines": {
-		"node": ">=20"
+		"node": "^22.22.2 || >=24.15.0"
 	},
 	"scripts": {
 		"prebuild": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\"",

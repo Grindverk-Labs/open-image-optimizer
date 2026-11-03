@@ -10,7 +10,7 @@ The plugin directory currently contains only `notes/`. The dev site is Local (WP
 Decisions made with the user:
 - **Queue runner on all admin pages.** A small status widget runs on every wp-admin screen for users who can optimize. One tab
   per browser runs the queue (Web Locks API). The other tabs mirror its status through BroadcastChannel.
-- **Node:** the user upgrades globally. `package.json` has `"engines": {"node": ">=20"}`.
+- **Node:** the user upgrades globally. `package.json` has `"engines": {"node": "^22.22.2 || >=24.15.0"}` (the floor set by @wordpress/scripts 37 and vitest 5).
 - **Lossy PNG uses libimagequant (GPL-3.0-or-later).** The header stays GPL-2.0-or-later, and readme.txt notes that distributions are GPLv3.
 - **Backups use layered protection.** Backups go in `uploads/open-optimizer-backups-<random>/` with .htaccess, web.config and index.php guards.
   A Site Health test checks that backups aren't reachable over HTTP. Admins can relocate them with the `OPEN_OPTIMIZER_BACKUP_DIR` constant or a filter.
