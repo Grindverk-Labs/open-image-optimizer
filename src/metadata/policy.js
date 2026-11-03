@@ -41,6 +41,8 @@ const PNG_TEXT_KEYS = { Copyright: 'exif:Copyright', Author: 'exif:Artist' };
  * @property {Uint8Array[]}                            xmpExtended Verbatim JPEG Extended XMP payloads ("all" mode only).
  * @property {Uint8Array|null}                         iptc        JPEG APP13 payload.
  * @property {Uint8Array|null}                         icc         ICC profile bytes (JPEG, WebP).
+ * @property {Uint8Array[]}                            isoGainMap  ISO 21496-1 APP2 payloads kept with a gain map.
+ * @property {Uint8Array|null}                         mpf         MPF APP2 payload, set when a gain map is kept.
  * @property {Uint8Array[]}                            jpegOther   Verbatim other APPn/COM segments, marker+length included ("all" mode).
  * @property {Array<{type: string, data: Uint8Array}>} pngChunks   PNG metadata chunks, in source order.
  */
@@ -129,6 +131,8 @@ export async function collectMetadata( info, options ) {
 		xmpExtended: [],
 		iptc: null,
 		icc: null,
+		isoGainMap: [],
+		mpf: null,
 		jpegOther: [],
 		pngChunks: [],
 	};
@@ -164,7 +168,15 @@ export async function collectMetadata( info, options ) {
 				.map( body );
 		}
 		for ( const s of segments ) {
-			if ( s.kind === 'jumbf' ) {
+			if ( s.kind === 'mpf' || s.kind === 'iso-gainmap' ) {
+				// Kept only with the gain map they describe (see gainmap.js).
+				if ( options.keepHdr && s.kind === 'iso-gainmap' ) {
+					bundle.isoGainMap.push( s.data );
+				}
+				( options.keepHdr ? report.kept : report.dropped ).push(
+					s.kind
+				);
+			} else if ( s.kind === 'jumbf' ) {
 				report.dropped.push( 'c2pa' );
 				report.notes.push(
 					'content credentials removed (invalidated by re-encoding)'

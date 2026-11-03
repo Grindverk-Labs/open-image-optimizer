@@ -27,6 +27,7 @@ const JPEG_MANAGED = new Set( [
 	'xmp',
 	'xmp-ext',
 	'icc',
+	'iso-gainmap',
 	'iptc',
 	'comment',
 	'mpf',
@@ -81,10 +82,17 @@ function writeJpeg( encoded, bundle, lost ) {
 	if ( bundle.icc ) {
 		inserted.push( ...iccSegments( bundle.icc ) );
 	}
+	for ( const iso of bundle.isoGainMap || [] ) {
+		inserted.push( segment( 0xe2, iso ) );
+	}
 	if ( bundle.iptc ) {
 		inserted.push( segment( 0xed, bundle.iptc ) );
 	}
 	inserted.push( ...bundle.jpegOther );
+	// MPF last; its offsets are fixed up once the file is complete.
+	if ( bundle.mpf ) {
+		inserted.push( segment( 0xe2, bundle.mpf ) );
+	}
 
 	// Encoder's JFIF (if any) stays first, then ours, then its other segments.
 	const keep = segments.filter( ( s ) => ! JPEG_MANAGED.has( s.kind ) );

@@ -329,6 +329,38 @@ file_put_contents(
 	with_segments( jpeg( $base ), xmp_segment( xmp( array( '<xmpNote:HasExtendedXMP>' . $guid . '</xmpNote:HasExtendedXMP>' ) ) ) . $ext )
 );
 
+/*
+ * Ultra HDR: primary JPEG with hdrgm/Container XMP and an MPF index, followed
+ * by a gain-map JPEG. MPF offsets are relative to the MPF TIFF header.
+ */
+function mpf_payload( int $primary_size, int $gain_offset, int $gain_size ): string {
+	$entries = u32be( 0x030000 ) . u32be( $primary_size ) . u32be( 0 ) . "\0\0\0\0"
+		. u32be( 0 ) . u32be( $gain_size ) . u32be( $gain_offset ) . "\0\0\0\0";
+	$ifd     = u16be( 3 )
+		. u16be( 0xB000 ) . u16be( 7 ) . u32be( 4 ) . '0100'
+		. u16be( 0xB001 ) . u16be( 4 ) . u32be( 1 ) . u32be( 2 )
+		. u16be( 0xB002 ) . u16be( 7 ) . u32be( 32 ) . u32be( 50 )
+		. u32be( 0 );
+	return "MPF\0" . 'MM' . u16be( 42 ) . u32be( 8 ) . $ifd . $entries;
+}
+
+$gain_xmp = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:hdrgm="http://ns.adobe.com/hdr-gain-map/1.0/" hdrgm:Version="1.0" hdrgm:GainMapMax="2.0" hdrgm:HDRCapacityMax="2.0"/></rdf:RDF></x:xmpmeta>';
+$gain_px  = card( 32, 24 );
+$gain_px->transformImageColorspace( Imagick::COLORSPACE_GRAY );
+$gain     = with_segments( jpeg( $gain_px, 80 ), xmp_segment( $gain_xmp ) );
+$hdr_xmp  = xmp(
+	array(
+		'<hdrgm:Version>1.0</hdrgm:Version>',
+		'<Container:Directory xmlns:Container="http://ns.google.com/photos/1.0/container/" xmlns:Item="http://ns.google.com/photos/1.0/container/item/"><rdf:Seq><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="Primary" Item:Mime="image/jpeg"/></rdf:li><rdf:li rdf:parseType="Resource"><Container:Item Item:Semantic="GainMap" Item:Mime="image/jpeg" Item:Length="' . strlen( $gain ) . '"/></rdf:li></rdf:Seq></Container:Directory>',
+	)
+);
+$head        = exif_segment( full_exif( false, 1 ) ) . xmp_segment( $hdr_xmp ) . icc_segments( $p3 ) . app( 0xE2, "urn:iso:std:iso:ts:21496:-1\0\0\0\0\0" ) . app( 0xEB, 'JP' . str_repeat( "\0", 30 ) );
+$placeholder = with_segments( jpeg( $base ), $head . app( 0xE2, mpf_payload( 0, 0, 0 ) ) );
+$primary_len = strlen( $placeholder );
+$mpf_header  = strpos( $placeholder, "MPF\0" ) + 4;
+$primary     = with_segments( jpeg( $base ), $head . app( 0xE2, mpf_payload( $primary_len, $primary_len - $mpf_header, strlen( $gain ) ) ) );
+file_put_contents( OUT . '/ultrahdr.jpg', $primary . $gain );
+
 $cmyk = clone $base;
 $cmyk->transformImageColorspace( Imagick::COLORSPACE_CMYK );
 file_put_contents( OUT . '/cmyk.jpg', jpeg( $cmyk ) );

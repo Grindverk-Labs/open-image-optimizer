@@ -18,6 +18,7 @@ const SIGNATURES = {
 	xmpExt: 'http://ns.adobe.com/xmp/extension/\0',
 	icc: 'ICC_PROFILE\0',
 	mpf: 'MPF\0',
+	isoGainMap: 'urn:iso:std:iso:ts:21496:-1\0',
 	iptc: 'Photoshop 3.0\0',
 	jfif: 'JFIF\0',
 	adobe: 'Adobe',
@@ -46,6 +47,9 @@ function classify( marker, data ) {
 		case 0xe2:
 			if ( startsWith( data, SIGNATURES.icc ) ) {
 				return 'icc';
+			}
+			if ( startsWith( data, SIGNATURES.isoGainMap ) ) {
+				return 'iso-gainmap';
 			}
 			return startsWith( data, SIGNATURES.mpf ) ? 'mpf' : 'app2';
 		case 0xeb:
