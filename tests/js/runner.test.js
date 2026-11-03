@@ -220,6 +220,21 @@ describe( 'runJob HTTP errors', () => {
 		expect( worker.optimize ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'records why a file is no longer allowed', async () => {
+		const api = fakeApi();
+		api.source.mockRejectedValueOnce(
+			Object.assign( httpError( 404, 'open_optimizer_ineligible' ), {
+				data: { reason: 'no-backup' },
+			} )
+		);
+		await runJob( job( [ 'queued' ] ), {
+			api,
+			worker: optimizedWorker(),
+			support: supported,
+		} );
+		expect( api.posted[ 0 ].report.reason ).toBe( 'no-backup' );
+	} );
+
 	it( 'stops quietly when the item was closed elsewhere', async () => {
 		const api = fakeApi();
 		api.source.mockRejectedValueOnce( httpError( 409 ) );

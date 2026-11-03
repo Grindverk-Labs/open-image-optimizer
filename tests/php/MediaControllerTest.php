@@ -329,4 +329,43 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'skipped', $response->get_data()['item']['status'] );
 		$this->assertSame( 'upload-too-large', $response->get_data()['item']['reason'] );
 	}
+
+	public function test_purge_all_waits_for_running_jobs(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$job = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+
+		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/backups' )->get_status() );
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/backups' )->get_status() );
+	}
+
+	public function test_a_file_without_its_backup_is_not_optimized_again(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $job['items'][0];
+		$path = (string) FileSet::path_for( $item['fileKey'] );
+		$opt  = $this->optimized_upload( $path );
+		// Backups disappear mid-job (e.g. removed outside the plugin).
+		delete_post_meta( $id, \OpenOptimizer\Media\State::BACKUPS_META );
+
+		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$this->assertSame( 'open_optimizer_ineligible', $source->get_data()['code'] );
+		$this->assertSame( 'no-backup', $source->get_data()['data']['reason'] );
+
+		$sha1   = sha1_file( $path );
+		$result = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode( array( 'outcome' => 'optimized' ) ),
+			),
+			$opt
+		);
+		$this->assertSame( 'no-backup', $result->get_data()['item']['reason'] );
+		$this->assertSame( $sha1, sha1_file( $path ) );
+	}
 }

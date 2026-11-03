@@ -43,7 +43,7 @@ export const restApi = {
 				: error;
 			throw Object.assign(
 				new Error( body?.message || 'Could not read the file.' ),
-				{ code: body?.code, status: error?.status }
+				{ code: body?.code, data: body?.data, status: error?.status }
 			);
 		} );
 		return response.arrayBuffer();
@@ -183,12 +183,14 @@ async function runItem(
 				if ( statusOf( error ) !== 404 ) {
 					throw error;
 				}
+				const reasons = {
+					open_optimizer_backup_missing: 'backup-missing',
+					// No longer allowed, e.g. backups deleted mid-job.
+					open_optimizer_ineligible: error.data?.reason,
+				};
 				report = {
 					outcome: 'failed',
-					reason:
-						error.code === 'open_optimizer_backup_missing'
-							? 'backup-missing'
-							: 'missing',
+					reason: reasons[ error.code ] || 'missing',
 					detail: error.message,
 				};
 			}

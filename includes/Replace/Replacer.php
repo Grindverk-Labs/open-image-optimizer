@@ -40,6 +40,10 @@ final class Replacer {
 		if ( ! $file || $file['fingerprint'] !== $item['fingerprint'] ) {
 			return self::outcome( 'skipped', 'stale' );
 		}
+		// Still allowed? Backups may have been deleted since the job started.
+		if ( ! $file['eligible'] ) {
+			return self::outcome( 'skipped', (string) $file['reason'] );
+		}
 
 		$source_bytes = $file['backup'] ? (int) $file['backup']['bytes'] : (int) $file['bytes'];
 		$bytes        = (int) filesize( $upload );
@@ -79,12 +83,21 @@ final class Replacer {
 		if ( Settings::get()['backups'] && ! BackupStore::backup( $attachment_id, $file ) ) {
 			return self::outcome( 'failed', 'backup-failed' );
 		}
-		if ( ! Disk::replace( $upload, $file['path'], (string) sha1_file( $upload ) ) ) {
+		$sha1 = (string) sha1_file( $upload );
+		if ( ! Disk::replace( $upload, $file['path'], $sha1 ) ) {
 			return self::outcome( 'failed', 'write-failed' );
 		}
 
 		Disk::update_filesizes( $attachment_id, array( $file['key'] ) );
-		State::record_file( $attachment_id, $file['key'], $result + array( 'settings_hash' => $settings_hash ) );
+		// The checksum lets Restore tell our file from a later edit of the same size.
+		State::record_file(
+			$attachment_id,
+			$file['key'],
+			$result + array(
+				'optimized_sha1' => $sha1,
+				'settings_hash'  => $settings_hash,
+			)
+		);
 
 		/**
 		 * Fires after a file was replaced with its optimized version.

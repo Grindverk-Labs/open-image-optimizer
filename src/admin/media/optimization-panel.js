@@ -250,7 +250,22 @@ export default function OptimizationPanel( {
 			} );
 			setStatus( result.media );
 			setConfirmPurge( false );
-			speak( __( 'Backups deleted.', 'open-optimizer' ) );
+			if ( result.failed.length ) {
+				setError(
+					sprintf(
+						/* translators: %d: number of files. */
+						_n(
+							'%d backup could not be deleted.',
+							'%d backups could not be deleted.',
+							result.failed.length,
+							'open-optimizer'
+						),
+						result.failed.length
+					)
+				);
+			} else {
+				speak( __( 'Backups deleted.', 'open-optimizer' ) );
+			}
 		} );
 
 	useEffect( () => {

@@ -219,6 +219,17 @@ final class MediaController {
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
+		// Re-checked here: backups may have been deleted since the job started.
+		if ( ! $file['eligible'] ) {
+			return new WP_Error(
+				'open_optimizer_ineligible',
+				__( 'This file can no longer be optimized.', 'open-optimizer' ),
+				array(
+					'status' => 404,
+					'reason' => $file['reason'],
+				)
+			);
+		}
 		// Never fall back to the current file: it may already be optimized.
 		$path = BackupStore::source_for( $file );
 		if ( ! is_readable( $path ) ) {
@@ -316,10 +327,11 @@ final class MediaController {
 		if ( $busy ) {
 			return $busy;
 		}
-		$freed = BackupStore::purge( $id );
+		$purged = BackupStore::purge( $id );
 		return new WP_REST_Response(
 			array(
-				'freedBytes' => $freed,
+				'freedBytes' => $purged['freed'],
+				'failed'     => $purged['kept'],
 				'media'      => self::status( $id ),
 			)
 		);
@@ -327,8 +339,14 @@ final class MediaController {
 
 	/**
 	 * DELETE /backups.
+	 *
+	 * @return WP_REST_Response|WP_Error
 	 */
-	public function purge_all(): WP_REST_Response {
+	public function purge_all() {
+		if ( JobRepository::has_active_jobs() ) {
+			// A running job may be about to read a backup as its source.
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
 		return new WP_REST_Response(
 			array(
 				'purged' => BackupStore::purge_all(),

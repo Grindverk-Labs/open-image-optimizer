@@ -151,10 +151,11 @@ final class BackupStore {
 	public static function backup( int $attachment_id, array $file ): bool {
 		$manifest = State::backups( $attachment_id );
 		$key      = $file['key'];
+		$target   = self::path( $key );
 		if ( isset( $manifest[ $key ] ) ) {
-			return true;
+			// Only an intact backup lets the original be replaced.
+			return is_file( $target ) && sha1_file( $target ) === $manifest[ $key ]['sha1'];
 		}
-		$target = self::path( $key );
 		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
@@ -185,7 +186,7 @@ final class BackupStore {
 	 * be optimized again from them.
 	 *
 	 * A file is only overwritten while it is still the one this plugin wrote
-	 * (same size as recorded). Anything else, such as a size WordPress
+	 * (same checksum as recorded). Anything else, such as a size WordPress
 	 * regenerated since, is left alone and reported as skipped.
 	 *
 	 * @param int $attachment_id Attachment ID.
@@ -210,8 +211,8 @@ final class BackupStore {
 				if ( sha1_file( $dest ) === $entry['sha1'] ) {
 					continue; // Already the original.
 				}
-				$written = $state['files'][ $key ]['optimized_bytes'] ?? null;
-				if ( null === $written || (int) filesize( $dest ) !== (int) $written ) {
+				$written = $state['files'][ $key ]['optimized_sha1'] ?? null;
+				if ( null === $written || sha1_file( $dest ) !== $written ) {
 					$result['skipped'][] = $key;
 					continue;
 				}
@@ -240,21 +241,36 @@ final class BackupStore {
 	}
 
 	/**
-	 * Deletes an attachment's backups and keeps its (optimized) files.
+	 * Deletes an attachment's backups and keeps its (optimized) files. An
+	 * entry is dropped only once its file is gone (deleted now, or already
+	 * missing); a file that can't be deleted keeps its entry, so it stays
+	 * tracked and counted.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return int Bytes freed.
+	 * @return array{freed: int, kept: string[]} Bytes freed, and keys whose files could not be deleted.
 	 */
-	public static function purge( int $attachment_id ): int {
-		$freed = 0;
-		foreach ( State::backups( $attachment_id ) as $key => $entry ) {
-			wp_delete_file( self::path( (string) $key ) );
-			// Counted even when the file was already gone, so usage stays right.
-			$freed += (int) $entry['bytes'];
+	public static function purge( int $attachment_id ): array {
+		$manifest = State::backups( $attachment_id );
+		$freed    = 0;
+		foreach ( $manifest as $key => $entry ) {
+			$path = self::path( (string) $key );
+			wp_delete_file( $path );
+			clearstatcache( true, $path );
+			if ( ! is_file( $path ) ) {
+				$freed += (int) $entry['bytes'];
+				unset( $manifest[ $key ] );
+			}
 		}
-		delete_post_meta( $attachment_id, State::BACKUPS_META );
+		if ( $manifest ) {
+			update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+		} else {
+			delete_post_meta( $attachment_id, State::BACKUPS_META );
+		}
 		self::add_usage( -$freed );
-		return $freed;
+		return array(
+			'freed' => $freed,
+			'kept'  => array_map( 'strval', array_keys( $manifest ) ),
+		);
 	}
 
 	/**
@@ -263,25 +279,47 @@ final class BackupStore {
 	 * @return int Attachments purged.
 	 */
 	public static function purge_all(): int {
+		global $wpdb;
 		$count = 0;
+		$after = 0;
+		// Page by ID: attachments whose files can't be deleted keep their
+		// manifest, and must not be fetched again.
 		do {
-			$ids = get_posts(
-				array(
-					'post_type'      => 'attachment',
-					'post_status'    => 'any',
-					'fields'         => 'ids',
-					'posts_per_page' => 100,
-					'meta_key'       => State::BACKUPS_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Admin action, batched.
-					'no_found_rows'  => true,
+			$ids = array_map(
+				'intval',
+				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action, batched by ID.
+					$wpdb->prepare(
+						"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 100",
+						State::BACKUPS_META,
+						$after
+					)
 				)
 			);
 			foreach ( $ids as $id ) {
-				self::purge( (int) $id );
+				self::purge( $id );
 				++$count;
+				$after = $id;
 			}
 		} while ( $ids );
-		update_option( self::USAGE_OPTION, 0, false );
+		self::recalculate_usage();
 		return $count;
+	}
+
+	/**
+	 * Sets the usage total from the manifests themselves, correcting any
+	 * drift in the running total.
+	 */
+	public static function recalculate_usage(): int {
+		global $wpdb;
+		$total = 0;
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", State::BACKUPS_META ) ) as $value ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action.
+			$manifest = maybe_unserialize( $value );
+			foreach ( is_array( $manifest ) ? $manifest : array() as $entry ) {
+				$total += (int) ( $entry['bytes'] ?? 0 );
+			}
+		}
+		update_option( self::USAGE_OPTION, $total, false );
+		return $total;
 	}
 
 	/**

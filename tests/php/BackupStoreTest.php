@@ -70,7 +70,7 @@ class BackupStoreTest extends WP_UnitTestCase {
 			$original[ $key ] = sha1_file( $file['path'] );
 			BackupStore::backup( $id, $file );
 			file_put_contents( $file['path'], 'optimized ' . $key );
-			State::record_file( $id, $key, array( 'optimized_bytes' => filesize( $file['path'] ) ) );
+			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
 		}
 		$purged = array();
 		add_action(
@@ -114,7 +114,7 @@ class BackupStoreTest extends WP_UnitTestCase {
 		$file  = $this->first_file( $a );
 		$total = BackupStore::usage();
 
-		$freed = BackupStore::purge( $a );
+		$freed = BackupStore::purge( $a )['freed'];
 		$this->assertGreaterThan( 0, $freed );
 		$this->assertSame( $total - $freed, BackupStore::usage() );
 		$this->assertFileDoesNotExist( BackupStore::path( $file['key'] ) );
@@ -219,7 +219,7 @@ class BackupStoreTest extends WP_UnitTestCase {
 		foreach ( $files as $key => $file ) {
 			BackupStore::backup( $id, $file );
 			file_put_contents( $file['path'], 'optimized' );
-			State::record_file( $id, $key, array( 'optimized_bytes' => strlen( 'optimized' ) ) );
+			State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'optimized' ) ) );
 		}
 		$keys = array_keys( $files );
 		// WordPress regenerated one size after optimization.
@@ -262,5 +262,49 @@ class BackupStoreTest extends WP_UnitTestCase {
 
 		$this->assertSame( $winner, BackupStore::suffix() );
 		$this->assertStringEndsWith( '-' . $winner, BackupStore::dir() );
+	}
+
+	public function test_restore_leaves_a_same_size_edit_alone(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		BackupStore::backup( $id, $file );
+		file_put_contents( $file['path'], 'optimized-A' );
+		State::record_file( $id, $file['key'], array( 'optimized_sha1' => sha1( 'optimized-A' ) ) );
+		file_put_contents( $file['path'], 'optimized-B' ); // Edited later, same size.
+
+		$this->assertSame( array( $file['key'] ), BackupStore::restore( $id )['skipped'] );
+		$this->assertSame( 'optimized-B', file_get_contents( $file['path'] ) );
+	}
+
+	public function test_a_damaged_or_missing_backup_blocks_replacement(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( BackupStore::backup( $id, $file ) );
+
+		file_put_contents( BackupStore::path( $file['key'] ), 'damaged' );
+		$this->assertFalse( BackupStore::backup( $id, $file ) );
+		wp_delete_file( BackupStore::path( $file['key'] ) );
+		$this->assertFalse( BackupStore::backup( $id, $file ) );
+	}
+
+	public function test_backups_that_cannot_be_deleted_stay_tracked(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		BackupStore::backup( $id, $file );
+		$dir   = dirname( BackupStore::path( $file['key'] ) );
+		$usage = BackupStore::usage();
+		chmod( $dir, 0555 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Simulates a file that can't be deleted.
+		try {
+			$result = BackupStore::purge( $id );
+			$this->assertSame( array( $file['key'] ), $result['kept'] );
+			$this->assertSame( 0, $result['freed'] );
+			$this->assertArrayHasKey( $file['key'], State::backups( $id ) );
+			$this->assertSame( $usage, BackupStore::usage() );
+
+			$this->assertSame( 1, BackupStore::purge_all(), 'Each attachment is visited once.' );
+			$this->assertSame( $usage, BackupStore::usage(), 'Usage is recalculated from what remains.' );
+		} finally {
+			chmod( $dir, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Restore permissions.
+		}
 	}
 }

@@ -167,6 +167,15 @@ final class JobRepository {
 	}
 
 	/**
+	 * Whether any job on this site is unfinished.
+	 */
+	public static function has_active_jobs(): bool {
+		global $wpdb;
+		$table = self::table( 'oo_jobs' );
+		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ('queued','running') LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name only.
+	}
+
+	/**
 	 * Moves a job from an active status to `$status`. Only one caller can
 	 * win when several finish the same job at once.
 	 *
