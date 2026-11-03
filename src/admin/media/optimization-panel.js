@@ -174,7 +174,10 @@ export default function OptimizationPanel( {
 			try {
 				setPreview( {
 					job,
-					...( await previewFirst( job, { worker } ) ),
+					...( await previewFirst( job, {
+						worker,
+						key: status.files[ 0 ].key,
+					} ) ),
 				} );
 			} catch ( e ) {
 				await cancelJob( job.id ).catch( () => {} );
@@ -239,7 +242,22 @@ export default function OptimizationPanel( {
 					)
 				);
 			}
-			speak( __( 'Original files restored.', 'open-optimizer' ) );
+			if ( result.failed.length ) {
+				setError(
+					sprintf(
+						/* translators: %d: number of files. */
+						_n(
+							'%d file could not be restored.',
+							'%d files could not be restored.',
+							result.failed.length,
+							'open-optimizer'
+						),
+						result.failed.length
+					)
+				);
+			} else if ( result.restored.length ) {
+				speak( __( 'Original files restored.', 'open-optimizer' ) );
+			}
 		} );
 
 	const purge = () =>
@@ -285,6 +303,9 @@ export default function OptimizationPanel( {
 	const running = action === 'optimize';
 	const disabled = action !== null;
 	const small = context === 'column';
+	// Preview shows the file visitors see (S3); a thumbnail is no substitute.
+	const main = status.files[ 0 ];
+	const canPreview = main?.sizeNames.includes( 'full' ) && main.eligible;
 	const size = small ? 'small' : 'compact';
 
 	return (
@@ -408,7 +429,7 @@ export default function OptimizationPanel( {
 									: __( 'Optimize', 'open-optimizer' ) }
 							</Button>
 						) }
-						{ totals.eligible > 0 && (
+						{ canPreview && (
 							<Button
 								variant="secondary"
 								size={ size }

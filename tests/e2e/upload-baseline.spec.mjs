@@ -270,7 +270,7 @@ test( 'Block editor upload', async ( { page } ) => {
 	const ids = newAttachmentIds( since );
 	wp(
 		'eval',
-		`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { wp_delete_post( $p, true ); }`
+		`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { if ( $p > ${ since } ) { wp_delete_post( $p, true ); } }`
 	);
 	save( 'block-editor', {
 		flags,

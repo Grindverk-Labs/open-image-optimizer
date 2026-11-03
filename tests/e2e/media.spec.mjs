@@ -247,7 +247,7 @@ test( 'setup screen warns when backups are downloadable', async ( {
 			screen.getByText( /Backups can be downloaded/ )
 		).toBeVisible();
 		await expect( screen.locator( 'pre code' ) ).toContainText(
-			'deny all;'
+			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
 		);
 
 		await page.goto( '/wp-admin/site-health.php' );

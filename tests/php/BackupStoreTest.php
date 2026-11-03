@@ -307,4 +307,53 @@ class BackupStoreTest extends WP_UnitTestCase {
 			chmod( $dir, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Restore permissions.
 		}
 	}
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>|\WP_Error, 1: string}>
+	 */
+	public function probe_answers(): array {
+		$answer = static fn( int $code, string $body = '' ): array => array(
+			'headers'  => array(),
+			'body'     => $body,
+			'response' => array( 'code' => $code ),
+			'cookies'  => array(),
+		);
+		return array(
+			'forbidden'    => array( $answer( 403 ), 'protected' ),
+			'not found'    => array( $answer( 404 ), 'protected' ),
+			'server error' => array( $answer( 500 ), 'unknown' ),
+			'login page'   => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
+			'redirect'     => array( $answer( 302 ), 'unknown' ),
+			'no answer'    => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
+		);
+	}
+
+	/**
+	 * @dataProvider probe_answers
+	 *
+	 * @param array<string, mixed>|\WP_Error $answer Loopback response.
+	 * @param string                         $status Expected exposure status.
+	 */
+	public function test_only_a_denial_counts_as_protected( $answer, string $status ): void {
+		$args = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $request ) use ( $answer, &$args ) {
+				$args = $request;
+				return $answer;
+			},
+			10,
+			2
+		);
+		$this->assertSame( $status, BackupStore::exposure()['status'] );
+		$this->assertSame( 3, $args['redirection'], 'Redirects are followed.' );
+	}
+
+	public function test_nginx_rule_matches_the_configured_directory(): void {
+		$this->assertStringContainsString( 'location ~ /open-optimizer-backups- {', BackupStore::nginx_rule() );
+
+		add_filter( 'open_optimizer_backup_dir', static fn() => wp_get_upload_dir()['basedir'] . '/private-originals' );
+		$path = (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH );
+		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", BackupStore::nginx_rule() );
+	}
 }

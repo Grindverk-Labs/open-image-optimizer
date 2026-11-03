@@ -7,7 +7,6 @@
 
 namespace OpenOptimizer\Rest;
 
-use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\FileSet;
@@ -365,7 +364,7 @@ final class MediaController {
 		$data = array( 'bytes' => BackupStore::usage() );
 		if ( $request['check'] ) {
 			$data['exposure']  = BackupStore::exposure()['status'];
-			$data['nginxRule'] = SiteHealth::NGINX_RULE;
+			$data['nginxRule'] = BackupStore::nginx_rule();
 		}
 		return new WP_REST_Response( $data );
 	}

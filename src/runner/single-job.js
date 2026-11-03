@@ -264,17 +264,23 @@ async function withRetry( request ) {
 }
 
 /**
- * Optimizes a job's first queued item without posting the result, for the
- * before/after preview (S2). The full/scaled file comes first (S3, S4).
+ * Optimizes the main (full/scaled) file of a job without posting the
+ * result, for the before/after preview (S2, S3).
  *
  * @param {Object} job
  * @param {Object} deps
  * @param {Object} deps.worker From createWorkerClient().
+ * @param {string} deps.key    File key of the main file.
  * @param {Object} [deps.api]  REST calls (restApi).
  * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null }>} Preview.
  */
-export async function previewFirst( job, { worker, api = restApi } ) {
-	const item = job.items.find( ( i ) => i.status === 'queued' );
+export async function previewFirst( job, { worker, key, api = restApi } ) {
+	const item = job.items.find(
+		( i ) => i.fileKey === key && i.status === 'queued'
+	);
+	if ( ! item ) {
+		throw new Error( 'The main image file cannot be previewed.' );
+	}
 	const source = await withRetry( () => api.source( item.id ) );
 	// Keep a copy to show: the worker takes ownership of `source`.
 	const copy = source.slice( 0 );

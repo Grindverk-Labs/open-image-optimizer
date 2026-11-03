@@ -348,15 +348,9 @@ final class BackupStore {
 	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
 	 */
 	public static function exposure(): array {
-		$dir     = self::dir();
-		$uploads = wp_get_upload_dir();
-		$base    = wp_normalize_path( (string) ( realpath( $uploads['basedir'] ) ? realpath( $uploads['basedir'] ) : $uploads['basedir'] ) );
-		$root    = wp_normalize_path( untrailingslashit( (string) realpath( ABSPATH ) ) );
-		if ( 0 === strpos( $dir . '/', $base . '/' ) ) {
-			$url = $uploads['baseurl'] . substr( $dir, strlen( $base ) );
-		} elseif ( 0 === strpos( $dir . '/', $root . '/' ) ) {
-			$url = site_url( substr( $dir, strlen( $root ) ) );
-		} else {
+		$dir = self::dir();
+		$url = self::url();
+		if ( null === $url ) {
 			return array(
 				'status' => 'protected', // Outside the web root.
 				'url'    => null,
@@ -377,23 +371,59 @@ final class BackupStore {
 			$url,
 			array(
 				'timeout'     => 10,
-				'redirection' => 0,
+				// Follow redirects (e.g. http to https) to the real answer.
+				'redirection' => 3,
 				/** This filter is documented in wp-includes/class-wp-http-streams.php */
 				'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
 			)
 		);
 		wp_delete_file( "$dir/$name" );
 
-		if ( is_wp_error( $response ) ) {
-			$status = 'unknown';
+		// Only a denial proves protection; errors, login pages and other
+		// answers are inconclusive.
+		$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 === $code && false !== strpos( wp_remote_retrieve_body( $response ), $token ) ) {
+			$status = 'exposed';
+		} elseif ( in_array( $code, array( 401, 403, 404, 410 ), true ) ) {
+			$status = 'protected';
 		} else {
-			$exposed = 200 === wp_remote_retrieve_response_code( $response )
-				&& false !== strpos( wp_remote_retrieve_body( $response ), $token );
-			$status  = $exposed ? 'exposed' : 'protected';
+			$status = 'unknown';
 		}
 		return array(
 			'status' => $status,
 			'url'    => $url,
 		);
+	}
+
+	/**
+	 * Public URL of the backup directory, or null when it is outside the web
+	 * root.
+	 */
+	public static function url(): ?string {
+		$dir     = self::dir();
+		$uploads = wp_get_upload_dir();
+		$base    = wp_normalize_path( (string) ( realpath( $uploads['basedir'] ) ? realpath( $uploads['basedir'] ) : $uploads['basedir'] ) );
+		$root    = wp_normalize_path( untrailingslashit( (string) realpath( ABSPATH ) ) );
+		if ( 0 === strpos( $dir . '/', $base . '/' ) ) {
+			return $uploads['baseurl'] . substr( $dir, strlen( $base ) );
+		}
+		if ( 0 === strpos( $dir . '/', $root . '/' ) ) {
+			return site_url( substr( $dir, strlen( $root ) ) );
+		}
+		return null;
+	}
+
+	/**
+	 * An nginx rule that denies the backup directory. The default folder name
+	 * gets a pattern that covers every site of a network; any other location
+	 * gets a rule for its own URL path.
+	 */
+	public static function nginx_rule(): string {
+		$url = self::url();
+		if ( null === $url || 0 === strpos( wp_basename( self::dir() ), 'open-optimizer-backups-' ) ) {
+			return "location ~ /open-optimizer-backups- {\n\tdeny all;\n}";
+		}
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		return 'location ^~ ' . trailingslashit( $path ) . " {\n\tdeny all;\n}";
 	}
 }

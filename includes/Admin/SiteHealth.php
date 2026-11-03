@@ -18,9 +18,6 @@ final class SiteHealth {
 
 	public const TEST = 'open_optimizer_backups';
 
-	/** Rule for servers that ignore .htaccess. */
-	public const NGINX_RULE = "location ~ /open-optimizer-backups- {\n\tdeny all;\n}";
-
 	/**
 	 * Registers the test.
 	 */
@@ -80,7 +77,7 @@ final class SiteHealth {
 	public static function exposed_description(): string {
 		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the backup directory (nginx does). Anyone who knows a backup\'s address can download the original image, including any location data it contains.', 'open-optimizer' ) . '</p>'
 			. '<p>' . esc_html__( 'Add this rule to the site\'s nginx configuration:', 'open-optimizer' ) . '</p>'
-			. '<pre><code>' . esc_html( self::NGINX_RULE ) . '</code></pre>'
+			. '<pre><code>' . esc_html( BackupStore::nginx_rule() ) . '</code></pre>'
 			. '<p>' . sprintf(
 				/* translators: %s: PHP constant name. */
 				esc_html__( 'Or move backups outside the web root by defining %s in wp-config.php.', 'open-optimizer' ),

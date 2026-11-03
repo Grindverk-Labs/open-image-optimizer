@@ -322,12 +322,25 @@ describe( 'preview', () => {
 		const preview = await previewFirst( job( [ 'done', 'queued' ] ), {
 			api,
 			worker,
+			key: '2026/11/f1.jpg',
 		} );
 		expect( preview.item.id ).toBe( 2 );
 		expect( preview.original.size ).toBe( 3 );
 		expect( preview.original.type ).toBe( 'image/jpeg' );
 		expect( preview.file.size ).toBe( 1 );
 		expect( api.result ).not.toHaveBeenCalled();
+	} );
+
+	it( 'never falls back to another size than the main file', async () => {
+		const api = fakeApi();
+		await expect(
+			previewFirst( job( [ 'queued', 'queued' ] ), {
+				api,
+				worker: optimizedWorker(),
+				key: '2026/11/main.jpg',
+			} )
+		).rejects.toThrow( 'cannot be previewed' );
+		expect( api.source ).not.toHaveBeenCalled();
 	} );
 
 	it( 'posts the previewed result instead of optimizing again', async () => {

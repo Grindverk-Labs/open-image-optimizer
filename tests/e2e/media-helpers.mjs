@@ -192,7 +192,8 @@ export async function expectOptimized( request, before, after ) {
 }
 
 /**
- * Deletes every attachment and auto-draft created after the suite started,
+ * Deletes the attachments and auto-drafts created after the suite started
+ * (IDs above the starting maximum; earlier drafts are left alone),
  * even when a test failed.
  *
  * @param {() => void} [extra] More cleanup.
@@ -211,7 +212,7 @@ export function cleanUpAfterAll( extra = () => {} ) {
 		}
 		wp(
 			'eval',
-			`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { wp_delete_post( $p, true ); }`
+			`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { if ( $p > ${ firstId } ) { wp_delete_post( $p, true ); } }`
 		);
 		extra();
 	} );
