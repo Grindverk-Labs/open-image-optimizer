@@ -1,0 +1,183 @@
+<?php
+/**
+ * The files that make up one attachment.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Media;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Resolves an attachment into its files on disk: the attached file (the
+ * `-scaled` copy when there is one), every generated size, and the
+ * pre-scaling `original_image`.
+ *
+ * Files are keyed by their path relative to the uploads base directory, so
+ * a file shared by several size names is listed once (S5). Paths are built
+ * server-side only and must resolve inside the uploads directory.
+ *
+ * Order (S4): the full file first, then sizes from small to large, then
+ * `original_image`.
+ */
+final class FileSet {
+
+	/**
+	 * Lists an attachment's files.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>> File key => file record (see describe()).
+	 */
+	public static function for_attachment( int $attachment_id ): array {
+		$attached = get_attached_file( $attachment_id, true );
+		if ( ! $attached ) {
+			return array();
+		}
+		$meta = wp_get_attachment_metadata( $attachment_id );
+		$meta = is_array( $meta ) ? $meta : array();
+		$dir  = dirname( $attached );
+
+		$candidates = array( array( 'full', $attached ) );
+
+		$sizes = $meta['sizes'] ?? array();
+		uasort(
+			$sizes,
+			static fn( $a, $b ): int => ( (int) $a['width'] * (int) $a['height'] ) <=> ( (int) $b['width'] * (int) $b['height'] )
+		);
+		foreach ( $sizes as $name => $size ) {
+			if ( ! empty( $size['file'] ) ) {
+				$candidates[] = array( (string) $name, $dir . '/' . wp_basename( $size['file'] ) );
+			}
+		}
+		if ( ! empty( $meta['original_image'] ) ) {
+			$candidates[] = array( 'original_image', $dir . '/' . wp_basename( $meta['original_image'] ) );
+		}
+
+		$state   = State::get( $attachment_id );
+		$backups = State::backups( $attachment_id );
+		$files   = array();
+		foreach ( $candidates as list( $name, $path ) ) {
+			$key = self::key_for( $path );
+			if ( null === $key ) {
+				continue;
+			}
+			if ( isset( $files[ $key ] ) ) {
+				$files[ $key ]['size_names'][] = $name;
+				continue;
+			}
+			$files[ $key ] = self::describe( $key, $name, $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null );
+		}
+		return $files;
+	}
+
+	/**
+	 * Absolute path for a file key, or null when it would leave the uploads
+	 * directory.
+	 *
+	 * @param string $key File key.
+	 */
+	public static function path_for( string $key ): ?string {
+		$path = self::uploads_base() . '/' . ltrim( $key, '/' );
+		return self::key_for( $path ) === $key ? $path : null;
+	}
+
+	/**
+	 * Path relative to the uploads base directory, or null when the path is
+	 * outside it (after resolving symlinks and `..`).
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function key_for( string $path ): ?string {
+		$base = self::uploads_base();
+		$real = realpath( $path );
+		if ( false === $real ) {
+			// Missing file: resolve its directory instead.
+			$dir  = realpath( dirname( $path ) );
+			$real = false === $dir ? false : $dir . '/' . wp_basename( $path );
+		}
+		if ( false === $real ) {
+			return null;
+		}
+		$real = wp_normalize_path( $real );
+		if ( 0 !== strpos( $real, $base . '/' ) ) {
+			return null;
+		}
+		return substr( $real, strlen( $base ) + 1 );
+	}
+
+	/**
+	 * Builds a file record.
+	 *
+	 * @param string                    $key       File key.
+	 * @param string                    $name      First size name.
+	 * @param string                    $path      Absolute path.
+	 * @param array<string, mixed>|null $optimized Record from State, if optimized.
+	 * @param array<string, mixed>|null $backup    Backup manifest entry, if any.
+	 * @return array<string, mixed>
+	 */
+	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $backup ): array {
+		$file = array(
+			'key'         => $key,
+			'size_names'  => array( $name ),
+			'path'        => $path,
+			'mime'        => '',
+			'bytes'       => 0,
+			'width'       => 0,
+			'height'      => 0,
+			'fingerprint' => '',
+			'optimized'   => $optimized,
+			'backup'      => $backup,
+			'eligible'    => false,
+			'reason'      => null,
+		);
+
+		if ( ! is_file( $path ) ) {
+			$file['reason'] = 'missing';
+			return $file;
+		}
+
+		$size                = wp_getimagesize( $path );
+		$file['mime']        = (string) wp_get_image_mime( $path );
+		$file['bytes']       = (int) filesize( $path );
+		$file['width']       = (int) ( $size[0] ?? 0 );
+		$file['height']      = (int) ( $size[1] ?? 0 );
+		$file['fingerprint'] = (string) sha1_file( $path );
+		$file['reason']      = self::ineligible_reason( $file );
+		$file['eligible']    = null === $file['reason'];
+		return $file;
+	}
+
+	/**
+	 * Why a present file can't be optimized now, or null.
+	 *
+	 * @param array<string, mixed> $file File record.
+	 */
+	private static function ineligible_reason( array $file ): ?string {
+		if ( ! Support::is_supported_mime( $file['mime'] ) ) {
+			return 'unsupported-format';
+		}
+		if ( Support::is_animated( $file['path'], $file['mime'] ) ) {
+			return 'animated';
+		}
+		// Re-optimization starts from the backup, so the limits apply to it.
+		$bytes = $file['backup'] ? (int) $file['backup']['bytes'] : $file['bytes'];
+		$limit = Support::limit_reason( $bytes, $file['width'], $file['height'] );
+		if ( $limit ) {
+			return $limit;
+		}
+		if ( $file['optimized'] && ! $file['backup'] ) {
+			return 'no-backup'; // S7: already optimized and no original kept.
+		}
+		return null;
+	}
+
+	/**
+	 * Resolved uploads base directory.
+	 */
+	private static function uploads_base(): string {
+		$base = wp_get_upload_dir()['basedir'];
+		$real = realpath( $base );
+		return wp_normalize_path( false === $real ? $base : $real );
+	}
+}
