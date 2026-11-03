@@ -125,7 +125,8 @@ final class Settings {
 
 	/**
 	 * Recursively merges associative arrays. Lists (whitelists) are replaced,
-	 * not merged.
+	 * not merged. A non-array where the base holds an array is ignored, so a
+	 * malformed payload can't change a section's shape.
 	 *
 	 * @param array<string, mixed> $base     Base values.
 	 * @param array<string, mixed> $override Overrides.
@@ -133,7 +134,7 @@ final class Settings {
 	 */
 	private static function merge( array $base, array $override ): array {
 		foreach ( $override as $key => $value ) {
-			if ( ! array_key_exists( $key, $base ) ) {
+			if ( ! array_key_exists( $key, $base ) || ( is_array( $base[ $key ] ) && ! is_array( $value ) ) ) {
 				continue;
 			}
 			if ( is_array( $value ) && is_array( $base[ $key ] ) && array_values( $base[ $key ] ) !== $base[ $key ] ) {

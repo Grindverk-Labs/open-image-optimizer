@@ -33,6 +33,35 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertContains( 'xmp:mwg-rs:Regions', $s['metadata']['embedded'] );
 	}
 
+	/**
+	 * @dataProvider malformed_sections
+	 *
+	 * @param array<string, mixed> $changes Payload with a wrongly shaped section.
+	 */
+	public function test_update_ignores_malformed_sections( array $changes ): void {
+		$s = Settings::update( $changes );
+
+		$this->assertSame( Settings::defaults()[ key( $changes ) ], $s[ key( $changes ) ] );
+		$this->assertIsArray( get_option( Settings::OPTION )[ key( $changes ) ] );
+	}
+
+	/**
+	 * @return array<string, array<int, array<string, mixed>>>
+	 */
+	public function malformed_sections(): array {
+		return array(
+			'string section' => array( array( 'quality' => 'abc' ) ),
+			'number section' => array( array( 'metadata' => 5 ) ),
+			'null section'   => array( array( 'uninstall' => null ) ),
+		);
+	}
+
+	public function test_update_ignores_malformed_list(): void {
+		$s = Settings::update( array( 'metadata' => array( 'embedded' => null ) ) );
+
+		$this->assertSame( Settings::defaults()['metadata']['embedded'], $s['metadata']['embedded'] );
+	}
+
 	public function test_js_test_whitelist_matches_defaults(): void {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture file.
 		$js = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/default-embedded.json' ), true );
