@@ -23,11 +23,11 @@ worker.addEventListener( 'message', ( { data } ) => {
 } );
 worker.addEventListener( 'error', ( e ) => console.error( 'worker error', e ) );
 
-const run = ( id, mime, source, options ) =>
+const run = ( id, source, options ) =>
 	new Promise( ( resolve ) => {
 		pending.set( id, resolve );
 		worker.postMessage(
-			{ type: 'optimize', id, mime, source, options, codecBase },
+			{ type: 'optimize', id, source, options, codecBase },
 			[ source ]
 		);
 	} );
@@ -52,18 +52,17 @@ const process = async ( files ) => {
 		cells[ 1 ].textContent = file.type;
 		cells[ 2 ].textContent = file.size.toLocaleString();
 		cells[ 7 ].textContent = 'working…';
-		const options = {
-			quality: file.type === 'image/webp' ? 80 : 82,
-			lossy,
-		};
-		const reply = await run(
-			++id,
-			file.type,
-			await file.arrayBuffer(),
-			options
-		);
-		if ( reply.type === 'error' ) {
-			cells[ 7 ].textContent = `error: ${ reply.message }`;
+		const reply = await run( ++id, await file.arrayBuffer(), {
+			pngLossy: lossy,
+		} );
+		cells[ 6 ].textContent = Math.round( reply.elapsedMs || 0 );
+		if ( reply.outcome !== 'optimized' ) {
+			cells[ 3 ].textContent = reply.outputBytes
+				? reply.outputBytes.toLocaleString()
+				: '';
+			cells[ 7 ].textContent = `${ reply.outcome }: ${ reply.reason }${
+				reply.detail ? ` (${ reply.detail })` : ''
+			}`;
 			continue;
 		}
 		const out = new Blob( [ reply.output ], { type: file.type } );
@@ -75,8 +74,7 @@ const process = async ( files ) => {
 		cells[ 4 ].textContent = `${ ( 100 * ( 1 - out.size / file.size ) ).toFixed( 1 ) }%`;
 		cells[ 5 ].textContent =
 			before === after ? after : `${ before } → ${ after } MISMATCH`;
-		cells[ 6 ].textContent = Math.round( reply.elapsedMs );
-		cells[ 7 ].textContent = 'ok';
+		cells[ 7 ].textContent = 'optimized';
 	}
 	window.ooSpikeDone = true;
 };
@@ -92,6 +90,7 @@ document
 			fixtures.map( async ( url ) => {
 				const blob = await ( await fetch( url ) ).blob();
 				const type = {
+					gif: 'image/gif',
 					jpg: 'image/jpeg',
 					png: 'image/png',
 					webp: 'image/webp',

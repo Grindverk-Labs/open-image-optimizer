@@ -9,17 +9,8 @@ const path = require( 'path' );
 const CopyPlugin = require( 'copy-webpack-plugin' );
 const defaultConfig = require( '@wordpress/scripts/config/webpack.config.js' );
 
-const codecWasm = {
-	'mozjpeg_dec.wasm': '@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm',
-	'mozjpeg_enc.wasm': '@jsquash/jpeg/codec/enc/mozjpeg_enc.wasm',
-	'webp_dec.wasm': '@jsquash/webp/codec/dec/webp_dec.wasm',
-	'webp_enc.wasm': '@jsquash/webp/codec/enc/webp_enc.wasm',
-	'webp_enc_simd.wasm': '@jsquash/webp/codec/enc/webp_enc_simd.wasm',
-	'squoosh_png_bg.wasm': '@jsquash/png/codec/pkg/squoosh_png_bg.wasm',
-	'squoosh_oxipng_bg.wasm': '@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm',
-	'libimagequant_wasm_bg.wasm':
-		'libimagequant-wasm/wasm/libimagequant_wasm_bg.wasm',
-};
+// Logical codec file name → npm path. Shared with the Node test loader.
+const codecWasm = require( './src/codecs/manifest.json' );
 
 // The codec glue references its .wasm via new URL( ..., import.meta.url ).
 // We always pass a precompiled module, so don't let webpack emit copies.
@@ -28,7 +19,6 @@ const codecGlueRule = {
 	include: [
 		path.dirname( require.resolve( '@jsquash/jpeg/package.json' ) ),
 		path.dirname( require.resolve( '@jsquash/webp/package.json' ) ),
-		path.dirname( require.resolve( '@jsquash/png/package.json' ) ),
 		path.dirname( require.resolve( '@jsquash/oxipng/package.json' ) ),
 		path.dirname(
 			require.resolve( 'libimagequant-wasm/wasm/libimagequant_wasm.js' )

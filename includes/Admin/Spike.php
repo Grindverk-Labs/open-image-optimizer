@@ -33,8 +33,8 @@ final class Spike {
 							'window.openOptimizerWorker = ' . wp_json_encode(
 								Assets::worker_config() + array(
 									'fixtures' => array_map(
-										static fn( $f ) => OPEN_OPTIMIZER_URL . 'tests/fixtures/' . basename( $f ),
-										glob( OPEN_OPTIMIZER_DIR . 'tests/fixtures/*.{jpg,png,webp}', GLOB_BRACE ) ? glob( OPEN_OPTIMIZER_DIR . 'tests/fixtures/*.{jpg,png,webp}', GLOB_BRACE ) : array()
+										static fn( $f ) => OPEN_OPTIMIZER_URL . substr( $f, strlen( OPEN_OPTIMIZER_DIR ) ),
+										(array) glob( OPEN_OPTIMIZER_DIR . 'tests/fixtures/{,gen/}*.{jpg,png,webp,gif}', GLOB_BRACE )
 									),
 								)
 							) . ';',
