@@ -30,11 +30,11 @@ Source: `/Users/Shared/work/tuts/ai-ex/images`, run through the temporary spike 
 
 Savings will drop a little once metadata is reinserted.
 
-## Decisions (proposed defaults — please review)
+## Decisions (approved 2026-11-02)
 
 | # | Case | Proposal | Alternative |
 |---|---|---|---|
-| D1 | Ultra HDR gain map | **Keep it.** Re-encode the main image only, append the original gain-map bytes unchanged, keep the `hdrgm:` XMP, and rebuild MPF with corrected offsets. If any step fails, drop the gain map and its MPF/XMP and log "HDR gain map removed". | Always drop it and log. |
+| D1 | Ultra HDR gain map | **Keep it. Required:** WP 7.1's browser pipeline keeps gain maps in every sub-size (see `upload-baseline.md`). Re-encode the main image only, append the original gain-map bytes unchanged, keep the `hdrgm:` XMP, and rebuild MPF with corrected offsets. If any step fails, drop the gain map and its MPF/XMP and log "HDR gain map removed". | Always drop it and log. |
 | D2 | C2PA / JUMBF credentials | **Drop and log** "content credentials removed (invalidated by re-encoding)", in every mode. Keeping a manifest that no longer matches makes verifiers show the image as tampered. | Keep in "preserve all" mode. |
 | D3 | CMYK / YCCK JPEG | **Skip and log** ("CMYK JPEG not supported"). The decoder outputs RGB, so its CMYK ICC profile would then be wrong. | Convert to sRGB (that changes color and breaks "preserve format"). |
 | D4 | Lossless WebP (VP8L) source | **Stays lossless** (re-encode losslessly at a higher effort setting). Lossy WebP gets the WebP quality setting. Same reasoning as PNG being lossless by default. | Use the quality setting for all WebP. |

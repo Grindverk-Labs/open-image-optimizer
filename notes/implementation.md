@@ -42,7 +42,9 @@ includes/
   Media/FileSet.php              resolves original_image, the -scaled file, and every size in metadata → absolute paths + fingerprints
   Queue/Repository.php           tables {prefix}oo_jobs, {prefix}oo_job_items
   Queue/QueueService.php         enqueue, claim (leases), heartbeat, complete, retry-once, pause/resume/cancel, takeover
-  Queue/UploadHook.php           wp_generate_attachment_metadata (late priority) → enqueue a priority-1 job when auto mode is on and setup is complete
+  Queue/UploadHook.php           wp_generate_attachment_metadata (late priority, both 'create' and 'update' contexts) → enqueue a
+                                 priority-1 job when auto mode is on and setup is complete. Handles WP 7.1's browser pipeline
+                                 (empty sizes at create, sub-sizes arrive via /sideload, then /finalize); see notes/upload-baseline.md
   Regenerate/Regenerator.php     wp_get_missing_image_subsizes + wp_update_image_subsizes; image_make_intermediate_size
                                  captures new files; logs failed sizes and continues
   Backup/BackupStore.php         byte-copy before first replace, restore all, purge item/all, usage total, delete_attachment cleanup
