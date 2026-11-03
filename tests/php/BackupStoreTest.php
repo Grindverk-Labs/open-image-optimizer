@@ -243,4 +243,24 @@ class BackupStoreTest extends WP_UnitTestCase {
 		BackupStore::purge( $id );
 		$this->assertSame( 0, BackupStore::usage() );
 	}
+
+	public function test_concurrent_first_requests_agree_on_the_directory_name(): void {
+		global $wpdb;
+		delete_option( BackupStore::SUFFIX_OPTION );
+		$this->assertFalse( get_option( BackupStore::SUFFIX_OPTION ) ); // Cached as missing.
+
+		// Another request saved its name after this one looked.
+		$winner = str_repeat( 'a', 24 );
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates another request.
+			$wpdb->options,
+			array(
+				'option_name'  => BackupStore::SUFFIX_OPTION,
+				'option_value' => $winner,
+				'autoload'     => 'off',
+			)
+		);
+
+		$this->assertSame( $winner, BackupStore::suffix() );
+		$this->assertStringEndsWith( '-' . $winner, BackupStore::dir() );
+	}
 }

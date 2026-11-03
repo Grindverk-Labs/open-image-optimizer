@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Replace\Replacer;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
@@ -400,28 +401,52 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertFalse( JobRepository::finish_job( $job['id'], 'cancelled' ) );
 	}
 
-	public function test_concurrent_starts_leave_one_job(): void {
-		$id    = $this->upload( 'photo.jpg' );
-		$files = array_values( FileSet::for_attachment( $id ) );
-		$other = 0;
-		// Another request creates its job after our busy check passed.
-		add_filter(
-			'get_post_metadata',
-			function ( $value, $object_id, $key ) use ( $id, $files, &$other ) {
-				if ( $object_id === $id && State::META === $key && ! $other ) {
-					$other = JobRepository::create( 'manual', 2, $this->author, array(), $id, $files );
-				}
-				return $value;
-			},
-			10,
-			3
-		);
+	/**
+	 * Holds an attachment's lock from a second database connection, as
+	 * another request would.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function hold_lock( int $id ): \wpdb {
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$this->assertSame( '1', $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', Lock::name( $id ) ) ) );
+		add_filter( 'open_optimizer_lock_timeout', '__return_zero' );
+		return $other;
+	}
 
-		$result = JobService::start( $id, $this->author );
+	public function test_start_record_and_cancel_wait_for_the_attachment_lock(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$item = (array) JobRepository::item( $job['items'][0]['id'] );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 409, $result->get_error_data()['status'] );
-		$this->assertSame( array( $other ), JobRepository::active_job_ids( $id ) );
+		$other = $this->hold_lock( $id );
+		$this->assertSame( 'open_optimizer_locked', JobService::start( $id, $this->author )->get_error_code() );
+		$this->assertSame( 'open_optimizer_locked', JobService::record( $item, array( 'outcome' => 'skipped' ), null )->get_error_code() );
+		$this->assertSame( 'open_optimizer_locked', JobService::cancel( $job['id'] )->get_error_code() );
+		$this->assertSame( 'running', JobRepository::job( $job['id'] )['status'] );
+
+		$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
+		$other->close();
+		$this->assertNull( JobService::cancel( $job['id'] ) );
+		$this->assertSame( 'cancelled', JobRepository::job( $job['id'] )['status'] );
+	}
+
+	public function test_a_result_after_cancel_changes_nothing(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$item = (array) JobRepository::item( $job['items'][0]['id'] );
+		$path = (string) FileSet::path_for( $item['file_key'] );
+		$sha1 = sha1_file( $path );
+		$this->assertNull( JobService::authorize( $item, $item['lease_token'] ) );
+
+		// The cancel lands after authorization, before the result is recorded.
+		JobService::cancel( $job['id'] );
+		$result = JobService::record( $item, array( 'outcome' => 'optimized' ), $this->optimized_copy( $path ) );
+
+		$this->assertSame( 'open_optimizer_not_active', $result->get_error_code() );
+		$this->assertSame( $sha1, sha1_file( $path ) );
+		$this->assertSame( 'cancelled', JobRepository::item( $item['id'] )['status'] );
+		$this->assertCount( 1, Logger::for_attachment( $id ) );
 	}
 
 	public function test_missing_files_are_not_retried(): void {

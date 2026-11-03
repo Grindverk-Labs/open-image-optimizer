@@ -258,7 +258,10 @@ final class MediaController {
 		}
 
 		$result = JobService::record( $item, $report, $upload );
-		$job    = (array) JobRepository::job( $item['job_id'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$job = (array) JobRepository::job( $item['job_id'] );
 		return new WP_REST_Response(
 			array(
 				'item'      => $result,
@@ -271,10 +274,14 @@ final class MediaController {
 	 * POST /jobs/{id}/cancel.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
 	 */
-	public function cancel_job( WP_REST_Request $request ): WP_REST_Response {
-		$id = (int) $request['id'];
-		JobService::cancel( $id );
+	public function cancel_job( WP_REST_Request $request ) {
+		$id    = (int) $request['id'];
+		$error = JobService::cancel( $id );
+		if ( $error ) {
+			return $error;
+		}
 		return new WP_REST_Response( array( 'status' => JobRepository::job( $id )['status'] ?? 'cancelled' ) );
 	}
 

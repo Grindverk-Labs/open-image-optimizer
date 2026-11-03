@@ -65,13 +65,9 @@ final class BackupStore {
 				$dir .= '/site-' . get_current_blog_id();
 			}
 		} else {
-			$suffix = get_option( self::SUFFIX_OPTION );
-			if ( ! is_string( $suffix ) || ! preg_match( '/^[a-z0-9]{24}$/', $suffix ) ) {
-				$suffix = strtolower( wp_generate_password( 24, false ) );
-				update_option( self::SUFFIX_OPTION, $suffix, false );
-			}
-			$base = wp_get_upload_dir()['basedir'];
-			$dir  = ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . $suffix;
+			$suffix = self::suffix();
+			$base   = wp_get_upload_dir()['basedir'];
+			$dir    = ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . $suffix;
 		}
 
 		/**
@@ -81,6 +77,32 @@ final class BackupStore {
 		 * @param string $dir Absolute path, no trailing slash.
 		 */
 		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', $dir ) ) );
+	}
+
+	/**
+	 * The random part of the default directory name, created once per site.
+	 * Concurrent first requests must agree on it, so it is inserted only if
+	 * absent and then read back: whichever insert landed first wins.
+	 */
+	public static function suffix(): string {
+		global $wpdb;
+		$valid  = static fn( $value ): bool => is_string( $value ) && 1 === preg_match( '/^[a-z0-9]{24}$/', $value );
+		$suffix = get_option( self::SUFFIX_OPTION );
+		if ( $valid( $suffix ) ) {
+			return $suffix;
+		}
+		$candidate = strtolower( wp_generate_password( 24, false ) );
+		// add_option() overwrites on a duplicate key; INSERT IGNORE keeps the first value.
+		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::SUFFIX_OPTION, $candidate ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic first write; caches are cleared below.
+		wp_cache_delete( self::SUFFIX_OPTION, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		$suffix = get_option( self::SUFFIX_OPTION );
+		if ( ! $valid( $suffix ) ) {
+			// A damaged stored value: replace it.
+			update_option( self::SUFFIX_OPTION, $candidate, false );
+			$suffix = $candidate;
+		}
+		return $suffix;
 	}
 
 	/**

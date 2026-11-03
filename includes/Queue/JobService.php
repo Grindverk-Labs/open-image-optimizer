@@ -68,6 +68,19 @@ final class JobService {
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
+		// The busy check and the insert must not interleave with another start.
+		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy ) );
+	}
+
+	/**
+	 * Creates the job; runs under the attachment's lock.
+	 *
+	 * @param int  $attachment_id Attachment ID.
+	 * @param int  $user_id       Owner.
+	 * @param bool $png_lossy     Use lossy PNG.
+	 * @return array<string, mixed>|WP_Error
+	 */
+	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy ) {
 		$active = JobRepository::active_job_for( $attachment_id );
 		if ( $active ) {
 			$owner = get_userdata( $active['owner_id'] );
@@ -91,14 +104,6 @@ final class JobService {
 		}
 
 		$job_id = JobRepository::create( 'manual', 2, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files );
-
-		// Another request may have started a job between the check above and
-		// the insert; the oldest job wins.
-		$active = JobRepository::active_job_ids( $attachment_id );
-		if ( ( $active[0] ?? $job_id ) !== $job_id ) {
-			JobRepository::delete_job( $job_id );
-			return self::start( $attachment_id, $user_id, $png_lossy );
-		}
 		State::set_last_job( $attachment_id, $job_id );
 
 		/**
@@ -163,10 +168,33 @@ final class JobService {
 	 * @param array<string, mixed> $item   Job item (already authorized).
 	 * @param array<string, mixed> $report Worker result, without the bytes.
 	 * @param string|null          $upload Path of the optimized file, if any.
-	 * @return array<string, mixed> The item's result.
+	 * @return array<string, mixed>|WP_Error The item's result, or 409 when the item closed meanwhile.
 	 */
-	public static function record( array $item, array $report, ?string $upload ): array {
-		$job    = (array) JobRepository::job( (int) $item['job_id'] );
+	public static function record( array $item, array $report, ?string $upload ) {
+		// A cancel must not slip in between the active check and the file write.
+		return Lock::with(
+			(int) $item['attachment_id'],
+			static function () use ( $item, $report, $upload ) {
+				$item = (array) JobRepository::item( (int) $item['id'] );
+				$job  = JobRepository::job( (int) $item['job_id'] );
+				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $item['status'] ) {
+					return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
+				}
+				return self::record_locked( $item, $job, $report, $upload );
+			}
+		);
+	}
+
+	/**
+	 * Records a result; runs under the attachment's lock.
+	 *
+	 * @param array<string, mixed> $item   Fresh item row.
+	 * @param array<string, mixed> $job    Its active job.
+	 * @param array<string, mixed> $report Worker result.
+	 * @param string|null          $upload Optimized file, if any.
+	 * @return array<string, mixed>
+	 */
+	private static function record_locked( array $item, array $job, array $report, ?string $upload ): array {
 		$result = self::clean_report( $report );
 
 		if ( 'optimized' === $result['outcome'] ) {
@@ -226,14 +254,25 @@ final class JobService {
 	 * Cancels a job's remaining items and finishes it.
 	 *
 	 * @param int $job_id Job ID.
+	 * @return WP_Error|null Error when the attachment's lock wasn't acquired.
 	 */
-	public static function cancel( int $job_id ): void {
-		$job = JobRepository::job( $job_id );
-		if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) ) {
-			return;
+	public static function cancel( int $job_id ): ?WP_Error {
+		$items = JobRepository::items( $job_id );
+		if ( ! $items ) {
+			return null;
 		}
-		JobRepository::cancel_items( $job_id );
-		self::finish( $job_id, 'cancelled' );
+		$done = Lock::with(
+			(int) $items[0]['attachment_id'],
+			static function () use ( $job_id ): bool {
+				$job = JobRepository::job( $job_id );
+				if ( $job && in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) ) {
+					JobRepository::cancel_items( $job_id );
+					self::finish( $job_id, 'cancelled' );
+				}
+				return true;
+			}
+		);
+		return is_wp_error( $done ) ? $done : null;
 	}
 
 	/**

@@ -181,17 +181,6 @@ final class JobRepository {
 	}
 
 	/**
-	 * Deletes a job and its items.
-	 *
-	 * @param int $job_id Job ID.
-	 */
-	public static function delete_job( int $job_id ): void {
-		global $wpdb;
-		$wpdb->delete( self::table( 'oo_job_items' ), array( 'job_id' => $job_id ) );
-		$wpdb->delete( self::table( 'oo_jobs' ), array( 'id' => $job_id ) );
-	}
-
-	/**
 	 * Marks a job's unfinished items cancelled.
 	 *
 	 * @param int $job_id Job ID.
