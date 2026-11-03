@@ -1,0 +1,44 @@
+## Git Commits
+- Do not add "Co-Authored-By" lines or any AI attribution to git commit messages.
+
+## Approach
+- Read existing files before writing. Don't re-read unless changed.
+- Thorough in reasoning, concise in output.
+- Skip files over 100KB unless required.
+- No sycophantic openers or closing fluff.
+- No emojis or em-dashes, in replies or in code, comments and user-facing strings.
+- Do not guess APIs, versions, flags, commit SHAs, or package names. Verify by reading code or docs before asserting.
+
+## Environment
+- PHP, wp-cli, composer and mysql come from Local: run `source ../../../../.envrc` first. System PHP is broken.
+- Node: `export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use` (.nvmrc). Don't pipe `nvm use`.
+- Build before e2e: `npm run build`.
+
+## Checks (run all before committing)
+- `composer test` and `WP_MULTISITE=1 composer test`, `composer lint`, `composer phpstan`
+- `npm test`, `npx wp-scripts lint-js src tests`
+- `npx playwright test` (needs the .envrc shell, since e2e calls wp-cli)
+- Opt-in: set `OO_SAMPLE_IMAGES` to run the real-photo suites.
+
+## Constraints
+- Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;
+  the one exception is the Site Health loopback probe to the site itself.
+- Never convert formats; output must be smaller with identical dimensions.
+- PHP 8.0 compatible (no array_is_list, etc.). WordPress Coding Standards, PHPStan level 6.
+- Browser APIs: Baseline Widely Available only.
+- Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in docs/hooks.md.
+
+## Workflow
+- Each stage has a plan in notes/stage-N.md; decisions are approved before implementing.
+- One commit per plan step on a feature branch; push after each. Record deviations in the
+  plan's Outcome section.
+- notes/design-notes.md and notes/notes.md are private (gitignored).
+- Never commit user sample photos (they contain GPS).
+
+## Testing notes
+- PHPUnit runs against the live site's wp-content/uploads; tests must delete only what they
+  create (see tests/php/UploadsFixtures.php). Plugin tables are temporary per test:
+  call Installer::install() in set_up.
+- E2E creates real attachments; clean up with cleanUpAfterAll() (tests/e2e/media-helpers.mjs).
+- The dev site is served by nginx, so .htaccess guards don't apply; backup protection relies
+  on a deny rule in the server config.
