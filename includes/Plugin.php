@@ -11,6 +11,8 @@ use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Rest\FileResponse;
+use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\SettingsController;
 
 defined( 'ABSPATH' ) || exit;
@@ -33,8 +35,10 @@ final class Plugin {
 			'rest_api_init',
 			static function (): void {
 				( new SettingsController() )->register_routes();
+				( new MediaController() )->register_routes();
 			}
 		);
+		FileResponse::register();
 
 		if ( is_admin() ) {
 			Setup::register();
