@@ -1,0 +1,38 @@
+# ignore node dependency directories
+node_modules/
+
+# lock files
+package-lock.json
+
+# server files:
+sitemap.xml
+sitemap.xml.gz
+
+#WPengine sync files?
+COMMIT_EDITMSG
+FETCH_HEAD
+HEAD
+ORIG_HEAD
+config
+description
+hooks/*
+index
+info/
+logs/
+objects/
+packed-refs
+refs/
+
+# OS generated files #
+######################
+.DS_Store
+ehthumbs.db
+Icon?
+Thumbs.db
+.idea/
+
+# ignore log files and databases
+*.log
+*.sql
+*.sqlite
+
