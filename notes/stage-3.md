@@ -227,3 +227,20 @@ Test counts: PHPUnit 61, Vitest 108 (+8 opt-in), Playwright 42 (+6 opt-in: sampl
 
 Opt-in: `OO_SAMPLE_IMAGES=/Users/Shared/work/tuts/ai-ex/images npx playwright test compare` runs two Pixel Ultra
 HDR photos through both pipelines; every file that had a gain map still has one after replacement.
+
+### Code review fixes (2026-11-03)
+
+- A job finishes once: `JobRepository::finish_job()` moves it out of `queued`/`running` with a conditional
+  update, and only the winner logs and fires hooks.
+- Concurrent starts: after inserting, the oldest active job for the attachment wins; a newer one is deleted and
+  the request gets 409.
+- A backup file without a manifest entry is adopted, never overwritten.
+- Source errors: 404 posts `failed` (`missing` or `backup-missing`, no retry) and the run continues; 409 stops
+  quietly; 401/403 stop resumably; 5xx and network errors are retried once.
+- Upload limits: jobs carry `maxUploadBytes` (`wp_max_upload_size()`); larger results are skipped as
+  `upload-too-large` without uploading, and PHP's `UPLOAD_ERR_INI_SIZE`/`FORM_SIZE` map to the same reason.
+- `FileSet::file()` describes and hashes one file, for the source and result endpoints.
+- Restore only overwrites files still the size this plugin wrote; others are reported as `skipped`.
+- Purge subtracts recorded backup bytes even when the file is already gone.
+- The edit-screen meta box no longer builds the status twice; JPEGs skip the animation read.
+

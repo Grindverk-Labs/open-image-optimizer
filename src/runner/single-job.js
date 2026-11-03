@@ -12,6 +12,18 @@ import { browserSupport } from './support';
 
 const BASE = '/open-optimizer/v1';
 
+/** Room left in the upload limit for the other multipart fields. */
+const UPLOAD_OVERHEAD = 64 * 1024;
+
+/** Returned by runItem when the server closed the item (job cancelled elsewhere). */
+const CLOSED = Symbol( 'closed' );
+
+/**
+ * @param {Object} error Rejection from apiFetch or restApi.source.
+ * @return {number|undefined} HTTP status, if the server answered.
+ */
+const statusOf = ( error ) => error?.status ?? error?.data?.status;
+
 /**
  * REST calls used by the runner.
  */
@@ -112,7 +124,11 @@ export async function runJob(
 			api,
 			support,
 			prepared: prepared.get( item.id ),
+			maxUploadBytes: job.maxUploadBytes,
 		} );
+		if ( last === CLOSED ) {
+			return { status: 'stopped', results, jobStatus };
+		}
 		results.push( last );
 		jobStatus = last.jobStatus;
 		onProgress( { done: ++done, total, last } );
@@ -127,15 +143,20 @@ export async function runJob(
  * Processes one item until the server records a final status.
  *
  * @param {Object} item
- * @param {Object} options         Worker options.
+ * @param {Object} options               Worker options.
  * @param {Object} deps
- * @param {Object} deps.worker     From createWorkerClient().
- * @param {Object} deps.api        REST calls.
- * @param {Object} deps.support    browserSupport() result.
- * @param {Object} [deps.prepared] { report, file } to post instead of optimizing.
- * @return {Promise<Object>} Final item result with fileKey and jobStatus.
+ * @param {Object} deps.worker           From createWorkerClient().
+ * @param {Object} deps.api              REST calls.
+ * @param {Object} deps.support          browserSupport() result.
+ * @param {Object} [deps.prepared]       { report, file } to post instead of optimizing.
+ * @param {number} [deps.maxUploadBytes] Largest file the server accepts.
+ * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
  */
-async function runItem( item, options, { worker, api, support, prepared } ) {
+async function runItem(
+	item,
+	options,
+	{ worker, api, support, prepared, maxUploadBytes }
+) {
 	// The server re-queues a failed item once, so at most two rounds.
 	for ( let round = 0; ; round++ ) {
 		let report;
@@ -149,25 +170,69 @@ async function runItem( item, options, { worker, api, support, prepared } ) {
 				detail: support.missing.join( ', ' ),
 			};
 		} else {
-			const source = await withRetry( () => api.source( item.id ) );
+			let source;
 			try {
-				( { report, file } = splitResult(
-					await worker.optimize( source, options )
-				) );
+				source = await withRetry( () => api.source( item.id ) );
 			} catch ( error ) {
+				// 404: the file or its backup is gone; record that and go on.
+				// 409: the item was closed elsewhere. Anything else (signed
+				// out, network down) stops the run, which stays resumable.
+				if ( statusOf( error ) === 409 ) {
+					return CLOSED;
+				}
+				if ( statusOf( error ) !== 404 ) {
+					throw error;
+				}
 				report = {
 					outcome: 'failed',
-					reason: 'worker-error',
-					detail: String( error?.message || error ),
+					reason:
+						error.code === 'open_optimizer_backup_missing'
+							? 'backup-missing'
+							: 'missing',
+					detail: error.message,
 				};
 			}
+			if ( source ) {
+				try {
+					( { report, file } = splitResult(
+						await worker.optimize( source, options )
+					) );
+				} catch ( error ) {
+					report = {
+						outcome: 'failed',
+						reason: 'worker-error',
+						detail: String( error?.message || error ),
+					};
+				}
+			}
 		}
-		const response = await api.result(
-			item.id,
-			item.leaseToken,
-			report,
-			file
-		);
+		if (
+			file &&
+			maxUploadBytes &&
+			file.size > maxUploadBytes - UPLOAD_OVERHEAD
+		) {
+			// PHP would refuse it, or drop the whole request.
+			report = {
+				...report,
+				outcome: 'skipped',
+				reason: 'upload-too-large',
+			};
+			file = null;
+		}
+		let response;
+		try {
+			response = await api.result(
+				item.id,
+				item.leaseToken,
+				report,
+				file
+			);
+		} catch ( error ) {
+			if ( statusOf( error ) === 409 ) {
+				return CLOSED;
+			}
+			throw error;
+		}
 		if ( response.item.status !== 'queued' || round > 0 ) {
 			return {
 				...response.item,
@@ -179,7 +244,7 @@ async function runItem( item, options, { worker, api, support, prepared } ) {
 }
 
 /**
- * Runs a request, retrying once on a network error (no HTTP status).
+ * Runs a request, retrying once on a network or server (5xx) error.
  *
  * @template T
  * @param {() => Promise<T>} request
@@ -189,7 +254,7 @@ async function withRetry( request ) {
 	try {
 		return await request();
 	} catch ( error ) {
-		if ( error?.status ) {
+		if ( statusOf( error ) < 500 ) {
 			throw error;
 		}
 		return request();

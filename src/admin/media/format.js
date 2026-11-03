@@ -56,6 +56,14 @@ export function reasonText( reason ) {
 			'open-optimizer'
 		),
 		missing: __( 'file is missing', 'open-optimizer' ),
+		'backup-missing': __(
+			'the backup of this file is missing',
+			'open-optimizer'
+		),
+		'upload-too-large': __(
+			'the optimized file is larger than this server accepts as an upload',
+			'open-optimizer'
+		),
 		stale: __(
 			'file changed while it was being optimized',
 			'open-optimizer'

@@ -11,7 +11,7 @@ import {
 	Spinner,
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { previewFirst } from '../../runner/single-job';
 import { createWorkerClient } from '../../runner/worker-client';
@@ -44,6 +44,7 @@ export default function OptimizationPanel( {
 	const [ progress, setProgress ] = useState( null );
 	const [ lastRun, setLastRun ] = useState( {} );
 	const [ error, setError ] = useState( null );
+	const [ warning, setWarning ] = useState( null );
 	const [ changed, setChanged ] = useState( false );
 	const [ pngLossy, setPngLossy ] = useState( false );
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
@@ -133,6 +134,7 @@ export default function OptimizationPanel( {
 	const perform = async ( name, call ) => {
 		setAction( name );
 		setError( null );
+		setWarning( null );
 		try {
 			await call();
 		} catch ( e ) {
@@ -223,6 +225,20 @@ export default function OptimizationPanel( {
 			setStatus( result.media );
 			setLastRun( {} );
 			setChanged( result.restored.length > 0 );
+			if ( result.skipped.length ) {
+				setWarning(
+					sprintf(
+						/* translators: %d: number of files. */
+						_n(
+							'%d file changed after it was optimized, so it was left as it is.',
+							'%d files changed after they were optimized, so they were left as they are.',
+							result.skipped.length,
+							'open-optimizer'
+						),
+						result.skipped.length
+					)
+				);
+			}
 			speak( __( 'Original files restored.', 'open-optimizer' ) );
 		} );
 
@@ -283,6 +299,12 @@ export default function OptimizationPanel( {
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }
+				</Notice>
+			) }
+
+			{ warning && (
+				<Notice status="warning" isDismissible={ false }>
+					{ warning }
 				</Notice>
 			) }
 

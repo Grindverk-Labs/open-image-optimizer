@@ -293,4 +293,40 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $this->as( 'administrator', 'DELETE', '/backups' )->get_data()['purged'] );
 		$this->assertSame( 0, BackupStore::usage() );
 	}
+
+	public function test_source_reports_a_missing_backup(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+		wp_delete_file( BackupStore::path( $item['fileKey'] ) );
+
+		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 'open_optimizer_backup_missing', $response->get_data()['code'] );
+	}
+
+	public function test_an_upload_php_refused_is_skipped_as_too_large(): void {
+		$id   = $this->upload_as( 'author' );
+		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+
+		$response = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode( array( 'outcome' => 'optimized' ) ),
+			),
+			array(
+				'file' => array(
+					'name'     => 'blob',
+					'tmp_name' => '',
+					'error'    => UPLOAD_ERR_INI_SIZE,
+					'size'     => 0,
+				),
+			)
+		);
+		$this->assertSame( 'skipped', $response->get_data()['item']['status'] );
+		$this->assertSame( 'upload-too-large', $response->get_data()['item']['reason'] );
+	}
 }

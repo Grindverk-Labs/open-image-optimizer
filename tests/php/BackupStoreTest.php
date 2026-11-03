@@ -70,7 +70,7 @@ class BackupStoreTest extends WP_UnitTestCase {
 			$original[ $key ] = sha1_file( $file['path'] );
 			BackupStore::backup( $id, $file );
 			file_put_contents( $file['path'], 'optimized ' . $key );
-			State::record_file( $id, $key, array( 'source_bytes' => 1 ) );
+			State::record_file( $id, $key, array( 'optimized_bytes' => filesize( $file['path'] ) ) );
 		}
 		$purged = array();
 		add_action(
@@ -199,5 +199,48 @@ class BackupStoreTest extends WP_UnitTestCase {
 		$names = array_values( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) );
 		sort( $names );
 		return $names;
+	}
+
+	public function test_an_unrecorded_backup_file_is_adopted_not_overwritten(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$target = BackupStore::path( $file['key'] );
+		wp_mkdir_p( dirname( $target ) );
+		file_put_contents( $target, 'earlier copy' );
+
+		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertSame( 'earlier copy', file_get_contents( $target ) );
+		$this->assertSame( sha1( 'earlier copy' ), State::backups( $id )[ $file['key'] ]['sha1'] );
+	}
+
+	public function test_restore_leaves_files_changed_since_optimization(): void {
+		$id    = $this->upload( 'photo.jpg' );
+		$files = FileSet::for_attachment( $id );
+		foreach ( $files as $key => $file ) {
+			BackupStore::backup( $id, $file );
+			file_put_contents( $file['path'], 'optimized' );
+			State::record_file( $id, $key, array( 'optimized_bytes' => strlen( 'optimized' ) ) );
+		}
+		$keys = array_keys( $files );
+		// WordPress regenerated one size after optimization.
+		$regenerated = $files[ $keys[1] ]['path'];
+		file_put_contents( $regenerated, 'regenerated thumbnail' );
+
+		$result = BackupStore::restore( $id );
+
+		$this->assertSame( array( $keys[1] ), $result['skipped'] );
+		$this->assertSame( 'regenerated thumbnail', file_get_contents( $regenerated ) );
+		$this->assertSame( $files[ $keys[0] ]['fingerprint'], sha1_file( $files[ $keys[0] ]['path'] ) );
+		$this->assertSame( array(), BackupStore::restore( $id )['restored'], 'Restored files are not rewritten.' );
+	}
+
+	public function test_purge_counts_backups_whose_file_is_gone(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		BackupStore::backup( $id, $file );
+		wp_delete_file( BackupStore::path( $file['key'] ) );
+
+		BackupStore::purge( $id );
+		$this->assertSame( 0, BackupStore::usage() );
 	}
 }

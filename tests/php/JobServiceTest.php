@@ -370,4 +370,77 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'exif' ), $result['metadata']['kept'] );
 		$this->assertArrayNotHasKey( 'bogus', $result );
 	}
+
+	public function test_a_job_is_finished_only_once(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$job  = $this->start( $id );
+		$done = 0;
+		add_action(
+			'open_optimizer_job_completed',
+			static function () use ( &$done ): void {
+				++$done;
+			}
+		);
+		foreach ( $job['items'] as $item ) {
+			JobService::record(
+				(array) JobRepository::item( $item['id'] ),
+				array(
+					'outcome' => 'skipped',
+					'reason'  => 'not-smaller',
+				),
+				null
+			);
+		}
+		// A cancel that arrives after the last result changes nothing.
+		JobService::cancel( $job['id'] );
+
+		$this->assertSame( 'done', JobRepository::job( $job['id'] )['status'] );
+		$this->assertSame( 1, $done );
+		$this->assertCount( 1, Logger::for_attachment( $id ) );
+		$this->assertFalse( JobRepository::finish_job( $job['id'], 'cancelled' ) );
+	}
+
+	public function test_concurrent_starts_leave_one_job(): void {
+		$id    = $this->upload( 'photo.jpg' );
+		$files = array_values( FileSet::for_attachment( $id ) );
+		$other = 0;
+		// Another request creates its job after our busy check passed.
+		add_filter(
+			'get_post_metadata',
+			function ( $value, $object_id, $key ) use ( $id, $files, &$other ) {
+				if ( $object_id === $id && State::META === $key && ! $other ) {
+					$other = JobRepository::create( 'manual', 2, $this->author, array(), $id, $files );
+				}
+				return $value;
+			},
+			10,
+			3
+		);
+
+		$result = JobService::start( $id, $this->author );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array( $other ), JobRepository::active_job_ids( $id ) );
+	}
+
+	public function test_missing_files_are_not_retried(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$job    = $this->start( $id );
+		$result = JobService::record(
+			(array) JobRepository::item( $job['items'][0]['id'] ),
+			array(
+				'outcome' => 'failed',
+				'reason'  => 'missing',
+			),
+			null
+		);
+		$this->assertSame( 'failed', $result['status'] );
+		$this->assertSame( 1, JobRepository::item( $job['items'][0]['id'] )['attempts'] );
+	}
+
+	public function test_job_payload_tells_the_browser_the_upload_limit(): void {
+		$job = $this->start( $this->upload( 'photo.jpg' ) );
+		$this->assertSame( wp_max_upload_size(), $job['maxUploadBytes'] );
+	}
 }

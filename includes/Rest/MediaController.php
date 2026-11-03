@@ -215,13 +215,14 @@ final class MediaController {
 	 */
 	public function get_source( WP_REST_Request $request ) {
 		$item = (array) JobRepository::item( (int) $request['id'] );
-		$file = FileSet::for_attachment( $item['attachment_id'] )[ $item['file_key'] ] ?? null;
+		$file = FileSet::file( $item['attachment_id'], (string) $item['file_key'], false );
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
+		// Never fall back to the current file: it may already be optimized.
 		$path = BackupStore::source_for( $file );
 		if ( ! is_readable( $path ) ) {
-			return new WP_Error( 'open_optimizer_missing', __( 'The backup of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_backup_missing', __( 'The backup of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $file['mime'] );
 	}
@@ -245,8 +246,15 @@ final class MediaController {
 		}
 		$files  = $request->get_file_params();
 		$upload = null;
-		if ( isset( $files['file']['tmp_name'], $files['file']['error'] ) && UPLOAD_ERR_OK === $files['file']['error'] && is_readable( $files['file']['tmp_name'] ) ) {
+		$status = $files['file']['error'] ?? null;
+		if ( UPLOAD_ERR_OK === $status && is_readable( (string) $files['file']['tmp_name'] ) ) {
 			$upload = (string) $files['file']['tmp_name'];
+		} elseif ( in_array( $status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
+			// PHP refused the file; don't retry what can't fit.
+			$report = array(
+				'outcome' => 'skipped',
+				'reason'  => 'upload-too-large',
+			) + $report;
 		}
 
 		$result = JobService::record( $item, $report, $upload );
@@ -416,10 +424,11 @@ final class MediaController {
 	 */
 	private static function job_payload( array $job ): array {
 		return array(
-			'id'      => $job['id'],
-			'status'  => $job['status'],
-			'options' => $job['options'],
-			'items'   => $job['items'],
+			'id'             => $job['id'],
+			'status'         => $job['status'],
+			'options'        => $job['options'],
+			'items'          => $job['items'],
+			'maxUploadBytes' => $job['maxUploadBytes'],
 		);
 	}
 

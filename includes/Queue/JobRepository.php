@@ -146,21 +146,49 @@ final class JobRepository {
 	}
 
 	/**
-	 * Sets a job's status.
+	 * IDs of an attachment's unfinished jobs, oldest first.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return int[]
+	 */
+	public static function active_job_ids( int $attachment_id ): array {
+		global $wpdb;
+		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'oo_job_items' );
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT DISTINCT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ('queued','running') ORDER BY j.id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					$attachment_id
+				)
+			)
+		);
+	}
+
+	/**
+	 * Moves a job from an active status to `$status`. Only one caller can
+	 * win when several finish the same job at once.
 	 *
 	 * @param int    $job_id Job ID.
 	 * @param string $status New status.
+	 * @return bool Whether this call changed the status.
 	 */
-	public static function set_job_status( int $job_id, string $status ): void {
+	public static function finish_job( int $job_id, string $status ): bool {
 		global $wpdb;
-		$wpdb->update(
-			self::table( 'oo_jobs' ),
-			array(
-				'status'     => $status,
-				'updated_at' => self::now(),
-			),
-			array( 'id' => $job_id )
-		);
+		$table = self::table( 'oo_jobs' );
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s WHERE id = %d AND status IN ('queued','running')", $status, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * Deletes a job and its items.
+	 *
+	 * @param int $job_id Job ID.
+	 */
+	public static function delete_job( int $job_id ): void {
+		global $wpdb;
+		$wpdb->delete( self::table( 'oo_job_items' ), array( 'job_id' => $job_id ) );
+		$wpdb->delete( self::table( 'oo_jobs' ), array( 'id' => $job_id ) );
 	}
 
 	/**

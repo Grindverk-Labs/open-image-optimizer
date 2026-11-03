@@ -34,8 +34,7 @@ final class Replacer {
 	 */
 	public static function accept( array $item, string $upload, string $settings_hash ): array {
 		$attachment_id = (int) $item['attachment_id'];
-		$files         = get_post( $attachment_id ) ? FileSet::for_attachment( $attachment_id ) : array();
-		$file          = $files[ $item['file_key'] ] ?? null;
+		$file          = get_post( $attachment_id ) ? FileSet::file( $attachment_id, (string) $item['file_key'] ) : null;
 
 		// The file must be unchanged since the job started.
 		if ( ! $file || $file['fingerprint'] !== $item['fingerprint'] ) {

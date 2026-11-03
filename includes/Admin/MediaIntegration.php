@@ -93,7 +93,7 @@ final class MediaIntegration {
 	 * @param \WP_Post $post Attachment.
 	 */
 	public static function add_meta_box( $post ): void {
-		if ( '' === self::container( $post->ID, 'metabox' ) ) {
+		if ( ! Support::is_supported( $post->ID ) || ! current_user_can( Capabilities::OPTIMIZE, $post->ID ) ) {
 			return;
 		}
 		add_meta_box(

@@ -133,12 +133,19 @@ final class BackupStore {
 			return true;
 		}
 		$target = self::path( $key );
-		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) || file_exists( $target ) ) {
+		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
-		$sha1 = (string) sha1_file( $file['path'] );
-		if ( ! Disk::replace( $file['path'], $target, $sha1 ) ) {
-			return false;
+		if ( is_file( $target ) ) {
+			// A copy without a manifest entry (the request died before saving
+			// it). Adopt it: if the original was replaced since, it is the only
+			// copy left, so it must not be overwritten.
+			$sha1 = (string) sha1_file( $target );
+		} else {
+			$sha1 = (string) sha1_file( $file['path'] );
+			if ( ! Disk::replace( $file['path'], $target, $sha1 ) ) {
+				return false;
+			}
 		}
 		$manifest[ $key ] = array(
 			'file'    => $key,
@@ -155,18 +162,40 @@ final class BackupStore {
 	 * Puts every backed-up file back. Backups are kept (S8), so the item can
 	 * be optimized again from them.
 	 *
+	 * A file is only overwritten while it is still the one this plugin wrote
+	 * (same size as recorded). Anything else, such as a size WordPress
+	 * regenerated since, is left alone and reported as skipped.
+	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array{restored: string[], failed: string[]} File keys.
+	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
 	 */
 	public static function restore( int $attachment_id ): array {
 		$result = array(
 			'restored' => array(),
 			'failed'   => array(),
+			'skipped'  => array(),
 		);
+		$state  = State::get( $attachment_id );
 		foreach ( State::backups( $attachment_id ) as $key => $entry ) {
-			$dest                                    = FileSet::path_for( (string) $key );
-			$ok                                      = null !== $dest && Disk::replace( self::path( (string) $key ), $dest, (string) $entry['sha1'] );
-			$result[ $ok ? 'restored' : 'failed' ][] = (string) $key;
+			$key  = (string) $key;
+			$dest = FileSet::path_for( $key );
+			if ( null === $dest ) {
+				$result['failed'][] = $key;
+				continue;
+			}
+			if ( is_file( $dest ) ) {
+				clearstatcache( true, $dest );
+				if ( sha1_file( $dest ) === $entry['sha1'] ) {
+					continue; // Already the original.
+				}
+				$written = $state['files'][ $key ]['optimized_bytes'] ?? null;
+				if ( null === $written || (int) filesize( $dest ) !== (int) $written ) {
+					$result['skipped'][] = $key;
+					continue;
+				}
+			}
+			$ok                                      = Disk::replace( self::path( $key ), $dest, (string) $entry['sha1'] );
+			$result[ $ok ? 'restored' : 'failed' ][] = $key;
 		}
 		if ( $result['restored'] ) {
 			Disk::update_filesizes( $attachment_id, $result['restored'] );
@@ -182,7 +211,7 @@ final class BackupStore {
 		 * Fires after an attachment's originals were restored.
 		 *
 		 * @param int                                             $attachment_id Attachment ID.
-		 * @param array{restored: string[], failed: string[]}    $result        File keys.
+		 * @param array{restored: string[], failed: string[], skipped: string[]} $result File keys.
 		 */
 		do_action( 'open_optimizer_restored', $attachment_id, $result );
 		return $result;
@@ -197,11 +226,9 @@ final class BackupStore {
 	public static function purge( int $attachment_id ): int {
 		$freed = 0;
 		foreach ( State::backups( $attachment_id ) as $key => $entry ) {
-			$path = self::path( (string) $key );
-			if ( is_file( $path ) ) {
-				wp_delete_file( $path );
-				$freed += (int) $entry['bytes'];
-			}
+			wp_delete_file( self::path( (string) $key ) );
+			// Counted even when the file was already gone, so usage stays right.
+			$freed += (int) $entry['bytes'];
 		}
 		delete_post_meta( $attachment_id, State::BACKUPS_META );
 		self::add_usage( -$freed );

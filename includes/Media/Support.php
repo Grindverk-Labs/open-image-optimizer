@@ -65,6 +65,9 @@ final class Support {
 	 * @param string $mime MIME type.
 	 */
 	public static function is_animated( string $path, string $mime ): bool {
+		if ( 'image/png' !== $mime && 'image/webp' !== $mime ) {
+			return false;
+		}
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file, header only.
 		$head = (string) file_get_contents( $path, false, null, 0, 65536 );
 		if ( 'image/png' === $mime ) {
@@ -72,13 +75,10 @@ final class Support {
 			$idat = strpos( $head, 'IDAT' );
 			return false !== $actl && ( false === $idat || $actl < $idat );
 		}
-		if ( 'image/webp' === $mime ) {
-			if ( 'VP8X' === substr( $head, 12, 4 ) && ( ord( $head[20] ?? "\0" ) & 0x02 ) ) {
-				return true;
-			}
-			return false !== strpos( $head, 'ANIM' );
+		if ( 'VP8X' === substr( $head, 12, 4 ) && ( ord( $head[20] ?? "\0" ) & 0x02 ) ) {
+			return true;
 		}
-		return false;
+		return false !== strpos( $head, 'ANIM' );
 	}
 
 	/**

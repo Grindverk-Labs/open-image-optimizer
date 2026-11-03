@@ -193,6 +193,103 @@ describe( 'runJob', () => {
 	} );
 } );
 
+const httpError = ( status, code ) =>
+	Object.assign( new Error( `HTTP ${ status }` ), { status, code } );
+
+describe( 'runJob HTTP errors', () => {
+	it( 'records a missing file or backup as failed and carries on', async () => {
+		const api = fakeApi();
+		api.source
+			.mockRejectedValueOnce( httpError( 404, 'open_optimizer_missing' ) )
+			.mockRejectedValueOnce(
+				httpError( 404, 'open_optimizer_backup_missing' )
+			);
+		const worker = optimizedWorker();
+		const run = await runJob( job( [ 'queued', 'queued', 'queued' ] ), {
+			api,
+			worker,
+			support: supported,
+		} );
+		expect( run.status ).toBe( 'finished' );
+		expect( api.posted.map( ( p ) => p.report.reason ) ).toEqual( [
+			'missing',
+			'backup-missing',
+			undefined,
+		] );
+		expect( api.posted[ 0 ].file ).toBeNull();
+		expect( worker.optimize ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'stops quietly when the item was closed elsewhere', async () => {
+		const api = fakeApi();
+		api.source.mockRejectedValueOnce( httpError( 409 ) );
+		const run = await runJob( job(), {
+			api,
+			worker: optimizedWorker(),
+			support: supported,
+		} );
+		expect( run.status ).toBe( 'stopped' );
+		expect( api.posted ).toHaveLength( 0 );
+
+		const closed = fakeApi();
+		closed.result.mockRejectedValueOnce( {
+			code: 'open_optimizer_not_active',
+			data: { status: 409 },
+		} );
+		const second = await runJob( job(), {
+			api: closed,
+			worker: optimizedWorker(),
+			support: supported,
+		} );
+		expect( second.status ).toBe( 'stopped' );
+		expect( closed.result ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'stops resumably when signed out, and retries a server error once', async () => {
+		const api = fakeApi();
+		api.source.mockRejectedValueOnce( httpError( 401 ) );
+		await expect(
+			runJob( job(), {
+				api,
+				worker: optimizedWorker(),
+				support: supported,
+			} )
+		).rejects.toThrow( 'HTTP 401' );
+		expect( api.source ).toHaveBeenCalledTimes( 1 );
+		expect( api.posted ).toHaveLength( 0 );
+
+		const flaky = fakeApi();
+		flaky.source.mockRejectedValueOnce( httpError( 502 ) );
+		await runJob( job( [ 'queued' ] ), {
+			api: flaky,
+			worker: optimizedWorker(),
+			support: supported,
+		} );
+		expect( flaky.source ).toHaveBeenCalledTimes( 2 );
+		expect( flaky.posted[ 0 ].report.outcome ).toBe( 'optimized' );
+	} );
+
+	it( 'does not upload a result over the server limit', async () => {
+		const api = fakeApi();
+		const big = {
+			optimize: vi.fn( async () => ( {
+				outcome: 'optimized',
+				mime: 'image/jpeg',
+				output: new ArrayBuffer( 70 * 1024 ),
+			} ) ),
+		};
+		await runJob(
+			{ ...job( [ 'queued' ] ), maxUploadBytes: 100 * 1024 },
+			{ api, worker: big, support: supported }
+		);
+		expect( api.posted[ 0 ].file ).toBeNull();
+		expect( api.posted[ 0 ].report ).toMatchObject( {
+			outcome: 'skipped',
+			reason: 'upload-too-large',
+		} );
+	} );
+} );
+
 describe( 'preview', () => {
 	it( 'optimizes the first queued item without posting it', async () => {
 		const api = fakeApi();

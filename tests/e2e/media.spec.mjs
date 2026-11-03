@@ -120,6 +120,42 @@ test( 'an interrupted job can be resumed', async ( { page } ) => {
 	);
 } );
 
+test( 'a file deleted mid-job fails alone and the job finishes', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	await page.evaluate(
+		( attachment ) =>
+			window.wp.apiFetch( {
+				path: `/open-optimizer/v1/media/${ attachment }/jobs`,
+				method: 'POST',
+			} ),
+		id
+	);
+	const gone = files( id )[ 1 ];
+	fs.rmSync( path.join( WP_PATH, 'wp-content/uploads', gone.key ) );
+
+	await page.reload();
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await panel.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await expect( panel ).not.toContainText( 'interrupted' );
+	await panel.locator( 'summary' ).click();
+	await expect( panel ).toContainText( 'Not replaced: file is missing' );
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original' } )
+	).toBeEnabled();
+
+	const log = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
+	);
+	expect( log.outcome ).toBe( 'optimized' );
+	expect( log.reason ).toBe( 'partial' );
+} );
+
 test( 'unsupported files get no controls', async ( { page } ) => {
 	const id = await uploadClassic( page, 'gen/not-supported.gif' );
 	await page.goto( '/wp-admin/upload.php?mode=list' );

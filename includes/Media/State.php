@@ -52,17 +52,6 @@ final class State {
 	}
 
 	/**
-	 * Forgets every file's optimization record (after a restore).
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 */
-	public static function clear_files( int $attachment_id ): void {
-		$state          = self::get( $attachment_id );
-		$state['files'] = array();
-		update_post_meta( $attachment_id, self::META, $state );
-	}
-
-	/**
 	 * Remembers the attachment's most recent job.
 	 *
 	 * @param int $attachment_id Attachment ID.

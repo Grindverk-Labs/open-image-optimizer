@@ -31,6 +31,43 @@ final class FileSet {
 	 * @return array<string, array<string, mixed>> File key => file record (see describe()).
 	 */
 	public static function for_attachment( int $attachment_id, bool $fingerprints = true ): array {
+		$state   = State::get( $attachment_id );
+		$backups = State::backups( $attachment_id );
+		$files   = array();
+		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
+			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null, $fingerprints );
+			$files[ $key ]['size_names'] = $names;
+		}
+		return $files;
+	}
+
+	/**
+	 * One file of an attachment, without reading or hashing the others.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @param bool   $fingerprint   Hash the file.
+	 * @return array<string, mixed>|null File record, or null when the attachment has no such file.
+	 */
+	public static function file( int $attachment_id, string $key, bool $fingerprint = true ): ?array {
+		$paths = self::paths( $attachment_id );
+		if ( ! isset( $paths[ $key ] ) ) {
+			return null;
+		}
+		list( $names, $path ) = $paths[ $key ];
+		$file                 = self::describe( $key, $names[0], $path, State::get( $attachment_id )['files'][ $key ] ?? null, State::backups( $attachment_id )[ $key ] ?? null, $fingerprint );
+		$file['size_names']   = $names;
+		return $file;
+	}
+
+	/**
+	 * Every file path of an attachment, in processing order, without
+	 * touching the files.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array{0: string[], 1: string}> File key => [ size names, absolute path ].
+	 */
+	private static function paths( int $attachment_id ): array {
 		$attached = get_attached_file( $attachment_id, true );
 		if ( ! $attached ) {
 			return array();
@@ -55,21 +92,19 @@ final class FileSet {
 			$candidates[] = array( 'original_image', $dir . '/' . wp_basename( $meta['original_image'] ) );
 		}
 
-		$state   = State::get( $attachment_id );
-		$backups = State::backups( $attachment_id );
-		$files   = array();
+		$paths = array();
 		foreach ( $candidates as list( $name, $path ) ) {
 			$key = self::key_for( $path );
 			if ( null === $key ) {
 				continue;
 			}
-			if ( isset( $files[ $key ] ) ) {
-				$files[ $key ]['size_names'][] = $name;
-				continue;
+			if ( isset( $paths[ $key ] ) ) {
+				$paths[ $key ][0][] = $name;
+			} else {
+				$paths[ $key ] = array( array( $name ), $path );
 			}
-			$files[ $key ] = self::describe( $key, $name, $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null, $fingerprints );
 		}
-		return $files;
+		return $paths;
 	}
 
 	/**

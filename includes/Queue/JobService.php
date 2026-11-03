@@ -26,6 +26,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class JobService {
 
+	/** Failures that another attempt can't fix, so they aren't retried. */
+	private const FINAL_REASONS = array( 'missing', 'backup-missing', 'browser-unsupported', 'upload-too-large' );
+
 	/**
 	 * Worker options from the current settings (the stage 2 worker contract).
 	 *
@@ -88,6 +91,14 @@ final class JobService {
 		}
 
 		$job_id = JobRepository::create( 'manual', 2, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files );
+
+		// Another request may have started a job between the check above and
+		// the insert; the oldest job wins.
+		$active = JobRepository::active_job_ids( $attachment_id );
+		if ( ( $active[0] ?? $job_id ) !== $job_id ) {
+			JobRepository::delete_job( $job_id );
+			return self::start( $attachment_id, $user_id, $png_lossy );
+		}
 		State::set_last_job( $attachment_id, $job_id );
 
 		/**
@@ -119,6 +130,8 @@ final class JobService {
 			),
 			JobRepository::items( $job_id )
 		);
+		// Results over this can't be uploaded, so the browser doesn't try.
+		$job['maxUploadBytes'] = (int) wp_max_upload_size();
 		return $job;
 	}
 
@@ -171,7 +184,9 @@ final class JobService {
 		}
 		$result = array_merge( $result, $outcome );
 
-		if ( 'failed' === $outcome['status'] && 'failed' === $result['outcome'] && $item['attempts'] < 1 ) {
+		$retry = 'failed' === $outcome['status'] && 'failed' === $result['outcome']
+			&& $item['attempts'] < 1 && ! in_array( $result['reason'], self::FINAL_REASONS, true );
+		if ( $retry ) {
 			// Retry once: the item stays queued for the runner.
 			JobRepository::update_item(
 				(int) $item['id'],
@@ -242,7 +257,9 @@ final class JobService {
 	 * @param string $status done or cancelled.
 	 */
 	private static function finish( int $job_id, string $status ): void {
-		JobRepository::set_job_status( $job_id, $status );
+		if ( ! JobRepository::finish_job( $job_id, $status ) ) {
+			return; // Another request finished it.
+		}
 		$job   = (array) JobRepository::job( $job_id );
 		$items = JobRepository::items( $job_id );
 		Logger::log_job( $job, $items );

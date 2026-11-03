@@ -130,9 +130,6 @@ class FileSetTest extends WP_UnitTestCase {
 
 		update_post_meta( $id, State::BACKUPS_META, array( $key => array( 'bytes' => 10 ) ) );
 		$this->assertTrue( FileSet::for_attachment( $id )[ $key ]['eligible'] );
-
-		State::clear_files( $id );
-		$this->assertNull( FileSet::for_attachment( $id )[ $key ]['optimized'] );
 	}
 
 	public function test_paths_outside_uploads_are_rejected(): void {
@@ -142,5 +139,15 @@ class FileSetTest extends WP_UnitTestCase {
 		$id = $this->upload( 'photo.jpg' );
 		update_post_meta( $id, '_wp_attached_file', '../../../wp-config.php' );
 		$this->assertSame( array(), array_filter( FileSet::for_attachment( $id ), static fn( $f ): bool => 'full' === $f['size_names'][0] ) );
+	}
+
+	public function test_single_file_lookup_matches_the_full_list(): void {
+		$id    = $this->upload( 'photo.jpg' );
+		$files = FileSet::for_attachment( $id );
+		$key   = array_keys( $files )[2];
+
+		$this->assertSame( $files[ $key ], FileSet::file( $id, $key ) );
+		$this->assertSame( '', FileSet::file( $id, $key, false )['fingerprint'] );
+		$this->assertNull( FileSet::file( $id, 'not/a/file.jpg' ) );
 	}
 }
