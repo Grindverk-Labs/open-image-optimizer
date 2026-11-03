@@ -1,0 +1,156 @@
+/**
+ * Runs the built codec worker in a real browser against every generated
+ * fixture, loading WASM from the plugin's build/codecs/ directory exactly
+ * as wp-admin does. Requires `npm run build` first.
+ *
+ * OO_SAMPLE_IMAGES=/path/to/images also runs real photos.
+ */
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { inspect } from '../../src/formats/inspect.js';
+import { collectMetadata } from '../../src/metadata/policy.js';
+
+const DEFAULT_EMBEDDED = JSON.parse(
+	fs.readFileSync(
+		path.resolve(
+			import.meta.dirname,
+			'../fixtures/default-embedded.json'
+		),
+		'utf8'
+	)
+);
+
+const GEN = path.resolve( import.meta.dirname, '../fixtures/gen' );
+const HARNESS =
+	'/wp-content/plugins/open-optimizer/tests/e2e/worker-harness.html';
+const SAMPLES = process.env.OO_SAMPLE_IMAGES;
+const SITE = new URL( process.env.WP_BASE_URL || 'http://oio.local' ).origin;
+
+const OPTIONS = {
+	quality: { jpeg: 82, webp: 80, png_lossy: 80 },
+	metadata: { mode: 'whitelist', keepIcc: true, embedded: DEFAULT_EMBEDDED },
+	limits: { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 },
+};
+
+/** Expected outcome per fixture; anything unlisted must be optimized or not-smaller. */
+const SKIPS = {
+	'cmyk.jpg': 'cmyk',
+	'animated.png': 'animated',
+	'animated.webp': 'animated',
+	'not-supported.gif': 'unsupported-format',
+};
+
+test.describe( 'codec worker in the browser', () => {
+	test.describe.configure( { timeout: 5 * 60 * 1000 } );
+	const offsite = [];
+
+	test.beforeEach( async ( { page } ) => {
+		page.on( 'request', ( r ) => {
+			const url = new URL( r.url() );
+			if ( ! [ 'http:', 'https:' ].includes( url.protocol ) ) {
+				return;
+			}
+			if ( url.origin !== SITE ) {
+				offsite.push( r.url() );
+			}
+		} );
+		await page.goto( HARNESS );
+		await page.waitForFunction( () => window.harnessReady );
+	} );
+
+	const run = ( page, bytes, options = OPTIONS ) =>
+		page.evaluate(
+			( [ b64, opts ] ) => window.optimizeInWorker( b64, opts ),
+			[ Buffer.from( bytes ).toString( 'base64' ), options ]
+		);
+	const displaySize = ( page, bytes ) =>
+		page.evaluate(
+			( b64 ) => window.displaySize( b64, '' ),
+			Buffer.from( bytes ).toString( 'base64' )
+		);
+
+	for ( const name of fs.readdirSync( GEN ).sort() ) {
+		test( name, async ( { page } ) => {
+			const source = new Uint8Array(
+				fs.readFileSync( path.join( GEN, name ) )
+			);
+			const result = await run( page, source );
+
+			if ( SKIPS[ name ] ) {
+				expect( result ).toMatchObject( {
+					outcome: 'skipped',
+					reason: SKIPS[ name ],
+				} );
+				return;
+			}
+			expect( [ 'optimized', 'skipped' ] ).toContain( result.outcome );
+			if ( result.outcome === 'skipped' ) {
+				expect( result.reason ).toBe( 'not-smaller' );
+				return;
+			}
+
+			const output = new Uint8Array(
+				Buffer.from( result.output, 'base64' )
+			);
+			expect( output.length ).toBeLessThan( source.length );
+			// Same format and pixel size by header, and the browser shows it the same way.
+			expect( inspect( output ) ).toMatchObject( {
+				format: inspect( source ).format,
+				width: inspect( source ).width,
+				height: inspect( source ).height,
+			} );
+			expect( result.outputDisplay ).toEqual(
+				await displaySize( page, source )
+			);
+			// No GPS survives the default whitelist.
+			const { report } = await collectMetadata( inspect( output ), {
+				mode: 'all',
+			} );
+			expect( report.kept ).not.toContain( 'exif:GPS' );
+		} );
+	}
+
+	test( 'loads codecs only from this site', async () => {
+		expect( offsite ).toEqual( [] );
+	} );
+
+	test.describe( 'real samples', () => {
+		test.skip( ! SAMPLES, 'Set OO_SAMPLE_IMAGES to run real photos.' );
+
+		test( 'every sample gets the expected outcome', async ( { page } ) => {
+			const expected = {
+				'giphy.gif': 'unsupported-format',
+				'portraits-of-modern-dairy-bT1brkJbOgQ-unsplash.jpg':
+					'too-many-pixels',
+			};
+			for ( const name of fs
+				.readdirSync( SAMPLES )
+				.filter( ( f ) => /\.(jpe?g|png|webp|gif)$/i.test( f ) ) ) {
+				const source = new Uint8Array(
+					fs.readFileSync( path.join( SAMPLES, name ) )
+				);
+				const result = await run( page, source );
+				if ( expected[ name ] ) {
+					expect( result.reason, name ).toBe( expected[ name ] );
+					continue;
+				}
+				expect( result.outcome, name ).toBe( 'optimized' );
+				expect( result.outputDisplay, name ).toEqual(
+					await displaySize( page, source )
+				);
+				if ( name.startsWith( 'PXL_' ) ) {
+					expect(
+						inspect(
+							new Uint8Array(
+								Buffer.from( result.output, 'base64' )
+							)
+						).gainMap,
+						name
+					).toBe( true );
+				}
+			}
+		} );
+	} );
+} );

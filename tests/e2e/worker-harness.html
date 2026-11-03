@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open Optimizer worker harness</title>
+</head>
+<body>
+<p>Test-only page: runs build/optimize-worker.js for Playwright. Not shipped.</p>
+<script>
+	// Resolve build/ relative to this file: tests/e2e/ → plugin root.
+	const root = new URL( '../../', location.href );
+	const worker = new Worker( new URL( 'build/optimize-worker.js', root ) );
+	const codecBase = new URL( 'build/codecs/', root ).href;
+	const pending = new Map();
+	let nextId = 0;
+	worker.addEventListener( 'message', ( { data } ) => {
+		pending.get( data.id )?.( data );
+		pending.delete( data.id );
+	} );
+
+	const toBase64 = ( buffer ) => {
+		const bytes = new Uint8Array( buffer );
+		let s = '';
+		for ( let i = 0; i < bytes.length; i += 0x8000 ) {
+			s += String.fromCharCode( ...bytes.subarray( i, i + 0x8000 ) );
+		}
+		return btoa( s );
+	};
+
+	const fromBase64 = ( base64 ) => Uint8Array.from( atob( base64 ), ( c ) => c.charCodeAt( 0 ) ).buffer;
+
+	/** Displayed size, honoring EXIF orientation; null if the browser can't decode it. */
+	const decodeSize = async ( buffer, type ) => {
+		try {
+			const bitmap = await createImageBitmap( new Blob( [ buffer ], { type } ) );
+			const size = [ bitmap.width, bitmap.height ];
+			bitmap.close();
+			return size;
+		} catch {
+			return null;
+		}
+	};
+
+	window.displaySize = ( base64, type ) => decodeSize( fromBase64( base64 ), type );
+
+	window.optimizeInWorker = ( base64, options ) =>
+		new Promise( ( resolve ) => {
+			const id = ++nextId;
+			const source = fromBase64( base64 );
+			pending.set( id, async ( result ) => {
+				if ( result.output ) {
+					result.outputDisplay = await decodeSize( result.output, result.mime );
+					result.output = toBase64( result.output );
+				}
+				resolve( result );
+			} );
+			worker.postMessage( { type: 'optimize', id, source, options, codecBase }, [ source ] );
+		} );
+	window.harnessReady = true;
+</script>
+</body>
+</html>

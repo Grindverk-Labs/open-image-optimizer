@@ -126,3 +126,24 @@ new minimal packet, not an edited copy of the original.
   present, MPF offsets valid, output decodes); GPS is gone; ICC is kept; the 44.8 MP file is skipped with
   `too-many-pixels`; the GIF is never touched.
 - The existing PHP suite, phpcs and phpstan still pass (no PHP changes are expected).
+
+## Outcome (completed 2026-11-02)
+
+All six steps are done, one commit each on `feat/scaffold`. Differences from the plan above:
+
+- **More outcome reasons:** `metadata-failed` (the writer can't parse codec output), `verify-failed` (output
+  format or dimensions differ from the source), and `worker-error`.
+- **Metadata modules:** split into `policy.js` (collect + filter → bundle + report), `write.js` (per container),
+  `gainmap.js` (MPF/Ultra HDR), `exif.js`, `xmp.js`, `iptc.js` and `icc.js`. `carryMetadata()` in
+  `src/metadata/index.js` connects them.
+- **Ultra HDR:** secondary images are found by their MPF offsets, and the camera-written primary size is ignored,
+  because Pixel's is off by several KB. ISO 21496-1 APP2 segments are kept along with the gain map.
+- **Unused PNG decoder:** no longer bundled (the worker is 154 KB plus ~1.7 MB of codec `.wasm`).
+- **Whitelist in tests:** the default whitelist used by JS tests lives in `tests/fixtures/default-embedded.json`,
+  and a PHPUnit test keeps it in sync with `Settings::defaults()`.
+- **Capability probe:** `src/runner/support.js` was added for the stage 4 runner.
+
+Test counts: Vitest 97 (+8 opt-in sample tests), Playwright 34 (+ the opt-in samples and upload baseline), PHPUnit 15.
+
+Run the opt-in suites with `OO_SAMPLE_IMAGES=/Users/Shared/work/tuts/ai-ex/images` set
+(`npx vitest run`, `npx playwright test worker`).

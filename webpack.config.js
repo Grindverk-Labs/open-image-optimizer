@@ -31,7 +31,6 @@ const admin = {
 	...defaultConfig,
 	entry: {
 		setup: './src/admin/setup/index.js',
-		spike: './src/admin/spike/index.js',
 	},
 	output: { ...defaultConfig.output, clean: false },
 };

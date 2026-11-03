@@ -33,6 +33,12 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertContains( 'xmp:mwg-rs:Regions', $s['metadata']['embedded'] );
 	}
 
+	public function test_js_test_whitelist_matches_defaults(): void {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture file.
+		$js = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/default-embedded.json' ), true );
+		$this->assertSame( Settings::defaults()['metadata']['embedded'], $js );
+	}
+
 	public function test_update_sanitizes_and_merges(): void {
 		$s = Settings::update(
 			array(

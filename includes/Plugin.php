@@ -8,7 +8,6 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\Setup;
-use OpenOptimizer\Admin\Spike;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Rest\SettingsController;
 
@@ -35,7 +34,6 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Setup::register();
-			Spike::register();
 		}
 	}
 }
