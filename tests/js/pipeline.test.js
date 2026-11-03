@@ -156,7 +156,7 @@ describe( 'failures', () => {
 	} );
 
 	it( 'rejects output with different dimensions', async () => {
-		const resized = { jpeg: async () => fixture( 'animated.png' ) };
+		const resized = { jpeg: async () => photo( 'jpg' ) }; // 1600×900, not 64×48.
 		const result = await optimize( fixture( 'orient-1.jpg' ), {}, resized );
 		expect( result ).toMatchObject( {
 			outcome: 'failed',

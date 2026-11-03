@@ -147,7 +147,13 @@ export async function optimize(
 		);
 	}
 
-	const { bytes, report } = carryMetadata( info, encoded, opts.metadata );
+	let carried;
+	try {
+		carried = await carryMetadata( info, encoded, opts.metadata );
+	} catch ( error ) {
+		return finish( 'failed', 'metadata-failed', error.message );
+	}
+	const { bytes, report } = carried;
 	result.metadata = report;
 
 	// The output must be the same format and size, by its own header.
