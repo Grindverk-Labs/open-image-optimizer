@@ -10,9 +10,12 @@ import {
 	Notice,
 	Spinner,
 } from '@wordpress/components';
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import { previewFirst } from '../../runner/single-job';
+import { createWorkerClient } from '../../runner/worker-client';
+import CompareModal from './compare-modal';
 import { fileText, summaryText } from './format';
 import { getRun, startRun, subscribe } from './runs';
 
@@ -44,6 +47,12 @@ export default function OptimizationPanel( {
 	const [ changed, setChanged ] = useState( false );
 	const [ pngLossy, setPngLossy ] = useState( false );
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
+	const [ preview, setPreview ] = useState( null );
+	// Where focus goes when the compare modal closes: the Preview button was
+	// disabled while the preview loaded, so the modal can't restore it.
+	const [ focusAfterModal, setFocusAfterModal ] = useState( null );
+	const previewButton = useRef();
+	const summary = useRef();
 
 	const refresh = useCallback( async () => {
 		setStatus(
@@ -145,15 +154,63 @@ export default function OptimizationPanel( {
 			follow( startRun( attachmentId, job, config ) );
 		} );
 
+	const cancelJob = ( jobId ) =>
+		apiFetch( {
+			path: `${ BASE }/jobs/${ jobId }/cancel`,
+			method: 'POST',
+		} );
+
+	// Optimizes the main file first and shows it; nothing is replaced yet.
+	const startPreview = () =>
+		perform( 'preview', async () => {
+			const job = await apiFetch( {
+				path: `${ BASE }/media/${ attachmentId }/jobs`,
+				method: 'POST',
+				data: { pngLossy },
+			} );
+			const worker = createWorkerClient( config );
+			try {
+				setPreview( {
+					job,
+					...( await previewFirst( job, { worker } ) ),
+				} );
+			} catch ( e ) {
+				await cancelJob( job.id ).catch( () => {} );
+				throw e;
+			} finally {
+				worker.terminate();
+			}
+		} );
+
+	const replaceFromPreview = () => {
+		const { job, item, report, file } = preview;
+		setPreview( null );
+		setFocusAfterModal( summary );
+		follow(
+			startRun(
+				attachmentId,
+				job,
+				config,
+				new Map( [ [ item.id, { report, file } ] ] )
+			)
+		);
+	};
+
+	const cancelPreview = () =>
+		perform( 'cancel', async () => {
+			const { job } = preview;
+			setPreview( null );
+			setFocusAfterModal( previewButton );
+			await cancelJob( job.id );
+			await refresh();
+		} );
+
 	const resume = () =>
 		follow( startRun( attachmentId, status.activeJob, config ) );
 
 	const cancel = () =>
 		perform( 'cancel', async () => {
-			await apiFetch( {
-				path: `${ BASE }/jobs/${ status.activeJob.id }/cancel`,
-				method: 'POST',
-			} );
+			await cancelJob( status.activeJob.id );
 			await refresh();
 		} );
 
@@ -180,6 +237,15 @@ export default function OptimizationPanel( {
 			speak( __( 'Backups deleted.', 'open-optimizer' ) );
 		} );
 
+	useEffect( () => {
+		// The Preview button can take focus once the buttons are enabled again.
+		const ready = focusAfterModal === summary || action === null;
+		if ( focusAfterModal && ! preview && ready ) {
+			focusAfterModal.current?.focus();
+			setFocusAfterModal( null );
+		}
+	}, [ focusAfterModal, preview, action ] );
+
 	if ( ! status ) {
 		return error ? <p>{ error }</p> : <Spinner />;
 	}
@@ -192,7 +258,11 @@ export default function OptimizationPanel( {
 
 	return (
 		<div className={ `open-optimizer-panel__body is-${ context }` }>
-			<p className="open-optimizer-panel__summary">
+			<p
+				className="open-optimizer-panel__summary"
+				ref={ summary }
+				tabIndex={ -1 }
+			>
 				{ summaryText( status ) }
 			</p>
 
@@ -301,6 +371,18 @@ export default function OptimizationPanel( {
 									: __( 'Optimize', 'open-optimizer' ) }
 							</Button>
 						) }
+						{ totals.eligible > 0 && (
+							<Button
+								variant="secondary"
+								size={ size }
+								ref={ previewButton }
+								onClick={ startPreview }
+								disabled={ disabled }
+								isBusy={ action === 'preview' }
+							>
+								{ __( 'Preview…', 'open-optimizer' ) }
+							</Button>
+						) }
 						{ totals.backups > 0 && totals.optimized > 0 && (
 							<Button
 								variant="secondary"
@@ -367,6 +449,17 @@ export default function OptimizationPanel( {
 						</div>
 					) }
 				</>
+			) }
+
+			{ preview && (
+				<CompareModal
+					original={ preview.original }
+					optimized={ preview.file }
+					report={ preview.report }
+					busy={ false }
+					onReplace={ replaceFromPreview }
+					onCancel={ cancelPreview }
+				/>
 			) }
 
 			{ status.files.length > 0 && (

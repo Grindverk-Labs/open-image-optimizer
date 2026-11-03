@@ -39,3 +39,55 @@
 .compat-field-open_optimizer .field {
 	width: 100%;
 }
+
+.open-optimizer-compare {
+	&__controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 12px;
+	}
+
+	&__switch {
+		display: flex;
+		gap: 4px;
+	}
+
+	&__view {
+		display: grid;
+		gap: 12px;
+
+		&.is-side-by-side {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+
+	&__pane {
+		margin: 0;
+		min-width: 0;
+	}
+
+	&__scroll {
+		max-height: 60vh;
+		overflow: auto;
+		border: 1px solid #ddd;
+
+		&:focus-visible {
+			outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+			outline-offset: 2px;
+		}
+
+		// 100% zoom: natural size, no scaling.
+		img {
+			display: block;
+			max-width: none;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 16px;
+	}
+}

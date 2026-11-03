@@ -82,6 +82,7 @@ export function splitResult( result ) {
  * @param {Object}                     [deps.support]    browserSupport() result.
  * @param {(progress: Object) => void} [deps.onProgress] Called with { done, total, current?, last? }.
  * @param {Object}                     [deps.signal]     AbortSignal; stops between items.
+ * @param {Map<number, Object>}        [deps.prepared]   Item ID → { report, file } already optimized (preview).
  * @return {Promise<{ status: string, results: Object[], jobStatus?: string }>} Outcome.
  */
 export async function runJob(
@@ -92,6 +93,7 @@ export async function runJob(
 		support = browserSupport(),
 		onProgress = () => {},
 		signal,
+		prepared = new Map(),
 	}
 ) {
 	const total = job.items.length;
@@ -109,6 +111,7 @@ export async function runJob(
 			worker,
 			api,
 			support,
+			prepared: prepared.get( item.id ),
 		} );
 		results.push( last );
 		jobStatus = last.jobStatus;
@@ -124,19 +127,22 @@ export async function runJob(
  * Processes one item until the server records a final status.
  *
  * @param {Object} item
- * @param {Object} options      Worker options.
+ * @param {Object} options         Worker options.
  * @param {Object} deps
- * @param {Object} deps.worker  From createWorkerClient().
- * @param {Object} deps.api     REST calls.
- * @param {Object} deps.support browserSupport() result.
+ * @param {Object} deps.worker     From createWorkerClient().
+ * @param {Object} deps.api        REST calls.
+ * @param {Object} deps.support    browserSupport() result.
+ * @param {Object} [deps.prepared] { report, file } to post instead of optimizing.
  * @return {Promise<Object>} Final item result with fileKey and jobStatus.
  */
-async function runItem( item, options, { worker, api, support } ) {
+async function runItem( item, options, { worker, api, support, prepared } ) {
 	// The server re-queues a failed item once, so at most two rounds.
 	for ( let round = 0; ; round++ ) {
 		let report;
 		let file = null;
-		if ( ! support.supported ) {
+		if ( prepared && round === 0 ) {
+			( { report, file } = prepared );
+		} else if ( ! support.supported ) {
 			report = {
 				outcome: 'skipped',
 				reason: 'browser-unsupported',
@@ -188,4 +194,26 @@ async function withRetry( request ) {
 		}
 		return request();
 	}
+}
+
+/**
+ * Optimizes a job's first queued item without posting the result, for the
+ * before/after preview (S2). The full/scaled file comes first (S3, S4).
+ *
+ * @param {Object} job
+ * @param {Object} deps
+ * @param {Object} deps.worker From createWorkerClient().
+ * @param {Object} [deps.api]  REST calls (restApi).
+ * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null }>} Preview.
+ */
+export async function previewFirst( job, { worker, api = restApi } ) {
+	const item = job.items.find( ( i ) => i.status === 'queued' );
+	const source = await withRetry( () => api.source( item.id ) );
+	// Keep a copy to show: the worker takes ownership of `source`.
+	const copy = source.slice( 0 );
+	const { report, file } = splitResult(
+		await worker.optimize( source, job.options )
+	);
+	const original = new Blob( [ copy ], { type: report.mime || '' } );
+	return { item, original, report, file };
 }

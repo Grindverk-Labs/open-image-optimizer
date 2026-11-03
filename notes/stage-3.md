@@ -200,3 +200,30 @@ job also runs it, in one worker.
 - **Stage 5:** bulk jobs and regeneration of missing sizes.
 - **Stage 6:** the logs UI and retention.
 - **Stage 7:** uninstall removal of backups.
+
+## Outcome (completed 2026-11-03)
+
+All six steps are done, one commit each on `feat/stage-3`. Differences from the plan above:
+
+- **nginx (S11):** Local serves the site with nginx, which ignores `.htaccess`. The backup folder name has a
+  24-character random part, the Site Health test reports a critical issue with an nginx rule when the probe is
+  downloadable, and the setup screen repeats the warning. The dev site has the deny rule in Local's nginx config.
+- **Shared helpers:** `Media/State` (the two post meta records), `Media/Disk` (atomic replace, `filesize` upkeep,
+  the cache hook) and `Queue/JobService` (start, record, cancel, finish) sit between the REST controller and the
+  stores. `BackupStore::source_for()` replaces the planned `FileSet::source_for()`.
+- **Retry once:** a worker-reported failure re-queues the item on the server once (`attempts`); the runner runs it
+  again. Validation rejections (wrong format or size) are final.
+- **Status without hashing:** `FileSet::for_attachment( $id, false )` skips `sha1_file()`, so list-table cells and
+  `GET /media/{id}` stay cheap; fingerprints are taken when a job starts and when a result arrives.
+- **Binary source:** `GET /items/{id}/source` returns a `FileResponse` that `rest_pre_serve_request` streams.
+- **Runs outlive panels:** the media modal re-renders its panel often, so running jobs live in `runs.js` and a new
+  panel re-attaches instead of offering Resume.
+- **Preview:** "Preview…" starts the job, optimizes the first (full/scaled) file without posting it, and shows the
+  compare modal; Replace posts that result and runs the rest, Cancel cancels the job (logged as `cancelled`).
+  Focus returns to the Preview button on cancel and to the status line on replace.
+- **Hooks:** documented in `docs/hooks.md`; `open_optimizer_job_created` was added.
+
+Test counts: PHPUnit 61, Vitest 108 (+8 opt-in), Playwright 42 (+6 opt-in: samples and upload baseline).
+
+Opt-in: `OO_SAMPLE_IMAGES=/Users/Shared/work/tuts/ai-ex/images npx playwright test compare` runs two Pixel Ultra
+HDR photos through both pipelines; every file that had a gain map still has one after replacement.

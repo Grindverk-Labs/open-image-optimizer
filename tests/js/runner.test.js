@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { runJob, splitResult } from '../../src/runner/single-job';
+import { previewFirst, runJob, splitResult } from '../../src/runner/single-job';
 import { createWorkerClient } from '../../src/runner/worker-client';
 
 const job = ( statuses = [ 'queued', 'queued' ] ) => ( {
@@ -190,6 +190,49 @@ describe( 'runJob', () => {
 		} );
 		expect( ended.jobStatus ).toBe( 'cancelled' );
 		expect( cancelled.result ).toHaveBeenCalledTimes( 1 );
+	} );
+} );
+
+describe( 'preview', () => {
+	it( 'optimizes the first queued item without posting it', async () => {
+		const api = fakeApi();
+		const worker = {
+			optimize: vi.fn( async ( source ) => {
+				// The worker takes ownership of the buffer.
+				structuredClone( source, { transfer: [ source ] } );
+				return {
+					outcome: 'optimized',
+					mime: 'image/jpeg',
+					output: new Uint8Array( [ 9 ] ).buffer,
+				};
+			} ),
+		};
+		const preview = await previewFirst( job( [ 'done', 'queued' ] ), {
+			api,
+			worker,
+		} );
+		expect( preview.item.id ).toBe( 2 );
+		expect( preview.original.size ).toBe( 3 );
+		expect( preview.original.type ).toBe( 'image/jpeg' );
+		expect( preview.file.size ).toBe( 1 );
+		expect( api.result ).not.toHaveBeenCalled();
+	} );
+
+	it( 'posts the previewed result instead of optimizing again', async () => {
+		const api = fakeApi();
+		const worker = optimizedWorker();
+		const file = new Blob( [ new Uint8Array( [ 7, 7 ] ) ] );
+		await runJob( job(), {
+			api,
+			worker,
+			support: supported,
+			prepared: new Map( [
+				[ 1, { report: { outcome: 'optimized' }, file } ],
+			] ),
+		} );
+		expect( api.posted[ 0 ].file ).toBe( file );
+		expect( worker.optimize ).toHaveBeenCalledTimes( 1 );
+		expect( api.source ).toHaveBeenCalledTimes( 1 );
 	} );
 } );
 

@@ -23,9 +23,10 @@ export const isRunning = () => runs.size > 0;
  * @param {number} attachmentId
  * @param {Object} job          Job payload with items and options.
  * @param {Object} config       { workerUrl, codecBase }.
+ * @param {Map}    [prepared]   Item ID → { report, file } from a preview.
  * @return {Object} The run.
  */
-export function startRun( attachmentId, job, config ) {
+export function startRun( attachmentId, job, config, prepared ) {
 	const worker = createWorkerClient( config );
 	const done = job.items.filter( ( i ) => i.status !== 'queued' ).length;
 	const run = {
@@ -34,6 +35,7 @@ export function startRun( attachmentId, job, config ) {
 	};
 	run.promise = runJob( job, {
 		worker,
+		prepared,
 		onProgress: ( progress ) => {
 			run.progress = progress;
 			run.listeners.forEach( ( listener ) => listener( progress ) );

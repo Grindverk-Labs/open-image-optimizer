@@ -1,0 +1,28 @@
+# Hooks
+
+Filters and actions provided by Open Image Optimizer. All names start with `open_optimizer_`.
+
+## Filters
+
+| Filter | Arguments | Purpose |
+|---|---|---|
+| `open_optimizer_settings` | `array $settings` | Settings after merging over defaults. |
+| `open_optimizer_capability_map` | `array $map` | Plugin capability → native capability (`manage`, `optimize`, `view_all_logs`). |
+| `open_optimizer_supported_mime_types` | `string[] $types` | MIME types to optimize. Only `image/jpeg`, `image/png` and `image/webp` are honored. |
+| `open_optimizer_backup_dir` | `string $dir` | Absolute backup directory, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_BACKUP_DIR` constant does the same (one subfolder per site on multisite). |
+| `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
+
+## Actions
+
+| Action | Arguments | When |
+|---|---|---|
+| `open_optimizer_job_created` | `int $job_id` | A job was created. |
+| `open_optimizer_file_replaced` | `int $attachment_id, array $file, array $result` | One file was replaced in place. |
+| `open_optimizer_item_optimized` | `int $attachment_id, string $file_key, array $result` | An item finished and its file was replaced. |
+| `open_optimizer_item_skipped` | same | An item finished without a replacement (e.g. `not-smaller`, `stale`). |
+| `open_optimizer_item_failed` | same | An item failed after its retry. |
+| `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
+| `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored` and `failed` file keys. |
+| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | Once per attachment after its files changed at the same URLs (optimize or restore). Purge page caches and CDNs here. |
+
+File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.
