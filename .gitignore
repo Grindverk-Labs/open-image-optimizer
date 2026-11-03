@@ -1,8 +1,6 @@
 # ignore node dependency directories
 node_modules/
 
-# lock files
-package-lock.json
 
 # server files:
 sitemap.xml
@@ -36,3 +34,16 @@ Thumbs.db
 *.sql
 *.sqlite
 
+
+# personal planning notes (kept local)
+notes/design-notes.md
+notes/notes.md
+
+# build output and dependencies (built into release packages)
+/build/
+/vendor/
+/tests/e2e/.auth/
+/test-results/
+/playwright-report/
+.phpunit.result.cache
+.phpunit.cache/

@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<ruleset name="Open Image Optimizer">
+	<file>.</file>
+	<exclude-pattern>/build/*</exclude-pattern>
+	<exclude-pattern>/node_modules/*</exclude-pattern>
+	<exclude-pattern>/vendor/*</exclude-pattern>
+	<exclude-pattern>/notes/*</exclude-pattern>
+	<!-- Test-suite harness files follow wp-config conventions. -->
+	<exclude-pattern>/tests/bootstrap.php</exclude-pattern>
+	<exclude-pattern>/tests/wp-tests-config.php</exclude-pattern>
+	<exclude-pattern>/tests/phpstan-bootstrap.php</exclude-pattern>
+
+	<arg name="extensions" value="php"/>
+	<arg value="sp"/>
+	<arg name="parallel" value="8"/>
+
+	<config name="testVersion" value="8.0-"/>
+	<config name="minimum_wp_version" value="6.4"/>
+
+	<rule ref="PHPCompatibilityWP"/>
+	<rule ref="WordPress">
+		<!-- PSR-4 class files (includes/Admin/Setup.php) instead of class-*.php. -->
+		<exclude name="WordPress.Files.FileName"/>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="open-optimizer"/>
+			</property>
+		</properties>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="open_optimizer"/>
+				<element value="OpenOptimizer"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- Test method names describe behavior; docblocks add nothing there. -->
+	<rule ref="Squiz.Commenting.FunctionComment.Missing">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+	<rule ref="Generic.Commenting.DocComment.MissingShort">
+		<exclude-pattern>/tests/*</exclude-pattern>
+	</rule>
+</ruleset>
