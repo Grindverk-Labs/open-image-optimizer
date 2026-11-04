@@ -185,9 +185,71 @@ class BackupStoreTest extends WP_UnitTestCase {
 		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-backups-', (string) BackupStore::exposure()['url'] );
 	}
 
-	public function test_site_health_passes_outside_the_web_root(): void {
+	/**
+	 * Runs `$test` with the given document root.
+	 *
+	 * @param string   $root Document root ('' for none).
+	 * @param callable $test Test.
+	 */
+	private function with_document_root( string $root, callable $test ): void {
+		$saved                    = $_SERVER['DOCUMENT_ROOT'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Saved and put back as is.
+		$_SERVER['DOCUMENT_ROOT'] = $root; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Test setup.
+		try {
+			$test();
+		} finally {
+			$_SERVER['DOCUMENT_ROOT'] = $saved;
+		}
+	}
+
+	public function test_outside_every_served_directory_is_protected(): void {
 		add_filter( 'open_optimizer_backup_dir', static fn() => get_temp_dir() . 'oo-private' );
-		$this->assertSame( 'protected', BackupStore::exposure()['status'] );
+		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', BackupStore::exposure()['status'] ) );
+		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', BackupStore::exposure()['status'], 'Without a document root it cannot be known.' ) );
+	}
+
+	public function test_a_directory_under_the_document_root_is_probed(): void {
+		$root = realpath( get_temp_dir() );
+		add_filter( 'open_optimizer_backup_dir', static fn() => $root . '/oo-private-' . getmypid() );
+		$this->fake_server( true );
+		try {
+			$this->with_document_root(
+				(string) $root,
+				function () {
+					$exposure = BackupStore::exposure();
+					$this->assertSame( 'exposed', $exposure['status'] );
+					$this->assertStringStartsWith( home_url( '/oo-private-' ), (string) $exposure['url'] );
+				}
+			);
+		} finally {
+			// The guard files, then the directory.
+			foreach ( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) as $file ) {
+				wp_delete_file( BackupStore::dir() . '/' . $file );
+			}
+			rmdir( BackupStore::dir() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test cleanup.
+		}
+	}
+
+	public function test_an_uploads_cdn_is_never_probed(): void {
+		add_filter(
+			'upload_dir',
+			static function ( array $dirs ): array {
+				$dirs['baseurl'] = 'https://cdn.example.com/uploads';
+				return $dirs;
+			}
+		);
+		$urls = array();
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				return new \WP_Error( 'blocked', 'blocked' );
+			},
+			10,
+			3
+		);
+		BackupStore::exposure();
+		$this->assertCount( 1, $urls );
+		$this->assertStringStartsWith( site_url( '/' ), $urls[0], 'The probe goes to the site itself.' );
 	}
 
 	/**
@@ -309,11 +371,11 @@ class BackupStoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @return array<string, array{0: array<string, mixed>|\WP_Error, 1: string}>
+	 * @return array<string, array{0: array<string, mixed>|\WP_Error|array<int, array<string, mixed>>, 1: string}>
 	 */
 	public function probe_answers(): array {
-		$answer = static fn( int $code, string $body = '' ): array => array(
-			'headers'  => array(),
+		$answer = static fn( int $code, string $body = '', string $location = '' ): array => array(
+			'headers'  => $location ? array( 'location' => $location ) : array(),
 			'body'     => $body,
 			'response' => array( 'code' => $code ),
 			'cookies'  => array(),
@@ -324,6 +386,8 @@ class BackupStoreTest extends WP_UnitTestCase {
 			'server error' => array( $answer( 500 ), 'unknown' ),
 			'login page'   => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
 			'redirect'     => array( $answer( 302 ), 'unknown' ),
+			'to this site' => array( array( $answer( 301, '', home_url( '/elsewhere' ) ), $answer( 403 ) ), 'protected' ),
+			'to elsewhere' => array( array( $answer( 302, '', 'https://example.com/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
 			'no answer'    => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
 		);
 	}
@@ -331,22 +395,25 @@ class BackupStoreTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider probe_answers
 	 *
-	 * @param array<string, mixed>|\WP_Error $answer Loopback response.
-	 * @param string                         $status Expected exposure status.
+	 * @param array<string, mixed>|\WP_Error|array<int, array<string, mixed>> $answer Loopback response, or one per request.
+	 * @param string                                                          $status Expected exposure status.
 	 */
 	public function test_only_a_denial_counts_as_protected( $answer, string $status ): void {
-		$args = array();
+		$answers = is_array( $answer ) && isset( $answer[0] ) ? $answer : array( $answer );
+		$urls    = array();
 		add_filter(
 			'pre_http_request',
-			static function ( $pre, $request ) use ( $answer, &$args ) {
-				$args = $request;
-				return $answer;
+			static function ( $pre, $request, $url ) use ( &$answers, &$urls ) {
+				$urls[] = $url;
+				return 0 === $request['redirection'] ? array_shift( $answers ) : new \WP_Error( 'unexpected', 'Redirects are followed by hand.' );
 			},
 			10,
-			2
+			3
 		);
 		$this->assertSame( $status, BackupStore::exposure()['status'] );
-		$this->assertSame( 3, $args['redirection'], 'Redirects are followed.' );
+		foreach ( $urls as $url ) {
+			$this->assertStringStartsWith( home_url( '/' ), $url, 'Only this site is requested.' );
+		}
 	}
 
 	public function test_nginx_rule_matches_the_configured_directory(): void {
