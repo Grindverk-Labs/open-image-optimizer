@@ -173,7 +173,7 @@ final class JobService {
 	 */
 	public static function authorize( array $item, ?string $token ): ?WP_Error {
 		$job = JobRepository::job( (int) $item['job_id'] );
-		if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACCEPTING, true ) || 'queued' !== $item['status'] ) {
+		if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $item['status'] ) {
 			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( ! self::may_run( $job ) ) {
@@ -282,7 +282,7 @@ final class JobService {
 			static function () use ( $item, $report, $upload ) {
 				$fresh = (array) JobRepository::item( (int) $item['id'] );
 				$job   = JobRepository::job( (int) $fresh['job_id'] );
-				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACCEPTING, true ) || 'queued' !== $fresh['status'] ) {
+				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $fresh['status'] ) {
 					return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
 				}
 				// Taken over or reclaimed since the request was authorized.

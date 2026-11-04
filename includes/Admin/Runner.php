@@ -77,17 +77,19 @@ final class Runner {
 	}
 
 	/**
-	 * The user's queue at a glance.
+	 * The user's queue at a glance: the jobs their runner works on (their
+	 * own, plus unowned ones for managers).
 	 *
 	 * @param int $user_id User ID.
 	 * @return array{claimable: int, active: int, paused: int}
 	 */
 	public static function summary( int $user_id ): array {
-		$jobs = JobRepository::list_jobs( $user_id, JobRepository::JOB_ACTIVE );
+		$manager = user_can( $user_id, Capabilities::MANAGE );
+		$counts  = JobRepository::active_counts( $user_id, $manager );
 		return array(
-			'claimable' => JobRepository::claimable_count( $user_id, user_can( $user_id, Capabilities::MANAGE ) ),
-			'active'    => count( $jobs ),
-			'paused'    => count( array_filter( $jobs, static fn( array $job ): bool => 'paused' === $job['status'] ) ),
+			'claimable' => JobRepository::claimable_count( $user_id, $manager ),
+			'active'    => array_sum( $counts ),
+			'paused'    => $counts['paused'] ?? 0,
 		);
 	}
 

@@ -1,4 +1,4 @@
-# Stage 3: Single-Item Optimization — Detailed Plan
+# Stage 3: Single-Item Optimization (Detailed Plan)
 
 Parent plan: `notes/implementation.md`, milestone 3 ("Media row action + attachment panel → source/result
 endpoints → backup → atomic replace → restore/purge → compare modal → cache hook + notice").

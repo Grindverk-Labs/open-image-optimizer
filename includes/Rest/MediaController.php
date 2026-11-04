@@ -192,7 +192,7 @@ final class MediaController {
 	 */
 	public function can_cancel_job( WP_REST_Request $request ): bool {
 		$job = JobRepository::job( (int) $request['id'] );
-		return $job && ( get_current_user_id() === $job['owner_id'] || current_user_can( Capabilities::MANAGE ) );
+		return $job && JobService::may_run( $job );
 	}
 
 	/**

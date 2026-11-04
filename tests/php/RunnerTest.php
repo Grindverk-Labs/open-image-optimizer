@@ -92,6 +92,28 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $summary['claimable'], 'Paused jobs are not claimable.' );
 	}
 
+	public function test_summary_counts_unowned_jobs_for_managers(): void {
+		$author = get_current_user_id();
+		$admin  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$mine   = JobService::start( $this->upload( 'photo.jpg' ), $author );
+		$nobody = JobService::start( $this->upload( 'photo.jpg' ), 0 );
+		$this->assertIsArray( $mine );
+		$this->assertIsArray( $nobody );
+		JobService::pause( $nobody['id'] );
+
+		$this->assertSame( 1, Runner::summary( $author )['active'] );
+		$this->assertSame( 0, Runner::summary( $author )['paused'] );
+		$this->assertSame(
+			array(
+				'claimable' => 0, // Paused.
+				'active'    => 1,
+				'paused'    => 1,
+			),
+			Runner::summary( $admin ),
+			'An administrator\'s runner works on unowned jobs.'
+		);
+	}
+
 	public function test_admin_bar_node(): void {
 		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
 		$bar = new \WP_Admin_Bar();

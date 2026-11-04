@@ -1,4 +1,4 @@
-# Stage 2: Codec Worker — Detailed Plan
+# Stage 2: Codec Worker (Detailed Plan)
 
 Parent plan: `notes/implementation.md`, milestone 2 ("Codec worker: encode/decode for 3 formats,
 metadata splicing, animated detection, limits").

@@ -21,14 +21,11 @@ defined( 'ABSPATH' ) || exit;
  */
 final class JobRepository {
 
-	/** Unfinished: the attachment is busy. */
+	/** Unfinished: the attachment is busy, and leased items may still post results. */
 	public const JOB_ACTIVE = array( 'held', 'queued', 'running', 'paused' );
 
 	/** Runners may claim items of these jobs. */
 	public const JOB_CLAIMABLE = array( 'queued', 'running' );
-
-	/** Leased items of these jobs may still post results. */
-	public const JOB_ACCEPTING = array( 'held', 'queued', 'running', 'paused' );
 
 	public const ITEM_FINAL = array( 'done', 'skipped', 'failed', 'cancelled' );
 
@@ -149,11 +146,12 @@ final class JobRepository {
 	 */
 	public static function active_job_for( int $attachment_id ): ?array {
 		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
 		$jobs   = self::table( 'oo_jobs' );
 		$items  = self::table( 'oo_job_items' );
 		$job_id = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ('held','queued','running','paused') ORDER BY j.id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+				"SELECT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ({$active}) ORDER BY j.id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$attachment_id
 			)
 		);
@@ -183,13 +181,14 @@ final class JobRepository {
 	 */
 	public static function active_job_ids( int $attachment_id ): array {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
+		$active = self::in_list( self::JOB_ACTIVE );
+		$jobs   = self::table( 'oo_jobs' );
+		$items  = self::table( 'oo_job_items' );
 		return array_map(
 			'intval',
 			$wpdb->get_col(
 				$wpdb->prepare(
-					"SELECT DISTINCT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ('held','queued','running','paused') ORDER BY j.id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					"SELECT DISTINCT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ({$active}) ORDER BY j.id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 					$attachment_id
 				)
 			)
@@ -201,8 +200,9 @@ final class JobRepository {
 	 */
 	public static function has_active_jobs(): bool {
 		global $wpdb;
-		$table = self::table( 'oo_jobs' );
-		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ('held','queued','running','paused') LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name only.
+		$active = self::in_list( self::JOB_ACTIVE );
+		$table  = self::table( 'oo_jobs' );
+		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ({$active}) LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
 	/**
@@ -218,12 +218,13 @@ final class JobRepository {
 	 */
 	public static function claim( int $user_id, bool $manager, int $count, int $seconds ): array {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
-		$now   = self::now();
-		$ids   = $wpdb->get_col(
+		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$jobs      = self::table( 'oo_jobs' );
+		$items     = self::table( 'oo_job_items' );
+		$now       = self::now();
+		$ids       = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ('queued','running') AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$user_id,
 				$manager ? 0 : $user_id,
 				$now,
@@ -292,13 +293,14 @@ final class JobRepository {
 	 */
 	public static function renew( array $leases, int $seconds ): array {
 		global $wpdb;
-		$items = self::table( 'oo_job_items' );
-		$jobs  = self::table( 'oo_jobs' );
-		$lost  = array();
+		$active = self::in_list( self::JOB_ACTIVE );
+		$items  = self::table( 'oo_job_items' );
+		$jobs   = self::table( 'oo_jobs' );
+		$lost   = array();
 		foreach ( $leases as $item_id => $token ) {
 			$updated = $wpdb->query(
 				$wpdb->prepare(
-					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_expires = %s WHERE i.id = %d AND i.lease_token = %s AND i.lease_token <> '' AND i.status = 'queued' AND j.status IN ('held','queued','running','paused')", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_expires = %s WHERE i.id = %d AND i.lease_token = %s AND i.lease_token <> '' AND i.status = 'queued' AND j.status IN ({$active})", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 					self::now( $seconds ),
 					(int) $item_id,
 					(string) $token
@@ -349,8 +351,8 @@ final class JobRepository {
 	 */
 	public static function transition( int $job_id, array $from, string $to ): bool {
 		global $wpdb;
+		$in    = self::in_list( $from );
 		$table = self::table( 'oo_jobs' );
-		$in    = "'" . implode( "','", array_map( 'esc_sql', $from ) ) . "'";
 		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s WHERE id = %d AND status IN ({$in})", $to, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
@@ -424,11 +426,12 @@ final class JobRepository {
 	 */
 	public static function claimable_count( int $user_id, bool $manager ): int {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
+		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$jobs      = self::table( 'oo_jobs' );
+		$items     = self::table( 'oo_job_items' );
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ('queued','running') AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$user_id,
 				$manager ? 0 : $user_id
 			)
@@ -529,6 +532,38 @@ final class JobRepository {
 		global $wpdb;
 		$table = self::table( 'oo_job_items' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE job_id = %d AND status = 'queued'", self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * A status list for SQL `IN (...)`: quoted and escaped.
+	 *
+	 * @param string[] $statuses Statuses.
+	 */
+	private static function in_list( array $statuses ): string {
+		return "'" . implode( "','", array_map( 'esc_sql', $statuses ) ) . "'";
+	}
+
+	/**
+	 * Active jobs a user's runner works on (own, plus unowned for
+	 * managers), by status.
+	 *
+	 * @param int  $user_id User ID.
+	 * @param bool $manager Whether unowned jobs count.
+	 * @return array<string, int> Status => jobs.
+	 */
+	public static function active_counts( int $user_id, bool $manager ): array {
+		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
+		$jobs   = self::table( 'oo_jobs' );
+		$rows   = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT status, COUNT(*) AS n FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND status IN ({$active}) GROUP BY status", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+				$user_id,
+				$manager ? 0 : $user_id
+			),
+			ARRAY_A
+		);
+		return array_map( 'intval', array_column( (array) $rows, 'n', 'status' ) );
 	}
 
 	/**
