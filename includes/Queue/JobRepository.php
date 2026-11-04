@@ -208,7 +208,8 @@ final class JobRepository {
 	/**
 	 * Leases up to `$count` claimable items, in priority order: the user's own
 	 * jobs, plus unowned jobs for managers. Two runners can't lease the same
-	 * item: the UPDATE only takes rows whose lease is free.
+	 * item: the UPDATE only takes rows whose lease is free. It checks the job
+	 * again too, so a job paused or taken over since the SELECT isn't leased.
 	 *
 	 * @param int  $user_id Runner's user.
 	 * @param bool $manager Whether the user may claim unowned jobs.
@@ -238,11 +239,13 @@ final class JobRepository {
 		$in    = implode( ',', array_map( 'intval', $ids ) );
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$items} SET lease_token = %s, lease_expires = %s, updated_at = %s WHERE id IN ({$in}) AND status = 'queued' AND ( lease_expires IS NULL OR lease_expires < %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and integer IDs.
+				"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = %s, i.lease_expires = %s, i.updated_at = %s WHERE i.id IN ({$in}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) AND j.status IN ({$claimable}) AND ( j.owner_id = %d OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names, integer IDs and escaped status list.
 				$token,
 				self::now( $seconds ),
 				$now,
-				$now
+				$now,
+				$user_id,
+				$manager ? 0 : $user_id
 			)
 		);
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = %s ORDER BY id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.

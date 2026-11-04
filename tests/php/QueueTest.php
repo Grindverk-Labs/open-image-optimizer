@@ -99,6 +99,24 @@ class QueueTest extends WP_UnitTestCase {
 		$this->assertSame( array( $authors ), array_values( $jobs ) );
 	}
 
+	public function test_a_job_paused_while_claiming_is_not_leased(): void {
+		$job   = $this->job( $this->users['author'] );
+		$pause = static function ( string $query ) use ( $job ): string {
+			// Pause lands between the claim's SELECT and its UPDATE.
+			if ( false !== strpos( $query, 'SET i.lease_token' ) ) {
+				JobRepository::transition( $job, JobRepository::JOB_CLAIMABLE, 'paused' );
+			}
+			return $query;
+		};
+		add_filter( 'query', $pause );
+		$items = JobService::claim( 8 )['items'];
+		remove_filter( 'query', $pause );
+
+		$this->assertSame( array(), $items );
+		$this->assertSame( 'paused', JobRepository::job( $job )['status'] );
+		$this->assertFalse( JobRepository::has_live_lease( $job ) );
+	}
+
 	public function test_expired_leases_are_claimable_again_and_renewal_keeps_them(): void {
 		add_filter( 'open_optimizer_lease_seconds', static fn() => 60 );
 		$job    = $this->job( $this->users['author'] );
