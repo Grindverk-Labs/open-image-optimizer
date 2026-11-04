@@ -1,0 +1,266 @@
+/**
+ * Single-item optimization end to end, through both WordPress upload
+ * pipelines (classic uploader over http, block editor client-side
+ * processing over https): optimize, verify on disk, restore, purge.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+	attachmentUrl,
+	cleanUpAfterAll,
+	expectOptimized,
+	files,
+	optimize,
+	uploadBlockEditor,
+	uploadClassic,
+} from './media-helpers.mjs';
+import { WP_PATH, wpJson } from './wp.mjs';
+
+const EXPOSED_PLUGIN = path.join(
+	WP_PATH,
+	'wp-content/mu-plugins/open-optimizer-test-exposed.php'
+);
+
+test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
+
+cleanUpAfterAll( () => fs.rmSync( EXPOSED_PLUGIN, { force: true } ) );
+
+test( 'classic upload: optimize from the list view, restore, purge', async ( {
+	page,
+	request,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const url = attachmentUrl( id );
+	const before = files( id );
+	expect( before.length ).toBeGreaterThan( 2 );
+
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await expect( panel ).toContainText( 'Not optimized.' );
+	await expect( panel.getByText( 'Use lossy PNG compression' ) ).toHaveCount(
+		0
+	);
+
+	await optimize( panel );
+	await expect( panel ).toContainText(
+		'purge it to serve the smaller files'
+	);
+
+	const after = files( id );
+	await expectOptimized( request, before, after );
+	expect( attachmentUrl( id ) ).toBe( url );
+
+	const axe = await new AxeBuilder( { page } )
+		.include( `#post-${ id } .open-optimizer-panel` )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// The cache notice shows once on the next admin page.
+	await page.goto( '/wp-admin/index.php' );
+	await expect( page.locator( '.open-optimizer-cache-notice' ) ).toHaveCount(
+		1
+	);
+	await page.goto( '/wp-admin/index.php' );
+	await expect( page.locator( '.open-optimizer-cache-notice' ) ).toHaveCount(
+		0
+	);
+
+	// Restore gives byte-identical originals and keeps the backups.
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	await panel.getByRole( 'button', { name: 'Restore original' } ).click();
+	await expect( panel ).toContainText( 'Not optimized.' );
+	const restored = files( id );
+	expect( restored.map( ( f ) => f.sha1 ) ).toEqual(
+		before.map( ( f ) => f.sha1 )
+	);
+	expect( restored.some( ( f ) => f.backup ) ).toBe( true );
+
+	// Optimize again (from the backups), then purge: optimized files stay.
+	await optimize( panel );
+	const optimizedAgain = files( id );
+	expect( optimizedAgain[ 0 ].sha1 ).toBe( after[ 0 ].sha1 );
+	await panel.getByRole( 'button', { name: 'Delete backups…' } ).click();
+	await panel
+		.getByRole( 'button', { name: 'Delete backups', exact: true } )
+		.click();
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original' } )
+	).toHaveCount( 0 );
+	const purged = files( id );
+	expect( purged.map( ( f ) => f.sha1 ) ).toEqual(
+		optimizedAgain.map( ( f ) => f.sha1 )
+	);
+	expect( purged.every( ( f ) => ! f.backup ) ).toBe( true );
+} );
+
+test( 'an interrupted job can be resumed', async ( { page } ) => {
+	const id = await uploadClassic( page, 'photo.webp' );
+	// Start a job without running it, as if the tab was closed.
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	await page.evaluate(
+		( attachment ) =>
+			window.wp.apiFetch( {
+				path: `/open-optimizer/v1/media/${ attachment }/jobs`,
+				method: 'POST',
+			} ),
+		id
+	);
+	await page.reload();
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await expect( panel ).toContainText( 'Optimization was interrupted' );
+	await panel.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await expect( panel.getByRole( 'button', { name: 'Resume' } ) ).toHaveCount(
+		0
+	);
+} );
+
+test( 'a file deleted mid-job fails alone and the job finishes', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	await page.evaluate(
+		( attachment ) =>
+			window.wp.apiFetch( {
+				path: `/open-optimizer/v1/media/${ attachment }/jobs`,
+				method: 'POST',
+			} ),
+		id
+	);
+	const gone = files( id )[ 1 ];
+	fs.rmSync( path.join( WP_PATH, 'wp-content/uploads', gone.key ) );
+
+	await page.reload();
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await panel.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await expect( panel ).not.toContainText( 'interrupted' );
+	await panel.locator( 'summary' ).click();
+	await expect( panel ).toContainText( 'Not replaced: file is missing' );
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original' } )
+	).toBeEnabled();
+
+	const log = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
+	);
+	expect( log.outcome ).toBe( 'optimized' );
+	expect( log.reason ).toBe( 'partial' );
+} );
+
+test( 'unsupported files get no controls', async ( { page } ) => {
+	const id = await uploadClassic( page, 'gen/not-supported.gif' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	await expect( page.locator( `#post-${ id }` ) ).toHaveCount( 1 );
+	await expect(
+		page.locator( `#post-${ id } .open-optimizer-panel` )
+	).toHaveCount( 0 );
+} );
+
+test.describe( 'block editor pipeline (https)', () => {
+	test.use( { baseURL: 'https://oio.local', ignoreHTTPSErrors: true } );
+
+	test( 'optimize a PNG from the Attachment details modal', async ( {
+		page,
+		request,
+	} ) => {
+		const id = await uploadBlockEditor( page, 'photo.png', 'image/png' );
+		const before = files( id );
+
+		await page.goto( '/wp-admin/upload.php?mode=grid' );
+		await page.locator( `.attachment[data-id="${ id }"]` ).click();
+		await expect( page.locator( '.media-modal' ) ).toBeVisible();
+		const panel = page.locator( '.media-modal .open-optimizer-panel' );
+		await expect( panel ).toContainText( 'Not optimized.', {
+			timeout: 30000,
+		} );
+		// Ticking the checkbox must not make the modal re-render the panel.
+		const lossy = panel.getByLabel( 'Use lossy PNG compression' );
+		await lossy.check();
+		await expect( lossy ).toBeChecked();
+
+		await optimize( panel );
+		await expectOptimized( request, before, files( id ) );
+		const log = wpJson(
+			`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
+		);
+		expect( log.outcome ).toBe( 'optimized' );
+		expect( log.settings.pngLossy ).toBe( true );
+
+		const axe = await new AxeBuilder( { page } )
+			.include( '.media-modal .open-optimizer-panel' )
+			.analyze();
+		expect( axe.violations ).toEqual( [] );
+
+		await panel.getByRole( 'button', { name: 'Restore original' } ).click();
+		await expect( panel ).toContainText( 'Not optimized.' );
+		expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
+			before.map( ( f ) => f.sha1 )
+		);
+	} );
+
+	test( 'optimize a JPEG from the edit screen meta box', async ( {
+		page,
+		request,
+	} ) => {
+		const id = await uploadBlockEditor( page, 'photo.jpg', 'image/jpeg' );
+		const before = files( id );
+
+		await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+		const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
+		await expect( page.locator( '.open-optimizer-panel' ) ).toHaveCount(
+			1
+		);
+		await optimize( panel );
+		await expectOptimized( request, before, files( id ) );
+	} );
+} );
+
+test( 'setup screen warns when backups are downloadable', async ( {
+	page,
+} ) => {
+	const screen = page.locator( '#open-optimizer-setup' );
+	await page.goto(
+		'/wp-admin/options-general.php?page=open-optimizer-setup'
+	);
+	await expect( screen.getByText( /Backups use/ ) ).toBeVisible();
+	await expect( screen.getByText( /Backups can be downloaded/ ) ).toHaveCount(
+		0
+	);
+
+	// A backup directory the nginx rule doesn't cover.
+	fs.writeFileSync(
+		EXPOSED_PLUGIN,
+		`<?php add_filter( 'open_optimizer_backup_dir', fn() => wp_get_upload_dir()['basedir'] . '/oo-e2e-exposed' );`
+	);
+	try {
+		await page.reload();
+		await expect(
+			screen.getByText( /Backups can be downloaded/ )
+		).toBeVisible();
+		await expect( screen.locator( 'pre code' ) ).toContainText(
+			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
+		);
+
+		await page.goto( '/wp-admin/site-health.php' );
+		await expect(
+			page.getByText(
+				'Image optimizer backups can be downloaded from the web'
+			)
+		).toBeVisible( { timeout: 60000 } );
+	} finally {
+		fs.rmSync( EXPOSED_PLUGIN, { force: true } );
+		fs.rmSync( path.join( WP_PATH, 'wp-content/uploads/oo-e2e-exposed' ), {
+			recursive: true,
+			force: true,
+		} );
+	}
+} );

@@ -1,0 +1,219 @@
+/**
+ * Helpers for the Media Library end-to-end tests: uploads through both
+ * WordPress pipelines, on-disk file state, and cleanup.
+ */
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { WP_PATH, wp, wpJson } from './wp.mjs';
+
+const FIXTURES = path.resolve( import.meta.dirname, '../fixtures' );
+/**
+ * @param {string} name Fixture name, or an absolute path.
+ * @return {string} Absolute path.
+ */
+const source = ( name ) =>
+	path.isAbsolute( name ) ? name : path.join( FIXTURES, name );
+
+const HOOK_LOG = path.join(
+	WP_PATH,
+	'wp-content/open-optimizer-hook-log.jsonl'
+);
+
+export const maxId = () =>
+	Number(
+		wp(
+			'eval',
+			'global $wpdb; echo (int) $wpdb->get_var( "SELECT MAX(ID) FROM {$wpdb->posts}" );'
+		)
+	);
+
+/**
+ * Every file of an attachment as stored on disk, plus its backup URL.
+ *
+ * @param {number} id Attachment ID.
+ * @return {Object[]} { key, sha1, bytes, width, height, url, backupUrl }.
+ */
+export const files = ( id ) =>
+	wpJson( `
+		$base = wp_get_upload_dir();
+		$dir  = wp_basename( OpenOptimizer\\Backup\\BackupStore::dir() );
+		echo wp_json_encode( array_map(
+			fn( $f ) => array(
+				'key'       => $f['key'],
+				'sha1'      => sha1_file( $f['path'] ),
+				'bytes'     => filesize( $f['path'] ),
+				'width'     => $f['width'],
+				'height'    => $f['height'],
+				'url'       => $base['baseurl'] . '/' . $f['key'],
+				'backup'    => (bool) $f['backup'],
+				'backupUrl' => $base['baseurl'] . '/' . $dir . '/' . $f['key'],
+			),
+			array_values( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) )
+		) );
+	` );
+
+export const attachmentUrl = ( id ) =>
+	wp( 'eval', `echo wp_get_attachment_url( ${ id } );` );
+
+/**
+ * Uploads a fixture with the classic uploader (Media › Add New).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          name Fixture file name.
+ * @return {Promise<number>} Attachment ID.
+ */
+export async function uploadClassic( page, name ) {
+	const since = maxId();
+	await page.goto( '/wp-admin/media-new.php' );
+	await page
+		.locator( '#plupload-upload-ui input[type=file]' )
+		.setInputFiles( source( name ) );
+	await expect(
+		page.locator( '#media-items .media-item:has(.edit-attachment)' )
+	).toHaveCount( 1, { timeout: 60000 } );
+	const id = maxId();
+	expect( id ).toBeGreaterThan( since );
+	return id;
+}
+
+/**
+ * Uploads a fixture through the block editor. Over https, WordPress 7.1
+ * makes the sub-sizes in the browser and finalizes afterwards.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          name Fixture file name.
+ * @param {string}                          type MIME type.
+ * @return {Promise<number>} Attachment ID.
+ */
+export async function uploadBlockEditor( page, name, type ) {
+	fs.rmSync( HOOK_LOG, { force: true } );
+	await page.goto( '/wp-admin/post-new.php' );
+	await page.waitForFunction(
+		() =>
+			window.wp?.data?.select( 'core/block-editor' )?.getSettings()
+				?.mediaUpload
+	);
+	expect(
+		await page.evaluate( () => window.__clientSideMediaProcessing === true )
+	).toBe( true );
+	const id = await page.evaluate(
+		( { fileName, mime, base64 } ) =>
+			new Promise( ( resolve, reject ) => {
+				const bytes = Uint8Array.from( atob( base64 ), ( c ) =>
+					c.charCodeAt( 0 )
+				);
+				window.wp.data
+					.select( 'core/block-editor' )
+					.getSettings()
+					.mediaUpload( {
+						filesList: [
+							new File( [ bytes ], fileName, { type: mime } ),
+						],
+						onFileChange: ( [ media ] ) =>
+							media?.id && resolve( media.id ),
+						onError: reject,
+					} );
+			} ),
+		{
+			fileName: path.basename( name ),
+			mime: type,
+			base64: fs.readFileSync( source( name ) ).toString( 'base64' ),
+		}
+	);
+	// Wait for /finalize (wp_generate_attachment_metadata, context "update").
+	await expect
+		.poll(
+			() =>
+				fs.existsSync( HOOK_LOG ) &&
+				fs
+					.readFileSync( HOOK_LOG, 'utf8' )
+					.trim()
+					.split( '\n' )
+					.filter( Boolean )
+					.map( JSON.parse )
+					.some(
+						( h ) =>
+							h.hook === 'wp_generate_attachment_metadata' &&
+							h.id === id &&
+							h.context === 'update'
+					),
+			{ timeout: 120000 }
+		)
+		.toBe( true );
+	return id;
+}
+
+/**
+ * Optimizes from a panel and waits for the result.
+ *
+ * @param {import('@playwright/test').Locator} panel
+ */
+export async function optimize( panel ) {
+	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
+	await expect( panel.getByRole( 'status' ) ).toContainText( 'Optimizing' );
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+}
+
+/**
+ * Checks files after optimization: same keys, URLs and dimensions, the
+ * main file smaller, nothing larger, backups present and not downloadable.
+ *
+ * @param {import('@playwright/test').APIRequestContext} request
+ * @param {Object[]}                                     before
+ * @param {Object[]}                                     after
+ */
+export async function expectOptimized( request, before, after ) {
+	expect( after.map( ( f ) => f.key ) ).toEqual(
+		before.map( ( f ) => f.key )
+	);
+	expect( after.map( ( f ) => f.url ) ).toEqual(
+		before.map( ( f ) => f.url )
+	);
+	after.forEach( ( f, n ) => {
+		expect( [ f.width, f.height ], f.key ).toEqual( [
+			before[ n ].width,
+			before[ n ].height,
+		] );
+		expect( f.bytes, f.key ).toBeLessThanOrEqual( before[ n ].bytes );
+	} );
+	expect( after[ 0 ].bytes ).toBeLessThan( before[ 0 ].bytes );
+
+	const replaced = after.filter( ( f, n ) => f.sha1 !== before[ n ].sha1 );
+	expect( replaced.length ).toBeGreaterThan( 0 );
+	for ( const f of replaced ) {
+		expect( f.backup, f.key ).toBe( true );
+		const response = await request.get( f.backupUrl );
+		expect( response.status(), f.backupUrl ).toBe( 403 );
+	}
+}
+
+/**
+ * Deletes the attachments and auto-drafts created after the suite started
+ * (IDs above the starting maximum; earlier drafts are left alone),
+ * even when a test failed.
+ *
+ * @param {() => void} [extra] More cleanup.
+ */
+export function cleanUpAfterAll( extra = () => {} ) {
+	let firstId;
+	test.beforeAll( () => {
+		firstId = maxId();
+	} );
+	test.afterAll( () => {
+		const ids = wpJson(
+			`echo wp_json_encode( array_map( 'intval', get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) ) );`
+		).filter( ( id ) => id > firstId );
+		if ( ids.length ) {
+			wp( 'post', 'delete', ...ids.map( String ), '--force' );
+		}
+		wp(
+			'eval',
+			`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { if ( $p > ${ firstId } ) { wp_delete_post( $p, true ); } }`
+		);
+		extra();
+	} );
+}

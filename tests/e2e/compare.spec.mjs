@@ -1,0 +1,199 @@
+/**
+ * Before/after preview (S2, S3): the compare modal's keyboard behavior,
+ * focus handling and accessibility, cancel without changes, and replace.
+ *
+ * With OO_SAMPLE_IMAGES set, also runs Pixel Ultra HDR photos through both
+ * upload pipelines and checks the gain maps survive on disk.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import {
+	cleanUpAfterAll,
+	expectOptimized,
+	files,
+	optimize,
+	uploadBlockEditor,
+	uploadClassic,
+} from './media-helpers.mjs';
+import { wpJson } from './wp.mjs';
+
+const SAMPLES = process.env.OO_SAMPLE_IMAGES;
+
+test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
+
+cleanUpAfterAll();
+
+/**
+ * Opens the preview for an attachment in the list view.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          id
+ * @return {Promise<Object>} { panel, dialog, previewButton }.
+ */
+async function openPreview( page, id ) {
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	const previewButton = panel.getByRole( 'button', { name: 'Preview…' } );
+	await previewButton.click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	return { panel, dialog, previewButton };
+}
+
+test( 'preview is keyboard operable and cancels without changes', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const before = files( id );
+	const { panel, dialog, previewButton } = await openPreview( page, id );
+
+	await expect( dialog ).toContainText(
+		/Original: .+ Optimized: .+ \(−\d+%\)/
+	);
+	const shown = dialog.locator( '.open-optimizer-compare__scroll img' );
+	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
+	await expect( shown ).toHaveJSProperty( 'complete', true );
+	// 100% zoom: drawn at the file's own width (1600 px).
+	expect(
+		await shown.evaluate( ( img ) => [ img.naturalWidth, img.width ] )
+	).toEqual( [ 1600, 1600 ] );
+
+	// Focus is inside the dialog; the switch works from the keyboard.
+	expect(
+		await dialog.evaluate( ( el ) =>
+			el.contains( el.ownerDocument.activeElement )
+		)
+	).toBe( true );
+	const original = dialog.getByRole( 'button', { name: 'Original' } );
+	await original.focus();
+	await page.keyboard.press( 'Space' );
+	await expect( original ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect( shown ).toHaveAttribute( 'alt', 'Original' );
+
+	await dialog.getByLabel( 'Side by side' ).check();
+	await expect( dialog.locator( 'figure' ) ).toHaveCount( 2 );
+	await expect(
+		dialog.getByRole( 'region', { name: 'Optimized' } )
+	).toHaveAttribute( 'tabindex', '0' );
+
+	const axe = await new AxeBuilder( { page } )
+		.include( '.open-optimizer-compare' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// Escape cancels: focus returns, nothing changes, the job is closed.
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( previewButton ).toBeFocused();
+	await expect( panel ).toContainText( 'Not optimized.' );
+	await expect( panel ).not.toContainText( 'interrupted' );
+	expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
+		before.map( ( f ) => f.sha1 )
+	);
+	const log = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
+	);
+	expect( log.outcome ).toBe( 'cancelled' );
+} );
+
+test( 'replace from the preview reuses the previewed file', async ( {
+	page,
+	request,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const before = files( id );
+	const { panel, dialog } = await openPreview( page, id );
+
+	const previewed = await dialog
+		.locator( '.open-optimizer-compare__scroll img' )
+		.evaluate( async ( img ) =>
+			Array.from(
+				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
+			)
+		);
+	await dialog.getByRole( 'button', { name: 'Replace files' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toBeFocused();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+
+	const after = files( id );
+	await expectOptimized( request, before, after );
+	expect( after[ 0 ].bytes ).toBe( previewed.length );
+} );
+
+test.describe( 'Ultra HDR samples keep their gain maps', () => {
+	test.skip( ! SAMPLES, 'Set OO_SAMPLE_IMAGES to run the sample photos.' );
+
+	const pixel = () =>
+		SAMPLES
+			? fs
+					.readdirSync( SAMPLES )
+					.filter( ( f ) => /^PXL_.*\.jpe?g$/i.test( f ) )
+					.slice( 0, 2 )
+					.map( ( f ) => path.join( SAMPLES, f ) )
+			: [];
+
+	/**
+	 * Which files of an attachment carry an Ultra HDR gain map: an MPF
+	 * segment and a second image after the primary.
+	 *
+	 * @param {number} id
+	 * @return {Object} File key → boolean.
+	 */
+	const gainMaps = ( id ) =>
+		wpJson( `
+			$out = array();
+			foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) as $key => $f ) {
+				$bytes        = file_get_contents( $f['path'] );
+				$out[ $key ] = false !== strpos( $bytes, "MPF\\0" ) && substr_count( $bytes, "\\xFF\\xD8\\xFF" ) > 1;
+			}
+			echo wp_json_encode( $out );
+		` );
+
+	/**
+	 * @param {import('@playwright/test').Page} page
+	 * @param {number}                          id
+	 */
+	const check = async ( page, id ) => {
+		const before = gainMaps( id );
+		expect( Object.values( before ) ).toContain( true );
+		await page.goto( '/wp-admin/upload.php?mode=list' );
+		const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+		await expect( panel ).toBeVisible();
+		await optimize( panel );
+		const after = gainMaps( id );
+		for ( const [ key, had ] of Object.entries( before ) ) {
+			if ( had ) {
+				expect( after[ key ], key ).toBe( true );
+			}
+		}
+	};
+
+	test( 'classic uploader', async ( { page } ) => {
+		for ( const file of pixel() ) {
+			await check( page, await uploadClassic( page, file ) );
+		}
+	} );
+
+	test.describe( 'block editor (https)', () => {
+		test.use( { baseURL: 'https://oio.local', ignoreHTTPSErrors: true } );
+
+		test( 'client-side sizes', async ( { page } ) => {
+			for ( const file of pixel() ) {
+				await check(
+					page,
+					await uploadBlockEditor( page, file, 'image/jpeg' )
+				);
+			}
+		} );
+	} );
+} );

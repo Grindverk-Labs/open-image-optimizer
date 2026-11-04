@@ -1,0 +1,93 @@
+.open-optimizer-panel {
+	p {
+		margin: 0 0 6px;
+	}
+
+	&__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		margin: 6px 0;
+	}
+
+	&__progress:empty {
+		display: none;
+	}
+
+	&__files {
+		margin-top: 6px;
+
+		ul {
+			margin: 4px 0 0;
+		}
+
+		li {
+			margin-bottom: 2px;
+		}
+	}
+
+	.components-notice {
+		margin: 6px 0;
+	}
+}
+
+.fixed .column-open_optimizer {
+	width: 16em;
+}
+
+// The modal lays compat fields out as label + field; give the panel room.
+.compat-field-open_optimizer .field {
+	width: 100%;
+}
+
+.open-optimizer-compare {
+	&__controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 12px;
+	}
+
+	&__switch {
+		display: flex;
+		gap: 4px;
+	}
+
+	&__view {
+		display: grid;
+		gap: 12px;
+
+		&.is-side-by-side {
+			grid-template-columns: 1fr 1fr;
+		}
+	}
+
+	&__pane {
+		margin: 0;
+		min-width: 0;
+	}
+
+	&__scroll {
+		max-height: 60vh;
+		overflow: auto;
+		border: 1px solid #ddd;
+
+		&:focus-visible {
+			outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+			outline-offset: 2px;
+		}
+
+		// 100% zoom: natural size, no scaling.
+		img {
+			display: block;
+			max-width: none;
+		}
+	}
+
+	&__actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 16px;
+	}
+}

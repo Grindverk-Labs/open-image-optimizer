@@ -109,10 +109,16 @@ Actions: `open_optimizer_job_created|paused|resumed|cancelled|completed`, `open_
 4. **Queue and runner.** Jobs/items, leases, priorities, retry-once, stale detection, pause/resume/cancel/takeover, status
    widget on all admin pages, auto-enqueue on upload.
 5. **Bulk.** Selection or "all supported" jobs, optional regeneration of missing sizes, progress UI.
+   Regeneration must keep backups honest: when WordPress rewrites a size at the same path (regeneration here,
+   WP-CLI or another plugin), drop that file's optimization record and backup, since the backup no longer
+   matches. Stage 3 only guards Restore against overwriting such files (code review, 2026-11-03).
 6. **Logs.** Per-media summary with expandable per-file rows, own-vs-all visibility, retention cron.
 7. **Release hardening.** Uninstall choices, multisite verification, i18n (`wp i18n make-pot`, JS translations), WCAG 2.2 AA
    pass (keyboard, focus, live regions for progress, contrast), readme.txt with codec source and license notes,
    Plugin Check plugin, no outbound requests (verified with `pre_http_request` logging during e2e).
+8. **Server-side optimization (investigate, then build).** After the browser implementation is complete: an optional
+   fallback for items no browser will process (REST/WP-CLI/app uploads), e.g. Imagick/GD recompression or local
+   `cwebp`/`jpegtran` binaries when present, behind a setting and limited to what the host provides.
 
 ## Verification
 - `source ../../../../.envrc` (Local's PHP and wp-cli) → `composer test` (PHPUnit), `composer lint`, `composer phpstan`.

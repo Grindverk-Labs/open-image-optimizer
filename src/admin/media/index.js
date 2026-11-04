@@ -1,0 +1,71 @@
+/**
+ * Mounts the optimization panel into every `.open-optimizer-panel`
+ * container: list-table cells and the edit-screen meta box on load, and the
+ * Attachment details modal whenever it (re-)renders.
+ */
+import { createRoot } from '@wordpress/element';
+
+import OptimizationPanel from './optimization-panel';
+import { isRunning } from './runs';
+import './panel.scss';
+
+const roots = new Map();
+
+/**
+ * @param {HTMLElement} container
+ */
+function mount( container ) {
+	if ( roots.has( container ) ) {
+		return;
+	}
+	const { attachmentId, context, status } = container.dataset;
+	container.replaceChildren();
+	// The modal saves its "compat" form on any change event; keep ours out.
+	for ( const type of [ 'change', 'input', 'keydown' ] ) {
+		container.addEventListener( type, ( event ) =>
+			event.stopPropagation()
+		);
+	}
+	const root = createRoot( container );
+	roots.set( container, root );
+	root.render(
+		<OptimizationPanel
+			attachmentId={ Number( attachmentId ) }
+			initialStatus={ status ? JSON.parse( status ) : null }
+			context={ context }
+			config={ window.openOptimizerMedia }
+		/>
+	);
+}
+
+function scan() {
+	for ( const [ container, root ] of roots ) {
+		if ( ! container.isConnected ) {
+			root.unmount();
+			roots.delete( container );
+		}
+	}
+	document
+		.querySelectorAll( '.open-optimizer-panel[data-attachment-id]' )
+		.forEach( mount );
+}
+
+let scheduled = false;
+new window.MutationObserver( () => {
+	if ( ! scheduled ) {
+		scheduled = true;
+		window.requestAnimationFrame( () => {
+			scheduled = false;
+			scan();
+		} );
+	}
+} ).observe( document.body, { childList: true, subtree: true } );
+scan();
+
+// S10: warn before leaving while a job runs; unfinished items stay queued.
+window.addEventListener( 'beforeunload', ( event ) => {
+	if ( isRunning() ) {
+		event.preventDefault();
+		event.returnValue = '';
+	}
+} );

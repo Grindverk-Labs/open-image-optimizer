@@ -37,7 +37,7 @@ job also runs it, in one worker.
 | Cache hook + purge notice after URL-preserving replacement | Step 5 |
 | Logs: timestamps, item, user, outcome, reason, sizes, settings, elapsed | `Logger` writes rows now; the UI comes in stage 6 |
 
-## Decisions (proposed defaults — please review)
+## Decisions (approved 2026-11-03)
 
 | # | Case | Proposal |
 |---|---|---|
@@ -51,7 +51,7 @@ job also runs it, in one worker.
 | S8 | After Restore | Backups are **kept** (the definition keeps them until deletion or purge), so the item can be optimized again from them. |
 | S9 | Two users optimizing the same item | The second start gets **409**: "already being optimized by *name*". An administrator can cancel the other job (full takeover is stage 4). |
 | S10 | Leaving the page mid-job | A `beforeunload` warning. Unfinished items stay `queued` with the job `interrupted`; stage 4's runner resumes them. In stage 3 the item's panel offers **Resume** and **Cancel**. |
-| S11 | Backup exposure check | A **Site Health test** writes a probe file into the backup directory and requests it with a loopback request to the site itself (like core's own loopback checks; not a third-party request). It passes if the request is refused (403/404). |
+| S11 | Backup exposure check | A **Site Health test** writes a probe file into the backup directory and requests it with a loopback request to the site itself (like core's own loopback checks; not a third-party request). It passes if the request is refused (403/404). nginx ignores `.htaccess`/`web.config` (Local serves this site with nginx), so the folder's random part is 24 characters (nginx doesn't list directories by default), and a failing test is a **critical** issue that gives an nginx `location` rule and the `OPEN_OPTIMIZER_BACKUP_DIR` option; the setup screen repeats the warning. The dev site gets the deny rule in Local's nginx config (outside the repo); e2e checks both the protected case and that the warning fires without the rule. |
 | S12 | Lossy PNG for one item | A "Use lossy PNG compression" checkbox next to Optimize, shown only when the attachment has PNG files. Unchecked by default, every time. |
 
 ## Server design
@@ -200,3 +200,62 @@ job also runs it, in one worker.
 - **Stage 5:** bulk jobs and regeneration of missing sizes.
 - **Stage 6:** the logs UI and retention.
 - **Stage 7:** uninstall removal of backups.
+
+## Outcome (completed 2026-11-03)
+
+All six steps are done, one commit each on `feat/stage-3`. Differences from the plan above:
+
+- **nginx (S11):** Local serves the site with nginx, which ignores `.htaccess`. The backup folder name has a
+  24-character random part, the Site Health test reports a critical issue with an nginx rule when the probe is
+  downloadable, and the setup screen repeats the warning. The dev site has the deny rule in Local's nginx config.
+- **Shared helpers:** `Media/State` (the two post meta records), `Media/Disk` (atomic replace, `filesize` upkeep,
+  the cache hook) and `Queue/JobService` (start, record, cancel, finish) sit between the REST controller and the
+  stores. `BackupStore::source_for()` replaces the planned `FileSet::source_for()`.
+- **Retry once:** a worker-reported failure re-queues the item on the server once (`attempts`); the runner runs it
+  again. Validation rejections (wrong format or size) are final.
+- **Status without hashing:** `FileSet::for_attachment( $id, false )` skips `sha1_file()`, so list-table cells and
+  `GET /media/{id}` stay cheap; fingerprints are taken when a job starts and when a result arrives.
+- **Binary source:** `GET /items/{id}/source` returns a `FileResponse` that `rest_pre_serve_request` streams.
+- **Runs outlive panels:** the media modal re-renders its panel often, so running jobs live in `runs.js` and a new
+  panel re-attaches instead of offering Resume.
+- **Preview:** "Preview…" starts the job, optimizes the first (full/scaled) file without posting it, and shows the
+  compare modal; Replace posts that result and runs the rest, Cancel cancels the job (logged as `cancelled`).
+  Focus returns to the Preview button on cancel and to the status line on replace.
+- **Hooks:** documented in `docs/hooks.md`; `open_optimizer_job_created` was added.
+
+Test counts: PHPUnit 61, Vitest 108 (+8 opt-in), Playwright 42 (+6 opt-in: samples and upload baseline).
+
+Opt-in: `OO_SAMPLE_IMAGES=/Users/Shared/work/tuts/ai-ex/images npx playwright test compare` runs two Pixel Ultra
+HDR photos through both pipelines; every file that had a gain map still has one after replacement.
+
+### Code review fixes (2026-11-03)
+
+- A job finishes once: `JobRepository::finish_job()` moves it out of `queued`/`running` with a conditional
+  update, and only the winner logs and fires hooks.
+- Concurrent starts: after inserting, the oldest active job for the attachment wins; a newer one is deleted and
+  the request gets 409.
+- A backup file without a manifest entry is adopted, never overwritten.
+- Source errors: 404 posts `failed` (`missing` or `backup-missing`, no retry) and the run continues; 409 stops
+  quietly; 401/403 stop resumably; 5xx and network errors are retried once.
+- Upload limits: jobs carry `maxUploadBytes` (`wp_max_upload_size()`); larger results are skipped as
+  `upload-too-large` without uploading, and PHP's `UPLOAD_ERR_INI_SIZE`/`FORM_SIZE` map to the same reason.
+- `FileSet::file()` describes and hashes one file, for the source and result endpoints.
+- Restore only overwrites files still the size this plugin wrote; others are reported as `skipped`.
+- Purge subtracts recorded backup bytes even when the file is already gone.
+- The edit-screen meta box no longer builds the status twice; JPEGs skip the animation read.
+
+### PR #2 review fixes (2026-11-03)
+
+- Per-attachment MySQL named lock (`Queue\Lock`, `open_optimizer_lock_timeout`) around job start, result
+  recording, cancel, restore and single-image purge. The backup folder name is created at install with
+  `INSERT IGNORE`.
+- Backups are verified by SHA-1 before a file is replaced; restore overwrites only files whose SHA-1 is still
+  the one this plugin wrote. Undeletable backups stay in the manifest and usage is recalculated.
+- "Delete all backups" is refused while any job is active; eligibility is rechecked at source and result.
+- Job creation checks every insert and removes a partial job. `file_key` is `text` (schema 2), since keys are
+  upload paths and can exceed 191 characters.
+- The exposure probe only requests this site's own host (never an uploads CDN), follows redirects only on that
+  host, and also maps the folder against the document root. Outside every served folder counts as protected;
+  without a document root it is unknown. nginx rules name the configured path.
+- Animation detection walks PNG and WebP chunk headers instead of searching the first 64 KB.
+- Declined: an atomic usage counter (display only; recalculated after purges).

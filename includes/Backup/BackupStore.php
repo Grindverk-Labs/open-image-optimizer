@@ -1,0 +1,479 @@
+<?php
+/**
+ * Byte-for-byte backups of original files.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Backup;
+
+use OpenOptimizer\Media\Disk;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use WP_Error;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Byte-exact local file operations in the backup directory.
+
+/**
+ * Keeps each original file before its first replacement, in a directory
+ * that mirrors the uploads layout and isn't served as Media Library URLs.
+ *
+ * Location: `uploads/open-optimizer-backups-<random>/`, overridable with the
+ * `OPEN_OPTIMIZER_BACKUP_DIR` constant or the `open_optimizer_backup_dir`
+ * filter. The random part is stored per site, so every multisite site has
+ * its own directory. Apache and IIS are denied by guard files; nginx
+ * ignores them, which the Site Health test detects (S11).
+ *
+ * The manifest lives in the `_open_optimizer_backups` attachment meta.
+ */
+final class BackupStore {
+
+	public const SUFFIX_OPTION = 'open_optimizer_backup_suffix';
+
+	public const USAGE_OPTION = 'open_optimizer_backup_bytes';
+
+	private const GUARDS = array(
+		'.htaccess'  => "# Open Image Optimizer backups are not public.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder deny,allow\n\tDeny from all\n</IfModule>\n",
+		'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration>\n\t<system.webServer>\n\t\t<security>\n\t\t\t<authorization>\n\t\t\t\t<remove users=\"*\" roles=\"\" verbs=\"\" />\n\t\t\t\t<add accessType=\"Deny\" users=\"*\" />\n\t\t\t</authorization>\n\t\t</security>\n\t</system.webServer>\n</configuration>\n",
+		'index.php'  => "<?php\n// Silence is golden.\n",
+	);
+
+	/**
+	 * Hooks attachment deletion.
+	 */
+	public static function register(): void {
+		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ) );
+	}
+
+	/**
+	 * Removes a deleted attachment's backups.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function on_delete_attachment( int $attachment_id ): void {
+		self::purge( $attachment_id );
+	}
+
+	/**
+	 * The backup directory for the current site (no trailing slash).
+	 */
+	public static function dir(): string {
+		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
+			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
+			if ( is_multisite() ) {
+				$dir .= '/site-' . get_current_blog_id();
+			}
+		} else {
+			$suffix = self::suffix();
+			$base   = wp_get_upload_dir()['basedir'];
+			$dir    = ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . $suffix;
+		}
+
+		/**
+		 * Filters the backup directory. Prefer a location outside the web
+		 * root when the server ignores .htaccess (nginx).
+		 *
+		 * @param string $dir Absolute path, no trailing slash.
+		 */
+		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', $dir ) ) );
+	}
+
+	/**
+	 * The random part of the default directory name, created once per site.
+	 * Concurrent first requests must agree on it, so it is inserted only if
+	 * absent and then read back: whichever insert landed first wins.
+	 */
+	public static function suffix(): string {
+		global $wpdb;
+		$valid  = static fn( $value ): bool => is_string( $value ) && 1 === preg_match( '/^[a-z0-9]{24}$/', $value );
+		$suffix = get_option( self::SUFFIX_OPTION );
+		if ( $valid( $suffix ) ) {
+			return $suffix;
+		}
+		$candidate = strtolower( wp_generate_password( 24, false ) );
+		// add_option() overwrites on a duplicate key; INSERT IGNORE keeps the first value.
+		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::SUFFIX_OPTION, $candidate ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic first write; caches are cleared below.
+		wp_cache_delete( self::SUFFIX_OPTION, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		$suffix = get_option( self::SUFFIX_OPTION );
+		if ( ! $valid( $suffix ) ) {
+			// A damaged stored value: replace it.
+			update_option( self::SUFFIX_OPTION, $candidate, false );
+			$suffix = $candidate;
+		}
+		return $suffix;
+	}
+
+	/**
+	 * Creates the directory and its guard files when missing.
+	 */
+	public static function ensure_dir(): bool {
+		$dir = self::dir();
+		if ( ! wp_mkdir_p( $dir ) ) {
+			return false;
+		}
+		foreach ( self::GUARDS as $name => $contents ) {
+			if ( ! file_exists( "$dir/$name" ) ) {
+				file_put_contents( "$dir/$name", $contents );
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Absolute path of a backup.
+	 *
+	 * @param string $key File key (path relative to uploads).
+	 */
+	public static function path( string $key ): string {
+		return self::dir() . '/' . $key;
+	}
+
+	/**
+	 * Where optimization of a file starts: its backup when there is one,
+	 * otherwise the current file.
+	 *
+	 * @param array<string, mixed> $file FileSet record.
+	 */
+	public static function source_for( array $file ): string {
+		return $file['backup'] ? self::path( $file['key'] ) : $file['path'];
+	}
+
+	/**
+	 * Backs up a file before its first replacement. An existing backup is
+	 * never overwritten.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $file          FileSet record.
+	 * @return bool Whether a verified backup exists afterwards.
+	 */
+	public static function backup( int $attachment_id, array $file ): bool {
+		$manifest = State::backups( $attachment_id );
+		$key      = $file['key'];
+		$target   = self::path( $key );
+		if ( isset( $manifest[ $key ] ) ) {
+			// Only an intact backup lets the original be replaced.
+			return is_file( $target ) && sha1_file( $target ) === $manifest[ $key ]['sha1'];
+		}
+		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
+			return false;
+		}
+		if ( is_file( $target ) ) {
+			// A copy without a manifest entry (the request died before saving
+			// it). Adopt it: if the original was replaced since, it is the only
+			// copy left, so it must not be overwritten.
+			$sha1 = (string) sha1_file( $target );
+		} else {
+			$sha1 = (string) sha1_file( $file['path'] );
+			if ( ! Disk::replace( $file['path'], $target, $sha1 ) ) {
+				return false;
+			}
+		}
+		$manifest[ $key ] = array(
+			'file'    => $key,
+			'bytes'   => (int) filesize( $target ),
+			'sha1'    => $sha1,
+			'created' => time(),
+		);
+		update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+		self::add_usage( $manifest[ $key ]['bytes'] );
+		return true;
+	}
+
+	/**
+	 * Puts every backed-up file back. Backups are kept (S8), so the item can
+	 * be optimized again from them.
+	 *
+	 * A file is only overwritten while it is still the one this plugin wrote
+	 * (same checksum as recorded). Anything else, such as a size WordPress
+	 * regenerated since, is left alone and reported as skipped.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
+	 */
+	public static function restore( int $attachment_id ): array {
+		$result = array(
+			'restored' => array(),
+			'failed'   => array(),
+			'skipped'  => array(),
+		);
+		$state  = State::get( $attachment_id );
+		foreach ( State::backups( $attachment_id ) as $key => $entry ) {
+			$key  = (string) $key;
+			$dest = FileSet::path_for( $key );
+			if ( null === $dest ) {
+				$result['failed'][] = $key;
+				continue;
+			}
+			if ( is_file( $dest ) ) {
+				clearstatcache( true, $dest );
+				if ( sha1_file( $dest ) === $entry['sha1'] ) {
+					continue; // Already the original.
+				}
+				$written = $state['files'][ $key ]['optimized_sha1'] ?? null;
+				if ( null === $written || sha1_file( $dest ) !== $written ) {
+					$result['skipped'][] = $key;
+					continue;
+				}
+			}
+			$ok                                      = Disk::replace( self::path( $key ), $dest, (string) $entry['sha1'] );
+			$result[ $ok ? 'restored' : 'failed' ][] = $key;
+		}
+		if ( $result['restored'] ) {
+			Disk::update_filesizes( $attachment_id, $result['restored'] );
+			$state = State::get( $attachment_id );
+			foreach ( $result['restored'] as $key ) {
+				unset( $state['files'][ $key ] );
+			}
+			update_post_meta( $attachment_id, State::META, $state );
+			Disk::purge_cache( $attachment_id, $result['restored'] );
+		}
+
+		/**
+		 * Fires after an attachment's originals were restored.
+		 *
+		 * @param int                                             $attachment_id Attachment ID.
+		 * @param array{restored: string[], failed: string[], skipped: string[]} $result File keys.
+		 */
+		do_action( 'open_optimizer_restored', $attachment_id, $result );
+		return $result;
+	}
+
+	/**
+	 * Deletes an attachment's backups and keeps its (optimized) files. An
+	 * entry is dropped only once its file is gone (deleted now, or already
+	 * missing); a file that can't be deleted keeps its entry, so it stays
+	 * tracked and counted.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array{freed: int, kept: string[]} Bytes freed, and keys whose files could not be deleted.
+	 */
+	public static function purge( int $attachment_id ): array {
+		$manifest = State::backups( $attachment_id );
+		$freed    = 0;
+		foreach ( $manifest as $key => $entry ) {
+			$path = self::path( (string) $key );
+			wp_delete_file( $path );
+			clearstatcache( true, $path );
+			if ( ! is_file( $path ) ) {
+				$freed += (int) $entry['bytes'];
+				unset( $manifest[ $key ] );
+			}
+		}
+		if ( $manifest ) {
+			update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+		} else {
+			delete_post_meta( $attachment_id, State::BACKUPS_META );
+		}
+		self::add_usage( -$freed );
+		return array(
+			'freed' => $freed,
+			'kept'  => array_map( 'strval', array_keys( $manifest ) ),
+		);
+	}
+
+	/**
+	 * Deletes every backup on the site, in batches.
+	 *
+	 * @return int Attachments purged.
+	 */
+	public static function purge_all(): int {
+		global $wpdb;
+		$count = 0;
+		$after = 0;
+		// Page by ID: attachments whose files can't be deleted keep their
+		// manifest, and must not be fetched again.
+		do {
+			$ids = array_map(
+				'intval',
+				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action, batched by ID.
+					$wpdb->prepare(
+						"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 100",
+						State::BACKUPS_META,
+						$after
+					)
+				)
+			);
+			foreach ( $ids as $id ) {
+				self::purge( $id );
+				++$count;
+				$after = $id;
+			}
+		} while ( $ids );
+		self::recalculate_usage();
+		return $count;
+	}
+
+	/**
+	 * Sets the usage total from the manifests themselves, correcting any
+	 * drift in the running total.
+	 */
+	public static function recalculate_usage(): int {
+		global $wpdb;
+		$total = 0;
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", State::BACKUPS_META ) ) as $value ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action.
+			$manifest = maybe_unserialize( $value );
+			foreach ( is_array( $manifest ) ? $manifest : array() as $entry ) {
+				$total += (int) ( $entry['bytes'] ?? 0 );
+			}
+		}
+		update_option( self::USAGE_OPTION, $total, false );
+		return $total;
+	}
+
+	/**
+	 * Total bytes held in backups.
+	 */
+	public static function usage(): int {
+		return max( 0, (int) get_option( self::USAGE_OPTION, 0 ) );
+	}
+
+	/**
+	 * Adjusts the cached usage total.
+	 *
+	 * @param int $bytes Change in bytes.
+	 */
+	private static function add_usage( int $bytes ): void {
+		if ( $bytes ) {
+			update_option( self::USAGE_OPTION, max( 0, self::usage() + $bytes ), false );
+		}
+	}
+
+	/**
+	 * Whether a backup can be downloaded over HTTP. Writes a probe file and
+	 * requests it from the site itself (a loopback request, never a third
+	 * party such as a CDN).
+	 *
+	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
+	 */
+	public static function exposure(): array {
+		$dir = self::dir();
+		$url = self::url();
+		if ( null === $url ) {
+			// No web-served directory contains it. Without a document root
+			// (e.g. from the command line) that can't be known.
+			return array(
+				'status' => '' === self::document_root() ? 'unknown' : 'protected',
+				'url'    => null,
+			);
+		}
+
+		if ( ! self::ensure_dir() ) {
+			return array(
+				'status' => 'unknown',
+				'url'    => null,
+			);
+		}
+		$token = wp_generate_password( 32, false );
+		$name  = 'probe-' . strtolower( wp_generate_password( 12, false ) ) . '.jpg';
+		file_put_contents( "$dir/$name", $token );
+		$url      = "$url/$name";
+		$response = self::local_get( $url );
+		wp_delete_file( "$dir/$name" );
+
+		// Only a denial proves protection; errors, login pages and other
+		// answers are inconclusive.
+		$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 === $code && false !== strpos( wp_remote_retrieve_body( $response ), $token ) ) {
+			$status = 'exposed';
+		} elseif ( in_array( $code, array( 401, 403, 404, 410 ), true ) ) {
+			$status = 'protected';
+		} else {
+			$status = 'unknown';
+		}
+		return array(
+			'status' => $status,
+			'url'    => $url,
+		);
+	}
+
+	/**
+	 * GETs a URL on this site, following up to three redirects (e.g. http to
+	 * https) as long as they stay on this site.
+	 *
+	 * @param string $url URL.
+	 * @return array<string, mixed>|WP_Error Response; an error for a redirect elsewhere.
+	 */
+	private static function local_get( string $url ) {
+		for ( $hops = 0; $hops <= 3; $hops++ ) {
+			$response = wp_remote_get(
+				$url,
+				array(
+					'timeout'     => 10,
+					'redirection' => 0,
+					/** This filter is documented in wp-includes/class-wp-http-streams.php */
+					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
+				)
+			);
+			$code     = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+			$location = is_wp_error( $response ) ? '' : (string) wp_remote_retrieve_header( $response, 'location' );
+			if ( $code < 300 || $code > 399 || '' === $location ) {
+				return $response;
+			}
+			$url = \WP_Http::make_absolute_url( $location, $url );
+			if ( ! self::is_local( $url ) ) {
+				return new WP_Error( 'open_optimizer_offsite_redirect', 'Redirected to another host.' );
+			}
+		}
+		return new WP_Error( 'open_optimizer_redirect_loop', 'Too many redirects.' );
+	}
+
+	/**
+	 * URL of the backup directory on this site's own host, or null when no
+	 * directory the site serves contains it. Tried in order: uploads, the
+	 * WordPress directory, then the web server's document root. A uploads
+	 * URL on another host (a CDN) is skipped.
+	 */
+	public static function url(): ?string {
+		$dir     = self::dir();
+		$uploads = wp_get_upload_dir();
+		$home    = (array) wp_parse_url( home_url() );
+		$origin  = ( $home['scheme'] ?? 'http' ) . '://' . ( $home['host'] ?? '' ) . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
+		$roots   = array(
+			array( (string) $uploads['basedir'], (string) $uploads['baseurl'] ),
+			array( ABSPATH, site_url() ),
+			array( self::document_root(), $origin ),
+		);
+		foreach ( $roots as list( $root, $root_url ) ) {
+			$root = '' === $root ? '' : wp_normalize_path( untrailingslashit( (string) ( realpath( $root ) ? realpath( $root ) : $root ) ) );
+			if ( '' !== $root && self::is_local( $root_url ) && 0 === strpos( $dir . '/', $root . '/' ) ) {
+				return untrailingslashit( $root_url ) . substr( $dir, strlen( $root ) );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a URL is on this site's own host.
+	 *
+	 * @param string $url URL.
+	 */
+	private static function is_local( string $url ): bool {
+		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		return '' !== $host && in_array( $host, array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), strtolower( (string) wp_parse_url( site_url(), PHP_URL_HOST ) ) ), true );
+	}
+
+	/**
+	 * The web server's document root, or '' when unknown.
+	 */
+	private static function document_root(): string {
+		$root = isset( $_SERVER['DOCUMENT_ROOT'] ) ? (string) wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A path, only compared.
+		return '' !== $root && is_dir( $root ) ? $root : '';
+	}
+
+	/**
+	 * An nginx rule that denies the backup directory. The default folder name
+	 * gets a pattern that covers every site of a network; any other location
+	 * gets a rule for its own URL path.
+	 */
+	public static function nginx_rule(): string {
+		$url = self::url();
+		if ( null === $url || 0 === strpos( wp_basename( self::dir() ), 'open-optimizer-backups-' ) ) {
+			return "location ~ /open-optimizer-backups- {\n\tdeny all;\n}";
+		}
+		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
+		return 'location ^~ ' . trailingslashit( $path ) . " {\n\tdeny all;\n}";
+	}
+}

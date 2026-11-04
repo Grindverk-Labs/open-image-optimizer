@@ -1,0 +1,122 @@
+<?php
+/**
+ * Optimization log.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Log;
+
+use OpenOptimizer\Queue\JobRepository;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin-owned table.
+
+/**
+ * Writes one `oo_log` row per attachment per job, with per-file details in
+ * the `files` JSON. Retention and the logs screen are stage 6.
+ */
+final class Logger {
+
+	/**
+	 * Logs a finished job.
+	 *
+	 * @param array<string, mixed>             $job   Job row.
+	 * @param array<int, array<string, mixed>> $items The job's items.
+	 * @return int[] Log row IDs.
+	 */
+	public static function log_job( array $job, array $items ): array {
+		$by_attachment = array();
+		foreach ( $items as $item ) {
+			$by_attachment[ $item['attachment_id'] ][] = $item;
+		}
+		$ids = array();
+		foreach ( $by_attachment as $attachment_id => $group ) {
+			$ids[] = self::log_attachment( $job, (int) $attachment_id, $group );
+		}
+		return $ids;
+	}
+
+	/**
+	 * Fetches log rows for an attachment, newest first.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function for_attachment( int $attachment_id ): array {
+		global $wpdb;
+		$table = JobRepository::table( 'oo_log' );
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE attachment_id = %d ORDER BY id DESC", $attachment_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		foreach ( $rows as &$row ) {
+			$row['settings'] = json_decode( (string) $row['settings'], true );
+			$row['files']    = json_decode( (string) $row['files'], true );
+		}
+		return $rows;
+	}
+
+	/**
+	 * Summarizes one attachment's items into a log row.
+	 *
+	 * @param array<string, mixed>             $job           Job row.
+	 * @param int                              $attachment_id Attachment ID.
+	 * @param array<int, array<string, mixed>> $items         Its items.
+	 */
+	private static function log_attachment( array $job, int $attachment_id, array $items ): int {
+		global $wpdb;
+		$files   = array();
+		$counts  = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
+		$source  = 0;
+		$output  = 0;
+		$elapsed = 0;
+		$reasons = array();
+		foreach ( $items as $item ) {
+			$result = is_array( $item['result'] ) ? $item['result'] : array();
+			$status = in_array( $item['status'], JobRepository::ITEM_FINAL, true ) ? $item['status'] : 'cancelled';
+			++$counts[ $status ];
+			$elapsed += (int) ( $result['elapsed_ms'] ?? 0 );
+			if ( 'done' === $status ) {
+				$source += (int) ( $result['source_bytes'] ?? 0 );
+				$output += (int) ( $result['optimized_bytes'] ?? 0 );
+			} elseif ( ! empty( $result['reason'] ) ) {
+				$reasons[] = (string) $result['reason'];
+			}
+			$files[] = array(
+				'key'    => $item['file_key'],
+				'status' => $status,
+			) + $result;
+		}
+
+		if ( $counts['done'] ) {
+			$outcome = 'optimized';
+			$reason  = $counts['failed'] ? 'partial' : '';
+		} elseif ( $counts['failed'] ) {
+			$outcome = 'failed';
+			$reason  = $reasons[0] ?? '';
+		} elseif ( count( $items ) === $counts['cancelled'] ) {
+			$outcome = 'cancelled';
+			$reason  = '';
+		} else {
+			$outcome = 'skipped';
+			$reason  = $reasons[0] ?? '';
+		}
+
+		$wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'      => gmdate( 'Y-m-d H:i:s' ),
+				'job_id'          => (int) $job['id'],
+				'attachment_id'   => $attachment_id,
+				'user_id'         => (int) $job['owner_id'],
+				'outcome'         => $outcome,
+				'reason'          => $reason,
+				'source_bytes'    => $source,
+				'optimized_bytes' => $output,
+				'settings'        => wp_json_encode( $job['options'] ),
+				'elapsed_ms'      => $elapsed,
+				'files'           => wp_json_encode( $files ),
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+}
