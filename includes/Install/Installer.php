@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 1;
+	public const SCHEMA_VERSION = 2;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -136,7 +136,7 @@ final class Installer {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				job_id bigint(20) unsigned NOT NULL,
 				attachment_id bigint(20) unsigned NOT NULL,
-				file_key varchar(191) NOT NULL,
+				file_key text NOT NULL,
 				file_path text NOT NULL,
 				fingerprint varchar(64) NOT NULL DEFAULT '',
 				status varchar(20) NOT NULL DEFAULT 'queued',

@@ -104,6 +104,9 @@ final class JobService {
 		}
 
 		$job_id = JobRepository::create( 'manual', 2, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files );
+		if ( ! $job_id ) {
+			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
 		State::set_last_job( $attachment_id, $job_id );
 
 		/**

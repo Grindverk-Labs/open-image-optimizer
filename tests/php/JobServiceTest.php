@@ -60,7 +60,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertNotWPError( $editor );
 		$editor->set_quality( 30 );
 		$mime  = (string) wp_get_image_mime( $path );
-		$saved = $editor->save( get_temp_dir() . 'oo-' . wp_generate_password( 6, false ) . '.' . wp_get_default_extension_for_mime_type( $mime ), $mime );
+		$saved = $editor->save( $this->temp_path( 'optimized.' . wp_get_default_extension_for_mime_type( $mime ) ), $mime );
 		$this->assertIsArray( $saved );
 		return $saved['path'];
 	}
@@ -71,7 +71,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	 * @param string $path File.
 	 */
 	private function copy_of( string $path ): string {
-		$tmp = get_temp_dir() . 'oo-' . wp_generate_password( 6, false ) . '-' . wp_basename( $path );
+		$tmp = $this->temp_path( wp_basename( $path ) );
 		copy( $path, $tmp );
 		return $tmp;
 	}
@@ -205,42 +205,42 @@ class JobServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @return array<string, array{0: callable(string): string, 1: string, 2: string}>
+	 * @return array<string, array{0: callable(string, callable(string): string): string, 1: string, 2: string}>
 	 */
 	public function rejected_uploads(): array {
 		return array(
 			'wrong format' => array(
-				static function ( string $path ): string {
+				static function ( string $path, callable $tmp ): string {
 					$editor = wp_get_image_editor( $path );
-					return $editor->save( get_temp_dir() . 'oo-wrong.png', 'image/png' )['path'];
+					return $editor->save( $tmp( 'wrong.png' ), 'image/png' )['path'];
 				},
 				'failed',
 				'mime-mismatch',
 			),
 			'resized'      => array(
-				static function ( string $path ): string {
+				static function ( string $path, callable $tmp ): string {
 					$editor = wp_get_image_editor( $path );
 					$editor->resize( 100, 100 );
 					$editor->set_quality( 30 );
-					return $editor->save( get_temp_dir() . 'oo-small.jpg', 'image/jpeg' )['path'];
+					return $editor->save( $tmp( 'small.jpg' ), 'image/jpeg' )['path'];
 				},
 				'failed',
 				'dimensions-changed',
 			),
 			'not smaller'  => array(
-				static function ( string $path ): string {
-					$tmp = get_temp_dir() . 'oo-same.jpg';
-					copy( $path, $tmp );
-					return $tmp;
+				static function ( string $path, callable $tmp ): string {
+					$copy = $tmp( 'same.jpg' );
+					copy( $path, $copy );
+					return $copy;
 				},
 				'skipped',
 				'not-smaller',
 			),
 			'not an image' => array(
-				static function (): string {
-					$tmp = get_temp_dir() . 'oo-text.jpg';
-					file_put_contents( $tmp, 'hello' );
-					return $tmp;
+				static function ( string $path, callable $tmp ): string {
+					$text = $tmp( 'text.jpg' );
+					file_put_contents( $text, 'hello' );
+					return $text;
 				},
 				'failed',
 				'mime-mismatch',
@@ -251,7 +251,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	/**
 	 * @dataProvider rejected_uploads
 	 *
-	 * @param callable $make   Builds the upload from the original path.
+	 * @param callable $make   Builds the upload from the original path and a temp path factory.
 	 * @param string   $status Expected item status.
 	 * @param string   $reason Expected reason.
 	 */
@@ -262,7 +262,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$path = (string) FileSet::path_for( $item['fileKey'] );
 		$sha1 = sha1_file( $path );
 
-		$result = $this->submit( $item['id'], $make( $path ) );
+		$result = $this->submit( $item['id'], $make( $path, fn( string $name ): string => $this->temp_path( $name ) ) );
 
 		$this->assertSame( $status, $result['status'] );
 		$this->assertSame( $reason, $result['reason'] );
@@ -429,6 +429,46 @@ class JobServiceTest extends WP_UnitTestCase {
 		$other->close();
 		$this->assertNull( JobService::cancel( $job['id'] ) );
 		$this->assertSame( 'cancelled', JobRepository::job( $job['id'] )['status'] );
+	}
+
+	public function test_long_file_names_fit_in_a_job(): void {
+		// Core stores the file's URL in a 255-character column, which caps the name.
+		$tmp = get_temp_dir() . str_repeat( 'a', 185 ) . '.jpg';
+		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', $tmp );
+		$id = self::factory()->attachment->create_upload_object( $tmp );
+		wp_delete_file( $tmp );
+		$this->assertNotWPError( $id );
+
+		$job  = $this->start( (int) $id );
+		$keys = array_column( $job['items'], 'fileKey' );
+		$this->assertGreaterThan( 191, max( array_map( 'strlen', $keys ) ) );
+		foreach ( $job['items'] as $item ) {
+			$this->assertSame( $item['fileKey'], JobRepository::item( $item['id'] )['file_key'] );
+		}
+	}
+
+	public function test_a_job_whose_items_cannot_be_saved_is_removed(): void {
+		global $wpdb;
+		$id = $this->upload( 'photo.jpg' );
+		// Break every item insert after the first.
+		$count  = 0;
+		$filter = static function ( string $query ) use ( &$count ): string {
+			if ( false !== strpos( $query, 'oo_job_items' ) && 0 === strpos( $query, 'INSERT' ) && ++$count > 1 ) {
+				return 'INSERT INTO nowhere_at_all VALUES (1)';
+			}
+			return $query;
+		};
+		add_filter( 'query', $filter );
+		$suppress = $wpdb->suppress_errors( true );
+		$result   = JobService::start( $id, $this->author );
+		$wpdb->suppress_errors( $suppress );
+		remove_filter( 'query', $filter );
+
+		$this->assertSame( 'open_optimizer_db_error', $result->get_error_code() );
+		$this->assertFalse( JobRepository::has_active_jobs() );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+		$table = JobRepository::table( 'oo_job_items' );
+		$this->assertSame( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'No items left behind.' ); // phpcs:ignore WordPress.DB -- Test assertion on a plugin table.
 	}
 
 	public function test_a_result_after_cancel_changes_nothing(): void {

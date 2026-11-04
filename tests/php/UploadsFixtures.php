@@ -21,6 +21,13 @@ trait UploadsFixtures {
 	 */
 	private array $existing_backup_dirs = array();
 
+	/**
+	 * Temporary files handed out by temp_path().
+	 *
+	 * @var string[]
+	 */
+	private array $temp_files = array();
+
 	public function set_up(): void {
 		parent::set_up();
 		$this->existing_backup_dirs = $this->backup_dirs();
@@ -32,9 +39,10 @@ trait UploadsFixtures {
 		foreach ( array_diff( $this->backup_dirs(), $this->existing_backup_dirs ) as $dir ) {
 			$this->delete_folders( $dir );
 		}
-		foreach ( (array) glob( get_temp_dir() . 'oo-*' ) as $tmp ) {
+		foreach ( $this->temp_files as $tmp ) {
 			wp_delete_file( $tmp );
 		}
+		$this->temp_files = array();
 		parent::tear_down();
 	}
 
@@ -45,6 +53,17 @@ trait UploadsFixtures {
 	 */
 	private function backup_dirs(): array {
 		return (array) glob( wp_get_upload_dir()['basedir'] . '/open-optimizer-backups-*', GLOB_ONLYDIR );
+	}
+
+	/**
+	 * A unique temporary path that tear_down() deletes.
+	 *
+	 * @param string $name File name suffix, including the extension.
+	 */
+	protected function temp_path( string $name ): string {
+		$tmp                = get_temp_dir() . 'oo-' . wp_generate_password( 8, false ) . '-' . $name;
+		$this->temp_files[] = $tmp;
+		return $tmp;
 	}
 
 	/**

@@ -14,6 +14,7 @@ use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -302,16 +303,22 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function restore( WP_REST_Request $request ) {
-		$id   = (int) $request['id'];
-		$busy = self::busy( $id );
-		if ( $busy ) {
-			return $busy;
-		}
-		if ( ! State::backups( $id ) ) {
-			return new WP_Error( 'open_optimizer_no_backup', __( 'This image has no backups to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
-		}
-		$result = BackupStore::restore( $id );
-		return new WP_REST_Response( $result + array( 'media' => self::status( $id ) ) );
+		$id = (int) $request['id'];
+		// Held throughout, so no job can start or replace a file meanwhile.
+		return Lock::with(
+			$id,
+			static function () use ( $id ) {
+				$busy = self::busy( $id );
+				if ( $busy ) {
+					return $busy;
+				}
+				if ( ! State::backups( $id ) ) {
+					return new WP_Error( 'open_optimizer_no_backup', __( 'This image has no backups to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
+				}
+				$result = BackupStore::restore( $id );
+				return new WP_REST_Response( $result + array( 'media' => self::status( $id ) ) );
+			}
+		);
 	}
 
 	/**
@@ -321,18 +328,24 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function purge( WP_REST_Request $request ) {
-		$id   = (int) $request['id'];
-		$busy = self::busy( $id );
-		if ( $busy ) {
-			return $busy;
-		}
-		$purged = BackupStore::purge( $id );
-		return new WP_REST_Response(
-			array(
-				'freedBytes' => $purged['freed'],
-				'failed'     => $purged['kept'],
-				'media'      => self::status( $id ),
-			)
+		$id = (int) $request['id'];
+		// Held throughout, so no job can start and back up meanwhile.
+		return Lock::with(
+			$id,
+			static function () use ( $id ) {
+				$busy = self::busy( $id );
+				if ( $busy ) {
+					return $busy;
+				}
+				$purged = BackupStore::purge( $id );
+				return new WP_REST_Response(
+					array(
+						'freedBytes' => $purged['freed'],
+						'failed'     => $purged['kept'],
+						'media'      => self::status( $id ),
+					)
+				);
+			}
 		);
 	}
 

@@ -10,6 +10,8 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Rest\FileResponse;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -88,7 +90,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 	private function optimized_upload( string $path ): array {
 		$editor = wp_get_image_editor( $path );
 		$editor->set_quality( 30 );
-		$saved = $editor->save( get_temp_dir() . 'oo-' . wp_generate_password( 6, false ) . '.jpg', 'image/jpeg' );
+		$saved = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' );
 		return array(
 			'file' => array(
 				'name'     => 'blob',
@@ -328,6 +330,24 @@ class MediaControllerTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( 'skipped', $response->get_data()['item']['status'] );
 		$this->assertSame( 'upload-too-large', $response->get_data()['item']['reason'] );
+	}
+
+	public function test_restore_and_purge_wait_for_the_attachment_lock(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$this->assertSame( '1', $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', Lock::name( $id ) ) ) );
+		add_filter( 'open_optimizer_lock_timeout', '__return_zero' );
+		$restore = $this->as( 'author', 'POST', "/media/$id/restore" );
+		$purge   = $this->as( 'administrator', 'DELETE', "/media/$id/backups" );
+		$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
+		$other->close();
+
+		$this->assertSame( 'open_optimizer_locked', $restore->get_data()['code'] );
+		$this->assertSame( 'open_optimizer_locked', $purge->get_data()['code'] );
+		$this->assertNotSame( array(), State::backups( $id ), 'Nothing was touched.' );
+		$this->assertSame( 200, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status() );
 	}
 
 	public function test_purge_all_waits_for_running_jobs(): void {

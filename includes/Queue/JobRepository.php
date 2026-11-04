@@ -30,12 +30,12 @@ final class JobRepository {
 	 * @param array<string, mixed>             $options       Worker options.
 	 * @param int                              $attachment_id Attachment ID.
 	 * @param array<int, array<string, mixed>> $files         FileSet records.
-	 * @return int Job ID.
+	 * @return int Job ID, or 0 when the job or one of its items couldn't be saved.
 	 */
 	public static function create( string $type, int $priority, int $owner_id, array $options, int $attachment_id, array $files ): int {
 		global $wpdb;
-		$now = self::now();
-		$wpdb->insert(
+		$now     = self::now();
+		$created = $wpdb->insert(
 			self::table( 'oo_jobs' ),
 			array(
 				'type'       => $type,
@@ -47,9 +47,12 @@ final class JobRepository {
 				'updated_at' => $now,
 			)
 		);
-		$job_id = (int) $wpdb->insert_id;
+		$job_id  = $created ? (int) $wpdb->insert_id : 0;
+		if ( ! $job_id ) {
+			return 0;
+		}
 		foreach ( $files as $file ) {
-			$wpdb->insert(
+			$created = $wpdb->insert(
 				self::table( 'oo_job_items' ),
 				array(
 					'job_id'        => $job_id,
@@ -64,6 +67,12 @@ final class JobRepository {
 					'updated_at'    => $now,
 				)
 			);
+			if ( ! $created ) {
+				// A job missing items could never finish; remove all of it.
+				$wpdb->delete( self::table( 'oo_job_items' ), array( 'job_id' => $job_id ), array( '%d' ) );
+				$wpdb->delete( self::table( 'oo_jobs' ), array( 'id' => $job_id ), array( '%d' ) );
+				return 0;
+			}
 		}
 		return $job_id;
 	}
