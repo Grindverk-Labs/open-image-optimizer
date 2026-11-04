@@ -217,6 +217,49 @@ test( 'a run pauses, resumes, and carries on after its page closes', async ( {
 	expect( activeRun() ).toBeNull();
 } );
 
+test( 'the Queue page shows a run as one row, and the widget pauses it', async ( {
+	page,
+} ) => {
+	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
+	await holdAdvance( page );
+	await startRun( page, ids );
+
+	await page.goto( '/wp-admin/upload.php?page=open-optimizer-queue' );
+	const runs = page.getByRole( 'table', {
+		name: 'Active bulk optimization',
+	} );
+	await expect( runs.locator( 'tbody tr' ) ).toHaveCount( 1 );
+	await expect( runs ).toContainText( '0 of 2' );
+	await runs.getByRole( 'button', { name: 'Pause' } ).click();
+	await expect( runs ).toContainText( 'Paused' );
+	await runs.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect( runs ).toContainText( 'Running' );
+	const queue = await new AxeBuilder( { page } )
+		.include( '#open-optimizer-queue' )
+		.analyze();
+	expect( queue.violations ).toEqual( [] );
+
+	// The widget's Pause covers the run too.
+	await page
+		.locator( '#wp-admin-bar-open-optimizer-queue' )
+		.getByRole( 'button' )
+		.click();
+	await page
+		.locator( '.open-optimizer-widget__panel' )
+		.getByRole( 'button', { name: 'Pause my optimizations' } )
+		.click();
+	await expect.poll( () => activeRun().status ).toBe( 'paused' );
+	await expect(
+		page
+			.locator( '.open-optimizer-widget__panel' )
+			.getByRole( 'button', { name: 'Resume' } )
+	).toBeVisible();
+	wp(
+		'eval',
+		`OpenOptimizer\\Bulk\\BulkService::cancel( ${ activeRun().id } );`
+	);
+} );
+
 test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	page,
 } ) => {

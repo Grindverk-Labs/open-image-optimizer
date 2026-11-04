@@ -131,14 +131,52 @@ export const restApi = {
 	},
 
 	/**
-	 * @param {{ scope?: string, finished?: boolean }} [query]
-	 * @return {Promise<{ active: Object[], finished?: Object[], claimable: number }>} Jobs.
+	 * @param {{ scope?: string, finished?: boolean, bulk?: boolean, page?: number, perPage?: number }} [query]
+	 * @return {Promise<{ active: Object[], total: number, pages: number, runs: Object[], finished?: Object[], claimable: number }>} Jobs.
 	 */
-	queue( { scope = 'mine', finished = false } = {} ) {
+	queue( {
+		scope = 'mine',
+		finished = false,
+		bulk = false,
+		page = 1,
+		perPage = 50,
+	} = {} ) {
+		const query = new URLSearchParams( {
+			scope,
+			page: String( page ),
+			per_page: String( perPage ),
+		} );
+		if ( finished ) {
+			query.set( 'finished', '1' );
+		}
+		if ( bulk ) {
+			query.set( 'bulk', '1' );
+		}
+		return apiFetch( { path: `${ BASE }/queue?${ query }` } );
+	},
+
+	/**
+	 * Pauses or resumes everything the user's runner works on.
+	 *
+	 * @param {'pause'|'resume'} action
+	 * @return {Promise<{ changed: number, claimable: number, active: number, paused: number, bulkWaiting: number }>} What changed, and the new summary.
+	 */
+	queueAction( action ) {
 		return apiFetch( {
-			path: `${ BASE }/queue?scope=${ scope }${
-				finished ? '&finished=1' : ''
-			}`,
+			path: `${ BASE }/queue/${ action }`,
+			method: 'POST',
+		} );
+	},
+
+	/**
+	 * @param {number}                               runId
+	 * @param {'pause'|'resume'|'cancel'|'takeover'} action
+	 * @return {Promise<Object>} The run's summary.
+	 */
+	runAction( runId, action ) {
+		return apiFetch( {
+			path: `${ BASE }/bulk/${ runId }/${ action }`,
+			method: 'POST',
 		} );
 	},
 };

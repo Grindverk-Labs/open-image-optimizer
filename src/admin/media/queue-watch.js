@@ -27,6 +27,8 @@ async function poll() {
 	try {
 		( { active } = await restApi.queue( {
 			scope: window.openOptimizerRunner?.canManage ? 'all' : 'mine',
+			bulk: true, // Bulk jobs are few at a time (made just in time).
+			perPage: 100,
 		} ) );
 	} catch {
 		return; // Try again next time.

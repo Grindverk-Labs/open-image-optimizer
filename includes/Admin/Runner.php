@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Admin;
 
+use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
@@ -79,7 +80,7 @@ final class Runner {
 
 	/**
 	 * The user's queue at a glance: the jobs their runner works on (their
-	 * own, plus unowned ones for managers).
+	 * own, plus unowned ones for managers) and their bulk run.
 	 *
 	 * @param int $user_id User ID.
 	 * @return array{claimable: int, active: int, paused: int, bulkWaiting: int}
@@ -87,10 +88,13 @@ final class Runner {
 	public static function summary( int $user_id ): array {
 		$manager = user_can( $user_id, Capabilities::MANAGE );
 		$counts  = JobRepository::active_counts( $user_id, $manager );
+		$run     = BulkRepository::active_run();
+		$run     = $run && $run['owner_id'] === $user_id ? $run : null;
 		return array(
 			'claimable'   => JobRepository::claimable_count( $user_id, $manager ),
-			'active'      => array_sum( $counts ),
-			'paused'      => $counts['paused'] ?? 0,
+			'active'      => array_sum( $counts ) + ( $run ? 1 : 0 ),
+			// A paused bulk run counts, so the widget offers Resume.
+			'paused'      => ( $counts['paused'] ?? 0 ) + ( $run && 'paused' === $run['status'] ? 1 : 0 ),
 			// Bulk images not yet jobs: the runner advances the run.
 			'bulkWaiting' => BulkService::waiting_for( $user_id ),
 		);

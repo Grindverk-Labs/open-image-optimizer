@@ -62,6 +62,7 @@ export function createQueueRunner( {
 		concurrency: control.concurrency,
 		maxWorkers: control.max,
 		claimable: 0,
+		bulkWaiting: 0,
 		inFlight: [],
 		processed: 0,
 		optimized: 0,
@@ -161,10 +162,10 @@ export function createQueueRunner( {
 			advance();
 		}
 		if ( ! active.size && ! buffer.length ) {
-			set( { status: 'idle', claimable, error: null } );
+			set( { status: 'idle', claimable, bulkWaiting, error: null } );
 			return;
 		}
-		set( { status: 'working', claimable, error: null } );
+		set( { status: 'working', claimable, bulkWaiting, error: null } );
 		if ( claim.items.length === room ) {
 			pump(); // There may be more.
 		}
@@ -186,6 +187,7 @@ export function createQueueRunner( {
 		}
 		advancing = false;
 		bulkWaiting = result.waiting;
+		set( { bulkWaiting } );
 		if ( result.prepared > 0 ) {
 			pump();
 		}

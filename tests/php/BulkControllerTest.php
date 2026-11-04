@@ -181,6 +181,7 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'queued', JobRepository::job( $theirs )['status'] );
 		$this->assertSame( 'paused', BulkRepository::run( $started['id'] )['status'] );
 		$this->assertSame( 0, $paused['claimable'] );
+		$this->assertSame( 3, $paused['paused'], 'The new summary counts the paused run, so the widget offers Resume.' );
 
 		$this->assertSame( 3, $this->as( 'administrator', 'POST', '/queue/resume' )->get_data()['changed'] );
 		$this->assertSame( 'queued', JobRepository::job( $own )['status'] );

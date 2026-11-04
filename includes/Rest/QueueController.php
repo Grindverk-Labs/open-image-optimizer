@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Rest;
 
+use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
@@ -269,12 +270,7 @@ final class QueueController {
 		foreach ( JobRepository::runnable_job_ids( $user_id, $manager, $statuses ) as $job_id ) {
 			$changed += null === ( $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id ) ) ? 1 : 0;
 		}
-		return new WP_REST_Response(
-			array(
-				'changed'   => $changed,
-				'claimable' => JobRepository::claimable_count( $user_id, $manager ),
-			)
-		);
+		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) );
 	}
 
 	/**
