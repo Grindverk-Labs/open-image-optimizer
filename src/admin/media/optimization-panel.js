@@ -77,7 +77,12 @@ export default function OptimizationPanel( {
 
 	useEffect( () => {
 		if ( ! initialStatus ) {
-			refresh().catch( ( e ) => setError( e.message ) );
+			apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
+				.then( ( fetched ) => {
+					setStatus( fetched );
+					setLastRun( fetched.lastRun ?? {} );
+				} )
+				.catch( ( e ) => setError( e.message ) );
 		}
 		// Mount only.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,6 +285,15 @@ export default function OptimizationPanel( {
 			await refresh();
 		} );
 
+	// A held preview left behind (e.g. Replace failed): queue every file.
+	const release = () =>
+		perform( 'release', async () => {
+			watching.current = status.activeJob.id;
+			await restApi.jobAction( status.activeJob.id, 'release' );
+			wake();
+			await refresh();
+		} );
+
 	const cancel = () =>
 		perform( 'cancel', async () => {
 			await cancelJob( status.activeJob.id );
@@ -400,6 +414,11 @@ export default function OptimizationPanel( {
 				),
 				counts.queued
 			);
+		} else if ( activeJob.can.release && ! preview ) {
+			jobText = __(
+				'A preview was left without Replace or Cancel. Continue to optimize every file, or cancel.',
+				'open-optimizer'
+			);
 		} else {
 			jobText = __(
 				'Waiting for a preview to be confirmed.',
@@ -462,6 +481,20 @@ export default function OptimizationPanel( {
 								isBusy={ action === 'resume' }
 							>
 								{ __( 'Resume', 'open-optimizer' ) }
+							</Button>
+						) }
+						{ activeJob.can.release && ! preview && (
+							<Button
+								variant="secondary"
+								size={ size }
+								onClick={ release }
+								disabled={ disabled }
+								isBusy={ action === 'release' }
+							>
+								{ __(
+									'Continue optimizing',
+									'open-optimizer'
+								) }
 							</Button>
 						) }
 						{ activeJob.can.cancel && (

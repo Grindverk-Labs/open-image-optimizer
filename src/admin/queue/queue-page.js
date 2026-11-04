@@ -86,7 +86,7 @@ export default function QueuePage( { config } ) {
 	 * Applies a job action, then reloads.
 	 *
 	 * @param {Object} job
-	 * @param {string} action pause, resume, cancel or takeover.
+	 * @param {string} action pause, resume, release, cancel or takeover.
 	 */
 	const act = async ( job, action ) => {
 		setBusy( `${ job.id }:${ action }` );
@@ -94,12 +94,13 @@ export default function QueuePage( { config } ) {
 		setConfirming( null );
 		try {
 			await restApi.jobAction( job.id, action );
-			if ( action === 'resume' || action === 'takeover' ) {
+			if ( [ 'resume', 'release', 'takeover' ].includes( action ) ) {
 				wake();
 			}
 			const done = {
 				pause: __( 'Job paused.', 'open-optimizer' ),
 				resume: __( 'Job resumed.', 'open-optimizer' ),
+				release: __( 'Job queued.', 'open-optimizer' ),
 				cancel: __( 'Job cancelled.', 'open-optimizer' ),
 				takeover: __(
 					'Job taken over. This browser will run it.',
@@ -414,6 +415,12 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				button(
 					'resume',
 					__( 'Resume', 'open-optimizer' ),
+					'primary'
+				) }
+			{ job.can.release &&
+				button(
+					'release',
+					__( 'Continue', 'open-optimizer' ),
 					'primary'
 				) }
 			{ job.can.cancel &&

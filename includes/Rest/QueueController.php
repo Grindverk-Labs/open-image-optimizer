@@ -301,6 +301,8 @@ final class QueueController {
 			'can'           => array(
 				'pause'    => $active && in_array( $job['status'], JobRepository::JOB_CLAIMABLE, true ) && ( $mine || $manager ),
 				'resume'   => 'paused' === $job['status'] && ( $mine || $manager ),
+				// A held preview nobody is looking at (its lease lapsed): queue the rest.
+				'release'  => 'held' === $job['status'] && 0 === (int) ( $counts['leased'] ?? 0 ) && ( $mine || $manager ),
 				'cancel'   => $active && ( $mine || $manager ),
 				'takeOver' => $active && $manager && ! $mine,
 			),

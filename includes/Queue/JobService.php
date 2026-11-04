@@ -473,6 +473,8 @@ final class JobService {
 					return null;
 				}
 				JobRepository::reassign( $job_id, $user_id );
+				// Nobody would release a preview taken from someone else: queue it.
+				JobRepository::transition( $job_id, array( 'held' ), 'queued' );
 				/**
 				 * Fires after a manager took over another user's job.
 				 *

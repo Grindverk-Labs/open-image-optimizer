@@ -19,9 +19,14 @@ import {
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
-import { wpJson } from './wp.mjs';
+import { wp, wpJson } from './wp.mjs';
 
 const SAMPLES = process.env.OO_SAMPLE_IMAGES;
+const ADMIN = () =>
+	wp(
+		'eval',
+		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
+	);
 
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
@@ -121,6 +126,57 @@ test( 'leaving the page during a preview cancels its held job', async ( {
 		`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::job( OpenOptimizer\\Media\\State::get( ${ id } )['last_job_id'] )['status'] ?? null );`
 	);
 	expect( last ).toBe( 'cancelled' );
+} );
+
+test( 'a preview left behind can be continued from the panel', async ( {
+	page,
+	request,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const before = files( id );
+	// A held job whose preview tab went away: its lease lapsed.
+	wp(
+		'eval',
+		`$job = OpenOptimizer\\Queue\\JobService::start( ${ id }, get_current_user_id(), false, 'manual', 'held' );
+		$item = OpenOptimizer\\Queue\\JobRepository::items( $job['id'] )[0];
+		OpenOptimizer\\Queue\\JobService::claim_item( $item );
+		OpenOptimizer\\Queue\\JobRepository::update_item( $item['id'], array( 'lease_expires' => OpenOptimizer\\Queue\\JobRepository::now( -1 ) ) );`,
+		`--user=${ ADMIN() }`
+	);
+
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await expect( panel ).toContainText( 'A preview was left' );
+	await panel.getByRole( 'button', { name: 'Continue optimizing' } ).click();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await expectOptimized( request, before, files( id ) );
+} );
+
+test( 'the modal shows why files of the last job were not replaced', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	// The last job skipped every file.
+	wp(
+		'eval',
+		`$job = OpenOptimizer\\Queue\\JobService::start( ${ id }, get_current_user_id() );
+		foreach ( OpenOptimizer\\Queue\\JobRepository::items( $job['id'] ) as $item ) {
+			OpenOptimizer\\Queue\\JobService::claim_item( $item );
+			OpenOptimizer\\Queue\\JobService::record( (array) OpenOptimizer\\Queue\\JobRepository::item( $item['id'] ), array( 'outcome' => 'skipped', 'reason' => 'upload-too-large' ), null );
+		}`,
+		`--user=${ ADMIN() }`
+	);
+
+	await page.goto( '/wp-admin/upload.php?mode=grid' );
+	await page.locator( `.attachment[data-id="${ id }"]` ).click();
+	const panel = page.locator( '.media-modal .open-optimizer-panel' );
+	await panel.getByText( 'File details' ).click();
+	await expect( panel ).toContainText(
+		'Not replaced: the optimized file is larger than this server accepts',
+		{ timeout: 30000 }
+	);
 } );
 
 test( 'replace from the preview reuses the previewed file', async ( {

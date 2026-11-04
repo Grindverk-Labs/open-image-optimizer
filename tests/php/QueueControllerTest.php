@@ -114,7 +114,7 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$mine = $this->as( 'author', 'GET', '/queue' )->get_data();
 		$this->assertSame( array( $own ), array_column( $mine['active'], 'id' ) );
 		$this->assertTrue( $mine['active'][0]['mine'] );
-		$this->assertSame( array( 'pause' => true, 'resume' => false, 'cancel' => true, 'takeOver' => false ), $mine['active'][0]['can'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		$this->assertSame( array( 'pause' => true, 'resume' => false, 'release' => false, 'cancel' => true, 'takeOver' => false ), $mine['active'][0]['can'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 		$this->assertSame( get_the_title( JobRepository::job( $own )['attachment_id'] ), $mine['active'][0]['title'] );
 		$this->assertSame( 0, $mine['active'][0]['counts']['done'] );
 
@@ -157,5 +157,25 @@ class QueueControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'queued', $this->as( 'author', 'POST', "/jobs/$job/release" )->get_data()['status'] );
 		$this->assertCount( count( $items ) - 1, $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data()['items'] );
+	}
+
+	public function test_a_held_job_left_behind_can_be_continued_or_taken_over(): void {
+		$job   = $this->job_for( 'author', 'held' );
+		$items = JobRepository::items( $job );
+		$can   = fn( string $user ): array => $this->as( $user, 'GET', '/queue', array( 'scope' => 'administrator' === $user ? 'all' : 'mine' ) )->get_data()['active'][0]['can'];
+
+		// While its preview is open (leased), only the previewer continues it.
+		$this->as( 'author', 'POST', "/items/{$items[0]['id']}/claim" );
+		$this->assertFalse( $can( 'author' )['release'] );
+
+		// The preview was left: its lease lapsed.
+		JobRepository::update_item( $items[0]['id'], array( 'lease_expires' => JobRepository::now( -1 ) ) );
+		$this->assertTrue( $can( 'author' )['release'] );
+		$this->assertTrue( $can( 'administrator' )['release'] );
+
+		// A manager taking it over gets a queued job, which their runner claims.
+		$taken = $this->as( 'administrator', 'POST', "/jobs/$job/takeover" )->get_data();
+		$this->assertSame( 'queued', $taken['status'] );
+		$this->assertCount( count( $items ), $this->as( 'administrator', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data()['items'] );
 	}
 }
