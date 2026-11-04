@@ -248,12 +248,17 @@ describe( 'leader election', () => {
 		};
 		let clock = 0;
 		const ticks = [];
+		const listeners = new Set();
 		const env = () => ( {
 			locks: null,
 			storage,
 			now: () => clock,
 			setInterval: ( fn ) => ticks.push( fn ),
 			clearInterval: () => {},
+			events: {
+				addEventListener: ( type, fn ) => listeners.add( fn ),
+				removeEventListener: ( type, fn ) => listeners.delete( fn ),
+			},
 		} );
 		const leadA = vi.fn();
 		const leadB = vi.fn();
@@ -266,11 +271,17 @@ describe( 'leader election', () => {
 		expect( leadA ).toHaveBeenCalledTimes( 1 );
 		expect( leadB ).not.toHaveBeenCalled();
 
-		// A's tab closes; B takes over once the lease is free.
-		a.stop();
-		clock += 2000;
+		// A stops renewing (a throttled background tab): B waits out the
+		// long expiry rather than taking over after a few missed ticks.
+		clock += 60000;
 		ticks[ 1 ]();
 		expect( leadB ).not.toHaveBeenCalled();
+
+		// A's tab closes and removes the lease; B hears it and takes over.
+		a.stop();
+		listeners.forEach( ( listener ) =>
+			listener( { key: 'oo', newValue: null } )
+		);
 		ticks[ 1 ]();
 		expect( leadB ).toHaveBeenCalledTimes( 1 );
 
@@ -284,7 +295,7 @@ describe( 'leader election', () => {
 		expect( c.mode ).toBe( 'storage' );
 		storage.setItem(
 			'oo',
-			JSON.stringify( { id: 'other', until: clock + 6000 } )
+			JSON.stringify( { id: 'other', until: clock + 90000 } )
 		);
 		ticks[ 1 ]();
 		expect( loseA ).not.toHaveBeenCalled(); // C never led.

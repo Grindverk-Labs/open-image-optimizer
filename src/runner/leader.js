@@ -3,14 +3,17 @@
  *
  * Web Locks only exists in secure contexts, so http admin pages use a
  * `localStorage` lease instead: the leader renews a timestamp every two
- * seconds, and another tab takes over once it is six seconds old. A tab
- * claims the lease, then leads only if it still holds it on the next tick,
- * so two tabs racing for it settle on one. Server leases keep items from
- * being processed twice even if two tabs ever lead at once.
+ * seconds, and another tab takes over once it is 90 seconds old. The long
+ * expiry outlasts the once-a-minute timers of a throttled background tab;
+ * a leader that closes removes the lease, and the other tabs hear that
+ * through the storage event and take over at once. A tab claims the lease,
+ * then leads only if it still holds it on the next tick, so two tabs racing
+ * for it settle on one. Server leases keep items from being processed
+ * twice even if two tabs ever lead at once.
  */
 
 const RENEW_MS = 2000;
-const TTL_MS = 6000;
+const TTL_MS = 90000;
 
 /**
  * @param {string}                                 name                Lock name (unique per site and user).
@@ -23,6 +26,7 @@ const TTL_MS = 6000;
  * @param {() => number}                           [env.now]           Clock in ms.
  * @param {(fn: () => void, ms: number) => number} [env.setInterval]
  * @param {(timer: number) => void}                [env.clearInterval]
+ * @param {Object}                                 [env.events]        Target of `storage` events (window).
  * @return {{ stop: () => void, mode: string }} Handle.
  */
 export function electLeader(
@@ -34,6 +38,7 @@ export function electLeader(
 		now = Date.now,
 		setInterval: every = globalThis.setInterval.bind( globalThis ),
 		clearInterval: cancel = globalThis.clearInterval.bind( globalThis ),
+		events = globalThis,
 	} = {}
 ) {
 	if ( locks ) {
@@ -45,6 +50,7 @@ export function electLeader(
 			now,
 			every,
 			cancel,
+			events,
 		} );
 	}
 	// No way to coordinate: lead, and rely on server leases.
@@ -91,9 +97,15 @@ function withLocks( name, onLead, locks ) {
  * @param {() => number}                           env.now
  * @param {(fn: () => void, ms: number) => number} env.every   setInterval.
  * @param {(timer: number) => void}                env.cancel  clearInterval.
+ * @param {Object}                                 env.events  Target of `storage` events.
  * @return {{ stop: () => void, mode: string }} Handle.
  */
-function withStorage( name, onLead, onLose, { storage, now, every, cancel } ) {
+function withStorage(
+	name,
+	onLead,
+	onLose,
+	{ storage, now, every, cancel, events }
+) {
 	const me = Math.random().toString( 36 ).slice( 2 );
 	let leading = false;
 
@@ -130,11 +142,20 @@ function withStorage( name, onLead, onLose, { storage, now, every, cancel } ) {
 		}
 	};
 
+	// The leader let go (its tab closed): claim the lease now.
+	const onStorage = ( event ) => {
+		if ( event.key === name && event.newValue === null ) {
+			tick();
+		}
+	};
+
 	tick();
 	const timer = every( tick, RENEW_MS );
+	events?.addEventListener?.( 'storage', onStorage );
 	return {
 		stop() {
 			cancel( timer );
+			events?.removeEventListener?.( 'storage', onStorage );
 			if ( read()?.id === me ) {
 				try {
 					storage.removeItem( name );
