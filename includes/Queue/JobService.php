@@ -20,13 +20,16 @@ use WP_Error;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Starts single-item jobs, records item results, and finishes jobs (log
- * row, cache purge hook). In stage 3 the page that starts a job runs it;
- * stage 4's queue runner builds on the same calls.
+ * Job lifecycle: start, claim and lease, record results, pause, resume,
+ * take over, cancel, and finish (log row, cache purge hook). Runners in the
+ * owners' browsers do the work; see notes/stage-4.md.
  */
 final class JobService {
 
 	/** Failures that another attempt can't fix, so they aren't retried. */
+	/** A held job with no live lease is cancelled after this long unchanged. */
+	public const HELD_SECONDS = 15 * MINUTE_IN_SECONDS;
+
 	private const FINAL_REASONS = array( 'missing', 'backup-missing', 'browser-unsupported', 'upload-too-large' );
 
 	/**
@@ -57,30 +60,49 @@ final class JobService {
 	}
 
 	/**
-	 * Starts a manual job for one attachment.
+	 * How long a claimed item stays leased without a heartbeat.
+	 */
+	public static function lease_seconds(): int {
+		/**
+		 * Filters how many seconds a runner's lease on an item lasts. Runners
+		 * renew every 30 seconds; an abandoned item is claimable again after
+		 * this long.
+		 *
+		 * @param int $seconds Lease length. Default 120.
+		 */
+		return max( 45, (int) apply_filters( 'open_optimizer_lease_seconds', 120 ) );
+	}
+
+	/**
+	 * Starts a job for one attachment.
 	 *
-	 * @param int  $attachment_id Attachment ID.
-	 * @param int  $user_id       Owner.
-	 * @param bool $png_lossy     Use lossy PNG.
+	 * @param int    $attachment_id Attachment ID.
+	 * @param int    $user_id       Owner; 0 for none.
+	 * @param bool   $png_lossy     Use lossy PNG.
+	 * @param string $type          manual or upload.
+	 * @param string $status        queued, or held for a preview (claimed item by item until released).
 	 * @return array<string, mixed>|WP_Error Job with its items, or an error.
 	 */
-	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false ) {
+	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued' ) {
+		self::expire_held();
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 		// The busy check and the insert must not interleave with another start.
-		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy ) );
+		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy, $type, $status ) );
 	}
 
 	/**
 	 * Creates the job; runs under the attachment's lock.
 	 *
-	 * @param int  $attachment_id Attachment ID.
-	 * @param int  $user_id       Owner.
-	 * @param bool $png_lossy     Use lossy PNG.
+	 * @param int    $attachment_id Attachment ID.
+	 * @param int    $user_id       Owner.
+	 * @param bool   $png_lossy     Use lossy PNG.
+	 * @param string $type          Job type.
+	 * @param string $status        Initial status.
 	 * @return array<string, mixed>|WP_Error
 	 */
-	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy ) {
+	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status ) {
 		$active = JobRepository::active_job_for( $attachment_id );
 		if ( $active ) {
 			$owner = get_userdata( $active['owner_id'] );
@@ -103,7 +125,7 @@ final class JobService {
 			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 
-		$job_id = JobRepository::create( 'manual', 2, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files );
+		$job_id = JobRepository::create( $type, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files, $status );
 		if ( ! $job_id ) {
 			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
@@ -129,12 +151,11 @@ final class JobService {
 		$job          = (array) JobRepository::job( $job_id );
 		$job['items'] = array_map(
 			static fn( array $item ): array => array(
-				'id'         => $item['id'],
-				'fileKey'    => $item['file_key'],
-				'status'     => $item['status'],
-				'attempts'   => $item['attempts'],
-				'leaseToken' => $item['lease_token'],
-				'result'     => $item['result'],
+				'id'       => $item['id'],
+				'fileKey'  => $item['file_key'],
+				'status'   => $item['status'],
+				'attempts' => $item['attempts'],
+				'result'   => $item['result'],
 			),
 			JobRepository::items( $job_id )
 		);
@@ -147,7 +168,7 @@ final class JobService {
 	 * Checks that the current user may work on an item now.
 	 *
 	 * @param array<string, mixed> $item  Job item.
-	 * @param string|null          $token Lease token, or null when not needed (reading the source).
+	 * @param string|null          $token Lease token, or null to check only the user and status.
 	 * @return WP_Error|null Error, or null when allowed.
 	 */
 	public static function authorize( array $item, ?string $token ): ?WP_Error {
@@ -155,13 +176,94 @@ final class JobService {
 		if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $item['status'] ) {
 			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
-		if ( get_current_user_id() !== $item['lease_owner'] && ! current_user_can( Capabilities::MANAGE ) ) {
+		if ( ! self::may_run( $job ) ) {
 			return new WP_Error( 'open_optimizer_not_owner', __( 'This item belongs to another user\'s job.', 'open-optimizer' ), array( 'status' => 403 ) );
 		}
-		if ( null !== $token && ! hash_equals( (string) $item['lease_token'], $token ) ) {
-			return new WP_Error( 'open_optimizer_bad_lease', __( 'The item\'s lease token does not match.', 'open-optimizer' ), array( 'status' => 409 ) );
+		// An empty token never matches: the item isn't leased.
+		if ( null !== $token && ( '' === $token || ! hash_equals( (string) $item['lease_token'], $token ) ) ) {
+			return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
+	}
+
+	/**
+	 * Whether the current user's runner may work on a job: the owner's, and
+	 * managers' for unowned jobs. Managers may also act on any job's items
+	 * directly (they can take it over anyway).
+	 *
+	 * @param array<string, mixed> $job Job row.
+	 */
+	public static function may_run( array $job ): bool {
+		return get_current_user_id() === $job['owner_id'] || current_user_can( Capabilities::MANAGE );
+	}
+
+	/**
+	 * Leases up to `$count` items for the current user's runner.
+	 *
+	 * @param int $count Most items (1 to 8).
+	 * @return array<string, mixed> { items: [...], jobs: { id: { type, options } }, claimable (queued items left, leased included), maxUploadBytes, leaseSeconds }.
+	 */
+	public static function claim( int $count ): array {
+		self::expire_held();
+		$rows  = JobRepository::claim( get_current_user_id(), current_user_can( Capabilities::MANAGE ), max( 1, min( 8, $count ) ), self::lease_seconds() );
+		$jobs  = array();
+		$items = array();
+		foreach ( $rows as $row ) {
+			if ( ! isset( $jobs[ $row['job_id'] ] ) ) {
+				$job                    = (array) JobRepository::job( $row['job_id'] );
+				$jobs[ $row['job_id'] ] = array(
+					'id'           => $job['id'],
+					'type'         => $job['type'],
+					'attachmentId' => $job['attachment_id'],
+					'options'      => $job['options'],
+				);
+			}
+			$items[] = self::lease_payload( $row );
+		}
+		return array(
+			'items'          => $items,
+			'jobs'           => (object) $jobs,
+			'claimable'      => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
+			'maxUploadBytes' => (int) wp_max_upload_size(),
+			'leaseSeconds'   => self::lease_seconds(),
+		);
+	}
+
+	/**
+	 * Leases one item, e.g. a held job's main file for its preview.
+	 *
+	 * @param array<string, mixed> $item Job item.
+	 * @return array<string, mixed>|WP_Error The lease, or 409 when the item isn't free.
+	 */
+	public static function claim_item( array $item ) {
+		$error = self::authorize( $item, null );
+		if ( $error ) {
+			return $error;
+		}
+		$leased = JobRepository::claim_item( (int) $item['id'], self::lease_seconds() );
+		if ( ! $leased ) {
+			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return self::lease_payload( $leased );
+	}
+
+	/**
+	 * A leased item as sent to its runner.
+	 *
+	 * @param array<string, mixed> $item Leased item row.
+	 * @return array<string, mixed>
+	 */
+	private static function lease_payload( array $item ): array {
+		return array(
+			'id'           => $item['id'],
+			'jobId'        => $item['job_id'],
+			'attachmentId' => $item['attachment_id'],
+			'fileKey'      => $item['file_key'],
+			'attempts'     => $item['attempts'],
+			'width'        => $item['width'],
+			'height'       => $item['height'],
+			'leaseToken'   => $item['lease_token'],
+		);
 	}
 
 	/**
@@ -178,12 +280,16 @@ final class JobService {
 		return Lock::with(
 			(int) $item['attachment_id'],
 			static function () use ( $item, $report, $upload ) {
-				$item = (array) JobRepository::item( (int) $item['id'] );
-				$job  = JobRepository::job( (int) $item['job_id'] );
-				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $item['status'] ) {
+				$fresh = (array) JobRepository::item( (int) $item['id'] );
+				$job   = JobRepository::job( (int) $fresh['job_id'] );
+				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $fresh['status'] ) {
 					return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
 				}
-				return self::record_locked( $item, $job, $report, $upload );
+				// Taken over or reclaimed since the request was authorized.
+				if ( ! hash_equals( (string) $fresh['lease_token'], (string) $item['lease_token'] ) ) {
+					return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
+				}
+				return self::record_locked( $fresh, $job, $report, $upload );
 			}
 		);
 	}
@@ -260,22 +366,189 @@ final class JobService {
 	 * @return WP_Error|null Error when the attachment's lock wasn't acquired.
 	 */
 	public static function cancel( int $job_id ): ?WP_Error {
-		$items = JobRepository::items( $job_id );
-		if ( ! $items ) {
-			return null;
-		}
-		$done = Lock::with(
-			(int) $items[0]['attachment_id'],
-			static function () use ( $job_id ): bool {
-				$job = JobRepository::job( $job_id );
-				if ( $job && in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) ) {
+		return self::locked_change(
+			$job_id,
+			static function ( array $job ) use ( $job_id ): void {
+				if ( in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) ) {
 					JobRepository::cancel_items( $job_id );
 					self::finish( $job_id, 'cancelled' );
 				}
-				return true;
 			}
 		);
-		return is_wp_error( $done ) ? $done : null;
+	}
+
+	/**
+	 * Pauses a job: nothing new is claimed; leased items may still finish.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return WP_Error|null Error when the job can't be paused now.
+	 */
+	public static function pause( int $job_id ): ?WP_Error {
+		return self::locked_change(
+			$job_id,
+			static function () use ( $job_id ): ?WP_Error {
+				if ( ! JobRepository::transition( $job_id, JobRepository::JOB_CLAIMABLE, 'paused' ) ) {
+					return self::not_changed();
+				}
+				/**
+				 * Fires after a job was paused.
+				 *
+				 * @param int $job_id Job ID.
+				 */
+				do_action( 'open_optimizer_job_paused', $job_id );
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Resumes a paused job.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return WP_Error|null Error when the job isn't paused.
+	 */
+	public static function resume( int $job_id ): ?WP_Error {
+		return self::locked_change(
+			$job_id,
+			static function () use ( $job_id ): ?WP_Error {
+				if ( ! JobRepository::transition( $job_id, array( 'paused' ), 'queued' ) ) {
+					return self::not_changed();
+				}
+				/**
+				 * Fires after a paused job was resumed.
+				 *
+				 * @param int $job_id Job ID.
+				 */
+				do_action( 'open_optimizer_job_resumed', $job_id );
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Cancels held (preview) jobs left behind by a closed or crashed tab, so
+	 * their images don't stay busy. A preview that's still open renews its
+	 * lease, which keeps its job.
+	 */
+	public static function expire_held(): void {
+		foreach ( JobRepository::abandoned_held( JobRepository::now( -self::HELD_SECONDS ) ) as $job_id ) {
+			self::cancel( $job_id );
+		}
+	}
+
+	/**
+	 * Hands a held (preview) job to the queue.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return WP_Error|null Error when the job isn't held.
+	 */
+	public static function release_held( int $job_id ): ?WP_Error {
+		return self::locked_change(
+			$job_id,
+			static function ( array $job ) use ( $job_id ): ?WP_Error {
+				if ( 'done' === $job['status'] ) {
+					return null; // The preview was its only file.
+				}
+				return JobRepository::transition( $job_id, array( 'held' ), 'queued' ) ? null : self::not_changed();
+			}
+		);
+	}
+
+	/**
+	 * Gives an active job to the current user. Live leases are revoked, so
+	 * the previous owner's runner drops its items.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return WP_Error|null Error when the job isn't active.
+	 */
+	public static function take_over( int $job_id ): ?WP_Error {
+		$user_id = get_current_user_id();
+		return self::locked_change(
+			$job_id,
+			static function ( array $job ) use ( $job_id, $user_id ): ?WP_Error {
+				if ( ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) ) {
+					return self::not_changed();
+				}
+				if ( $job['owner_id'] === $user_id ) {
+					return null;
+				}
+				JobRepository::reassign( $job_id, $user_id );
+				// Nobody would release a preview taken from someone else: queue it.
+				JobRepository::transition( $job_id, array( 'held' ), 'queued' );
+				/**
+				 * Fires after a manager took over another user's job.
+				 *
+				 * @param int $job_id    Job ID.
+				 * @param int $from_user Previous owner (0 for none).
+				 * @param int $to_user   New owner.
+				 */
+				do_action( 'open_optimizer_job_taken_over', $job_id, $job['owner_id'], $user_id );
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Marks the queued items of an attachment being deleted as skipped and
+	 * finishes their jobs (delete_attachment).
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function on_delete_attachment( int $attachment_id ): void {
+		foreach ( JobRepository::active_job_ids( $attachment_id ) as $job_id ) {
+			Lock::with(
+				$attachment_id,
+				static function () use ( $job_id, $attachment_id ): void {
+					foreach ( JobRepository::items( $job_id ) as $item ) {
+						if ( 'queued' === $item['status'] && $attachment_id === $item['attachment_id'] ) {
+							JobRepository::update_item(
+								$item['id'],
+								array(
+									'status' => 'skipped',
+									'result' => array(
+										'outcome' => 'skipped',
+										'reason'  => 'deleted',
+									),
+								)
+							);
+						}
+					}
+					self::maybe_complete( $job_id );
+				}
+			);
+		}
+	}
+
+	/**
+	 * Runs a change to a job under its attachment's lock, with the job read
+	 * fresh inside it.
+	 *
+	 * @param int                                                  $job_id Job ID.
+	 * @param callable(array<string, mixed>): (WP_Error|null|void) $change Change.
+	 * @return WP_Error|null
+	 */
+	private static function locked_change( int $job_id, callable $change ): ?WP_Error {
+		$job = JobRepository::job( $job_id );
+		if ( ! $job ) {
+			return new WP_Error( 'open_optimizer_no_job', __( 'This job does not exist.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		$lock_id = $job['attachment_id'] ? $job['attachment_id'] : (int) ( JobRepository::items( $job_id )[0]['attachment_id'] ?? 0 );
+		$result  = Lock::with(
+			$lock_id,
+			static function () use ( $job_id, $change ) {
+				$job = JobRepository::job( $job_id );
+				return $job ? $change( $job ) : null;
+			}
+		);
+		return $result instanceof WP_Error ? $result : null;
+	}
+
+	/**
+	 * The error for a pause, resume, release or takeover that doesn't apply
+	 * to the job's current status.
+	 */
+	private static function not_changed(): WP_Error {
+		return new WP_Error( 'open_optimizer_job_state', __( 'This job has changed meanwhile. Reload to see its current state.', 'open-optimizer' ), array( 'status' => 409 ) );
 	}
 
 	/**

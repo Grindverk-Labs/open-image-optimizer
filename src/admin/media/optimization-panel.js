@@ -1,6 +1,11 @@
 /**
  * Optimization status and actions for one attachment, shown in the Media
  * list column, the Attachment details modal and the edit-screen meta box.
+ *
+ * Optimize queues a job; the site-wide runner (src/admin/runner) does the
+ * work, on this page or any other. The panel follows it through the
+ * runner's events and the job's counts. Preview holds its job until
+ * Replace, so nothing else is optimized while the user decides.
  */
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
@@ -13,11 +18,15 @@ import {
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
-import { previewFirst } from '../../runner/single-job';
+import { restApi } from '../../runner/api';
+import { CLOSED, runItem } from '../../runner/item';
+import { previewFirst } from '../../runner/preview';
+import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import CompareModal from './compare-modal';
 import { fileText, summaryText } from './format';
-import { getRun, startRun, subscribe } from './runs';
+import { watchJob } from './queue-watch';
+import { setPreviewOpen } from './runs';
 
 const BASE = '/open-optimizer/v1';
 
@@ -25,6 +34,9 @@ const CACHE_NOTICE = __(
 	'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.',
 	'open-optimizer'
 );
+
+/** Tells the runner (in this tab or the leading one) to look for work. */
+const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object}      props
@@ -41,8 +53,7 @@ export default function OptimizationPanel( {
 } ) {
 	const [ status, setStatus ] = useState( initialStatus );
 	const [ action, setAction ] = useState( null );
-	const [ progress, setProgress ] = useState( null );
-	const [ lastRun, setLastRun ] = useState( {} );
+	const [ lastRun, setLastRun ] = useState( initialStatus?.lastRun ?? {} );
 	const [ error, setError ] = useState( null );
 	const [ warning, setWarning ] = useState( null );
 	const [ changed, setChanged ] = useState( false );
@@ -54,6 +65,9 @@ export default function OptimizationPanel( {
 	const [ focusAfterModal, setFocusAfterModal ] = useState( null );
 	const previewButton = useRef();
 	const summary = useRef();
+	// The job this panel watches until it finishes.
+	const watching = useRef( initialStatus?.activeJob?.id ?? null );
+	const pendingRefresh = useRef( null );
 
 	const refresh = useCallback( async () => {
 		setStatus(
@@ -61,69 +75,95 @@ export default function OptimizationPanel( {
 		);
 	}, [ attachmentId ] );
 
-	/**
-	 * Follows a run (new, or started by an earlier panel) to its end.
-	 *
-	 * @param {Object} run From runs.js.
-	 */
-	const follow = useCallback(
-		async ( run ) => {
-			setAction( 'optimize' );
-			setError( null );
-			setProgress( run.progress );
-			const unsubscribe = subscribe( run, setProgress );
-			try {
-				const outcome = await run.promise;
-				const byKey = Object.fromEntries(
-					outcome.results.map( ( r ) => [ r.fileKey, r ] )
-				);
-				setLastRun( byKey );
-				const replaced = outcome.results.filter(
-					( r ) => r.status === 'done'
-				).length;
-				setChanged( ( was ) => was || replaced > 0 );
-				speak(
-					sprintf(
-						/* translators: 1: replaced files, 2: processed files. */
-						__(
-							'Optimization finished. %1$d of %2$d files replaced.',
-							'open-optimizer'
-						),
-						replaced,
-						outcome.results.length
-					)
-				);
-			} catch ( e ) {
-				setError(
-					sprintf(
-						/* translators: %s: error message. */
-						__(
-							'Optimization was interrupted: %s You can resume it.',
-							'open-optimizer'
-						),
-						e.message
-					)
-				);
-			} finally {
-				unsubscribe();
-				setProgress( null );
-				setAction( null );
-				await refresh().catch( () => {} );
-			}
-		},
-		[ refresh ]
-	);
-
 	useEffect( () => {
-		const run = getRun( attachmentId );
-		if ( run ) {
-			follow( run );
-		} else if ( ! initialStatus ) {
-			refresh().catch( ( e ) => setError( e.message ) );
+		if ( ! initialStatus ) {
+			apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
+				.then( ( fetched ) => {
+					setStatus( fetched );
+					setLastRun( fetched.lastRun ?? {} );
+				} )
+				.catch( ( e ) => setError( e.message ) );
 		}
-		// Mount only: attach to a running job or load the status once.
+		// Mount only.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
+
+	// Follow the runner: per-file results as they finish, then the counts.
+	useEffect( () => {
+		const onRunner = ( { detail } ) => {
+			const event = detail?.event;
+			if ( event?.item?.attachmentId !== attachmentId ) {
+				return;
+			}
+			if ( event.type === 'finished' ) {
+				setLastRun( ( was ) => ( {
+					...was,
+					[ event.item.fileKey ]: event.result,
+				} ) );
+			}
+			window.clearTimeout( pendingRefresh.current );
+			pendingRefresh.current = window.setTimeout(
+				() => refresh().catch( () => {} ),
+				300
+			);
+		};
+		window.addEventListener( 'open-optimizer:runner', onRunner );
+		return () => {
+			window.removeEventListener( 'open-optimizer:runner', onRunner );
+			window.clearTimeout( pendingRefresh.current );
+		};
+	}, [ attachmentId, refresh ] );
+
+	// Keep the previewed file's lease while the compare view is open, so the
+	// server doesn't treat the held job as abandoned.
+	const previewItem = preview?.item;
+	useEffect( () => {
+		if ( ! previewItem ) {
+			return undefined;
+		}
+		const timer = window.setInterval(
+			() =>
+				restApi
+					.heartbeat( { [ previewItem.id ]: previewItem.leaseToken } )
+					.catch( () => {} ),
+			30000
+		);
+		return () => window.clearInterval( timer );
+	}, [ previewItem ] );
+
+	// Follow an active job, in case its runner is in another browser. The
+	// page shares one queue poll between its panels.
+	const activeId = status?.activeJob?.id;
+	useEffect( () => {
+		if ( ! activeId ) {
+			return undefined;
+		}
+		watching.current = activeId;
+		return watchJob( activeId, () => refresh().catch( () => {} ) );
+	}, [ activeId, refresh ] );
+
+	// The watched job finished.
+	useEffect( () => {
+		if ( ! status || status.activeJob || ! watching.current ) {
+			return;
+		}
+		watching.current = null;
+		const results = Object.values( status.lastRun ?? {} );
+		const replaced = results.filter( ( r ) => r.status === 'done' ).length;
+		setLastRun( status.lastRun ?? {} );
+		setChanged( ( was ) => was || replaced > 0 );
+		speak(
+			sprintf(
+				/* translators: 1: replaced files, 2: processed files. */
+				__(
+					'Optimization finished. %1$d of %2$d files replaced.',
+					'open-optimizer'
+				),
+				replaced,
+				results.length
+			)
+		);
+	}, [ status ] );
 
 	/**
 	 * Runs a REST call for a button, showing errors.
@@ -145,41 +185,53 @@ export default function OptimizationPanel( {
 		}
 	};
 
-	const optimize = () =>
-		perform( 'start', async () => {
-			const job = await apiFetch( {
-				path: `${ BASE }/media/${ attachmentId }/jobs`,
-				method: 'POST',
-				data: { pngLossy },
-			} );
-			speak( __( 'Optimization started.', 'open-optimizer' ) );
-			follow( startRun( attachmentId, job, config ) );
+	const createJob = ( forPreview ) =>
+		apiFetch( {
+			path: `${ BASE }/media/${ attachmentId }/jobs`,
+			method: 'POST',
+			data: { pngLossy, preview: forPreview },
 		} );
 
-	const cancelJob = ( jobId ) =>
-		apiFetch( {
-			path: `${ BASE }/jobs/${ jobId }/cancel`,
-			method: 'POST',
+	const optimize = () =>
+		perform( 'start', async () => {
+			const job = await createJob( false );
+			watching.current = job.id;
+			setLastRun( {} );
+			speak( __( 'Optimization started.', 'open-optimizer' ) );
+			wake();
+			await refresh();
 		} );
+
+	const cancelJob = ( jobId ) => restApi.jobAction( jobId, 'cancel' );
 
 	// Optimizes the main file first and shows it; nothing is replaced yet.
 	const startPreview = () =>
 		perform( 'preview', async () => {
-			const job = await apiFetch( {
-				path: `${ BASE }/media/${ attachmentId }/jobs`,
-				method: 'POST',
-				data: { pngLossy },
-			} );
+			const job = await createJob( true );
+			setPreviewOpen( attachmentId, job.id );
+			const main = job.items.find(
+				( i ) => i.fileKey === status.files[ 0 ].key
+			);
 			const worker = createWorkerClient( config );
 			try {
+				if ( ! main ) {
+					throw new Error(
+						__(
+							'The main image file cannot be previewed.',
+							'open-optimizer'
+						)
+					);
+				}
+				const lease = await restApi.claimItem( main.id );
 				setPreview( {
 					job,
-					...( await previewFirst( job, {
-						worker,
-						key: status.files[ 0 ].key,
-					} ) ),
+					...( await previewFirst(
+						{ ...job, items: [ { ...lease, status: 'queued' } ] },
+						{ worker, key: main.fileKey }
+					) ),
 				} );
 			} catch ( e ) {
+				setPreviewOpen( attachmentId, false );
 				await cancelJob( job.id ).catch( () => {} );
 				throw e;
 			} finally {
@@ -187,31 +239,60 @@ export default function OptimizationPanel( {
 			}
 		} );
 
+	// Posts the previewed file, then lets the runner do the rest.
 	const replaceFromPreview = () => {
 		const { job, item, report, file } = preview;
 		setPreview( null );
 		setFocusAfterModal( summary );
-		follow(
-			startRun(
-				attachmentId,
-				job,
-				config,
-				new Map( [ [ item.id, { report, file } ] ] )
-			)
-		);
+		perform( 'replace', async () => {
+			const worker = createWorkerClient( config );
+			try {
+				const result = await runItem( item, job.options, {
+					worker,
+					support: browserSupport(),
+					prepared: { report, file },
+					maxUploadBytes: job.maxUploadBytes,
+				} );
+				if ( result !== CLOSED ) {
+					setLastRun( { [ item.fileKey ]: result } );
+				}
+			} finally {
+				worker.terminate();
+				setPreviewOpen( attachmentId, false );
+			}
+			watching.current = job.id;
+			await restApi.jobAction( job.id, 'release' );
+			wake();
+			await refresh();
+		} );
 	};
 
 	const cancelPreview = () =>
 		perform( 'cancel', async () => {
 			const { job } = preview;
 			setPreview( null );
+			setPreviewOpen( attachmentId, false );
 			setFocusAfterModal( previewButton );
+			watching.current = null;
 			await cancelJob( job.id );
 			await refresh();
 		} );
 
 	const resume = () =>
-		follow( startRun( attachmentId, status.activeJob, config ) );
+		perform( 'resume', async () => {
+			await restApi.jobAction( status.activeJob.id, 'resume' );
+			wake();
+			await refresh();
+		} );
+
+	// A held preview left behind (e.g. Replace failed): queue every file.
+	const release = () =>
+		perform( 'release', async () => {
+			watching.current = status.activeJob.id;
+			await restApi.jobAction( status.activeJob.id, 'release' );
+			wake();
+			await refresh();
+		} );
 
 	const cancel = () =>
 		perform( 'cancel', async () => {
@@ -300,13 +381,51 @@ export default function OptimizationPanel( {
 	}
 
 	const { totals, activeJob } = status;
-	const running = action === 'optimize';
+	const running =
+		!! activeJob && [ 'queued', 'running' ].includes( activeJob.status );
 	const disabled = action !== null;
 	const small = context === 'column';
 	// Preview shows the file visitors see (S3); a thumbnail is no substitute.
 	const main = status.files[ 0 ];
 	const canPreview = main?.sizeNames.includes( 'full' ) && main.eligible;
 	const size = small ? 'small' : 'compact';
+	const counts = activeJob?.counts;
+	const finished = counts
+		? counts.done + counts.skipped + counts.failed + counts.cancelled
+		: 0;
+
+	let jobText = '';
+	if ( activeJob && ! running ) {
+		if ( ! activeJob.mine ) {
+			jobText = sprintf(
+				/* translators: %s: user name. */
+				__( 'Being optimized by %s.', 'open-optimizer' ),
+				activeJob.ownerName ||
+					__( 'the automatic queue', 'open-optimizer' )
+			);
+		} else if ( activeJob.status === 'paused' ) {
+			jobText = sprintf(
+				/* translators: %d: files left. */
+				_n(
+					'Optimization is paused with %d file left.',
+					'Optimization is paused with %d files left.',
+					counts.queued,
+					'open-optimizer'
+				),
+				counts.queued
+			);
+		} else if ( activeJob.can.release && ! preview ) {
+			jobText = __(
+				'A preview was left without Replace or Cancel. Continue to optimize every file, or cancel.',
+				'open-optimizer'
+			);
+		} else {
+			jobText = __(
+				'Waiting for a preview to be confirmed.',
+				'open-optimizer'
+			);
+		}
+	}
 
 	return (
 		<div className={ `open-optimizer-panel__body is-${ context }` }>
@@ -320,15 +439,14 @@ export default function OptimizationPanel( {
 
 			<div role="status" className="open-optimizer-panel__progress">
 				{ running &&
-					progress &&
 					sprintf(
 						/* translators: 1: current file number, 2: total files. */
 						__(
 							'Optimizing %1$d of %2$d files…',
 							'open-optimizer'
 						),
-						Math.min( progress.done + 1, progress.total ),
-						progress.total
+						Math.min( finished + 1, counts.total ),
+						counts.total
 					) }
 			</div>
 
@@ -344,52 +462,47 @@ export default function OptimizationPanel( {
 				</Notice>
 			) }
 
-			{ changed && ! running && (
+			{ changed && ! activeJob && (
 				<Notice status="info" isDismissible={ false }>
 					{ CACHE_NOTICE }
 				</Notice>
 			) }
 
-			{ activeJob && ! running && (
+			{ activeJob && (
 				<div className="open-optimizer-panel__job">
-					<p>
-						{ activeJob.mine
-							? sprintf(
-									/* translators: %d: files left. */
-									__(
-										'Optimization was interrupted with %d files left.',
-										'open-optimizer'
-									),
-									activeJob.items.filter(
-										( i ) => i.status === 'queued'
-									).length
-								)
-							: sprintf(
-									/* translators: %s: user name. */
-									__(
-										'Being optimized by %s.',
-										'open-optimizer'
-									),
-									activeJob.ownerName
-								) }
-					</p>
+					{ jobText && <p>{ jobText }</p> }
 					<div className="open-optimizer-panel__actions">
-						{ activeJob.mine && (
+						{ activeJob.can.resume && (
 							<Button
 								variant="secondary"
 								size={ size }
 								onClick={ resume }
 								disabled={ disabled }
+								isBusy={ action === 'resume' }
 							>
 								{ __( 'Resume', 'open-optimizer' ) }
 							</Button>
 						) }
-						{ activeJob.canCancel && (
+						{ activeJob.can.release && ! preview && (
+							<Button
+								variant="secondary"
+								size={ size }
+								onClick={ release }
+								disabled={ disabled }
+								isBusy={ action === 'release' }
+							>
+								{ __(
+									'Continue optimizing',
+									'open-optimizer'
+								) }
+							</Button>
+						) }
+						{ activeJob.can.cancel && (
 							<Button
 								variant="tertiary"
 								size={ size }
 								onClick={ cancel }
-								disabled={ disabled }
+								disabled={ disabled || !! preview }
 								isBusy={ action === 'cancel' }
 							>
 								{ __(
@@ -402,7 +515,7 @@ export default function OptimizationPanel( {
 				</div>
 			) }
 
-			{ ! activeJob && ! running && (
+			{ ! activeJob && (
 				<>
 					{ status.hasPng && totals.eligible > 0 && (
 						<CheckboxControl

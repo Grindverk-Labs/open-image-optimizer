@@ -1,0 +1,236 @@
+/**
+ * Processes one leased item: fetch the source, optimize it in a worker,
+ * post the result. Shared by the page runner (stage 3) and the queue runner.
+ */
+import { restApi } from './api';
+
+/** Room left in the upload limit for the other multipart fields. */
+const UPLOAD_OVERHEAD = 64 * 1024;
+
+/** Returned by runItem when the server closed the item (cancelled, taken over, lease lost). */
+export const CLOSED = Symbol( 'closed' );
+
+/**
+ * @param {Object} error Rejection from apiFetch or restApi.source.
+ * @return {number|undefined} HTTP status, if the server answered.
+ */
+export const statusOf = ( error ) => error?.status ?? error?.data?.status;
+
+/** How often, and how far apart, a request is retried while the image is busy. */
+const BUSY_TRIES = 3;
+const BUSY_WAIT_MS = 2000;
+
+/**
+ * Whether the server is busy with the same attachment (its lock is held by
+ * a restore or another file of the image), so the request can be retried.
+ *
+ * @param {Object} error
+ * @return {boolean} Busy.
+ */
+const isBusy = ( error ) => error?.code === 'open_optimizer_locked';
+
+/**
+ * Whether an error means the item is no longer ours: 409 (closed, lease
+ * revoked) or 403 because the job now belongs to someone else.
+ *
+ * @param {Object} error
+ * @return {boolean} Closed.
+ */
+const isClosed = ( error ) =>
+	( statusOf( error ) === 409 && ! isBusy( error ) ) ||
+	( statusOf( error ) === 403 && error?.code === 'open_optimizer_not_owner' );
+
+/**
+ * Runs a request again while the image is busy, a few times.
+ *
+ * @template T
+ * @param {() => Promise<T>}              request
+ * @param {(ms: number) => Promise<void>} wait
+ * @param {AbortSignal}                   [signal] Stops retrying.
+ * @return {Promise<T>} Its result.
+ */
+async function whileBusy( request, wait, signal ) {
+	for ( let attempt = 1; ; attempt++ ) {
+		try {
+			return await request();
+		} catch ( error ) {
+			if ( ! isBusy( error ) || attempt >= BUSY_TRIES ) {
+				throw error;
+			}
+			await wait( BUSY_WAIT_MS );
+			if ( signal?.aborted ) {
+				throw error;
+			}
+		}
+	}
+}
+
+const sleep = ( ms ) =>
+	new Promise( ( resolve ) => globalThis.setTimeout( resolve, ms ) );
+
+/**
+ * Splits a worker result into the report the server logs and the file.
+ *
+ * @param {Object} result Worker message.
+ * @return {{ report: Object, file: Blob|null }} Report and optimized bytes.
+ */
+export function splitResult( result ) {
+	const { output, type, id, ...report } = result;
+	const file =
+		report.outcome === 'optimized' && output
+			? new Blob( [ output ], { type: report.mime || '' } )
+			: null;
+	return { report, file };
+}
+
+/**
+ * Processes one item until the server records a final status.
+ *
+ * @param {Object}                        item
+ * @param {Object}                        options               Worker options.
+ * @param {Object}                        deps
+ * @param {Object}                        deps.worker           From createWorkerClient().
+ * @param {Object}                        [deps.api]            REST calls (restApi).
+ * @param {Object}                        deps.support          browserSupport() result.
+ * @param {Object}                        [deps.prepared]       { report, file } to post instead of optimizing.
+ * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
+ * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
+ * @param {AbortSignal}                   [deps.signal]         Aborted when the runner stops: the item is dropped.
+ * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
+ */
+export async function runItem(
+	item,
+	options,
+	{
+		worker,
+		api = restApi,
+		support,
+		prepared,
+		maxUploadBytes,
+		wait = sleep,
+		signal,
+	}
+) {
+	// The server re-queues a failed item once, so at most two rounds. Once
+	// the runner stops (signal), the item is dropped at the next step: no
+	// encoding with a fresh worker, no retry, no result.
+	for ( let round = 0; ; round++ ) {
+		if ( signal?.aborted ) {
+			return CLOSED;
+		}
+		let report;
+		let file = null;
+		if ( prepared && round === 0 ) {
+			( { report, file } = prepared );
+		} else if ( ! support.supported ) {
+			report = {
+				outcome: 'skipped',
+				reason: 'browser-unsupported',
+				detail: support.missing.join( ', ' ),
+			};
+		} else {
+			let source;
+			try {
+				source = await whileBusy(
+					() =>
+						withRetry( () =>
+							api.source( item.id, item.leaseToken )
+						),
+					wait,
+					signal
+				);
+			} catch ( error ) {
+				// 404: the file or its backup is gone; record that and go on.
+				// 409: the item was closed elsewhere. Anything else (signed
+				// out, network down) stops the run, which stays resumable.
+				if ( isClosed( error ) || signal?.aborted ) {
+					return CLOSED;
+				}
+				if ( statusOf( error ) !== 404 ) {
+					throw error;
+				}
+				const reasons = {
+					open_optimizer_backup_missing: 'backup-missing',
+					// No longer allowed, e.g. backups deleted mid-job.
+					open_optimizer_ineligible: error.data?.reason,
+				};
+				report = {
+					outcome: 'failed',
+					reason: reasons[ error.code ] || 'missing',
+					detail: error.message,
+				};
+			}
+			if ( signal?.aborted ) {
+				return CLOSED;
+			}
+			if ( source ) {
+				try {
+					( { report, file } = splitResult(
+						await worker.optimize( source, options )
+					) );
+				} catch ( error ) {
+					report = {
+						outcome: 'failed',
+						reason: 'worker-error',
+						detail: String( error?.message || error ),
+					};
+				}
+			}
+		}
+		if (
+			file &&
+			maxUploadBytes &&
+			file.size > maxUploadBytes - UPLOAD_OVERHEAD
+		) {
+			// PHP would refuse it, or drop the whole request.
+			report = {
+				...report,
+				outcome: 'skipped',
+				reason: 'upload-too-large',
+			};
+			file = null;
+		}
+		// Also covers a worker ended by stop() mid-encode ("worker-error").
+		if ( signal?.aborted ) {
+			return CLOSED;
+		}
+		let response;
+		try {
+			response = await whileBusy(
+				() => api.result( item.id, item.leaseToken, report, file ),
+				wait,
+				signal
+			);
+		} catch ( error ) {
+			if ( isClosed( error ) || signal?.aborted ) {
+				return CLOSED;
+			}
+			throw error;
+		}
+		if ( response.item.status !== 'queued' || round > 0 ) {
+			return {
+				...response.item,
+				fileKey: item.fileKey,
+				jobStatus: response.jobStatus,
+			};
+		}
+	}
+}
+
+/**
+ * Runs a request, retrying once on a network or server (5xx) error.
+ *
+ * @template T
+ * @param {() => Promise<T>} request
+ * @return {Promise<T>} Its result.
+ */
+export async function withRetry( request ) {
+	try {
+		return await request();
+	} catch ( error ) {
+		if ( statusOf( error ) < 500 ) {
+			throw error;
+		}
+		return request();
+	}
+}

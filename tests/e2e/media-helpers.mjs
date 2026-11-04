@@ -156,6 +156,10 @@ export async function optimize( panel ) {
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
+	// The summary updates per file; wait for the whole job.
+	await expect(
+		panel.getByRole( 'button', { name: 'Cancel optimization' } )
+	).toHaveCount( 0, { timeout: 180000 } );
 }
 
 /**
@@ -189,6 +193,38 @@ export async function expectOptimized( request, before, after ) {
 		const response = await request.get( f.backupUrl );
 		expect( response.status(), f.backupUrl ).toBe( 403 );
 	}
+}
+
+/**
+ * Overrides plugin settings for the spec file and restores them afterwards.
+ *
+ * @param {Object} overrides Settings to merge, e.g. { automatic: false }.
+ */
+export function settingsDuringAll( overrides ) {
+	let saved;
+	test.beforeAll( () => {
+		saved = wp(
+			'option',
+			'get',
+			'open_optimizer_settings',
+			'--format=json'
+		);
+		wp(
+			'eval',
+			`update_option( 'open_optimizer_settings', array_merge( (array) get_option( 'open_optimizer_settings' ), json_decode( '${ JSON.stringify(
+				overrides
+			) }', true ) ) );`
+		);
+	} );
+	test.afterAll( () => {
+		wp(
+			'option',
+			'update',
+			'open_optimizer_settings',
+			saved,
+			'--format=json'
+		);
+	} );
 }
 
 /**

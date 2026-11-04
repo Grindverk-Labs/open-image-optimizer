@@ -103,6 +103,19 @@ class MediaControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Leases one item as a user, as the runner or a preview does.
+	 *
+	 * @param string               $user Key in $this->users.
+	 * @param array<string, mixed> $item Item from a job payload.
+	 * @return array<string, mixed> The item with its lease token.
+	 */
+	private function leased( string $user, array $item ): array {
+		$lease = $this->as( $user, 'POST', "/items/{$item['id']}/claim" );
+		$this->assertSame( 200, $lease->get_status() );
+		return $item + array( 'leaseToken' => $lease->get_data()['leaseToken'] );
+	}
+
+	/**
 	 * Runs every item of a job to completion as a user.
 	 *
 	 * @param string               $user Key in $this->users.
@@ -110,7 +123,8 @@ class MediaControllerTest extends WP_UnitTestCase {
 	 */
 	private function run_job( string $user, array $job ): void {
 		foreach ( $job['items'] as $item ) {
-			$source = $this->as( $user, 'GET', "/items/{$item['id']}/source" );
+			$item   = $this->leased( $user, $item );
+			$source = $this->as( $user, 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 			$this->assertInstanceOf( FileResponse::class, $source );
 			$response = $this->as(
 				$user,
@@ -160,7 +174,9 @@ class MediaControllerTest extends WP_UnitTestCase {
 
 		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
 		$this->assertSame( $job['id'], $status['activeJob']['id'] );
-		$this->assertSame( $job['items'], $status['activeJob']['items'], 'Resume data for the owner.' );
+		$this->assertSame( 'queued', $status['activeJob']['status'] );
+		$this->assertSame( count( $original ), $status['activeJob']['counts']['total'] );
+		$this->assertArrayNotHasKey( 'leaseToken', $job['items'][0], 'Runners lease items when they claim them.' );
 
 		$this->run_job( 'author', $job );
 
@@ -171,8 +187,9 @@ class MediaControllerTest extends WP_UnitTestCase {
 
 		// Re-optimizing reads the backup, not the optimized file.
 		$job    = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
-		$source = $this->as( 'author', 'GET', "/items/{$job['items'][0]['id']}/source" );
-		$this->assertSame( BackupStore::path( $job['items'][0]['fileKey'] ), $source->path );
+		$first  = $this->leased( 'author', $job['items'][0] );
+		$source = $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) );
+		$this->assertSame( BackupStore::path( $first['fileKey'] ), $source->path );
 		$this->assertSame( 'no-store', $source->get_headers()['Cache-Control'] );
 		$this->assertSame( 'image/jpeg', $source->get_headers()['Content-Type'] );
 		$this->assertSame( 409, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Busy.' );
@@ -192,6 +209,20 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Nothing to restore.' );
 	}
 
+	public function test_preview_jobs_are_held_and_the_last_run_is_reported(): void {
+		$id  = $this->upload_as( 'author' );
+		$job = $this->as( 'author', 'POST', "/media/$id/jobs", array( 'preview' => true ) )->get_data();
+		$this->assertSame( 'held', $job['status'] );
+		$this->assertSame( 'held', $this->as( 'author', 'GET', "/media/$id" )->get_data()['activeJob']['status'] );
+
+		$this->assertSame( 'queued', $this->as( 'author', 'POST', "/jobs/{$job['id']}/release" )->get_data()['status'] );
+		$this->run_job( 'author', $job );
+		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
+		$this->assertNull( $status['activeJob'] );
+		$this->assertSame( array( 'done' ), array_values( array_unique( array_column( (array) $status['lastRun'], 'status' ) ) ) );
+		$this->assertCount( count( $job['items'] ), (array) $status['lastRun'] );
+	}
+
 	public function test_second_user_gets_409_with_owner_name(): void {
 		$id  = $this->upload_as( 'author' );
 		$job = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
@@ -202,20 +233,21 @@ class MediaControllerTest extends WP_UnitTestCase {
 
 		$status = $this->as( 'editor', 'GET', "/media/$id" )->get_data();
 		$this->assertFalse( $status['activeJob']['mine'] );
-		$this->assertFalse( $status['activeJob']['canCancel'] );
+		$this->assertFalse( $status['activeJob']['can']['cancel'] );
 		$this->assertArrayNotHasKey( 'items', $status['activeJob'], 'No lease tokens for other users.' );
 
 		$this->assertSame( 403, $this->as( 'editor', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
-		$this->assertSame( 403, $this->as( 'editor', 'GET', "/items/{$job['items'][0]['id']}/source" )->get_status() );
+		$first = $this->leased( 'author', $job['items'][0] );
+		$this->assertSame( 403, $this->as( 'editor', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) )->get_status() );
 
-		$this->assertTrue( $this->as( 'administrator', 'GET', "/media/$id" )->get_data()['activeJob']['canCancel'] );
+		$this->assertTrue( $this->as( 'administrator', 'GET', "/media/$id" )->get_data()['activeJob']['can']['cancel'] );
 		$this->assertSame( 200, $this->as( 'administrator', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
 		$this->assertSame( 201, $this->as( 'editor', 'POST', "/media/$id/jobs" )->get_status() );
 	}
 
 	public function test_result_requires_the_lease_token_and_valid_report(): void {
 		$id   = $this->upload_as( 'author' );
-		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+		$item = $this->leased( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0] );
 
 		$wrong = $this->as(
 			'author',
@@ -254,14 +286,14 @@ class MediaControllerTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'skipped', $skipped->get_data()['item']['status'] );
-		$this->assertSame( 409, $this->as( 'author', 'GET', "/items/{$item['id']}/source" )->get_status(), 'Finished items are closed.' );
+		$this->assertSame( 409, $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) )->get_status(), 'Finished items are closed.' );
 	}
 
 	public function test_source_bytes_are_streamed(): void {
 		$id   = $this->upload_as( 'author' );
-		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+		$item = $this->leased( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0] );
 
-		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		ob_start();
 		$served = FileResponse::serve( false, $response );
 		$body   = (string) ob_get_clean();
@@ -299,17 +331,17 @@ class MediaControllerTest extends WP_UnitTestCase {
 	public function test_source_reports_a_missing_backup(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
-		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+		$item = $this->leased( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0] );
 		wp_delete_file( BackupStore::path( $item['fileKey'] ) );
 
-		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 404, $response->get_status() );
 		$this->assertSame( 'open_optimizer_backup_missing', $response->get_data()['code'] );
 	}
 
 	public function test_an_upload_php_refused_is_skipped_as_too_large(): void {
 		$id   = $this->upload_as( 'author' );
-		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
+		$item = $this->leased( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0] );
 
 		$response = $this->as(
 			'author',
@@ -364,13 +396,13 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
-		$item = $job['items'][0];
+		$item = $this->leased( 'author', $job['items'][0] );
 		$path = (string) FileSet::path_for( $item['fileKey'] );
 		$opt  = $this->optimized_upload( $path );
 		// Backups disappear mid-job (e.g. removed outside the plugin).
 		delete_post_meta( $id, \OpenOptimizer\Media\State::BACKUPS_META );
 
-		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 'open_optimizer_ineligible', $source->get_data()['code'] );
 		$this->assertSame( 'no-backup', $source->get_data()['data']['reason'] );
 

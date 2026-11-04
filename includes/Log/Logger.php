@@ -108,6 +108,7 @@ final class Logger {
 				'job_id'          => (int) $job['id'],
 				'attachment_id'   => $attachment_id,
 				'user_id'         => (int) $job['owner_id'],
+				'taken_over_from' => (int) ( $job['taken_over_from'] ?? 0 ),
 				'outcome'         => $outcome,
 				'reason'          => $reason,
 				'source_bytes'    => $source,

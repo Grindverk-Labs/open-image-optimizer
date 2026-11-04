@@ -89,6 +89,21 @@ class JobServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An item, leased by the current user if it isn't yet.
+	 *
+	 * @param int $item_id Item ID.
+	 * @return array<string, mixed>
+	 */
+	private function leased( int $item_id ): array {
+		$item = (array) JobRepository::item( $item_id );
+		if ( '' === $item['lease_token'] && 'queued' === $item['status'] ) {
+			$this->assertIsArray( JobService::claim_item( $item ) );
+			$item = (array) JobRepository::item( $item_id );
+		}
+		return $item;
+	}
+
+	/**
 	 * Submits an optimized file for an item.
 	 *
 	 * @param int         $item_id Item ID.
@@ -96,7 +111,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function submit( int $item_id, ?string $upload = null ): array {
-		$item   = (array) JobRepository::item( $item_id );
+		$item   = $this->leased( $item_id );
 		$path   = (string) FileSet::path_for( $item['file_key'] );
 		$upload = $upload ?? $this->optimized_copy( $path );
 		$this->assertNull( JobService::authorize( $item, $item['lease_token'] ) );
@@ -132,7 +147,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		);
 
 		$job = $this->start( $id );
-		$this->assertSame( 'running', $job['status'] );
+		$this->assertSame( 'queued', $job['status'] );
 		$this->assertSame( array_keys( $before ), array_column( $job['items'], 'fileKey' ) );
 		$this->assertSame( 'manual', $job['type'] );
 		$this->assertFalse( $job['options']['pngLossy'] );
@@ -189,7 +204,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_lease_owner_and_token_are_checked(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$job  = $this->start( $id );
-		$item = (array) JobRepository::item( $job['items'][0]['id'] );
+		$item = $this->leased( $job['items'][0]['id'] );
 
 		$this->assertSame( 'open_optimizer_bad_lease', JobService::authorize( $item, 'wrong' )->get_error_code() );
 
@@ -201,7 +216,7 @@ class JobServiceTest extends WP_UnitTestCase {
 
 		wp_set_current_user( $this->author );
 		$this->submit( $item['id'] );
-		$this->assertInstanceOf( WP_Error::class, JobService::authorize( (array) JobRepository::item( $item['id'] ), $item['lease_token'] ), 'A finished item takes no more results.' );
+		$this->assertInstanceOf( WP_Error::class, JobService::authorize( $this->leased( $item['id'] ), $item['lease_token'] ), 'A finished item takes no more results.' );
 	}
 
 	/**
@@ -280,9 +295,13 @@ class JobServiceTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'stale', $this->submit( $item['id'], $opt )['reason'] );
 
+		// Leased before the attachment was deleted: its result is refused.
+		$leased = $this->leased( $job['items'][1]['id'] );
 		wp_delete_attachment( $id, true );
-		$item = $job['items'][1];
-		$this->assertSame( 'stale', JobService::record( (array) JobRepository::item( $item['id'] ), array( 'outcome' => 'optimized' ), $opt )['reason'] );
+		$this->assertSame( 'open_optimizer_not_active', JobService::record( $leased, array( 'outcome' => 'optimized' ), $opt )->get_error_code() );
+		$this->assertSame( array( 'deleted' ), array_unique( array_filter( array_map( static fn( $i ) => $i['result']['reason'] ?? null, array_slice( JobRepository::items( $job['id'] ), 1 ) ) ) ) );
+		$this->assertSame( 'done', JobRepository::job( $job['id'] )['status'], 'Deleting the image finishes its job.' );
+		$this->assertSame( 'skipped', Logger::for_attachment( $id )[0]['outcome'] );
 	}
 
 	public function test_animated_upload_is_rejected(): void {
@@ -331,17 +350,17 @@ class JobServiceTest extends WP_UnitTestCase {
 			'reason'  => 'encode-failed',
 		);
 
-		$first = JobService::record( (array) JobRepository::item( $item['id'] ), $failed, null );
+		$first = JobService::record( $this->leased( $item['id'] ), $failed, null );
 		$this->assertSame( 'queued', $first['status'] );
 		$this->assertSame( 1, JobRepository::item( $item['id'] )['attempts'] );
 
-		$second = JobService::record( (array) JobRepository::item( $item['id'] ), $failed, null );
+		$second = JobService::record( $this->leased( $item['id'] ), $failed, null );
 		$this->assertSame( 'failed', $second['status'] );
 		$this->assertSame( 'encode-failed', $second['reason'] );
 
 		foreach ( array_slice( $job['items'], 1 ) as $other ) {
 			JobService::record(
-				(array) JobRepository::item( $other['id'] ),
+				$this->leased( $other['id'] ),
 				array(
 					'outcome' => 'skipped',
 					'reason'  => 'not-smaller',
@@ -358,7 +377,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$id     = $this->upload( 'photo.jpg' );
 		$job    = $this->start( $id );
 		$result = JobService::record(
-			(array) JobRepository::item( $job['items'][0]['id'] ),
+			$this->leased( $job['items'][0]['id'] ),
 			array(
 				'outcome'  => 'skipped',
 				'reason'   => 'Not <b>Smaller</b>',
@@ -384,7 +403,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		);
 		foreach ( $job['items'] as $item ) {
 			JobService::record(
-				(array) JobRepository::item( $item['id'] ),
+				$this->leased( $item['id'] ),
 				array(
 					'outcome' => 'skipped',
 					'reason'  => 'not-smaller',
@@ -417,13 +436,13 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_start_record_and_cancel_wait_for_the_attachment_lock(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$job  = $this->start( $id );
-		$item = (array) JobRepository::item( $job['items'][0]['id'] );
+		$item = $this->leased( $job['items'][0]['id'] );
 
 		$other = $this->hold_lock( $id );
 		$this->assertSame( 'open_optimizer_locked', JobService::start( $id, $this->author )->get_error_code() );
 		$this->assertSame( 'open_optimizer_locked', JobService::record( $item, array( 'outcome' => 'skipped' ), null )->get_error_code() );
 		$this->assertSame( 'open_optimizer_locked', JobService::cancel( $job['id'] )->get_error_code() );
-		$this->assertSame( 'running', JobRepository::job( $job['id'] )['status'] );
+		$this->assertSame( 'running', JobRepository::job( $job['id'] )['status'], 'Claimed before the lock was taken.' );
 
 		$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
 		$other->close();
@@ -474,7 +493,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_a_result_after_cancel_changes_nothing(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$job  = $this->start( $id );
-		$item = (array) JobRepository::item( $job['items'][0]['id'] );
+		$item = $this->leased( $job['items'][0]['id'] );
 		$path = (string) FileSet::path_for( $item['file_key'] );
 		$sha1 = sha1_file( $path );
 		$this->assertNull( JobService::authorize( $item, $item['lease_token'] ) );
@@ -493,7 +512,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$id     = $this->upload( 'photo.jpg' );
 		$job    = $this->start( $id );
 		$result = JobService::record(
-			(array) JobRepository::item( $job['items'][0]['id'] ),
+			$this->leased( $job['items'][0]['id'] ),
 			array(
 				'outcome' => 'failed',
 				'reason'  => 'missing',

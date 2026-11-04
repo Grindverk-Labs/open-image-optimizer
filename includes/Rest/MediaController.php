@@ -57,6 +57,11 @@ final class MediaController {
 						'type'    => 'boolean',
 						'default' => false,
 					),
+					'preview'  => array(
+						'description' => 'Hold the job for a before/after preview: nothing is claimed until it is released.',
+						'type'        => 'boolean',
+						'default'     => false,
+					),
 				),
 			)
 		);
@@ -85,6 +90,12 @@ final class MediaController {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_source' ),
 				'permission_callback' => array( $this, 'can_work_on_item' ),
+				'args'                => array(
+					'leaseToken' => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+				),
 			)
 		);
 		register_rest_route(
@@ -170,7 +181,7 @@ final class MediaController {
 		if ( ! $item || ! current_user_can( Capabilities::OPTIMIZE, $item['attachment_id'] ) ) {
 			return false;
 		}
-		$error = JobService::authorize( $item, null );
+		$error = JobService::authorize( $item, null === $request['leaseToken'] ? null : (string) $request['leaseToken'] );
 		return $error ? $error : true;
 	}
 
@@ -181,7 +192,7 @@ final class MediaController {
 	 */
 	public function can_cancel_job( WP_REST_Request $request ): bool {
 		$job = JobRepository::job( (int) $request['id'] );
-		return $job && ( get_current_user_id() === $job['owner_id'] || current_user_can( Capabilities::MANAGE ) );
+		return $job && JobService::may_run( $job );
 	}
 
 	/**
@@ -200,7 +211,7 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function create_job( WP_REST_Request $request ) {
-		$job = JobService::start( (int) $request['id'], get_current_user_id(), (bool) $request['pngLossy'] );
+		$job = JobService::start( (int) $request['id'], get_current_user_id(), (bool) $request['pngLossy'], 'manual', $request['preview'] ? 'held' : 'queued' );
 		if ( is_wp_error( $job ) ) {
 			return $job;
 		}
@@ -427,18 +438,17 @@ final class MediaController {
 		}
 
 		$job    = $supported ? JobRepository::active_job_for( $attachment_id ) : null;
-		$active = null;
-		if ( $job ) {
-			$owner  = get_userdata( $job['owner_id'] );
-			$mine   = get_current_user_id() === $job['owner_id'] || current_user_can( Capabilities::MANAGE );
-			$active = array(
-				'id'        => $job['id'],
-				'ownerName' => $owner ? $owner->display_name : '',
-				'mine'      => get_current_user_id() === $job['owner_id'],
-				'canCancel' => $mine,
-			);
-			if ( $mine ) {
-				$active += self::job_payload( JobService::describe( $job['id'] ) );
+		$active = $job ? QueueController::job_summary( (array) JobRepository::job_with_counts( $job['id'] ) ) : null;
+
+		// Per-file outcomes of the last finished job, e.g. "file is missing".
+		$last_id  = State::get( $attachment_id )['last_job_id'];
+		$last_run = array();
+		if ( $last_id && ! $job ) {
+			foreach ( JobRepository::items( $last_id ) as $item ) {
+				$last_run[ $item['file_key'] ] = array(
+					'status' => $item['status'],
+					'reason' => (string) ( $item['result']['reason'] ?? '' ),
+				);
 			}
 		}
 
@@ -449,6 +459,7 @@ final class MediaController {
 			'totals'    => $totals,
 			'hasPng'    => in_array( 'image/png', array_column( $list, 'mime' ), true ),
 			'activeJob' => $active,
+			'lastRun'   => (object) $last_run,
 			'canManage' => current_user_can( Capabilities::MANAGE ),
 		);
 	}

@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
 	attachmentUrl,
 	cleanUpAfterAll,
+	settingsDuringAll,
 	expectOptimized,
 	files,
 	optimize,
@@ -27,6 +28,8 @@ const EXPOSED_PLUGIN = path.join(
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
 cleanUpAfterAll( () => fs.rmSync( EXPOSED_PLUGIN, { force: true } ) );
+// These tests optimize by hand; automatic uploads are covered in queue.spec.
+settingsDuringAll( { automatic: false } );
 
 test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	page,
@@ -96,22 +99,14 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	expect( purged.every( ( f ) => ! f.backup ) ).toBe( true );
 } );
 
-test( 'an interrupted job can be resumed', async ( { page } ) => {
+test( 'a job carries on after the page is left', async ( { page } ) => {
 	const id = await uploadClassic( page, 'photo.webp' );
-	// Start a job without running it, as if the tab was closed.
 	await page.goto( '/wp-admin/upload.php?mode=list' );
-	await page.evaluate(
-		( attachment ) =>
-			window.wp.apiFetch( {
-				path: `/open-optimizer/v1/media/${ attachment }/jobs`,
-				method: 'POST',
-			} ),
-		id
-	);
-	await page.reload();
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
-	await expect( panel ).toContainText( 'Optimization was interrupted' );
-	await panel.getByRole( 'button', { name: 'Resume' } ).click();
+	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
+	await expect( panel.getByRole( 'status' ) ).toContainText( 'Optimizing' );
+	// No "leave page?" prompt: the queue resumes on the next page.
+	await page.reload();
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
@@ -125,6 +120,7 @@ test( 'a file deleted mid-job fails alone and the job finishes', async ( {
 } ) => {
 	const id = await uploadClassic( page, 'photo.jpg' );
 	await page.goto( '/wp-admin/upload.php?mode=list' );
+	// Queue a job without waking the runner, then remove one of its files.
 	await page.evaluate(
 		( attachment ) =>
 			window.wp.apiFetch( {
@@ -138,11 +134,10 @@ test( 'a file deleted mid-job fails alone and the job finishes', async ( {
 
 	await page.reload();
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
-	await panel.getByRole( 'button', { name: 'Resume' } ).click();
+	await page.evaluate( () => window.openOptimizerRunner.wake() );
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
-	await expect( panel ).not.toContainText( 'interrupted' );
 	await panel.locator( 'summary' ).click();
 	await expect( panel ).toContainText( 'Not replaced: file is missing' );
 	await expect(

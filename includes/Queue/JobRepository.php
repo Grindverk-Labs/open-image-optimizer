@@ -13,38 +13,55 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Reads and writes the `oo_jobs` and `oo_job_items` tables. One item is one
- * file. Stage 4 adds leases with expiry, claiming and priorities on top.
+ * file. A runner leases queued items for a while (claim); the lease token
+ * proves which runner may post the result.
+ *
+ * Job statuses: held (a preview; not claimable) → queued → running (an item
+ * was claimed) ⇄ paused → done | cancelled.
  */
 final class JobRepository {
 
-	public const JOB_ACTIVE = array( 'queued', 'running' );
+	/** Unfinished: the attachment is busy, and leased items may still post results. */
+	public const JOB_ACTIVE = array( 'held', 'queued', 'running', 'paused' );
+
+	/** Runners may claim items of these jobs. */
+	public const JOB_CLAIMABLE = array( 'queued', 'running' );
 
 	public const ITEM_FINAL = array( 'done', 'skipped', 'failed', 'cancelled' );
 
+	/** Priority by job type: uploads first, bulk last. */
+	public const PRIORITY = array(
+		'upload' => 1,
+		'manual' => 2,
+		'bulk'   => 3,
+	);
+
 	/**
-	 * Creates a job with one queued item per file, leased to the owner.
+	 * Creates a job with one queued item per file. Items get a lease token
+	 * only when a runner claims them.
 	 *
 	 * @param string                           $type          upload, manual or bulk.
-	 * @param int                              $priority      1 (highest) to 3.
-	 * @param int                              $owner_id      User ID.
+	 * @param int                              $owner_id      User ID; 0 for none (any manager's runner may claim it).
 	 * @param array<string, mixed>             $options       Worker options.
 	 * @param int                              $attachment_id Attachment ID.
 	 * @param array<int, array<string, mixed>> $files         FileSet records.
+	 * @param string                           $status        queued, or held for a preview.
 	 * @return int Job ID, or 0 when the job or one of its items couldn't be saved.
 	 */
-	public static function create( string $type, int $priority, int $owner_id, array $options, int $attachment_id, array $files ): int {
+	public static function create( string $type, int $owner_id, array $options, int $attachment_id, array $files, string $status = 'queued' ): int {
 		global $wpdb;
 		$now     = self::now();
 		$created = $wpdb->insert(
 			self::table( 'oo_jobs' ),
 			array(
-				'type'       => $type,
-				'priority'   => $priority,
-				'status'     => 'running',
-				'owner_id'   => $owner_id,
-				'options'    => (string) wp_json_encode( $options ),
-				'created_at' => $now,
-				'updated_at' => $now,
+				'type'          => $type,
+				'priority'      => self::PRIORITY[ $type ] ?? 2,
+				'status'        => $status,
+				'owner_id'      => $owner_id,
+				'attachment_id' => $attachment_id,
+				'options'       => (string) wp_json_encode( $options ),
+				'created_at'    => $now,
+				'updated_at'    => $now,
 			)
 		);
 		$job_id  = $created ? (int) $wpdb->insert_id : 0;
@@ -62,7 +79,8 @@ final class JobRepository {
 					'fingerprint'   => $file['fingerprint'],
 					'status'        => 'queued',
 					'lease_owner'   => $owner_id,
-					'lease_token'   => wp_generate_password( 32, false ),
+					'width'         => (int) ( $file['width'] ?? 0 ),
+					'height'        => (int) ( $file['height'] ?? 0 ),
 					'created_at'    => $now,
 					'updated_at'    => $now,
 				)
@@ -91,7 +109,7 @@ final class JobRepository {
 			return null;
 		}
 		$row['options'] = json_decode( (string) $row['options'], true ) ?? array();
-		return self::ints( $row, array( 'id', 'priority', 'owner_id' ) );
+		return self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from' ) );
 	}
 
 	/**
@@ -128,11 +146,12 @@ final class JobRepository {
 	 */
 	public static function active_job_for( int $attachment_id ): ?array {
 		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
 		$jobs   = self::table( 'oo_jobs' );
 		$items  = self::table( 'oo_job_items' );
 		$job_id = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ('queued','running') ORDER BY j.id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+				"SELECT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ({$active}) ORDER BY j.id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$attachment_id
 			)
 		);
@@ -162,13 +181,14 @@ final class JobRepository {
 	 */
 	public static function active_job_ids( int $attachment_id ): array {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
+		$active = self::in_list( self::JOB_ACTIVE );
+		$jobs   = self::table( 'oo_jobs' );
+		$items  = self::table( 'oo_job_items' );
 		return array_map(
 			'intval',
 			$wpdb->get_col(
 				$wpdb->prepare(
-					"SELECT DISTINCT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ('queued','running') ORDER BY j.id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					"SELECT DISTINCT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ({$active}) ORDER BY j.id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 					$attachment_id
 				)
 			)
@@ -180,8 +200,318 @@ final class JobRepository {
 	 */
 	public static function has_active_jobs(): bool {
 		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
+		$table  = self::table( 'oo_jobs' );
+		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ({$active}) LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Leases up to `$count` claimable items, in priority order: the user's own
+	 * jobs, plus unowned jobs for managers. Two runners can't lease the same
+	 * item: the UPDATE only takes rows whose lease is free. It checks the job
+	 * again too, so a job paused or taken over since the SELECT isn't leased.
+	 *
+	 * @param int  $user_id Runner's user.
+	 * @param bool $manager Whether the user may claim unowned jobs.
+	 * @param int  $count   Most items to lease.
+	 * @param int  $seconds Lease length.
+	 * @return array<int, array<string, mixed>> Leased items, each with its token.
+	 */
+	public static function claim( int $user_id, bool $manager, int $count, int $seconds ): array {
+		global $wpdb;
+		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$jobs      = self::table( 'oo_jobs' );
+		$items     = self::table( 'oo_job_items' );
+		$now       = self::now();
+		$ids       = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+				$user_id,
+				$manager ? 0 : $user_id,
+				$now,
+				$count
+			)
+		);
+		if ( ! $ids ) {
+			return array();
+		}
+		$token = wp_generate_password( 32, false );
+		$in    = implode( ',', array_map( 'intval', $ids ) );
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = %s, i.lease_expires = %s, i.updated_at = %s WHERE i.id IN ({$in}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) AND j.status IN ({$claimable}) AND ( j.owner_id = %d OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names, integer IDs and escaped status list.
+				$token,
+				self::now( $seconds ),
+				$now,
+				$now,
+				$user_id,
+				$manager ? 0 : $user_id
+			)
+		);
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = %s ORDER BY id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$rows = array_map( array( self::class, 'decode_item' ), $rows );
+		foreach ( array_unique( array_column( $rows, 'job_id' ) ) as $job_id ) {
+			self::transition( (int) $job_id, array( 'queued' ), 'running' );
+		}
+		return $rows;
+	}
+
+	/**
+	 * Leases one item of an active job (the preview of a held job, or a
+	 * specific file).
+	 *
+	 * @param int $item_id Item ID.
+	 * @param int $seconds Lease length.
+	 * @return array<string, mixed>|null The leased item, or null when it isn't free.
+	 */
+	public static function claim_item( int $item_id, int $seconds ): ?array {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
+		$now   = self::now();
+		$token = wp_generate_password( 32, false );
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$items} SET lease_token = %s, lease_expires = %s, updated_at = %s WHERE id = %d AND status = 'queued' AND ( lease_expires IS NULL OR lease_expires < %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+				$token,
+				self::now( $seconds ),
+				$now,
+				$item_id,
+				$now
+			)
+		);
+		$item = self::item( $item_id );
+		if ( ! $item || ! hash_equals( $token, (string) $item['lease_token'] ) ) {
+			return null;
+		}
+		self::transition( $item['job_id'], array( 'queued' ), 'running' );
+		return $item;
+	}
+
+	/**
+	 * Extends leases still held with these tokens.
+	 *
+	 * @param array<int, string> $leases  Item ID => lease token.
+	 * @param int                $seconds Lease length from now.
+	 * @return int[] IDs of items whose lease is gone (finished, cancelled, paused job's lease revoked, taken over).
+	 */
+	public static function renew( array $leases, int $seconds ): array {
+		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
+		$items  = self::table( 'oo_job_items' );
+		$jobs   = self::table( 'oo_jobs' );
+		$lost   = array();
+		foreach ( $leases as $item_id => $token ) {
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_expires = %s WHERE i.id = %d AND i.lease_token = %s AND i.lease_token <> '' AND i.status = 'queued' AND j.status IN ({$active})", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+					self::now( $seconds ),
+					(int) $item_id,
+					(string) $token
+				)
+			);
+			// MySQL reports 0 changed rows when the time didn't change, so check again.
+			if ( ! $updated && ! self::holds( (int) $item_id, (string) $token ) ) {
+				$lost[] = (int) $item_id;
+			}
+		}
+		return $lost;
+	}
+
+	/**
+	 * Gives leased items back to the queue.
+	 *
+	 * @param array<int, string> $leases Item ID => lease token.
+	 */
+	public static function release( array $leases ): void {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
+		foreach ( $leases as $item_id => $token ) {
+			if ( '' === (string) $token ) {
+				continue;
+			}
+			$wpdb->query( $wpdb->prepare( "UPDATE {$items} SET lease_token = '', lease_expires = NULL WHERE id = %d AND lease_token = %s AND status = 'queued'", (int) $item_id, (string) $token ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		}
+	}
+
+	/**
+	 * Whether an item is queued and leased with this token.
+	 *
+	 * @param int    $item_id Item ID.
+	 * @param string $token   Lease token.
+	 */
+	public static function holds( int $item_id, string $token ): bool {
+		$item = self::item( $item_id );
+		return $item && 'queued' === $item['status'] && '' !== $token && hash_equals( (string) $item['lease_token'], $token );
+	}
+
+	/**
+	 * Moves a job between statuses, only from one of `$from`.
+	 *
+	 * @param int      $job_id Job ID.
+	 * @param string[] $from   Allowed current statuses.
+	 * @param string   $to     New status.
+	 * @return bool Whether this call changed it.
+	 */
+	public static function transition( int $job_id, array $from, string $to ): bool {
+		global $wpdb;
+		$in    = self::in_list( $from );
 		$table = self::table( 'oo_jobs' );
-		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ('queued','running') LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name only.
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s WHERE id = %d AND status IN ({$in})", $to, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Gives a job to another user and revokes its live leases, so the old
+	 * owner's runner drops its items.
+	 *
+	 * @param int $job_id  Job ID.
+	 * @param int $user_id New owner.
+	 */
+	public static function reassign( int $job_id, int $user_id ): void {
+		global $wpdb;
+		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'oo_job_items' );
+		$job   = self::job( $job_id );
+		if ( ! $job ) {
+			return;
+		}
+		$wpdb->update(
+			$jobs,
+			array(
+				'owner_id'        => $user_id,
+				'taken_over_from' => $job['owner_id'],
+				'updated_at'      => self::now(),
+			),
+			array( 'id' => $job_id )
+		);
+		$wpdb->query( $wpdb->prepare( "UPDATE {$items} SET lease_owner = %d, lease_token = '', lease_expires = NULL, updated_at = %s WHERE job_id = %d AND status = 'queued'", $user_id, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * Whether any item of a job is leased right now.
+	 *
+	 * @param int $job_id Job ID.
+	 */
+	public static function has_live_lease( int $job_id ): bool {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
+		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$items} WHERE job_id = %d AND status = 'queued' AND lease_token <> '' AND lease_expires >= %s LIMIT 1", $job_id, self::now() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * Held (preview) jobs nobody is previewing any more: unchanged since
+	 * `$before`, with no live lease.
+	 *
+	 * @param string $before UTC time.
+	 * @return int[] Job IDs.
+	 */
+	public static function abandoned_held( string $before ): array {
+		global $wpdb;
+		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'oo_job_items' );
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT j.id FROM {$jobs} j WHERE j.status = 'held' AND j.updated_at < %s AND NOT EXISTS ( SELECT 1 FROM {$items} i WHERE i.job_id = j.id AND i.status = 'queued' AND i.lease_token <> '' AND i.lease_expires >= %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					$before,
+					self::now()
+				)
+			)
+		);
+	}
+
+	/**
+	 * Queued items a user's runner could claim now (own jobs, plus unowned
+	 * ones for managers).
+	 *
+	 * @param int  $user_id User ID.
+	 * @param bool $manager Whether unowned jobs count.
+	 */
+	public static function claimable_count( int $user_id, bool $manager ): int {
+		global $wpdb;
+		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$jobs      = self::table( 'oo_jobs' );
+		$items     = self::table( 'oo_job_items' );
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+				$user_id,
+				$manager ? 0 : $user_id
+			)
+		);
+	}
+
+	/**
+	 * Jobs for the queue screens, newest first, with item counts.
+	 *
+	 * @param int|null $owner_id Only this owner's jobs, or null for all.
+	 * @param string[] $statuses Job statuses.
+	 * @param string   $since    Only jobs updated at or after this UTC time ('' for any).
+	 * @param int      $limit    Most jobs.
+	 * @return array<int, array<string, mixed>> Jobs with `counts` (item status => count).
+	 */
+	public static function list_jobs( ?int $owner_id, array $statuses, string $since = '', int $limit = 100 ): array {
+		global $wpdb;
+		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'oo_job_items' );
+		$in    = "'" . implode( "','", array_map( 'esc_sql', $statuses ) ) . "'";
+		$rows  = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$jobs} WHERE status IN ({$in}) AND ( %d = 0 OR owner_id = %d ) AND updated_at >= %s ORDER BY id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+				null === $owner_id ? 0 : 1,
+				(int) $owner_id,
+				'' === $since ? '1970-01-01 00:00:00' : $since,
+				$limit
+			),
+			ARRAY_A
+		);
+		return self::with_counts( $rows );
+	}
+
+	/**
+	 * One job with its item counts, as list_jobs() returns them.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function job_with_counts( int $job_id ): ?array {
+		global $wpdb;
+		$jobs = self::table( 'oo_jobs' );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$jobs} WHERE id = %d", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return self::with_counts( $rows )[0] ?? null;
+	}
+
+	/**
+	 * Decodes job rows and adds `counts` (item status => count, plus `leased`).
+	 *
+	 * @param array<int, array<string, mixed>> $rows Job rows.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function with_counts( array $rows ): array {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
+		if ( ! $rows ) {
+			return array();
+		}
+		$ids    = implode( ',', array_map( 'intval', array_column( $rows, 'id' ) ) );
+		$counts = array();
+		$query  = $wpdb->prepare( "SELECT job_id, status, COUNT(*) AS n, SUM( lease_token <> '' AND lease_expires >= %s ) AS leased FROM {$items} WHERE job_id IN ({$ids}) GROUP BY job_id, status", self::now() ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and integer IDs.
+		foreach ( $wpdb->get_results( $query, ARRAY_A ) as $count ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+			$job_id                                = (int) $count['job_id'];
+			$counts[ $job_id ][ $count['status'] ] = (int) $count['n'];
+			if ( 'queued' === $count['status'] ) {
+				$counts[ $job_id ]['leased'] = (int) $count['leased'];
+			}
+		}
+		return array_map(
+			static function ( array $row ) use ( $counts ): array {
+				$row['options'] = json_decode( (string) $row['options'], true ) ?? array();
+				$row            = self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from' ) );
+				$row['counts']  = $counts[ $row['id'] ] ?? array();
+				return $row;
+			},
+			$rows
+		);
 	}
 
 	/**
@@ -193,9 +523,7 @@ final class JobRepository {
 	 * @return bool Whether this call changed the status.
 	 */
 	public static function finish_job( int $job_id, string $status ): bool {
-		global $wpdb;
-		$table = self::table( 'oo_jobs' );
-		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s WHERE id = %d AND status IN ('queued','running')", $status, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return self::transition( $job_id, self::JOB_ACTIVE, $status );
 	}
 
 	/**
@@ -210,6 +538,38 @@ final class JobRepository {
 	}
 
 	/**
+	 * A status list for SQL `IN (...)`: quoted and escaped.
+	 *
+	 * @param string[] $statuses Statuses.
+	 */
+	private static function in_list( array $statuses ): string {
+		return "'" . implode( "','", array_map( 'esc_sql', $statuses ) ) . "'";
+	}
+
+	/**
+	 * Active jobs a user's runner works on (own, plus unowned for
+	 * managers), by status.
+	 *
+	 * @param int  $user_id User ID.
+	 * @param bool $manager Whether unowned jobs count.
+	 * @return array<string, int> Status => jobs.
+	 */
+	public static function active_counts( int $user_id, bool $manager ): array {
+		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
+		$jobs   = self::table( 'oo_jobs' );
+		$rows   = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT status, COUNT(*) AS n FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND status IN ({$active}) GROUP BY status", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+				$user_id,
+				$manager ? 0 : $user_id
+			),
+			ARRAY_A
+		);
+		return array_map( 'intval', array_column( (array) $rows, 'n', 'status' ) );
+	}
+
+	/**
 	 * Prefixed table name for the current site.
 	 *
 	 * @param string $name Unprefixed name.
@@ -221,9 +581,11 @@ final class JobRepository {
 
 	/**
 	 * Current UTC time in MySQL format.
+	 *
+	 * @param int $offset Seconds to add.
 	 */
-	private static function now(): string {
-		return gmdate( 'Y-m-d H:i:s' );
+	public static function now( int $offset = 0 ): string {
+		return gmdate( 'Y-m-d H:i:s', time() + $offset );
 	}
 
 	/**
@@ -234,7 +596,7 @@ final class JobRepository {
 	 */
 	private static function decode_item( array $row ): array {
 		$row['result'] = null === $row['result'] ? null : json_decode( (string) $row['result'], true );
-		return self::ints( $row, array( 'id', 'job_id', 'attachment_id', 'attempts', 'lease_owner' ) );
+		return self::ints( $row, array( 'id', 'job_id', 'attachment_id', 'attempts', 'lease_owner', 'width', 'height' ) );
 	}
 
 	/**
