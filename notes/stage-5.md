@@ -113,3 +113,31 @@ All approved 2026-11-04 (Q7: files optimized with other settings are always redo
 - Recreating sizes whose registered dimensions changed (full thumbnail regeneration).
 - **Stage 6:** the logs UI (bulk results appear there as per-image log entries).
 - **Stage 8:** server-side processing.
+
+## Outcome (completed 2026-11-04)
+
+Implemented as planned, with these deviations and details:
+
+- **Commits:** steps 1 and 2 are one commit (`d96f0a8`): advance calls the generator, so the run code and
+  `Regenerator` landed together. Step 5's commit ran PHPUnit, lint and the bulk e2e spec; the full suite ran at
+  step 6.
+- **Busy images:** an image that already has an active job (an upload or manual job) when its turn comes is
+  settled as `skipped: busy`; that job optimizes it anyway.
+- **Skipped sizes:** a size WordPress couldn't generate is a job item with key `size:<name>` (no path) and
+  `skipped: size-not-generated`; an image whose generation died is recorded once as `size:*`
+  (`skipped: generation-failed`). A job with only such items finishes (and is logged) at once.
+- **Locks:** `Lock::with_key()` serializes starting runs (`bulk-start`) and advancing or changing a run
+  (`run-<id>`). An image moves from `waiting` to `preparing` with a conditional UPDATE, so two advances can't
+  take the same image even where MySQL releases one named lock when another is taken (before 5.7).
+- **Queue API:** `GET /queue` takes `page`, `per_page` (default 50) and `bulk` (the media panels' shared poll
+  passes `bulk=1`, since a run only has a few jobs at a time). Finished bulk jobs aren't listed one by one; the
+  last run shows as a row when it finished within 24 hours. `POST /queue/pause|resume` return the runner
+  summary, so the widget updates at once.
+- **Widget:** the runner state and the Heartbeat summary carry `bulkWaiting`, so the admin bar item shows
+  "Bulk optimization: N images left" while a run's images wait to become jobs, and a paused run counts as
+  paused (Resume is offered).
+- **Tests:** e2e runs only cover images the tests import (`scope: selected`); the dev library holds real photos,
+  so "all images" is covered by PHPUnit against the test database.
+
+Test counts: PHPUnit 141 (single site: 1 multisite-only skip), Vitest 136 (+8 opt-in, all 144 pass with samples), Playwright 59
+(+6 opt-in); the three sample-photo specs pass with `OO_SAMPLE_IMAGES` (42).

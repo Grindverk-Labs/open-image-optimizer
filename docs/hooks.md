@@ -13,13 +13,17 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
 | `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
 | `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting backups). Default 10; the waiting request gets a 409 when it runs out. |
+| `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
+| `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8; at most 25 images per request either way. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 
 ## Actions
 
 | Action | Arguments | When |
 |---|---|---|
-| `open_optimizer_job_created` | `int $job_id` | A job was created (manual, preview or automatic upload). |
+| `open_optimizer_job_created` | `int $job_id` | A job was created (manual, preview, automatic upload, or one image of a bulk run). |
+| `open_optimizer_bulk_started` | `int $run_id, array $options, int $total` | A bulk run started. `$options` has `regenerate` and `pngLossy`. |
+| `open_optimizer_bulk_finished` | `int $run_id, string $status, array $counts` | A bulk run finished (`done`) or was cancelled. `$counts` has images by status (`waiting`, `preparing`, `queued`, `done`, `skipped`, `cancelled`) plus `files_done`, `files_skipped`, `files_failed` and `bytes_saved`. |
 | `open_optimizer_job_paused` | `int $job_id` | A job was paused. Files already being optimized still finish. |
 | `open_optimizer_job_resumed` | `int $job_id` | A paused job was resumed. |
 | `open_optimizer_job_taken_over` | `int $job_id, int $from_user, int $to_user` | A manager took over another user's job (`$from_user` is 0 for an unowned job). |
@@ -32,3 +36,9 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | Once per attachment after its files changed at the same URLs (optimize or restore). Purge page caches and CDNs here. |
 
 File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.
+
+## Regenerated files
+
+When WordPress writes a size file over one the plugin optimized (a bulk run generating missing sizes, WP-CLI
+`media regenerate`, another plugin), that file's backup is deleted and its optimization record dropped, since
+neither matches the new file. The next optimization starts from the new file.

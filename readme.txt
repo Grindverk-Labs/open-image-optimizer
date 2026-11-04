@@ -18,7 +18,7 @@ Open Image Optimizer reduces the size of Media Library images without sending th
 * Original files are backed up and can be restored.
 * No accounts, licenses, telemetry, or outbound requests.
 
-Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work.
+Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media list and choosing Optimize.
 
 == Frequently Asked Questions ==
 
@@ -29,6 +29,10 @@ No. The queue keeps running on any wp-admin page. Moving to another page restart
 = What happens to images uploaded from the mobile app or WP-CLI? =
 
 They are queued for the user who uploaded them and optimized the next time that user opens wp-admin. Uploads with no user (for example from a script) are picked up by any administrator's browser. An administrator can take over any job from Media › Optimization Queue.
+
+= How do I optimize images uploaded before the plugin was installed? =
+
+Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone.
 
 = Why does it use more than one worker? =
 
