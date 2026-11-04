@@ -1,4 +1,4 @@
-# Stage 4: Site-Wide Queue and Runner — Detailed Plan
+# Stage 4: Site-Wide Queue and Runner (Detailed Plan)
 
 Parent plan: `notes/implementation.md`, milestone 4 ("Jobs/items, leases, priorities, retry-once, stale detection,
 pause/resume/cancel/takeover, status widget on all admin pages, auto-enqueue on upload").
@@ -207,7 +207,8 @@ All eight steps are done, one commit each on `feat/stage-4`. Differences from th
   drops the item quietly.
 - **Media panel:** `GET /media/{id}` returns the active job's summary (status, counts, `can`) and `lastRun` (each
   file's outcome in the last finished job), so per-file results survive a reload. While a job is active the panel
-  refreshes on runner events and every 4 seconds (the runner may be in another browser). The summary now updates
+  refreshes on runner events and when a shared page-wide poll of `GET /queue` (every 5 seconds) sees its job
+  change (the runner may be in another browser). The summary now updates
   per file, so the e2e `optimize()` helper waits for the Cancel button to go away.
 - **Deleted media:** queued items become `skipped: deleted` without `open_optimizer_item_skipped` (the attachment is
   being deleted); the job finishes and is logged.
@@ -219,3 +220,21 @@ All eight steps are done, one commit each on `feat/stage-4`. Differences from th
 
 Test counts: PHPUnit 118 (single site: 1 multisite-only skip), Vitest 128 (+8 opt-in), Playwright 50 (+6 opt-in);
 `OO_SAMPLE_IMAGES` compare suite 4 passed.
+
+### Code review fixes (PR #4)
+- **Runner:** an auth stop (401/403) is undone by the next wake, which Heartbeat only sends while signed in.
+  `open_optimizer_locked` (the image is busy) is retried three times, 2 seconds apart, instead of being taken as
+  "closed". Heartbeat wakes keep an error backoff; uploads, other tabs and Resume still cut it short. A lost
+  lease is forgotten when its item ends, so the same runner can claim and record it again.
+- **Held previews:** the compare view renews the previewed file's lease every 30 seconds; leaving the page
+  cancels the held job by beacon; the server cancels held jobs with no live lease and unchanged for 15 minutes
+  (`JobService::HELD_SECONDS`) when a job starts, a runner claims, or the queue is listed.
+- **Uploads:** core's retry for sizes that failed part-way (REST `/post-process`, admin-ajax
+  `media-create-image-subsizes`) also queues the upload, unless the first pass already made a job.
+- **Widget:** Pause and Resume act on the jobs the runner claims: the user's own, plus unowned ones for
+  managers. The summary counts the same jobs, with one `GROUP BY status` query.
+- **Leader on http:** the `localStorage` lease lasts 90 seconds (renewed every 2), which outlasts the
+  once-a-minute timers of a throttled background tab; a closing leader removes it and the other tabs take over
+  on the `storage` event.
+
+Test counts after the review: PHPUnit 122, Vitest 133 (+8 opt-in), Playwright 52 (+6 opt-in).
