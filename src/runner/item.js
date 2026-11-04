@@ -46,9 +46,10 @@ const isClosed = ( error ) =>
  * @template T
  * @param {() => Promise<T>}              request
  * @param {(ms: number) => Promise<void>} wait
+ * @param {AbortSignal}                   [signal] Stops retrying.
  * @return {Promise<T>} Its result.
  */
-async function whileBusy( request, wait ) {
+async function whileBusy( request, wait, signal ) {
 	for ( let attempt = 1; ; attempt++ ) {
 		try {
 			return await request();
@@ -57,6 +58,9 @@ async function whileBusy( request, wait ) {
 				throw error;
 			}
 			await wait( BUSY_WAIT_MS );
+			if ( signal?.aborted ) {
+				throw error;
+			}
 		}
 	}
 }
@@ -91,15 +95,29 @@ export function splitResult( result ) {
  * @param {Object}                        [deps.prepared]       { report, file } to post instead of optimizing.
  * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
  * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
+ * @param {AbortSignal}                   [deps.signal]         Aborted when the runner stops: the item is dropped.
  * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
  */
 export async function runItem(
 	item,
 	options,
-	{ worker, api = restApi, support, prepared, maxUploadBytes, wait = sleep }
+	{
+		worker,
+		api = restApi,
+		support,
+		prepared,
+		maxUploadBytes,
+		wait = sleep,
+		signal,
+	}
 ) {
-	// The server re-queues a failed item once, so at most two rounds.
+	// The server re-queues a failed item once, so at most two rounds. Once
+	// the runner stops (signal), the item is dropped at the next step: no
+	// encoding with a fresh worker, no retry, no result.
 	for ( let round = 0; ; round++ ) {
+		if ( signal?.aborted ) {
+			return CLOSED;
+		}
 		let report;
 		let file = null;
 		if ( prepared && round === 0 ) {
@@ -118,13 +136,14 @@ export async function runItem(
 						withRetry( () =>
 							api.source( item.id, item.leaseToken )
 						),
-					wait
+					wait,
+					signal
 				);
 			} catch ( error ) {
 				// 404: the file or its backup is gone; record that and go on.
 				// 409: the item was closed elsewhere. Anything else (signed
 				// out, network down) stops the run, which stays resumable.
-				if ( isClosed( error ) ) {
+				if ( isClosed( error ) || signal?.aborted ) {
 					return CLOSED;
 				}
 				if ( statusOf( error ) !== 404 ) {
@@ -140,6 +159,9 @@ export async function runItem(
 					reason: reasons[ error.code ] || 'missing',
 					detail: error.message,
 				};
+			}
+			if ( signal?.aborted ) {
+				return CLOSED;
 			}
 			if ( source ) {
 				try {
@@ -168,14 +190,19 @@ export async function runItem(
 			};
 			file = null;
 		}
+		// Also covers a worker ended by stop() mid-encode ("worker-error").
+		if ( signal?.aborted ) {
+			return CLOSED;
+		}
 		let response;
 		try {
 			response = await whileBusy(
 				() => api.result( item.id, item.leaseToken, report, file ),
-				wait
+				wait,
+				signal
 			);
 		} catch ( error ) {
-			if ( isClosed( error ) ) {
+			if ( isClosed( error ) || signal?.aborted ) {
 				return CLOSED;
 			}
 			throw error;

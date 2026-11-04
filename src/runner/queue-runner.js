@@ -51,6 +51,7 @@ export function createQueueRunner( {
 	let retryTimer = null;
 	let backoffUntil = 0;
 	let signedOut = false;
+	let run = new AbortController(); // Aborted by stop(); renewed by start().
 	let encodeMs = 0;
 
 	let state = {
@@ -171,9 +172,18 @@ export function createQueueRunner( {
 	function runLeased( item, pixels ) {
 		active.set( item.id, item );
 		const options = jobs[ item.jobId ]?.options ?? {};
-		const run = ( worker ) =>
-			runItem( item, options, { worker, api, support, maxUploadBytes } );
-		const task = support.supported ? pool.run( pixels, run ) : run( null );
+		const { signal } = run;
+		const process = ( worker ) =>
+			runItem( item, options, {
+				worker,
+				api,
+				support,
+				maxUploadBytes,
+				signal,
+			} );
+		const task = support.supported
+			? pool.run( pixels, process )
+			: process( null );
 		emit( { type: 'started', item } );
 
 		task.then(
@@ -306,6 +316,7 @@ export function createQueueRunner( {
 			return;
 		}
 		stopped = true;
+		run.abort();
 		timers.clearInterval( heartbeat );
 		timers.clearTimeout( retryTimer );
 		const held = leases();
@@ -325,6 +336,7 @@ export function createQueueRunner( {
 		}
 		stopped = false;
 		signedOut = false;
+		run = new AbortController();
 		heartbeat = timers.setInterval( beat, HEARTBEAT_MS );
 		set( { status: 'idle', error: null } );
 		pump();

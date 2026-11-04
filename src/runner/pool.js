@@ -53,8 +53,9 @@ export function createPool( { createWorker, pixelBudget } ) {
 			try {
 				return await task( worker );
 			} finally {
-				pixels -= itemPixels;
+				// After terminate() the worker and its pixels are already gone.
 				if ( busy.delete( worker ) ) {
+					pixels -= itemPixels;
 					idle.push( worker );
 				}
 			}

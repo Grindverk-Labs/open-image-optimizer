@@ -219,6 +219,23 @@ describe( 'pool', () => {
 		expect( pool.size ).toBe( 0 );
 		expect( workers.created[ 0 ].terminate ).toHaveBeenCalled();
 	} );
+
+	it( 'keeps its pixel budget after being terminated mid-item', async () => {
+		const workers = manualWorkers();
+		const pool = createPool( {
+			createWorker: workers.createWorker,
+			pixelBudget: 30e6,
+		} );
+		const old = pool.run( 24e6, ( w ) => w.optimize() );
+		pool.terminate();
+		workers.finishAll(); // The ended item settles late.
+		await old;
+
+		const next = pool.run( 24e6, ( w ) => w.optimize() );
+		expect( pool.canStart( 24e6, 3 ) ).toBe( false );
+		workers.finishAll();
+		await next;
+	} );
 } );
 
 describe( 'leader election', () => {
@@ -483,6 +500,31 @@ describe( 'queue runner', () => {
 		runner.wake(); // e.g. a new upload in this tab.
 		await settle();
 		expect( runner.getState().inFlight ).toHaveLength( 1 );
+	} );
+
+	it( 'drops an item still downloading when it stops', async () => {
+		const server = fakeServer( items( 1 ) );
+		let deliver;
+		server.source.mockImplementationOnce(
+			() =>
+				new Promise( ( resolve ) => {
+					deliver = () => resolve( new Uint8Array( [ 1 ] ).buffer );
+				} )
+		);
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		runner.stop(); // e.g. another tab became the leader.
+		deliver();
+		await settle();
+		expect( workers.created[ 0 ].optimize ).not.toHaveBeenCalled();
+		expect( server.result ).not.toHaveBeenCalled();
 	} );
 
 	it( 'records items as unsupported without starting workers', async () => {
