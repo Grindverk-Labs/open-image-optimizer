@@ -47,3 +47,4 @@ notes/notes.md
 /playwright-report/
 .phpunit.result.cache
 .phpunit.cache/
+/.check-logs/
