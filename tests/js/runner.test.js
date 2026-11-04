@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { previewFirst, runJob, splitResult } from '../../src/runner/single-job';
+import { CLOSED, runItem, splitResult } from '../../src/runner/item';
+import { previewFirst } from '../../src/runner/preview';
 import { createWorkerClient } from '../../src/runner/worker-client';
 
 const job = ( statuses = [ 'queued', 'queued' ] ) => ( {
@@ -50,7 +51,50 @@ const optimizedWorker = () => ( {
 
 const supported = { supported: true, missing: [] };
 
-describe( 'runJob', () => {
+/**
+ * Runs a job's queued items one after another through runItem, the way a
+ * runner does, stopping when an item is closed or the job ends elsewhere.
+ *
+ * @param {Object}              payload           Job: { options, items, maxUploadBytes }.
+ * @param {Object}              deps              { worker, api, support } for runItem, plus:
+ * @param {(p: Object) => void} [deps.onProgress] Called with { done, total, current?, last? }.
+ * @param {AbortSignal}         [deps.signal]     Stops between items.
+ * @param {Map}                 [deps.prepared]   Item ID → { report, file } to post as is.
+ * @return {Promise<Object>} { status, results, jobStatus }.
+ */
+async function runJob(
+	payload,
+	{ onProgress = () => {}, signal, prepared = new Map(), ...deps }
+) {
+	const total = payload.items.length;
+	const queue = payload.items.filter( ( i ) => i.status === 'queued' );
+	const results = [];
+	let done = total - queue.length;
+	let jobStatus;
+	for ( const item of queue ) {
+		if ( signal?.aborted ) {
+			return { status: 'stopped', results, jobStatus };
+		}
+		onProgress( { done, total, current: item } );
+		const last = await runItem( item, payload.options, {
+			...deps,
+			prepared: prepared.get( item.id ),
+			maxUploadBytes: payload.maxUploadBytes,
+		} );
+		if ( last === CLOSED ) {
+			return { status: 'stopped', results, jobStatus };
+		}
+		results.push( { ...last, fileKey: item.fileKey } );
+		jobStatus = last.jobStatus;
+		onProgress( { done: ++done, total, last } );
+		if ( jobStatus && jobStatus !== 'running' && jobStatus !== 'queued' ) {
+			break;
+		}
+	}
+	return { status: 'finished', results, jobStatus };
+}
+
+describe( 'runItem', () => {
 	it( 'runs each queued item through source → worker → result', async () => {
 		const api = fakeApi();
 		const worker = optimizedWorker();
@@ -196,7 +240,7 @@ describe( 'runJob', () => {
 const httpError = ( status, code ) =>
 	Object.assign( new Error( `HTTP ${ status }` ), { status, code } );
 
-describe( 'runJob HTTP errors', () => {
+describe( 'runItem HTTP errors', () => {
 	it( 'records a missing file or backup as failed and carries on', async () => {
 		const api = fakeApi();
 		api.source

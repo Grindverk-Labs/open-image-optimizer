@@ -9,14 +9,13 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
-use OpenOptimizer\Settings\Settings;
 use WP_Admin_Bar;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Loads the queue runner on every wp-admin page (not the network admin) for
- * users who may optimize, once setup is confirmed, and adds its status
+ * users who may optimize, and adds its status
  * widget to the admin bar. Heartbeat carries the user's queue size, so an
  * idle runner hears about new work without polling of its own.
  */
@@ -40,7 +39,9 @@ final class Runner {
 	 * Whether this request's user gets the runner.
 	 */
 	public static function applies(): bool {
-		return is_admin() && ! is_network_admin() && Settings::is_setup_complete() && current_user_can( Capabilities::OPTIMIZE );
+		// Not gated on setup: manual jobs need a runner too. Uploads are only
+		// queued automatically once setup is confirmed (UploadHook).
+		return is_admin() && ! is_network_admin() && current_user_can( Capabilities::OPTIMIZE );
 	}
 
 	/**

@@ -6,7 +6,7 @@
 import { createRoot } from '@wordpress/element';
 
 import OptimizationPanel from './optimization-panel';
-import { isRunning } from './runs';
+import { isPreviewing } from './runs';
 import './panel.scss';
 
 const roots = new Map();
@@ -62,9 +62,9 @@ new window.MutationObserver( () => {
 } ).observe( document.body, { childList: true, subtree: true } );
 scan();
 
-// S10: warn before leaving while a job runs; unfinished items stay queued.
+// Jobs carry on from the next page; only an open preview would be lost.
 window.addEventListener( 'beforeunload', ( event ) => {
-	if ( isRunning() ) {
+	if ( isPreviewing() ) {
 		event.preventDefault();
 		event.returnValue = '';
 	}

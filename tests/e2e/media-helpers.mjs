@@ -156,6 +156,10 @@ export async function optimize( panel ) {
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
+	// The summary updates per file; wait for the whole job.
+	await expect(
+		panel.getByRole( 'button', { name: 'Cancel optimization' } )
+	).toHaveCount( 0, { timeout: 180000 } );
 }
 
 /**

@@ -44,10 +44,8 @@ class RunnerTest extends WP_UnitTestCase {
 		Settings::update( array_merge( Settings::get(), array( 'setup_complete' => true ) ) );
 	}
 
-	public function test_the_runner_loads_only_after_setup_for_users_who_may_optimize(): void {
-		$this->assertFalse( Runner::applies(), 'Setup not confirmed.' );
-		$this->complete_setup();
-		$this->assertTrue( Runner::applies() );
+	public function test_the_runner_loads_for_users_who_may_optimize(): void {
+		$this->assertTrue( Runner::applies(), 'Manual jobs need a runner before setup too.' );
 
 		Runner::enqueue();
 		$this->assertTrue( wp_script_is( Runner::HANDLE ) );
@@ -95,10 +93,6 @@ class RunnerTest extends WP_UnitTestCase {
 	public function test_admin_bar_node(): void {
 		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
 		$bar = new \WP_Admin_Bar();
-		Runner::admin_bar( $bar );
-		$this->assertNull( $bar->get_node( Runner::NODE ), 'Not before setup.' );
-
-		$this->complete_setup();
 		Runner::admin_bar( $bar );
 		$node = $bar->get_node( Runner::NODE );
 		$this->assertSame( 'top-secondary', $node->parent );

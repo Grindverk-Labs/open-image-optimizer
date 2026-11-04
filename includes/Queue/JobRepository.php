@@ -284,26 +284,6 @@ final class JobRepository {
 	}
 
 	/**
-	 * Leases every queued item of a job to its owner with fresh tokens,
-	 * replacing any earlier lease. Only for the stage 3 page runner, which
-	 * runs a whole job on one page; removed when the panel moves onto the
-	 * site-wide runner (notes/stage-4.md, step 6).
-	 *
-	 * @param int $job_id  Job ID.
-	 * @param int $seconds Lease length.
-	 */
-	public static function lease_all( int $job_id, int $seconds ): void {
-		global $wpdb;
-		$items = self::table( 'oo_job_items' );
-		foreach ( self::items( $job_id ) as $item ) {
-			if ( 'queued' === $item['status'] ) {
-				$wpdb->query( $wpdb->prepare( "UPDATE {$items} SET lease_token = %s, lease_expires = %s WHERE id = %d AND status = 'queued'", wp_generate_password( 32, false ), self::now( $seconds ), $item['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
-			}
-		}
-		self::transition( $job_id, array( 'queued' ), 'running' );
-	}
-
-	/**
 	 * Extends leases still held with these tokens.
 	 *
 	 * @param array<int, string> $leases  Item ID => lease token.
