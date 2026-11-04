@@ -1,0 +1,454 @@
+<?php
+/**
+ * Bulk runs: start, advance, pause, resume, cancel, take over.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Bulk;
+
+use OpenOptimizer\Media\Support;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
+use WP_Error;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * A bulk run optimizes many images at priority 3. Starting one only lists
+ * its images; the owner's runner then asks the server to advance it, which
+ * turns the next few images into ordinary per-attachment jobs (generating
+ * missing sizes first when asked). Jobs are made just in time because
+ * building one hashes every file, which for a whole library would take
+ * minutes, and so that each job sees the files as they are by then.
+ */
+final class BulkService {
+
+	/** Most images one advance prepares. */
+	public const MAX_PER_ADVANCE = 25;
+
+	/** Error codes from JobService::start that settle an image => its reason. */
+	private const SKIP_REASONS = array(
+		'open_optimizer_busy'          => 'busy',
+		'open_optimizer_nothing_to_do' => 'nothing-to-do',
+		'open_optimizer_unsupported'   => 'unsupported-format',
+	);
+
+	/**
+	 * Hooks job completion and media deletion.
+	 */
+	public static function register(): void {
+		add_action( 'open_optimizer_job_completed', array( self::class, 'on_job_completed' ), 10, 2 );
+		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ) );
+	}
+
+	/**
+	 * Starts a run, unless one is already active.
+	 *
+	 * @param int                  $user_id Administrator starting it.
+	 * @param string               $scope   all or selected.
+	 * @param int[]                $ids     Selected attachments (scope selected).
+	 * @param array<string, mixed> $options { regenerate, pngLossy }.
+	 * @return array<string, mixed>|WP_Error The run, or an error.
+	 */
+	public static function start( int $user_id, string $scope, array $ids, array $options ) {
+		$options = array(
+			'regenerate' => ! empty( $options['regenerate'] ),
+			'pngLossy'   => ! empty( $options['pngLossy'] ),
+		);
+		if ( 'all' === $scope ) {
+			/**
+			 * Filters the images a bulk run over the whole library includes.
+			 *
+			 * @param int[]                $ids     Supported attachment IDs, oldest first.
+			 * @param array<string, mixed> $options Run options.
+			 */
+			$ids = array_map( 'intval', (array) apply_filters( 'open_optimizer_bulk_attachment_ids', BulkRepository::all_supported_ids(), $options ) );
+		} else {
+			$scope = 'selected';
+			$ids   = array_values( array_filter( array_unique( array_map( 'intval', $ids ) ), array( Support::class, 'is_supported' ) ) );
+		}
+		if ( ! $ids ) {
+			return new WP_Error( 'open_optimizer_bulk_empty', __( 'There are no supported images to optimize.', 'open-optimizer' ), array( 'status' => 400 ) );
+		}
+
+		$run_id = Lock::with_key(
+			'bulk-start',
+			static function () use ( $user_id, $scope, $options, $ids ) {
+				$active = BulkRepository::active_run();
+				if ( $active ) {
+					return new WP_Error(
+						'open_optimizer_bulk_active',
+						__( 'A bulk optimization is already running. Pause or cancel it before starting another.', 'open-optimizer' ),
+						array(
+							'status' => 409,
+							'run_id' => $active['id'],
+						)
+					);
+				}
+				return BulkRepository::create_run( $user_id, $scope, $options, $ids );
+			}
+		);
+		if ( $run_id instanceof WP_Error ) {
+			return $run_id;
+		}
+		if ( ! $run_id ) {
+			return new WP_Error( 'open_optimizer_db_error', __( 'The bulk optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
+
+		/**
+		 * Fires after a bulk run was started.
+		 *
+		 * @param int                  $run_id  Run ID.
+		 * @param array<string, mixed> $options { regenerate, pngLossy }.
+		 * @param int                  $total   Images in the run.
+		 */
+		do_action( 'open_optimizer_bulk_started', $run_id, $options, count( $ids ) );
+		return (array) BulkRepository::run( $run_id );
+	}
+
+	/**
+	 * Images waiting in a user's running run (the runner advances it while
+	 * this is above zero).
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public static function waiting_for( int $user_id ): int {
+		$run = BulkRepository::active_run();
+		if ( ! $run || 'running' !== $run['status'] || $run['owner_id'] !== $user_id ) {
+			return 0;
+		}
+		$counts = BulkRepository::counts( $run['id'] );
+		return $counts['waiting'] + $counts['preparing'];
+	}
+
+	/**
+	 * Turns the next images of the user's run into jobs, within a time
+	 * budget. One advance runs at a time per run.
+	 *
+	 * @param int $user_id The runner's user.
+	 * @return array{prepared: int, waiting: int}|WP_Error
+	 */
+	public static function advance( int $user_id ) {
+		$run = BulkRepository::active_run();
+		if ( ! $run || 'running' !== $run['status'] || $run['owner_id'] !== $user_id ) {
+			return array(
+				'prepared' => 0,
+				'waiting'  => 0,
+			);
+		}
+		return Lock::with_key( 'run-' . $run['id'], static fn() => self::prepare( $run ) );
+	}
+
+	/**
+	 * Advances a run; runs under its lock.
+	 *
+	 * @param array<string, mixed> $run Run row.
+	 * @return array{prepared: int, waiting: int}
+	 */
+	private static function prepare( array $run ): array {
+		/**
+		 * Filters how long one bulk advance request may spend preparing images.
+		 *
+		 * @param int $seconds Time budget. Default 8.
+		 */
+		$deadline = microtime( true ) + max( 1, (int) apply_filters( 'open_optimizer_bulk_advance_seconds', 8 ) );
+		$prepared = 0;
+
+		// Images whose preparation died (memory, timeout): go on without generating.
+		foreach ( BulkRepository::items_with_status( $run['id'], 'preparing', self::MAX_PER_ADVANCE ) as $item ) {
+			self::make_job( $run, $item, false );
+			++$prepared;
+		}
+		while ( $prepared < self::MAX_PER_ADVANCE && microtime( true ) < $deadline ) {
+			$item = BulkRepository::items_with_status( $run['id'], 'waiting', 1 )[0] ?? null;
+			if ( ! $item ) {
+				break;
+			}
+			if ( ! BulkRepository::update_item( $item['id'], 'waiting', array( 'status' => 'preparing' ) ) ) {
+				continue; // Another request took it.
+			}
+			$item['status'] = 'preparing';
+			self::make_job( $run, $item, $run['options']['regenerate'] );
+			++$prepared;
+		}
+
+		self::maybe_finish( $run['id'] );
+		$counts = BulkRepository::counts( $run['id'] );
+		return array(
+			'prepared' => $prepared,
+			'waiting'  => $counts['waiting'] + $counts['preparing'],
+		);
+	}
+
+	/**
+	 * Makes the job for one image of a run, or settles the image when there
+	 * is nothing to do.
+	 *
+	 * @param array<string, mixed> $run      Run row.
+	 * @param array<string, mixed> $item     Image row (status preparing).
+	 * @param bool                 $generate Generate missing sizes first.
+	 */
+	private static function make_job( array $run, array $item, bool $generate ): void {
+		$attachment_id = $item['attachment_id'];
+		if ( ! get_post( $attachment_id ) ) {
+			self::settle( $item, 'skipped', 'deleted' );
+			return;
+		}
+		$skipped = $generate ? Regenerator::fill_missing( $attachment_id ) : array();
+		if ( ! $generate && $run['options']['regenerate'] ) {
+			// A previous attempt at generating sizes for this image died.
+			$skipped = array( 'size:*' => 'generation-failed' );
+		}
+
+		$job = JobService::start( $attachment_id, $run['owner_id'], $run['options']['pngLossy'], 'bulk', 'queued', $run['id'], $skipped );
+		if ( $job instanceof WP_Error ) {
+			$reason = self::SKIP_REASONS[ $job->get_error_code() ] ?? null;
+			if ( $reason ) {
+				self::settle( $item, 'skipped', $reason );
+			} else {
+				// Locked or not saved: try again on a later advance.
+				BulkRepository::update_item( $item['id'], 'preparing', array( 'status' => 'waiting' ) );
+			}
+			return;
+		}
+
+		BulkRepository::update_item(
+			$item['id'],
+			'preparing',
+			array(
+				'status' => 'queued',
+				'job_id' => (int) $job['id'],
+			)
+		);
+		// A job of only skipped sizes finished before it was linked here.
+		$status = (string) ( JobRepository::job( (int) $job['id'] )['status'] ?? '' );
+		if ( in_array( $status, array( 'done', 'cancelled' ), true ) ) {
+			self::on_job_completed( (int) $job['id'], $status );
+		}
+	}
+
+	/**
+	 * Finishes an image without a job.
+	 *
+	 * @param array<string, mixed> $item   Image row.
+	 * @param string               $status skipped or cancelled.
+	 * @param string               $reason Why.
+	 */
+	private static function settle( array $item, string $status, string $reason ): void {
+		BulkRepository::update_item(
+			$item['id'],
+			(string) $item['status'],
+			array(
+				'status' => $status,
+				'reason' => $reason,
+			)
+		);
+	}
+
+	/**
+	 * Settles a run's image when its job finishes (open_optimizer_job_completed).
+	 *
+	 * @param int    $job_id Job ID.
+	 * @param string $status done or cancelled.
+	 */
+	public static function on_job_completed( int $job_id, string $status ): void {
+		$item = BulkRepository::item_for_job( $job_id );
+		if ( ! $item || 'queued' !== $item['status'] ) {
+			return;
+		}
+		if ( ! BulkRepository::update_item( $item['id'], 'queued', array( 'status' => 'done' === $status ? 'done' : 'cancelled' ) ) ) {
+			return;
+		}
+		$counts = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
+		$saved  = 0;
+		foreach ( JobRepository::items( $job_id ) as $file ) {
+			if ( isset( $counts[ $file['status'] ] ) ) {
+				++$counts[ $file['status'] ];
+			}
+			if ( 'done' === $file['status'] && is_array( $file['result'] ) ) {
+				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
+			}
+		}
+		BulkRepository::add_stats( $item['run_id'], $counts['done'], $counts['skipped'], $counts['failed'], $saved );
+		self::maybe_finish( $item['run_id'] );
+	}
+
+	/**
+	 * Marks a run done once none of its images is open.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function maybe_finish( int $run_id ): void {
+		$counts = BulkRepository::counts( $run_id );
+		if ( $counts['waiting'] + $counts['preparing'] + $counts['queued'] > 0 ) {
+			return;
+		}
+		if ( BulkRepository::transition_run( $run_id, BulkRepository::RUN_ACTIVE, 'done' ) ) {
+			self::finished( $run_id, 'done' );
+		}
+	}
+
+	/**
+	 * Pauses a run: its jobs stop being claimed and it isn't advanced.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return WP_Error|null Error when it isn't running.
+	 */
+	public static function pause( int $run_id ): ?WP_Error {
+		return self::change(
+			$run_id,
+			static function () use ( $run_id ): ?WP_Error {
+				if ( ! BulkRepository::transition_run( $run_id, array( 'running' ), 'paused' ) ) {
+					return self::not_changed();
+				}
+				foreach ( BulkRepository::active_job_ids( $run_id ) as $job_id ) {
+					JobService::pause( $job_id ); // Held or already paused jobs stay as they are.
+				}
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Resumes a paused run.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return WP_Error|null Error when it isn't paused.
+	 */
+	public static function resume( int $run_id ): ?WP_Error {
+		return self::change(
+			$run_id,
+			static function () use ( $run_id ): ?WP_Error {
+				if ( ! BulkRepository::transition_run( $run_id, array( 'paused' ), 'running' ) ) {
+					return self::not_changed();
+				}
+				foreach ( BulkRepository::active_job_ids( $run_id ) as $job_id ) {
+					JobService::resume( $job_id );
+				}
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Cancels a run: images without a job are cancelled, its jobs are
+	 * cancelled (finished files stay optimized).
+	 *
+	 * @param int $run_id Run ID.
+	 * @return WP_Error|null Error when it already finished.
+	 */
+	public static function cancel( int $run_id ): ?WP_Error {
+		return self::change(
+			$run_id,
+			static function () use ( $run_id ): ?WP_Error {
+				if ( ! BulkRepository::transition_run( $run_id, BulkRepository::RUN_ACTIVE, 'cancelled' ) ) {
+					return self::not_changed();
+				}
+				BulkRepository::cancel_waiting( $run_id );
+				foreach ( BulkRepository::active_job_ids( $run_id ) as $job_id ) {
+					JobService::cancel( $job_id );
+				}
+				self::finished( $run_id, 'cancelled' );
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Moves a run and its unfinished jobs to the current user.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return WP_Error|null Error when it already finished.
+	 */
+	public static function take_over( int $run_id ): ?WP_Error {
+		$user_id = get_current_user_id();
+		return self::change(
+			$run_id,
+			static function ( array $run ) use ( $run_id, $user_id ): ?WP_Error {
+				if ( ! in_array( $run['status'], BulkRepository::RUN_ACTIVE, true ) ) {
+					return self::not_changed();
+				}
+				if ( $run['owner_id'] === $user_id ) {
+					return null;
+				}
+				BulkRepository::reassign_run( $run_id, $user_id );
+				foreach ( BulkRepository::active_job_ids( $run_id ) as $job_id ) {
+					JobService::take_over( $job_id );
+				}
+				return null;
+			}
+		);
+	}
+
+	/**
+	 * Settles waiting images of an attachment being deleted (delete_attachment).
+	 * Its jobs are handled by JobService.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function on_delete_attachment( int $attachment_id ): void {
+		foreach ( BulkRepository::waiting_for_attachment( $attachment_id ) as $item ) {
+			self::settle( $item, 'skipped', 'deleted' );
+			self::maybe_finish( $item['run_id'] );
+		}
+	}
+
+	/**
+	 * Runs a change to a run under its lock, with the run read fresh.
+	 *
+	 * @param int                                             $run_id Run ID.
+	 * @param callable(array<string, mixed>): (WP_Error|null) $change Change.
+	 * @return WP_Error|null
+	 */
+	private static function change( int $run_id, callable $change ): ?WP_Error {
+		if ( ! BulkRepository::run( $run_id ) ) {
+			return new WP_Error( 'open_optimizer_no_run', __( 'This bulk optimization does not exist.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		$result = Lock::with_key(
+			'run-' . $run_id,
+			static function () use ( $run_id, $change ) {
+				$run = BulkRepository::run( $run_id );
+				return $run ? $change( $run ) : null;
+			}
+		);
+		return $result instanceof WP_Error ? $result : null;
+	}
+
+	/**
+	 * The error for an action that doesn't apply to the run's status.
+	 */
+	private static function not_changed(): WP_Error {
+		return new WP_Error( 'open_optimizer_run_state', __( 'This bulk optimization has changed meanwhile. Reload to see its current state.', 'open-optimizer' ), array( 'status' => 409 ) );
+	}
+
+	/**
+	 * Announces a finished run.
+	 *
+	 * @param int    $run_id Run ID.
+	 * @param string $status done or cancelled.
+	 */
+	private static function finished( int $run_id, string $status ): void {
+		$run = (array) BulkRepository::run( $run_id );
+
+		/**
+		 * Fires when a bulk run finished or was cancelled.
+		 *
+		 * @param int                $run_id Run ID.
+		 * @param string             $status done or cancelled.
+		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed and bytes_saved.
+		 */
+		do_action(
+			'open_optimizer_bulk_finished',
+			$run_id,
+			$status,
+			BulkRepository::counts( $run_id ) + array(
+				'files_done'    => (int) ( $run['files_done'] ?? 0 ),
+				'files_skipped' => (int) ( $run['files_skipped'] ?? 0 ),
+				'files_failed'  => (int) ( $run['files_failed'] ?? 0 ),
+				'bytes_saved'   => (int) ( $run['bytes_saved'] ?? 0 ),
+			)
+		);
+	}
+}

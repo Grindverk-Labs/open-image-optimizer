@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 3;
+	public const SCHEMA_VERSION = 4;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -26,7 +26,7 @@ final class Installer {
 	/**
 	 * Table names without the site prefix.
 	 */
-	public const TABLES = array( 'oo_jobs', 'oo_job_items', 'oo_log' );
+	public const TABLES = array( 'oo_jobs', 'oo_job_items', 'oo_log', 'oo_bulk_runs', 'oo_bulk_items' );
 
 	/**
 	 * Hooks schema upgrades and multisite site lifecycle events.
@@ -116,6 +116,8 @@ final class Installer {
 		$jobs    = $wpdb->prefix . 'oo_jobs';
 		$items   = $wpdb->prefix . 'oo_job_items';
 		$log     = $wpdb->prefix . 'oo_log';
+		$runs    = $wpdb->prefix . 'oo_bulk_runs';
+		$bulk    = $wpdb->prefix . 'oo_bulk_items';
 
 		// dbDelta requires two spaces before PRIMARY KEY and one field per line.
 		dbDelta(
@@ -127,11 +129,13 @@ final class Installer {
 				owner_id bigint(20) unsigned NOT NULL,
 				attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				taken_over_from bigint(20) unsigned NOT NULL DEFAULT 0,
+				run_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				options longtext NOT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY status_priority (status,priority),
+				KEY run_id (run_id),
 				KEY owner_id (owner_id),
 				KEY owner_status (owner_id,status,priority)
 			) {$charset};
@@ -175,6 +179,38 @@ final class Installer {
 				PRIMARY KEY  (id),
 				KEY created_at (created_at),
 				KEY user_id (user_id),
+				KEY attachment_id (attachment_id)
+			) {$charset};
+			CREATE TABLE {$runs} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				owner_id bigint(20) unsigned NOT NULL,
+				taken_over_from bigint(20) unsigned NOT NULL DEFAULT 0,
+				status varchar(20) NOT NULL DEFAULT 'running',
+				scope varchar(20) NOT NULL,
+				options longtext NOT NULL,
+				total int(10) unsigned NOT NULL DEFAULT 0,
+				files_done int(10) unsigned NOT NULL DEFAULT 0,
+				files_skipped int(10) unsigned NOT NULL DEFAULT 0,
+				files_failed int(10) unsigned NOT NULL DEFAULT 0,
+				bytes_saved bigint(20) unsigned NOT NULL DEFAULT 0,
+				created_at datetime NOT NULL,
+				updated_at datetime NOT NULL,
+				finished_at datetime DEFAULT NULL,
+				PRIMARY KEY  (id),
+				KEY status (status)
+			) {$charset};
+			CREATE TABLE {$bulk} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				run_id bigint(20) unsigned NOT NULL,
+				attachment_id bigint(20) unsigned NOT NULL,
+				status varchar(20) NOT NULL DEFAULT 'waiting',
+				job_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				reason varchar(191) NOT NULL DEFAULT '',
+				updated_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY run_attachment (run_id,attachment_id),
+				KEY run_status (run_id,status),
+				KEY job_id (job_id),
 				KEY attachment_id (attachment_id)
 			) {$charset};"
 		);

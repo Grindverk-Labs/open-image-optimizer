@@ -1,0 +1,315 @@
+<?php
+/**
+ * Bulk runs and their images.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Bulk;
+
+use OpenOptimizer\Media\Support;
+use OpenOptimizer\Queue\JobRepository;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin tables; queue state changes on every request.
+
+/**
+ * Reads and writes `oo_bulk_runs` and `oo_bulk_items`. A run lists its images
+ * (one row each); an image becomes an ordinary job only when the run is
+ * advanced (BulkService).
+ *
+ * Run statuses: running ⇄ paused → done | cancelled.
+ * Image statuses: waiting → preparing → queued (has a job) → done | skipped | cancelled.
+ */
+final class BulkRepository {
+
+	/** Unfinished runs; at most one per site. */
+	public const RUN_ACTIVE = array( 'running', 'paused' );
+
+	/** Images not finished yet. */
+	public const ITEM_OPEN = array( 'waiting', 'preparing', 'queued' );
+
+	/** Rows per INSERT when listing a run's images. */
+	private const CHUNK = 500;
+
+	/**
+	 * Every supported image in the library, oldest first.
+	 *
+	 * @return int[] Attachment IDs.
+	 */
+	public static function all_supported_ids(): array {
+		global $wpdb;
+		$mimes = "'" . implode( "','", array_map( 'esc_sql', Support::mime_types() ) ) . "'";
+		return array_map( 'intval', $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN ({$mimes}) ORDER BY ID" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Escaped mime list.
+	}
+
+	/**
+	 * Creates a run and lists its images.
+	 *
+	 * @param int                  $owner_id       Administrator who started it.
+	 * @param string               $scope          all or selected.
+	 * @param array<string, mixed> $options        { regenerate, pngLossy }.
+	 * @param int[]                $attachment_ids Images, in processing order.
+	 * @return int Run ID, or 0 when it couldn't be saved.
+	 */
+	public static function create_run( int $owner_id, string $scope, array $options, array $attachment_ids ): int {
+		global $wpdb;
+		$now     = JobRepository::now();
+		$created = $wpdb->insert(
+			self::table( 'oo_bulk_runs' ),
+			array(
+				'owner_id'   => $owner_id,
+				'status'     => 'running',
+				'scope'      => $scope,
+				'options'    => (string) wp_json_encode( $options ),
+				'total'      => count( $attachment_ids ),
+				'created_at' => $now,
+				'updated_at' => $now,
+			)
+		);
+		$run_id  = $created ? (int) $wpdb->insert_id : 0;
+		if ( ! $run_id ) {
+			return 0;
+		}
+		$table = self::table( 'oo_bulk_items' );
+		foreach ( array_chunk( $attachment_ids, self::CHUNK ) as $chunk ) {
+			$rows = array();
+			$args = array();
+			foreach ( $chunk as $attachment_id ) {
+				$rows[] = '(%d, %d, %s)';
+				array_push( $args, $run_id, (int) $attachment_id, $now );
+			}
+			$values = implode( ', ', $rows );
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (run_id, attachment_id, updated_at) VALUES {$values}", $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and one placeholder group per row.
+		}
+		return $run_id;
+	}
+
+	/**
+	 * A run row, with options decoded.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function run( int $run_id ): ?array {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_runs' );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return $row ? self::decode_run( $row ) : null;
+	}
+
+	/**
+	 * The site's unfinished run, if any.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function active_run(): ?array {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_runs' );
+		$row   = $wpdb->get_row( "SELECT * FROM {$table} WHERE status IN ('running','paused') ORDER BY id DESC LIMIT 1", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return $row ? self::decode_run( $row ) : null;
+	}
+
+	/**
+	 * The most recently finished run, if any.
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	public static function last_finished(): ?array {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_runs' );
+		$row   = $wpdb->get_row( "SELECT * FROM {$table} WHERE status IN ('done','cancelled') ORDER BY id DESC LIMIT 1", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return $row ? self::decode_run( $row ) : null;
+	}
+
+	/**
+	 * Moves a run from one of `$from` to `$to`; a final status also stamps
+	 * `finished_at`.
+	 *
+	 * @param int      $run_id Run ID.
+	 * @param string[] $from   Allowed current statuses.
+	 * @param string   $to     New status.
+	 * @return bool Whether this call changed it.
+	 */
+	public static function transition_run( int $run_id, array $from, string $to ): bool {
+		global $wpdb;
+		$table    = self::table( 'oo_bulk_runs' );
+		$in       = "'" . implode( "','", array_map( 'esc_sql', $from ) ) . "'";
+		$now      = JobRepository::now();
+		$finished = in_array( $to, array( 'done', 'cancelled' ), true ) ? $now : null;
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s, finished_at = IF( %d = 1, %s, finished_at ) WHERE id = %d AND status IN ({$in})", $to, $now, null === $finished ? 0 : 1, $now, $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Gives a run to another administrator.
+	 *
+	 * @param int $run_id  Run ID.
+	 * @param int $user_id New owner.
+	 */
+	public static function reassign_run( int $run_id, int $user_id ): void {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_runs' );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET taken_over_from = owner_id, owner_id = %d, updated_at = %s WHERE id = %d", $user_id, JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * Adds a finished image's file counts to its run.
+	 *
+	 * @param int $run_id  Run ID.
+	 * @param int $done    Files replaced.
+	 * @param int $skipped Files skipped.
+	 * @param int $failed  Files failed.
+	 * @param int $saved   Bytes saved.
+	 */
+	public static function add_stats( int $run_id, int $done, int $skipped, int $failed, int $saved ): void {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_runs' );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET files_done = files_done + %d, files_skipped = files_skipped + %d, files_failed = files_failed + %d, bytes_saved = bytes_saved + %d, updated_at = %s WHERE id = %d", $done, $skipped, $failed, $saved, JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * A run's next images with a status, in order.
+	 *
+	 * @param int    $run_id Run ID.
+	 * @param string $status waiting or preparing.
+	 * @param int    $limit  Most rows.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function items_with_status( int $run_id, string $status, int $limit ): array {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_items' );
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE run_id = %d AND status = %s ORDER BY id LIMIT %d", $run_id, $status, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return array_map( array( self::class, 'decode_item' ), (array) $rows );
+	}
+
+	/**
+	 * Moves an image from one status to another, only if it still has the
+	 * first one (so two requests can't both take it).
+	 *
+	 * @param int                  $item_id Image row ID.
+	 * @param string               $from    Expected status.
+	 * @param array<string, mixed> $fields  Columns to set (status, job_id, reason).
+	 * @return bool Whether this call changed it.
+	 */
+	public static function update_item( int $item_id, string $from, array $fields ): bool {
+		global $wpdb;
+		$fields['updated_at'] = JobRepository::now();
+		return 1 === (int) $wpdb->update(
+			self::table( 'oo_bulk_items' ),
+			$fields,
+			array(
+				'id'     => $item_id,
+				'status' => $from,
+			)
+		);
+	}
+
+	/**
+	 * The image a job was made for.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function item_for_job( int $job_id ): ?array {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_items' );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE job_id = %d LIMIT 1", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return $row ? self::decode_item( $row ) : null;
+	}
+
+	/**
+	 * Images of unfinished runs that wait for an attachment (not yet jobs).
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<int, array<string, mixed>>
+	 */
+	public static function waiting_for_attachment( int $attachment_id ): array {
+		global $wpdb;
+		$items = self::table( 'oo_bulk_items' );
+		$runs  = self::table( 'oo_bulk_runs' );
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT b.* FROM {$items} b JOIN {$runs} r ON r.id = b.run_id WHERE b.attachment_id = %d AND b.status IN ('waiting','preparing') AND r.status IN ('running','paused')", $attachment_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+		return array_map( array( self::class, 'decode_item' ), (array) $rows );
+	}
+
+	/**
+	 * Marks a run's images that have no job yet as cancelled.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	public static function cancel_waiting( int $run_id ): void {
+		global $wpdb;
+		$table = self::table( 'oo_bulk_items' );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE run_id = %d AND status IN ('waiting','preparing')", JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * A run's images by status.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return array<string, int> Status => images (every status present).
+	 */
+	public static function counts( int $run_id ): array {
+		global $wpdb;
+		$table  = self::table( 'oo_bulk_items' );
+		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS n FROM {$table} WHERE run_id = %d GROUP BY status", $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$counts = array_fill_keys( array( 'waiting', 'preparing', 'queued', 'done', 'skipped', 'cancelled' ), 0 );
+		foreach ( (array) $rows as $row ) {
+			$counts[ $row['status'] ] = (int) $row['n'];
+		}
+		return $counts;
+	}
+
+	/**
+	 * A run's jobs that haven't finished.
+	 *
+	 * @param int $run_id Run ID.
+	 * @return int[] Job IDs.
+	 */
+	public static function active_job_ids( int $run_id ): array {
+		global $wpdb;
+		$jobs   = JobRepository::table( 'oo_jobs' );
+		$active = "'" . implode( "','", array_map( 'esc_sql', JobRepository::JOB_ACTIVE ) ) . "'";
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND status IN ({$active}) ORDER BY id", $run_id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Full table name for the current site.
+	 *
+	 * @param string $name Table name without prefix.
+	 */
+	private static function table( string $name ): string {
+		return JobRepository::table( $name );
+	}
+
+	/**
+	 * Decodes a run row.
+	 *
+	 * @param array<string, mixed> $row Row.
+	 * @return array<string, mixed>
+	 */
+	private static function decode_run( array $row ): array {
+		$options        = json_decode( (string) $row['options'], true );
+		$row['options'] = array(
+			'regenerate' => ! empty( $options['regenerate'] ),
+			'pngLossy'   => ! empty( $options['pngLossy'] ),
+		);
+		foreach ( array( 'id', 'owner_id', 'taken_over_from', 'total', 'files_done', 'files_skipped', 'files_failed', 'bytes_saved' ) as $column ) {
+			$row[ $column ] = (int) $row[ $column ];
+		}
+		return $row;
+	}
+
+	/**
+	 * Decodes an image row.
+	 *
+	 * @param array<string, mixed> $row Row.
+	 * @return array<string, mixed>
+	 */
+	private static function decode_item( array $row ): array {
+		foreach ( array( 'id', 'run_id', 'attachment_id', 'job_id' ) as $column ) {
+			$row[ $column ] = (int) $row[ $column ];
+		}
+		return $row;
+	}
+}

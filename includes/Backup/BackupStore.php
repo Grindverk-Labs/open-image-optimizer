@@ -275,6 +275,41 @@ final class BackupStore {
 	}
 
 	/**
+	 * Forgets one file's optimization: deletes its backup and drops its
+	 * record. Used when WordPress rewrote the file, so neither matches it.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @return bool Whether there was anything to forget.
+	 */
+	public static function forget_file( int $attachment_id, string $key ): bool {
+		$manifest = State::backups( $attachment_id );
+		$state    = State::get( $attachment_id );
+		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
+			return false;
+		}
+		if ( isset( $manifest[ $key ] ) ) {
+			$path = self::path( $key );
+			wp_delete_file( $path );
+			clearstatcache( true, $path );
+			if ( ! is_file( $path ) ) {
+				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
+			}
+			unset( $manifest[ $key ] );
+			if ( $manifest ) {
+				update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+			} else {
+				delete_post_meta( $attachment_id, State::BACKUPS_META );
+			}
+		}
+		if ( isset( $state['files'][ $key ] ) ) {
+			unset( $state['files'][ $key ] );
+			update_post_meta( $attachment_id, State::META, $state );
+		}
+		return true;
+	}
+
+	/**
 	 * Deletes every backup on the site, in batches.
 	 *
 	 * @return int Attachments purged.

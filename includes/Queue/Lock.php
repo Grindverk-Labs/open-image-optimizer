@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Serializes the steps that read and change one attachment's job state
  * (starting a job, recording a result, cancelling) across requests, with a
- * MySQL named lock.
+ * MySQL named lock. Bulk runs use the same mechanism with their own keys.
  */
 final class Lock {
 
@@ -27,8 +27,17 @@ final class Lock {
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function name( int $attachment_id ): string {
+		return self::key_name( (string) $attachment_id );
+	}
+
+	/**
+	 * A lock name for any key (an attachment ID, or e.g. `run-3`).
+	 *
+	 * @param string $key Key, short.
+	 */
+	private static function key_name( string $key ): string {
 		global $wpdb;
-		return 'oo_' . md5( $wpdb->dbname . $wpdb->prefix ) . '_' . $attachment_id;
+		return 'oo_' . md5( $wpdb->dbname . $wpdb->prefix ) . '_' . $key;
 	}
 
 	/**
@@ -40,8 +49,21 @@ final class Lock {
 	 * @return T|WP_Error The work's result, or an error when the lock wasn't acquired.
 	 */
 	public static function with( int $attachment_id, callable $work ) {
+		return self::with_key( (string) $attachment_id, $work );
+	}
+
+	/**
+	 * Runs `$work` while holding the lock for a key other than an attachment
+	 * (a bulk run).
+	 *
+	 * @template T
+	 * @param string        $key  Key, short.
+	 * @param callable(): T $work Work to do.
+	 * @return T|WP_Error The work's result, or an error when the lock wasn't acquired.
+	 */
+	public static function with_key( string $key, callable $work ) {
 		global $wpdb;
-		$name = self::name( $attachment_id );
+		$name = self::key_name( $key );
 
 		/**
 		 * Filters how many seconds a request waits for another one working on

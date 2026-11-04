@@ -13,6 +13,8 @@ use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Backup\StaleGuard;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
@@ -36,6 +38,8 @@ final class Plugin {
 		Capabilities::register();
 		BackupStore::register();
 		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );
+		BulkService::register();
+		StaleGuard::register();
 		UploadHook::register();
 		SiteHealth::register();
 

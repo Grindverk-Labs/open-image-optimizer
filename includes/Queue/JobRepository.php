@@ -46,9 +46,11 @@ final class JobRepository {
 	 * @param int                              $attachment_id Attachment ID.
 	 * @param array<int, array<string, mixed>> $files         FileSet records.
 	 * @param string                           $status        queued, or held for a preview.
+	 * @param int                              $run_id        Bulk run, or 0.
+	 * @param array<string, string>            $skipped       Files skipped before the job starts: key => reason (sizes WordPress couldn't generate).
 	 * @return int Job ID, or 0 when the job or one of its items couldn't be saved.
 	 */
-	public static function create( string $type, int $owner_id, array $options, int $attachment_id, array $files, string $status = 'queued' ): int {
+	public static function create( string $type, int $owner_id, array $options, int $attachment_id, array $files, string $status = 'queued', int $run_id = 0, array $skipped = array() ): int {
 		global $wpdb;
 		$now     = self::now();
 		$created = $wpdb->insert(
@@ -59,6 +61,7 @@ final class JobRepository {
 				'status'        => $status,
 				'owner_id'      => $owner_id,
 				'attachment_id' => $attachment_id,
+				'run_id'        => $run_id,
 				'options'       => (string) wp_json_encode( $options ),
 				'created_at'    => $now,
 				'updated_at'    => $now,
@@ -68,19 +71,37 @@ final class JobRepository {
 		if ( ! $job_id ) {
 			return 0;
 		}
+		$rows = array();
 		foreach ( $files as $file ) {
+			$rows[] = array(
+				'file_key'    => $file['key'],
+				'file_path'   => $file['key'],
+				'fingerprint' => $file['fingerprint'],
+				'status'      => 'queued',
+				'width'       => (int) ( $file['width'] ?? 0 ),
+				'height'      => (int) ( $file['height'] ?? 0 ),
+			);
+		}
+		foreach ( $skipped as $key => $reason ) {
+			$rows[] = array(
+				'file_key'  => (string) $key,
+				'file_path' => '',
+				'status'    => 'skipped',
+				'result'    => (string) wp_json_encode(
+					array(
+						'outcome' => 'skipped',
+						'reason'  => $reason,
+					)
+				),
+			);
+		}
+		foreach ( $rows as $row ) {
 			$created = $wpdb->insert(
 				self::table( 'oo_job_items' ),
-				array(
+				$row + array(
 					'job_id'        => $job_id,
 					'attachment_id' => $attachment_id,
-					'file_key'      => $file['key'],
-					'file_path'     => $file['key'],
-					'fingerprint'   => $file['fingerprint'],
-					'status'        => 'queued',
 					'lease_owner'   => $owner_id,
-					'width'         => (int) ( $file['width'] ?? 0 ),
-					'height'        => (int) ( $file['height'] ?? 0 ),
 					'created_at'    => $now,
 					'updated_at'    => $now,
 				)
@@ -109,7 +130,7 @@ final class JobRepository {
 			return null;
 		}
 		$row['options'] = json_decode( (string) $row['options'], true ) ?? array();
-		return self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from' ) );
+		return self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from', 'run_id' ) );
 	}
 
 	/**
@@ -506,7 +527,7 @@ final class JobRepository {
 		return array_map(
 			static function ( array $row ) use ( $counts ): array {
 				$row['options'] = json_decode( (string) $row['options'], true ) ?? array();
-				$row            = self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from' ) );
+				$row            = self::ints( $row, array( 'id', 'priority', 'owner_id', 'attachment_id', 'taken_over_from', 'run_id' ) );
 				$row['counts']  = $counts[ $row['id'] ] ?? array();
 				return $row;
 			},
