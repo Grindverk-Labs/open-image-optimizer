@@ -225,7 +225,7 @@ class BackupStoreTest extends WP_UnitTestCase {
 			foreach ( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) as $file ) {
 				wp_delete_file( BackupStore::dir() . '/' . $file );
 			}
-			rmdir( BackupStore::dir() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test cleanup.
+			rmdir( BackupStore::dir() );
 		}
 	}
 

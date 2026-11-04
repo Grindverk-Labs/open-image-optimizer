@@ -244,3 +244,18 @@ HDR photos through both pipelines; every file that had a gain map still has one 
 - Purge subtracts recorded backup bytes even when the file is already gone.
 - The edit-screen meta box no longer builds the status twice; JPEGs skip the animation read.
 
+### PR #2 review fixes (2026-11-03)
+
+- Per-attachment MySQL named lock (`Queue\Lock`, `open_optimizer_lock_timeout`) around job start, result
+  recording, cancel, restore and single-image purge. The backup folder name is created at install with
+  `INSERT IGNORE`.
+- Backups are verified by SHA-1 before a file is replaced; restore overwrites only files whose SHA-1 is still
+  the one this plugin wrote. Undeletable backups stay in the manifest and usage is recalculated.
+- "Delete all backups" is refused while any job is active; eligibility is rechecked at source and result.
+- Job creation checks every insert and removes a partial job. `file_key` is `text` (schema 2), since keys are
+  upload paths and can exceed 191 characters.
+- The exposure probe only requests this site's own host (never an uploads CDN), follows redirects only on that
+  host, and also maps the folder against the document root. Outside every served folder counts as protected;
+  without a document root it is unknown. nginx rules name the configured path.
+- Animation detection walks PNG and WebP chunk headers instead of searching the first 64 KB.
+- Declined: an atomic usage counter (display only; recalculated after purges).

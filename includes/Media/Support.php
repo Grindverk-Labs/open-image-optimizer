@@ -58,8 +58,9 @@ final class Support {
 	}
 
 	/**
-	 * Whether a PNG (acTL before IDAT) or WebP (VP8X animation flag or ANIM
-	 * chunk) file is animated.
+	 * Whether a PNG (acTL chunk before IDAT) or WebP (VP8X animation flag,
+	 * or an ANIM or ANMF chunk) file is animated. Walks the chunk headers,
+	 * so text inside metadata or pixel data never matches.
 	 *
 	 * @param string $path File path.
 	 * @param string $mime MIME type.
@@ -68,17 +69,84 @@ final class Support {
 		if ( 'image/png' !== $mime && 'image/webp' !== $mime ) {
 			return false;
 		}
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file, header only.
-		$head = (string) file_get_contents( $path, false, null, 0, 65536 );
-		if ( 'image/png' === $mime ) {
-			$actl = strpos( $head, 'acTL' );
-			$idat = strpos( $head, 'IDAT' );
-			return false !== $actl && ( false === $idat || $actl < $idat );
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- Seeking through chunk headers of a local file.
+		$handle = fopen( $path, 'rb' );
+		if ( ! $handle ) {
+			return false;
 		}
-		if ( 'VP8X' === substr( $head, 12, 4 ) && ( ord( $head[20] ?? "\0" ) & 0x02 ) ) {
-			return true;
+		try {
+			return 'image/png' === $mime ? self::png_is_animated( $handle ) : self::webp_is_animated( $handle );
+		} finally {
+			fclose( $handle );
 		}
-		return false !== strpos( $head, 'ANIM' );
+		// phpcs:enable
+	}
+
+	/**
+	 * PNG: chunks are length (4, big-endian), type (4), data, CRC (4).
+	 *
+	 * @param resource $handle File handle.
+	 */
+	private static function png_is_animated( $handle ): bool {
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- See is_animated().
+		if ( "\x89PNG\r\n\x1a\n" !== fread( $handle, 8 ) ) {
+			return false;
+		}
+		while ( true ) {
+			$header = fread( $handle, 8 );
+			if ( false === $header || 8 !== strlen( $header ) ) {
+				return false;
+			}
+			$type = substr( $header, 4, 4 );
+			if ( 'acTL' === $type ) {
+				return true;
+			}
+			if ( 'IDAT' === $type || 'IEND' === $type ) {
+				return false;
+			}
+			$length = unpack( 'N', $header )[1];
+			if ( 0 !== fseek( $handle, $length + 4, SEEK_CUR ) ) {
+				return false;
+			}
+		}
+		// phpcs:enable
+	}
+
+	/**
+	 * WebP: a RIFF container of chunks: FourCC (4), size (4, little-endian),
+	 * data padded to an even length.
+	 *
+	 * @param resource $handle File handle.
+	 */
+	private static function webp_is_animated( $handle ): bool {
+		// phpcs:disable WordPress.WP.AlternativeFunctions -- See is_animated().
+		$riff = fread( $handle, 12 );
+		if ( false === $riff || 12 !== strlen( $riff ) || 'RIFF' !== substr( $riff, 0, 4 ) || 'WEBP' !== substr( $riff, 8, 4 ) ) {
+			return false;
+		}
+		while ( true ) {
+			$header = fread( $handle, 8 );
+			if ( false === $header || 8 !== strlen( $header ) ) {
+				return false;
+			}
+			$type = substr( $header, 0, 4 );
+			if ( 'ANIM' === $type || 'ANMF' === $type ) {
+				return true;
+			}
+			$size = unpack( 'V', substr( $header, 4, 4 ) )[1];
+			$skip = $size + ( $size & 1 );
+			if ( 'VP8X' === $type ) {
+				$flags = (string) fread( $handle, 1 );
+				if ( '' !== $flags && ( ord( $flags ) & 0x02 ) ) {
+					return true;
+				}
+				--$skip;
+			}
+			if ( 0 !== fseek( $handle, $skip, SEEK_CUR ) ) {
+				return false;
+			}
+		}
+		// phpcs:enable
 	}
 
 	/**
