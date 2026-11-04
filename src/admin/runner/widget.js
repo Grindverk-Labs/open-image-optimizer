@@ -98,7 +98,23 @@ export default function Widget( { store, config, wake, node } ) {
 	}, [ open ] );
 
 	/**
-	 * Pauses or resumes every job of the user's that allows it.
+	 * The jobs this browser's runner claims: the user's own, plus unowned
+	 * ones for managers.
+	 *
+	 * @return {Promise<{ jobs: Object[], claimable: number }>} Active jobs.
+	 */
+	const runnable = async () => {
+		const { active, claimable } = await restApi.queue( {
+			scope: config.canManage ? 'all' : 'mine',
+		} );
+		return {
+			jobs: active.filter( ( job ) => job.mine || ! job.ownerId ),
+			claimable,
+		};
+	};
+
+	/**
+	 * Pauses or resumes every job of the runner's that allows it.
 	 *
 	 * @param {'pause'|'resume'} action
 	 */
@@ -106,18 +122,17 @@ export default function Widget( { store, config, wake, node } ) {
 		setBusy( true );
 		setError( '' );
 		try {
-			const { active } = await restApi.queue();
-			for ( const job of active ) {
+			for ( const job of ( await runnable() ).jobs ) {
 				if ( job.can[ action ] ) {
 					await restApi.jobAction( job.id, action );
 				}
 			}
-			const now = await restApi.queue();
+			const { jobs, claimable } = await runnable();
 			store.set( {
 				summary: {
-					claimable: now.claimable,
-					active: now.active.length,
-					paused: now.active.filter( ( j ) => j.status === 'paused' )
+					claimable,
+					active: jobs.length,
+					paused: jobs.filter( ( j ) => j.status === 'paused' )
 						.length,
 				},
 			} );

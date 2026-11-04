@@ -39,7 +39,7 @@ const importAsAdmin = ( name ) => importAs( ADMIN(), name );
 /**
  * Imports a fixture with WP-CLI as a user.
  *
- * @param {number|string} user User ID.
+ * @param {number|string} user User ID; 0 for none (an unowned job).
  * @param {string}        name Fixture name.
  * @return {number} Attachment ID.
  */
@@ -49,7 +49,7 @@ const importAs = ( user, name ) =>
 			'media',
 			'import',
 			path.join( FIXTURES, name ),
-			`--user=${ user }`,
+			...( Number( user ) ? [ `--user=${ user }` ] : [] ),
 			'--porcelain'
 		)
 	);
@@ -218,6 +218,31 @@ test( 'paused work waits until it is resumed from the widget', async ( {
 		.getByRole( 'button', { name: 'Resume' } )
 		.click();
 	await expectAutoOptimized( id );
+} );
+
+test( 'pausing from the widget also pauses unowned jobs for an administrator', async ( {
+	page,
+} ) => {
+	// Hold claims, so the runner can't finish the job before the click.
+	await page.route(
+		( url ) =>
+			decodeURIComponent( url.toString() ).includes( '/queue/claim' ),
+		() => {}
+	);
+	const id = importAs( 0, 'photo.jpg' );
+	const job = queueState( id ).job;
+	expect( Number( job.owner_id ) ).toBe( 0 );
+
+	await page.goto( '/wp-admin/index.php' );
+	await widget( page ).getByRole( 'button' ).click();
+	await page
+		.locator( '.open-optimizer-widget__panel' )
+		.getByRole( 'button', { name: 'Pause my optimizations' } )
+		.click();
+	await expect
+		.poll( () => queueState( id ).job.status, { timeout: 10000 } )
+		.toBe( 'paused' );
+	wp( 'eval', `OpenOptimizer\\Queue\\JobService::cancel( ${ job.id } );` );
 } );
 
 const QUEUE_PAGE = '/wp-admin/upload.php?page=open-optimizer-queue';
