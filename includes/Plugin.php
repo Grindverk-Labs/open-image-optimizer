@@ -12,6 +12,7 @@ use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\SettingsController;
@@ -30,6 +31,7 @@ final class Plugin {
 		Installer::register();
 		Capabilities::register();
 		BackupStore::register();
+		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );
 		SiteHealth::register();
 
 		add_action(

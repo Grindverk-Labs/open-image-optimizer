@@ -22,9 +22,9 @@ class InstallerTest extends WP_UnitTestCase {
 
 		// The test suite creates temporary tables, which SHOW TABLES omits.
 		$expected = array(
-			'oo_jobs'      => 'owner_id',
-			'oo_job_items' => 'lease_token',
-			'oo_log'       => 'optimized_bytes',
+			'oo_jobs'      => 'taken_over_from',
+			'oo_job_items' => 'width',
+			'oo_log'       => 'taken_over_from',
 		);
 		foreach ( $expected as $table => $column ) {
 			$columns = $wpdb->get_col( "DESCRIBE {$wpdb->prefix}{$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery

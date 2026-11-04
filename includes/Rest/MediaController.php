@@ -204,7 +204,7 @@ final class MediaController {
 		if ( is_wp_error( $job ) ) {
 			return $job;
 		}
-		return new WP_REST_Response( self::job_payload( $job ), 201 );
+		return new WP_REST_Response( self::job_payload( $job, true ), 201 );
 	}
 
 	/**
@@ -438,7 +438,7 @@ final class MediaController {
 				'canCancel' => $mine,
 			);
 			if ( $mine ) {
-				$active += self::job_payload( JobService::describe( $job['id'] ) );
+				$active += self::job_payload( JobService::describe( $job['id'] ), get_current_user_id() === $job['owner_id'] );
 			}
 		}
 
@@ -456,10 +456,20 @@ final class MediaController {
 	/**
 	 * A job as sent to the browser.
 	 *
-	 * @param array<string, mixed> $job From JobService::describe().
+	 * @param array<string, mixed> $job   From JobService::describe().
+	 * @param bool                 $lease Lease the queued items to the owner, for the page runner.
 	 * @return array<string, mixed>
 	 */
-	private static function job_payload( array $job ): array {
+	private static function job_payload( array $job, bool $lease = false ): array {
+		if ( $lease ) {
+			JobRepository::lease_all( (int) $job['id'], JobService::lease_seconds() );
+			$tokens        = array_column( JobRepository::items( (int) $job['id'] ), 'lease_token', 'id' );
+			$job['items']  = array_map(
+				static fn( array $item ): array => $item + array( 'leaseToken' => (string) ( $tokens[ $item['id'] ] ?? '' ) ),
+				$job['items']
+			);
+			$job['status'] = JobRepository::job( (int) $job['id'] )['status'] ?? $job['status'];
+		}
 		return array(
 			'id'             => $job['id'],
 			'status'         => $job['status'],

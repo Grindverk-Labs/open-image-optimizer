@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 2;
+	public const SCHEMA_VERSION = 3;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -125,12 +125,15 @@ final class Installer {
 				priority tinyint(3) unsigned NOT NULL,
 				status varchar(20) NOT NULL DEFAULT 'queued',
 				owner_id bigint(20) unsigned NOT NULL,
+				attachment_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				taken_over_from bigint(20) unsigned NOT NULL DEFAULT 0,
 				options longtext NOT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY status_priority (status,priority),
-				KEY owner_id (owner_id)
+				KEY owner_id (owner_id),
+				KEY owner_status (owner_id,status,priority)
 			) {$charset};
 			CREATE TABLE {$items} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -144,13 +147,16 @@ final class Installer {
 				lease_owner bigint(20) unsigned NOT NULL DEFAULT 0,
 				lease_token char(32) NOT NULL DEFAULT '',
 				lease_expires datetime DEFAULT NULL,
+				width int(10) unsigned NOT NULL DEFAULT 0,
+				height int(10) unsigned NOT NULL DEFAULT 0,
 				result longtext DEFAULT NULL,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				PRIMARY KEY  (id),
 				KEY job_status (job_id,status),
 				KEY attachment_id (attachment_id),
-				KEY lease_expires (lease_expires)
+				KEY lease_expires (lease_expires),
+				KEY status_lease (status,lease_expires)
 			) {$charset};
 			CREATE TABLE {$log} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -158,6 +164,7 @@ final class Installer {
 				job_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				attachment_id bigint(20) unsigned NOT NULL,
 				user_id bigint(20) unsigned NOT NULL,
+				taken_over_from bigint(20) unsigned NOT NULL DEFAULT 0,
 				outcome varchar(20) NOT NULL,
 				reason varchar(191) NOT NULL DEFAULT '',
 				source_bytes bigint(20) unsigned NOT NULL DEFAULT 0,

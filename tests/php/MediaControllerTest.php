@@ -160,9 +160,10 @@ class MediaControllerTest extends WP_UnitTestCase {
 
 		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
 		$this->assertSame( $job['id'], $status['activeJob']['id'] );
-		$this->assertSame( $job['items'], $status['activeJob']['items'], 'Resume data for the owner.' );
+		$this->assertSame( array_column( $job['items'], 'id' ), array_column( $status['activeJob']['items'], 'id' ), 'Resume data for the owner.' );
+		$this->assertNotSame( $job['items'][0]['leaseToken'], $status['activeJob']['items'][0]['leaseToken'], 'Resuming re-leases the items.' );
 
-		$this->run_job( 'author', $job );
+		$this->run_job( 'author', $status['activeJob'] );
 
 		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
 		$this->assertNull( $status['activeJob'] );
