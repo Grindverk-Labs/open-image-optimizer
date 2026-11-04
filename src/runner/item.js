@@ -16,6 +16,19 @@ export const CLOSED = Symbol( 'closed' );
  */
 export const statusOf = ( error ) => error?.status ?? error?.data?.status;
 
+/** How often, and how far apart, a request is retried while the image is busy. */
+const BUSY_TRIES = 3;
+const BUSY_WAIT_MS = 2000;
+
+/**
+ * Whether the server is busy with the same attachment (its lock is held by
+ * a restore or another file of the image), so the request can be retried.
+ *
+ * @param {Object} error
+ * @return {boolean} Busy.
+ */
+const isBusy = ( error ) => error?.code === 'open_optimizer_locked';
+
 /**
  * Whether an error means the item is no longer ours: 409 (closed, lease
  * revoked) or 403 because the job now belongs to someone else.
@@ -24,8 +37,32 @@ export const statusOf = ( error ) => error?.status ?? error?.data?.status;
  * @return {boolean} Closed.
  */
 const isClosed = ( error ) =>
-	statusOf( error ) === 409 ||
+	( statusOf( error ) === 409 && ! isBusy( error ) ) ||
 	( statusOf( error ) === 403 && error?.code === 'open_optimizer_not_owner' );
+
+/**
+ * Runs a request again while the image is busy, a few times.
+ *
+ * @template T
+ * @param {() => Promise<T>}              request
+ * @param {(ms: number) => Promise<void>} wait
+ * @return {Promise<T>} Its result.
+ */
+async function whileBusy( request, wait ) {
+	for ( let attempt = 1; ; attempt++ ) {
+		try {
+			return await request();
+		} catch ( error ) {
+			if ( ! isBusy( error ) || attempt >= BUSY_TRIES ) {
+				throw error;
+			}
+			await wait( BUSY_WAIT_MS );
+		}
+	}
+}
+
+const sleep = ( ms ) =>
+	new Promise( ( resolve ) => globalThis.setTimeout( resolve, ms ) );
 
 /**
  * Splits a worker result into the report the server logs and the file.
@@ -45,20 +82,21 @@ export function splitResult( result ) {
 /**
  * Processes one item until the server records a final status.
  *
- * @param {Object} item
- * @param {Object} options               Worker options.
- * @param {Object} deps
- * @param {Object} deps.worker           From createWorkerClient().
- * @param {Object} [deps.api]            REST calls (restApi).
- * @param {Object} deps.support          browserSupport() result.
- * @param {Object} [deps.prepared]       { report, file } to post instead of optimizing.
- * @param {number} [deps.maxUploadBytes] Largest file the server accepts.
+ * @param {Object}                        item
+ * @param {Object}                        options               Worker options.
+ * @param {Object}                        deps
+ * @param {Object}                        deps.worker           From createWorkerClient().
+ * @param {Object}                        [deps.api]            REST calls (restApi).
+ * @param {Object}                        deps.support          browserSupport() result.
+ * @param {Object}                        [deps.prepared]       { report, file } to post instead of optimizing.
+ * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
+ * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
  * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
  */
 export async function runItem(
 	item,
 	options,
-	{ worker, api = restApi, support, prepared, maxUploadBytes }
+	{ worker, api = restApi, support, prepared, maxUploadBytes, wait = sleep }
 ) {
 	// The server re-queues a failed item once, so at most two rounds.
 	for ( let round = 0; ; round++ ) {
@@ -75,8 +113,12 @@ export async function runItem(
 		} else {
 			let source;
 			try {
-				source = await withRetry( () =>
-					api.source( item.id, item.leaseToken )
+				source = await whileBusy(
+					() =>
+						withRetry( () =>
+							api.source( item.id, item.leaseToken )
+						),
+					wait
 				);
 			} catch ( error ) {
 				// 404: the file or its backup is gone; record that and go on.
@@ -128,11 +170,9 @@ export async function runItem(
 		}
 		let response;
 		try {
-			response = await api.result(
-				item.id,
-				item.leaseToken,
-				report,
-				file
+			response = await whileBusy(
+				() => api.result( item.id, item.leaseToken, report, file ),
+				wait
 			);
 		} catch ( error ) {
 			if ( isClosed( error ) ) {

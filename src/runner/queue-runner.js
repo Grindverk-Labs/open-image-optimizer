@@ -50,6 +50,7 @@ export function createQueueRunner( {
 	let heartbeat = null;
 	let retryTimer = null;
 	let backoffUntil = 0;
+	let signedOut = false;
 	let encodeMs = 0;
 
 	let state = {
@@ -178,7 +179,8 @@ export function createQueueRunner( {
 		task.then(
 			( result ) => {
 				active.delete( item.id );
-				if ( result === CLOSED || lost.delete( item.id ) ) {
+				const wasLost = lost.delete( item.id );
+				if ( result === CLOSED || wasLost ) {
 					emit( { type: 'closed', item } );
 					return;
 				}
@@ -246,8 +248,9 @@ export function createQueueRunner( {
 	}
 
 	/**
-	 * Signed out or the nonce expired: stop. Anything else (network, 5xx):
-	 * one worker fewer, and try again later.
+	 * Signed out or the nonce expired: stop until the next wake (Heartbeat
+	 * only ticks while signed in). Anything else (network, 5xx): one worker
+	 * fewer, and try again later.
 	 *
 	 * @param {Object} error
 	 */
@@ -255,6 +258,7 @@ export function createQueueRunner( {
 		const status = statusOf( error );
 		if ( status === 401 || status === 403 ) {
 			stop( { release: false } );
+			signedOut = true;
 			set( { status: 'error', error: error?.message || 'auth' } );
 			return;
 		}
@@ -314,21 +318,35 @@ export function createQueueRunner( {
 		set( { status: 'stopped' } );
 	}
 
+	/** Starts claiming work. */
+	function start() {
+		if ( ! stopped ) {
+			return;
+		}
+		stopped = false;
+		signedOut = false;
+		heartbeat = timers.setInterval( beat, HEARTBEAT_MS );
+		set( { status: 'idle', error: null } );
+		pump();
+	}
+
 	return {
-		/** Starts claiming work. */
-		start() {
-			if ( ! stopped ) {
+		start,
+		stop,
+		/**
+		 * Looks for work now. Restarts a runner stopped by an auth error.
+		 *
+		 * @param {Object}  [options]
+		 * @param {boolean} [options.retry] Skip an error backoff (default; false for Heartbeat).
+		 */
+		wake( { retry = true } = {} ) {
+			if ( signedOut ) {
+				start();
 				return;
 			}
-			stopped = false;
-			heartbeat = timers.setInterval( beat, HEARTBEAT_MS );
-			set( { status: 'idle', error: null } );
-			pump();
-		},
-		stop,
-		/** Looks for work now (new upload, another tab, Heartbeat). */
-		wake() {
-			backoffUntil = 0;
+			if ( retry ) {
+				backoffUntil = 0;
+			}
 			pump();
 		},
 		leases,

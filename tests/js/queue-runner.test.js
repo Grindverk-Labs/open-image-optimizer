@@ -396,9 +396,63 @@ describe( 'queue runner', () => {
 		runner.start();
 		await settle();
 		expect( runner.getState().status ).toBe( 'error' );
-		runner.wake();
+
+		// Signed in again: the next wake (e.g. Heartbeat) restarts it.
+		runner.wake( { retry: false } );
+		await settle();
+		expect( server.claim ).toHaveBeenCalledTimes( 2 );
+		expect( runner.getState().status ).toBe( 'working' );
+		expect( runner.getState().inFlight ).toHaveLength( 1 );
+	} );
+
+	it( 'keeps an error backoff on a Heartbeat wake', async () => {
+		const server = fakeServer( items( 1 ) );
+		server.claim.mockRejectedValueOnce( { status: 503 } );
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: manualWorkers().createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		runner.wake( { retry: false } );
 		await settle();
 		expect( server.claim ).toHaveBeenCalledTimes( 1 );
+		runner.wake();
+		await settle();
+		expect( server.claim ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'records an item claimed again after its lease was lost', async () => {
+		const server = fakeServer( items( 1 ) );
+		const workers = manualWorkers();
+		const timers = fakeTimers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers,
+		} );
+		runner.start();
+		await settle();
+
+		// The lease lapses; the late result is refused (closed).
+		server.lost.add( 1 );
+		await timers.setInterval.mock.calls[ 0 ][ 0 ]();
+		workers.finishAll();
+		await settle();
+		expect( runner.getState().processed ).toBe( 0 );
+
+		// The item is free again, and this runner claims it.
+		server.lost.delete( 1 );
+		server.queue[ 0 ].token = '';
+		runner.wake();
+		await settle();
+		workers.finishAll();
+		await settle();
+		expect( server.queue[ 0 ].status ).toBe( 'done' );
+		expect( runner.getState().processed ).toBe( 1 );
 	} );
 
 	it( 'backs off after a server error and tries again later', async () => {

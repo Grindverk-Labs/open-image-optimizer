@@ -304,6 +304,45 @@ describe( 'runItem HTTP errors', () => {
 		expect( closed.result ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'retries while the image is busy instead of dropping the result', async () => {
+		const busy = {
+			code: 'open_optimizer_locked',
+			data: { status: 409 },
+		};
+		const wait = vi.fn( async () => {} );
+		const item = job( [ 'queued' ] ).items[ 0 ];
+
+		const api = fakeApi();
+		api.result.mockRejectedValueOnce( busy );
+		const result = await runItem(
+			item,
+			{ quality: { jpeg: 70 } },
+			{ api, worker: optimizedWorker(), support: supported, wait }
+		);
+		expect( result ).not.toBe( CLOSED );
+		expect( result.status ).toBe( 'done' );
+		expect( api.result ).toHaveBeenCalledTimes( 2 );
+		expect( wait ).toHaveBeenCalledTimes( 1 );
+
+		// Still busy after a few tries: an error, not "closed", so the
+		// runner gives the lease back at once.
+		const stuck = fakeApi();
+		stuck.result.mockRejectedValue( busy );
+		await expect(
+			runItem(
+				item,
+				{ quality: { jpeg: 70 } },
+				{
+					api: stuck,
+					worker: optimizedWorker(),
+					support: supported,
+					wait,
+				}
+			)
+		).rejects.toBe( busy );
+		expect( stuck.result ).toHaveBeenCalledTimes( 3 );
+	} );
+
 	it( 'stops resumably when signed out, and retries a server error once', async () => {
 		const api = fakeApi();
 		api.source.mockRejectedValueOnce( httpError( 401 ) );

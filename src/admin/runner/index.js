@@ -72,12 +72,17 @@ function stepDown() {
 	runner = null;
 }
 
-/** Looks for work now, in whichever tab leads. */
-function wake() {
+/**
+ * Looks for work now, in whichever tab leads.
+ *
+ * @param {Object}  [options]
+ * @param {boolean} [options.retry] Skip an error backoff (false for Heartbeat).
+ */
+function wake( { retry = true } = {} ) {
 	if ( runner ) {
-		runner.wake();
+		runner.wake( { retry } );
 	} else {
-		channel?.postMessage( { type: 'wake' } );
+		channel?.postMessage( { type: 'wake', retry } );
 	}
 }
 
@@ -94,7 +99,7 @@ if ( channel ) {
 		if ( data?.type === 'state' && ! runner ) {
 			publish( data.state, data.event, true );
 		} else if ( data?.type === 'wake' ) {
-			runner?.wake();
+			runner?.wake( { retry: data.retry !== false } );
 		} else if ( data?.type === 'hello' && runner ) {
 			channel.postMessage( { type: 'state', state: runner.getState() } );
 		}
@@ -127,8 +132,10 @@ if ( $ ) {
 		const summary = data?.open_optimizer;
 		if ( summary ) {
 			store.set( { summary } );
+			// Doesn't cut an error backoff short, but restarts a runner
+			// that stopped while signed out.
 			if ( summary.claimable > 0 ) {
-				wake();
+				wake( { retry: false } );
 			}
 		}
 	} );
@@ -156,7 +163,7 @@ window.addEventListener( 'load', () => {
 	window.wp?.Uploader?.queue?.on?.( 'reset', () => wake() );
 } );
 
-window.openOptimizerRunner = { ...config, wake };
+window.openOptimizerRunner = { ...config, wake: () => wake() };
 
 const mount = document.querySelector(
 	'#wp-admin-bar-open-optimizer-queue .open-optimizer-widget-mount'
