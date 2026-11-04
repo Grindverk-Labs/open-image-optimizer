@@ -181,6 +181,10 @@ All approved 2026-11-04 (Q6: keep the `localStorage` fallback for http admin pag
 ## Out of scope (later stages)
 
 - **Stage 5:** bulk jobs (priority 3) and regenerating missing sizes; the stale-backup rule for regenerated files.
+- **Stage 5 (from PR #4 review):** `GET /queue` lists the newest 100 active jobs with no pagination, so a larger
+  queue (bulk makes one job per image) is cut off on the Queue page, and the widget's Pause/Resume, which act on
+  that list, miss the rest. Stage 5 adds pagination (or grouping by bulk run) to the Queue page and server-side
+  pause/resume of every job the runner works on.
 - **Stage 6:** the logs UI and retention.
 - **Stage 8:** processing for uploads whose owner never opens wp-admin (they wait in the queue until then, or until
   a manager takes them over).
@@ -238,3 +242,15 @@ Test counts: PHPUnit 118 (single site: 1 multisite-only skip), Vitest 128 (+8 op
   on the `storage` event.
 
 Test counts after the review: PHPUnit 122, Vitest 133 (+8 opt-in), Playwright 52 (+6 opt-in).
+
+### Copilot review fixes (PR #4)
+- **Claims:** the lease UPDATE checks the job's status and owner again, so a job paused or taken over between the
+  claim's SELECT and UPDATE isn't leased.
+- **Held jobs:** taking over a held job queues it. A held job with no live lease (its preview was left, or
+  Replace failed) offers "Continue optimizing" in the panel and "Continue" on the Queue page (`can.release`).
+- **Panel:** a panel that loads its own status (the media modal) also loads `lastRun`.
+- **Runner:** `stop()` aborts the run's signal, so items still downloading are dropped before encoding, retrying
+  or posting; the pool only subtracts the pixels of workers it still holds after `terminate()`.
+- **Deferred:** pagination of the queue (see Out of scope, stage 5).
+
+Test counts after the Copilot review: PHPUnit 124, Vitest 135 (+8 opt-in), Playwright 54 (+6 opt-in).
