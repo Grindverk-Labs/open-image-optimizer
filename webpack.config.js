@@ -33,6 +33,7 @@ const admin = {
 		setup: './src/admin/setup/index.js',
 		media: './src/admin/media/index.js',
 		runner: './src/admin/runner/index.js',
+		queue: './src/admin/queue/index.js',
 	},
 	output: { ...defaultConfig.output, clean: false },
 };

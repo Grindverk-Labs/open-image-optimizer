@@ -71,7 +71,7 @@ final class Runner {
 			'restRoot'  => esc_url_raw( rest_url() ),
 			'nonce'     => wp_create_nonce( 'wp_rest' ),
 			'canManage' => current_user_can( Capabilities::MANAGE ),
-			'queueUrl'  => '',
+			'queueUrl'  => QueuePage::url(),
 			'initial'   => self::summary( $user ),
 		);
 	}

@@ -234,7 +234,7 @@ export default function Widget( { store, config, wake, node } ) {
  * @param {Object} props.runner  Runner state, or null when no tab runs.
  * @param {Object} props.summary Server summary.
  */
-function Stats( { runner, summary } ) {
+export function Stats( { runner, summary } ) {
 	if ( ! runner ) {
 		return (
 			<p>

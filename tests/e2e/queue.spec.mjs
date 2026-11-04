@@ -13,7 +13,7 @@ import {
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
-import { wp, wpJson } from './wp.mjs';
+import { authCookies, wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 5 * 60 * 1000 } );
 
@@ -34,13 +34,22 @@ const ADMIN = () =>
  * @param {string} name Fixture name.
  * @return {number} Attachment ID.
  */
-const importAsAdmin = ( name ) =>
+const importAsAdmin = ( name ) => importAs( ADMIN(), name );
+
+/**
+ * Imports a fixture with WP-CLI as a user.
+ *
+ * @param {number|string} user User ID.
+ * @param {string}        name Fixture name.
+ * @return {number} Attachment ID.
+ */
+const importAs = ( user, name ) =>
 	Number(
 		wp(
 			'media',
 			'import',
 			path.join( FIXTURES, name ),
-			`--user=${ ADMIN() }`,
+			`--user=${ user }`,
 			'--porcelain'
 		)
 	);
@@ -209,4 +218,121 @@ test( 'paused work waits until it is resumed from the widget', async ( {
 		.getByRole( 'button', { name: 'Resume' } )
 		.click();
 	await expectAutoOptimized( id );
+} );
+
+const QUEUE_PAGE = '/wp-admin/upload.php?page=open-optimizer-queue';
+
+/**
+ * The Queue page row of an attachment's job.
+ *
+ * @param {import('@playwright/test').Locator} table
+ * @param {number}                             id    Attachment ID.
+ * @return {import('@playwright/test').Locator} Row.
+ */
+const rowFor = ( table, id ) =>
+	table.locator( 'tr', {
+		has: table.page().locator( `a[href*="post=${ id }&"]` ),
+	} );
+
+test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
+	const resumed = importAsAdmin( 'photo.jpg' );
+	const cancelled = importAsAdmin( 'photo.png' );
+	for ( const id of [ resumed, cancelled ] ) {
+		wp(
+			'eval',
+			`OpenOptimizer\\Queue\\JobService::pause( ${ queueState( id ).job.id } );`
+		);
+	}
+
+	await page.goto( QUEUE_PAGE );
+	const active = page.getByRole( 'table', {
+		name: 'Active optimization jobs',
+	} );
+	await expect( rowFor( active, resumed ) ).toContainText( 'Paused' );
+	await expect( rowFor( active, cancelled ) ).toContainText( 'Paused' );
+
+	const axe = await new AxeBuilder( { page } )
+		.include( '.open-optimizer-queue' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	await rowFor( active, resumed )
+		.getByRole( 'button', { name: /^Resume:/ } )
+		.click();
+	await expectAutoOptimized( resumed );
+	expect( queueState( cancelled ).job.status ).toBe( 'paused' );
+
+	await rowFor( active, cancelled )
+		.getByRole( 'button', { name: /^Cancel:/ } )
+		.click();
+	const finished = page.getByRole( 'table', {
+		name: 'Optimization jobs finished in the last 24 hours',
+	} );
+	await expect( rowFor( finished, cancelled ) ).toContainText( 'Cancelled' );
+	await expect( rowFor( finished, resumed ) ).toContainText( 'Done' );
+	expect( queueState( cancelled ).outcome ).toBe( 'cancelled' );
+} );
+
+test( 'an administrator takes over an author’s running job', async ( {
+	page,
+	browser,
+} ) => {
+	const login = `oo-author-${ Date.now() }`;
+	const author = Number(
+		wp(
+			'user',
+			'create',
+			login,
+			`${ login }@example.com`,
+			'--role=author',
+			'--porcelain'
+		)
+	);
+	const context = await browser.newContext( {
+		storageState: { cookies: authCookies( author ), origins: [] },
+	} );
+	try {
+		const id = importAs( author, 'photo.jpg' );
+		expect( Number( queueState( id ).job.owner_id ) ).toBe( author );
+
+		// The author's browser starts the job, then stalls on a download.
+		const authorPage = await context.newPage();
+		await authorPage.route( '**/items/*/source*', async ( route ) => {
+			await new Promise( ( resolve ) => setTimeout( resolve, 20000 ) );
+			await route.continue().catch( () => {} );
+		} );
+		await authorPage.goto( '/wp-admin/index.php' );
+		const leased = () =>
+			Number(
+				wp(
+					'eval',
+					`global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE job_id = %d AND lease_token <> '' AND lease_expires >= %s", ${
+						queueState( id ).job.id
+					}, gmdate( 'Y-m-d H:i:s' ) ) );`
+				)
+			);
+		await expect.poll( leased, { timeout: 30000 } ).toBeGreaterThan( 0 );
+
+		await page.goto( QUEUE_PAGE );
+		const row = rowFor(
+			page.getByRole( 'table', { name: 'Active optimization jobs' } ),
+			id
+		);
+		await expect( row ).toContainText( 'being optimized now' );
+		await row.getByRole( 'button', { name: /^Take over…/ } ).click();
+		await expect( row ).toContainText( 'browser is working on this job' );
+		await row.getByRole( 'button', { name: /^Take over:/ } ).click();
+
+		await expectAutoOptimized( id );
+		const state = queueState( id );
+		expect( Number( state.job.owner_id ) ).toBe( Number( ADMIN() ) );
+		expect( Number( state.job.taken_over_from ) ).toBe( author );
+		const log = wpJson(
+			`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
+		);
+		expect( Number( log.taken_over_from ) ).toBe( author );
+	} finally {
+		await context.close();
+		wp( 'user', 'delete', String( author ), '--yes' );
+	}
 } );

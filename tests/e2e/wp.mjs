@@ -27,3 +27,26 @@ export function wp( ...args ) {
 export function wpJson( php ) {
 	return JSON.parse( wp( 'eval', php ) );
 }
+
+/**
+ * Short-lived auth cookies for a user, minted with wp-cli so no password is
+ * needed. They cover both http and https.
+ *
+ * @param {number|string} userId User ID.
+ * @return {Object[]} Playwright cookies.
+ */
+export function authCookies( userId ) {
+	return wpJson(
+		`$user = get_userdata( ${ Number( userId ) } );
+		$exp  = time() + 2 * HOUR_IN_SECONDS;
+		$host = wp_parse_url( home_url(), PHP_URL_HOST );
+		$make = fn( $name, $scheme, $path, $secure ) => array( 'name' => $name, 'value' => wp_generate_auth_cookie( $user->ID, $exp, $scheme ), 'domain' => $host, 'path' => $path, 'expires' => $exp, 'httpOnly' => true, 'secure' => $secure, 'sameSite' => 'Lax' );
+		echo wp_json_encode( array(
+			$make( AUTH_COOKIE, 'auth', ADMIN_COOKIE_PATH, false ),
+			$make( AUTH_COOKIE, 'auth', PLUGINS_COOKIE_PATH, false ),
+			$make( SECURE_AUTH_COOKIE, 'secure_auth', ADMIN_COOKIE_PATH, true ),
+			$make( SECURE_AUTH_COOKIE, 'secure_auth', PLUGINS_COOKIE_PATH, true ),
+			$make( LOGGED_IN_COOKIE, 'logged_in', COOKIEPATH, false ),
+		) );`
+	);
+}

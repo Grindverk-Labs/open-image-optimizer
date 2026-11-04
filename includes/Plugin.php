@@ -8,6 +8,7 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\MediaIntegration;
+use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
@@ -55,6 +56,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Setup::register();
+			QueuePage::register();
 			MediaIntegration::register();
 		}
 	}

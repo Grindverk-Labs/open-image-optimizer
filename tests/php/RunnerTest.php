@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobRepository;
@@ -66,6 +67,7 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertFalse( $config['canManage'] );
 		$this->assertSame( rest_url(), $config['restRoot'] );
 		$this->assertArrayHasKey( 'workerUrl', $config );
+		$this->assertSame( admin_url( 'upload.php?page=' . QueuePage::PAGE ), $config['queueUrl'] );
 		$this->assertSame(
 			array(
 				'claimable' => 0,
