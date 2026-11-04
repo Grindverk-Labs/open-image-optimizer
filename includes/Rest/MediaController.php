@@ -85,6 +85,12 @@ final class MediaController {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'get_source' ),
 				'permission_callback' => array( $this, 'can_work_on_item' ),
+				'args'                => array(
+					'leaseToken' => array(
+						'type'     => 'string',
+						'required' => true,
+					),
+				),
 			)
 		);
 		register_rest_route(
@@ -170,7 +176,7 @@ final class MediaController {
 		if ( ! $item || ! current_user_can( Capabilities::OPTIMIZE, $item['attachment_id'] ) ) {
 			return false;
 		}
-		$error = JobService::authorize( $item, null );
+		$error = JobService::authorize( $item, null === $request['leaseToken'] ? null : (string) $request['leaseToken'] );
 		return $error ? $error : true;
 	}
 

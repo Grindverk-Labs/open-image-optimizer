@@ -15,6 +15,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Rest\MediaController;
+use OpenOptimizer\Rest\QueueController;
 use OpenOptimizer\Rest\SettingsController;
 
 defined( 'ABSPATH' ) || exit;
@@ -39,6 +40,7 @@ final class Plugin {
 			static function (): void {
 				( new SettingsController() )->register_routes();
 				( new MediaController() )->register_routes();
+				( new QueueController() )->register_routes();
 			}
 		);
 		FileResponse::register();

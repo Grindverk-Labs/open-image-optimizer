@@ -456,6 +456,31 @@ final class JobRepository {
 			),
 			ARRAY_A
 		);
+		return self::with_counts( $rows );
+	}
+
+	/**
+	 * One job with its item counts, as list_jobs() returns them.
+	 *
+	 * @param int $job_id Job ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function job_with_counts( int $job_id ): ?array {
+		global $wpdb;
+		$jobs = self::table( 'oo_jobs' );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$jobs} WHERE id = %d", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return self::with_counts( $rows )[0] ?? null;
+	}
+
+	/**
+	 * Decodes job rows and adds `counts` (item status => count, plus `leased`).
+	 *
+	 * @param array<int, array<string, mixed>> $rows Job rows.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function with_counts( array $rows ): array {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
 		if ( ! $rows ) {
 			return array();
 		}

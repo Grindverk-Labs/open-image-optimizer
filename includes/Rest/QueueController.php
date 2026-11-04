@@ -1,0 +1,328 @@
+<?php
+/**
+ * Queue REST endpoints.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Rest;
+
+use OpenOptimizer\Capabilities;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_REST_Server;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Routes the runner and the queue screens use: claiming and leasing items,
+ * listing jobs, and pausing, resuming, releasing or taking over a job.
+ */
+final class QueueController {
+
+	private const ID = '(?P<id>\d+)';
+
+	/** Jobs finished this long ago still show on the queue screens. */
+	private const FINISHED_WINDOW = DAY_IN_SECONDS;
+
+	/**
+	 * Registers routes.
+	 */
+	public function register_routes(): void {
+		$ns     = SettingsController::NAMESPACE;
+		$leases = array(
+			'leases' => array(
+				'description' => 'Item ID => lease token, as an object or a JSON string (sendBeacon).',
+				'required'    => true,
+			),
+		);
+		register_rest_route(
+			$ns,
+			'/queue',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_queue' ),
+				'permission_callback' => array( $this, 'can_list' ),
+				'args'                => array(
+					'scope'    => array(
+						'type'    => 'string',
+						'enum'    => array( 'mine', 'all' ),
+						'default' => 'mine',
+					),
+					'finished' => array(
+						'type'    => 'boolean',
+						'default' => false,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/queue/claim',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'claim' ),
+				'permission_callback' => array( $this, 'can_run' ),
+				'args'                => array(
+					'count' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => 8,
+						'default' => 1,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/queue/heartbeat',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'heartbeat' ),
+				'permission_callback' => array( $this, 'can_run' ),
+				'args'                => $leases,
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/queue/release',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'release' ),
+				'permission_callback' => array( $this, 'can_run' ),
+				'args'                => $leases,
+			)
+		);
+		foreach ( array( 'pause', 'resume', 'release' ) as $action ) {
+			register_rest_route(
+				$ns,
+				'/jobs/' . self::ID . '/' . $action,
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'job_action' ),
+					'permission_callback' => array( $this, 'can_change_job' ),
+				)
+			);
+		}
+		register_rest_route(
+			$ns,
+			'/jobs/' . self::ID . '/takeover',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'job_action' ),
+				'permission_callback' => array( $this, 'can_take_over' ),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/items/' . self::ID . '/claim',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'claim_item' ),
+				'permission_callback' => array( $this, 'can_claim_item' ),
+			)
+		);
+	}
+
+	/**
+	 * Permission: run a queue (optimize anything at all).
+	 */
+	public function can_run(): bool {
+		return current_user_can( Capabilities::OPTIMIZE );
+	}
+
+	/**
+	 * Permission: list jobs; everyone's only for managers.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function can_list( WP_REST_Request $request ): bool {
+		return 'all' === $request['scope'] ? current_user_can( Capabilities::MANAGE ) : $this->can_run();
+	}
+
+	/**
+	 * Permission: pause, resume or release a job (its owner or a manager).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function can_change_job( WP_REST_Request $request ): bool {
+		$job = JobRepository::job( (int) $request['id'] );
+		return $job && $this->can_run() && JobService::may_run( $job );
+	}
+
+	/**
+	 * Permission: take over a job.
+	 */
+	public function can_take_over(): bool {
+		return current_user_can( Capabilities::MANAGE );
+	}
+
+	/**
+	 * Permission: lease one item of a job the user may run.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function can_claim_item( WP_REST_Request $request ): bool {
+		$item = JobRepository::item( (int) $request['id'] );
+		return $item && current_user_can( Capabilities::OPTIMIZE, $item['attachment_id'] );
+	}
+
+	/**
+	 * GET /queue: jobs for the widget and the Queue page.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function get_queue( WP_REST_Request $request ): WP_REST_Response {
+		$owner = 'all' === $request['scope'] ? null : get_current_user_id();
+		$jobs  = JobRepository::list_jobs( $owner, JobRepository::JOB_ACTIVE );
+		$data  = array(
+			'active'    => array_map( array( self::class, 'job_summary' ), $jobs ),
+			'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
+		);
+		if ( $request['finished'] ) {
+			$data['finished'] = array_map(
+				array( self::class, 'job_summary' ),
+				JobRepository::list_jobs( $owner, array( 'done', 'cancelled' ), JobRepository::now( -self::FINISHED_WINDOW ), 50 )
+			);
+		}
+		return new WP_REST_Response( $data );
+	}
+
+	/**
+	 * POST /queue/claim.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function claim( WP_REST_Request $request ): WP_REST_Response {
+		return new WP_REST_Response( JobService::claim( (int) $request['count'] ) );
+	}
+
+	/**
+	 * POST /queue/heartbeat: renews leases and reports the ones lost.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function heartbeat( WP_REST_Request $request ): WP_REST_Response {
+		return new WP_REST_Response(
+			array(
+				'lost'      => JobRepository::renew( self::leases( $request ), JobService::lease_seconds() ),
+				'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
+			)
+		);
+	}
+
+	/**
+	 * POST /queue/release: gives leased items back, e.g. when a page closes.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function release( WP_REST_Request $request ): WP_REST_Response {
+		JobRepository::release( self::leases( $request ) );
+		return new WP_REST_Response( null, 204 );
+	}
+
+	/**
+	 * POST /jobs/{id}/(pause|resume|release|takeover).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function job_action( WP_REST_Request $request ) {
+		$id      = (int) $request['id'];
+		$action  = substr( (string) strrchr( $request->get_route(), '/' ), 1 );
+		$methods = array(
+			'pause'    => 'pause',
+			'resume'   => 'resume',
+			'release'  => 'release_held',
+			'takeover' => 'take_over',
+		);
+		$error   = JobService::{$methods[ $action ]}( $id );
+		if ( $error ) {
+			return $error;
+		}
+		$job = JobRepository::job_with_counts( $id );
+		return new WP_REST_Response( $job ? self::job_summary( $job ) : null );
+	}
+
+	/**
+	 * POST /items/{id}/claim: leases one item (a held job's preview).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function claim_item( WP_REST_Request $request ) {
+		$lease = JobService::claim_item( (array) JobRepository::item( (int) $request['id'] ) );
+		return is_wp_error( $lease ) ? $lease : new WP_REST_Response( $lease );
+	}
+
+	/**
+	 * A job as the queue screens show it.
+	 *
+	 * @param array<string, mixed> $job Row from JobRepository::list_jobs().
+	 * @return array<string, mixed>
+	 */
+	public static function job_summary( array $job ): array {
+		$counts  = $job['counts'];
+		$total   = array_sum( array_intersect_key( $counts, array_flip( array_merge( array( 'queued' ), JobRepository::ITEM_FINAL ) ) ) );
+		$owner   = $job['owner_id'] ? get_userdata( $job['owner_id'] ) : false;
+		$from    = $job['taken_over_from'] ? get_userdata( $job['taken_over_from'] ) : false;
+		$manager = current_user_can( Capabilities::MANAGE );
+		$mine    = get_current_user_id() === $job['owner_id'];
+		$active  = in_array( $job['status'], JobRepository::JOB_ACTIVE, true );
+		$post    = $job['attachment_id'] ? get_post( $job['attachment_id'] ) : null;
+		return array(
+			'id'            => $job['id'],
+			'type'          => $job['type'],
+			'status'        => $job['status'],
+			'priority'      => $job['priority'],
+			'attachmentId'  => $job['attachment_id'],
+			'title'         => $post ? get_the_title( $post ) : '',
+			'editLink'      => $post ? (string) get_edit_post_link( $post->ID, 'raw' ) : '',
+			'thumb'         => $post ? (string) wp_get_attachment_image_url( $post->ID, 'thumbnail' ) : '',
+			'ownerId'       => $job['owner_id'],
+			'ownerName'     => $owner ? $owner->display_name : '',
+			'takenOverFrom' => $from ? $from->display_name : '',
+			'mine'          => $mine,
+			'counts'        => array(
+				'total'     => $total,
+				'queued'    => (int) ( $counts['queued'] ?? 0 ),
+				'leased'    => (int) ( $counts['leased'] ?? 0 ),
+				'done'      => (int) ( $counts['done'] ?? 0 ),
+				'skipped'   => (int) ( $counts['skipped'] ?? 0 ),
+				'failed'    => (int) ( $counts['failed'] ?? 0 ),
+				'cancelled' => (int) ( $counts['cancelled'] ?? 0 ),
+			),
+			'createdAt'     => mysql_to_rfc3339( (string) $job['created_at'] ),
+			'updatedAt'     => mysql_to_rfc3339( (string) $job['updated_at'] ),
+			'can'           => array(
+				'pause'    => $active && in_array( $job['status'], JobRepository::JOB_CLAIMABLE, true ) && ( $mine || $manager ),
+				'resume'   => 'paused' === $job['status'] && ( $mine || $manager ),
+				'cancel'   => $active && ( $mine || $manager ),
+				'takeOver' => $active && $manager && ! $mine,
+			),
+		);
+	}
+
+	/**
+	 * Item ID => token from the `leases` parameter.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return array<int, string>
+	 */
+	private static function leases( WP_REST_Request $request ): array {
+		$leases = $request['leases'];
+		if ( is_string( $leases ) ) {
+			$leases = json_decode( $leases, true );
+		}
+		$clean = array();
+		foreach ( is_array( $leases ) ? $leases : array() as $id => $token ) {
+			if ( is_scalar( $token ) && (int) $id > 0 ) {
+				$clean[ (int) $id ] = (string) $token;
+			}
+		}
+		return array_slice( $clean, 0, 64, true );
+	}
+}

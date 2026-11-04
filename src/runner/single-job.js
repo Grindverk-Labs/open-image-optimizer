@@ -30,11 +30,14 @@ const statusOf = ( error ) => error?.status ?? error?.data?.status;
 export const restApi = {
 	/**
 	 * @param {number} itemId
+	 * @param {string} leaseToken
 	 * @return {Promise<ArrayBuffer>} Source bytes.
 	 */
-	async source( itemId ) {
+	async source( itemId, leaseToken ) {
 		const response = await apiFetch( {
-			path: `${ BASE }/items/${ itemId }/source`,
+			path: `${ BASE }/items/${ itemId }/source?leaseToken=${ encodeURIComponent(
+				leaseToken
+			) }`,
 			parse: false,
 		} ).catch( async ( error ) => {
 			// With parse: false, apiFetch rejects with the raw Response.
@@ -172,7 +175,9 @@ async function runItem(
 		} else {
 			let source;
 			try {
-				source = await withRetry( () => api.source( item.id ) );
+				source = await withRetry( () =>
+					api.source( item.id, item.leaseToken )
+				);
 			} catch ( error ) {
 				// 404: the file or its backup is gone; record that and go on.
 				// 409: the item was closed elsewhere. Anything else (signed
@@ -281,7 +286,9 @@ export async function previewFirst( job, { worker, key, api = restApi } ) {
 	if ( ! item ) {
 		throw new Error( 'The main image file cannot be previewed.' );
 	}
-	const source = await withRetry( () => api.source( item.id ) );
+	const source = await withRetry( () =>
+		api.source( item.id, item.leaseToken )
+	);
 	// Keep a copy to show: the worker takes ownership of `source`.
 	const copy = source.slice( 0 );
 	const { report, file } = splitResult(

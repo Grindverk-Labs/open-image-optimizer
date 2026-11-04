@@ -110,7 +110,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 	 */
 	private function run_job( string $user, array $job ): void {
 		foreach ( $job['items'] as $item ) {
-			$source = $this->as( $user, 'GET', "/items/{$item['id']}/source" );
+			$source = $this->as( $user, 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 			$this->assertInstanceOf( FileResponse::class, $source );
 			$response = $this->as(
 				$user,
@@ -172,7 +172,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 
 		// Re-optimizing reads the backup, not the optimized file.
 		$job    = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
-		$source = $this->as( 'author', 'GET', "/items/{$job['items'][0]['id']}/source" );
+		$source = $this->as( 'author', 'GET', "/items/{$job['items'][0]['id']}/source", array( 'leaseToken' => $job['items'][0]['leaseToken'] ) );
 		$this->assertSame( BackupStore::path( $job['items'][0]['fileKey'] ), $source->path );
 		$this->assertSame( 'no-store', $source->get_headers()['Cache-Control'] );
 		$this->assertSame( 'image/jpeg', $source->get_headers()['Content-Type'] );
@@ -207,7 +207,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'items', $status['activeJob'], 'No lease tokens for other users.' );
 
 		$this->assertSame( 403, $this->as( 'editor', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
-		$this->assertSame( 403, $this->as( 'editor', 'GET', "/items/{$job['items'][0]['id']}/source" )->get_status() );
+		$this->assertSame( 403, $this->as( 'editor', 'GET', "/items/{$job['items'][0]['id']}/source", array( 'leaseToken' => $job['items'][0]['leaseToken'] ) )->get_status() );
 
 		$this->assertTrue( $this->as( 'administrator', 'GET', "/media/$id" )->get_data()['activeJob']['canCancel'] );
 		$this->assertSame( 200, $this->as( 'administrator', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
@@ -255,14 +255,14 @@ class MediaControllerTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'skipped', $skipped->get_data()['item']['status'] );
-		$this->assertSame( 409, $this->as( 'author', 'GET', "/items/{$item['id']}/source" )->get_status(), 'Finished items are closed.' );
+		$this->assertSame( 409, $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) )->get_status(), 'Finished items are closed.' );
 	}
 
 	public function test_source_bytes_are_streamed(): void {
 		$id   = $this->upload_as( 'author' );
 		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
 
-		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		ob_start();
 		$served = FileResponse::serve( false, $response );
 		$body   = (string) ob_get_clean();
@@ -303,7 +303,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$item = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0];
 		wp_delete_file( BackupStore::path( $item['fileKey'] ) );
 
-		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 404, $response->get_status() );
 		$this->assertSame( 'open_optimizer_backup_missing', $response->get_data()['code'] );
 	}
@@ -371,7 +371,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		// Backups disappear mid-job (e.g. removed outside the plugin).
 		delete_post_meta( $id, \OpenOptimizer\Media\State::BACKUPS_META );
 
-		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source" );
+		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 'open_optimizer_ineligible', $source->get_data()['code'] );
 		$this->assertSame( 'no-backup', $source->get_data()['data']['reason'] );
 
