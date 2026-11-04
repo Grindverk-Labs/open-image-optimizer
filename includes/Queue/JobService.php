@@ -27,6 +27,9 @@ defined( 'ABSPATH' ) || exit;
 final class JobService {
 
 	/** Failures that another attempt can't fix, so they aren't retried. */
+	/** A held job with no live lease is cancelled after this long unchanged. */
+	public const HELD_SECONDS = 15 * MINUTE_IN_SECONDS;
+
 	private const FINAL_REASONS = array( 'missing', 'backup-missing', 'browser-unsupported', 'upload-too-large' );
 
 	/**
@@ -81,6 +84,7 @@ final class JobService {
 	 * @return array<string, mixed>|WP_Error Job with its items, or an error.
 	 */
 	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued' ) {
+		self::expire_held();
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
@@ -200,6 +204,7 @@ final class JobService {
 	 * @return array<string, mixed> { items: [...], jobs: { id: { type, options } }, claimable (queued items left, leased included), maxUploadBytes, leaseSeconds }.
 	 */
 	public static function claim( int $count ): array {
+		self::expire_held();
 		$rows  = JobRepository::claim( get_current_user_id(), current_user_can( Capabilities::MANAGE ), max( 1, min( 8, $count ) ), self::lease_seconds() );
 		$jobs  = array();
 		$items = array();
@@ -418,6 +423,17 @@ final class JobService {
 				return null;
 			}
 		);
+	}
+
+	/**
+	 * Cancels held (preview) jobs left behind by a closed or crashed tab, so
+	 * their images don't stay busy. A preview that's still open renews its
+	 * lease, which keeps its job.
+	 */
+	public static function expire_held(): void {
+		foreach ( JobRepository::abandoned_held( JobRepository::now( -self::HELD_SECONDS ) ) as $job_id ) {
+			self::cancel( $job_id );
+		}
 	}
 
 	/**

@@ -167,6 +167,29 @@ class QueueTest extends WP_UnitTestCase {
 		$this->assertNotContains( $items[0]['id'], array_column( JobService::claim( 8 )['items'], 'id' ), 'The preview item stays leased.' );
 	}
 
+	public function test_abandoned_held_jobs_are_cancelled_but_open_previews_kept(): void {
+		global $wpdb;
+		$job   = $this->job( $this->users['author'], 'manual', 'held' );
+		$items = JobRepository::items( $job );
+		$lease = JobService::claim_item( $items[0] );
+		$this->assertIsArray( $lease );
+		$age = static function () use ( $wpdb, $job ): void {
+			$wpdb->update( JobRepository::table( 'oo_jobs' ), array( 'updated_at' => JobRepository::now( -JobService::HELD_SECONDS - 60 ) ), array( 'id' => $job ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ages the job.
+		};
+
+		// Old, but the compare view keeps renewing its lease.
+		$age();
+		JobService::expire_held();
+		$this->assertSame( 'held', JobRepository::job( $job )['status'] );
+
+		// The tab went away: the lease ran out.
+		JobRepository::update_item( $items[0]['id'], array( 'lease_expires' => JobRepository::now( -1 ) ) );
+		$age();
+		JobService::claim( 1 );
+		$this->assertSame( 'cancelled', JobRepository::job( $job )['status'] );
+		$this->assertNull( JobRepository::active_job_for( (int) $items[0]['attachment_id'] ), 'The image is free again.' );
+	}
+
 	public function test_take_over_moves_the_job_and_revokes_live_leases(): void {
 		$job    = $this->job( $this->users['author'] );
 		$leased = JobService::claim( 2 )['items'];

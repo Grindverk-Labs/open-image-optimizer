@@ -103,6 +103,26 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	expect( log.outcome ).toBe( 'cancelled' );
 } );
 
+test( 'leaving the page during a preview cancels its held job', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await openPreview( page, id );
+	const job = () =>
+		wpJson(
+			`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::job( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } )['id'] ?? 0 ) );`
+		);
+	expect( job()?.status ).toBe( 'held' );
+
+	page.on( 'dialog', ( dialog ) => dialog.accept() );
+	await page.goto( '/wp-admin/' );
+	await expect.poll( () => job(), { timeout: 10000 } ).toBeNull();
+	const last = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::job( OpenOptimizer\\Media\\State::get( ${ id } )['last_job_id'] )['status'] ?? null );`
+	);
+	expect( last ).toBe( 'cancelled' );
+} );
+
 test( 'replace from the preview reuses the previewed file', async ( {
 	page,
 	request,

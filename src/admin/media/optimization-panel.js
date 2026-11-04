@@ -108,6 +108,23 @@ export default function OptimizationPanel( {
 		};
 	}, [ attachmentId, refresh ] );
 
+	// Keep the previewed file's lease while the compare view is open, so the
+	// server doesn't treat the held job as abandoned.
+	const previewItem = preview?.item;
+	useEffect( () => {
+		if ( ! previewItem ) {
+			return undefined;
+		}
+		const timer = window.setInterval(
+			() =>
+				restApi
+					.heartbeat( { [ previewItem.id ]: previewItem.leaseToken } )
+					.catch( () => {} ),
+			30000
+		);
+		return () => window.clearInterval( timer );
+	}, [ previewItem ] );
+
 	// Poll while a job is active, in case its runner is in another browser.
 	const activeId = status?.activeJob?.id;
 	useEffect( () => {
@@ -188,7 +205,7 @@ export default function OptimizationPanel( {
 	const startPreview = () =>
 		perform( 'preview', async () => {
 			const job = await createJob( true );
-			setPreviewOpen( attachmentId, true );
+			setPreviewOpen( attachmentId, job.id );
 			const main = job.items.find(
 				( i ) => i.fileKey === status.files[ 0 ].key
 			);

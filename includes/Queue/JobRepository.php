@@ -393,6 +393,29 @@ final class JobRepository {
 	}
 
 	/**
+	 * Held (preview) jobs nobody is previewing any more: unchanged since
+	 * `$before`, with no live lease.
+	 *
+	 * @param string $before UTC time.
+	 * @return int[] Job IDs.
+	 */
+	public static function abandoned_held( string $before ): array {
+		global $wpdb;
+		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'oo_job_items' );
+		return array_map(
+			'intval',
+			$wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT j.id FROM {$jobs} j WHERE j.status = 'held' AND j.updated_at < %s AND NOT EXISTS ( SELECT 1 FROM {$items} i WHERE i.job_id = j.id AND i.status = 'queued' AND i.lease_token <> '' AND i.lease_expires >= %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					$before,
+					self::now()
+				)
+			)
+		);
+	}
+
+	/**
 	 * Queued items a user's runner could claim now (own jobs, plus unowned
 	 * ones for managers).
 	 *

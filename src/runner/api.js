@@ -132,24 +132,53 @@ export const restApi = {
 };
 
 /**
- * Gives leases back while the page unloads. sendBeacon can't send headers,
+ * Posts form fields while the page unloads. sendBeacon can't send headers,
  * so the REST nonce goes in the form data.
  *
- * @param {Object<number, string>} leases          Item ID → lease token.
+ * @param {string}                 path            Route under open-optimizer/v1.
+ * @param {Object<string, string>} fields          Form fields.
  * @param {Object}                 config
  * @param {string}                 config.restRoot REST API root URL.
  * @param {string}                 config.nonce    wp_rest nonce.
  * @return {boolean} Whether the browser queued the request.
  */
-export function releaseOnUnload( leases, { restRoot, nonce } ) {
-	if ( ! Object.keys( leases ).length || ! navigator.sendBeacon ) {
+function beacon( path, fields, { restRoot, nonce } ) {
+	if ( ! navigator.sendBeacon ) {
 		return false;
 	}
 	const body = new FormData();
 	body.append( '_wpnonce', apiFetch.nonceMiddleware?.nonce || nonce );
-	body.append( 'leases', JSON.stringify( leases ) );
+	for ( const [ name, value ] of Object.entries( fields ) ) {
+		body.append( name, value );
+	}
 	return navigator.sendBeacon(
-		`${ restRoot.replace( /\/$/, '' ) }${ BASE }/queue/release`,
+		`${ restRoot.replace( /\/$/, '' ) }${ BASE }${ path }`,
 		body
 	);
+}
+
+/**
+ * Gives leases back while the page unloads.
+ *
+ * @param {Object<number, string>} leases Item ID → lease token.
+ * @param {Object}                 config { restRoot, nonce }.
+ * @return {boolean} Whether the browser queued the request.
+ */
+export function releaseOnUnload( leases, config ) {
+	return (
+		Object.keys( leases ).length > 0 &&
+		beacon( '/queue/release', { leases: JSON.stringify( leases ) }, config )
+	);
+}
+
+/**
+ * Cancels jobs while the page unloads (previews left open).
+ *
+ * @param {number[]} jobIds
+ * @param {Object}   config { restRoot, nonce }.
+ */
+export function cancelOnUnload( jobIds, config ) {
+	for ( const id of jobIds ) {
+		beacon( `/jobs/${ id }/cancel`, {}, config );
+	}
 }

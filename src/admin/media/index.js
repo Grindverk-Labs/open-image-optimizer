@@ -6,7 +6,8 @@
 import { createRoot } from '@wordpress/element';
 
 import OptimizationPanel from './optimization-panel';
-import { isPreviewing } from './runs';
+import { cancelOnUnload } from '../../runner/api';
+import { isPreviewing, previewJobs } from './runs';
 import './panel.scss';
 
 const roots = new Map();
@@ -67,5 +68,12 @@ window.addEventListener( 'beforeunload', ( event ) => {
 	if ( isPreviewing() ) {
 		event.preventDefault();
 		event.returnValue = '';
+	}
+} );
+// Left anyway: cancel the held jobs, so the images aren't left busy.
+window.addEventListener( 'pagehide', () => {
+	const runner = window.openOptimizerRunner;
+	if ( isPreviewing() && runner?.restRoot ) {
+		cancelOnUnload( previewJobs(), runner );
 	}
 } );

@@ -176,6 +176,7 @@ final class QueueController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function get_queue( WP_REST_Request $request ): WP_REST_Response {
+		JobService::expire_held();
 		$owner = 'all' === $request['scope'] ? null : get_current_user_id();
 		$jobs  = JobRepository::list_jobs( $owner, JobRepository::JOB_ACTIVE );
 		$data  = array(
