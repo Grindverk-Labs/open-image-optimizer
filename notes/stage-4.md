@@ -184,3 +184,38 @@ All approved 2026-11-04 (Q6: keep the `localStorage` fallback for http admin pag
 - **Stage 6:** the logs UI and retention.
 - **Stage 8:** processing for uploads whose owner never opens wp-admin (they wait in the queue until then, or until
   a manager takes them over).
+
+## Outcome (completed 2026-11-04)
+
+All eight steps are done, one commit each on `feat/stage-4`. Differences from the plan above:
+
+- **Runner before setup:** the runner loads for users who may optimize even before setup is confirmed, because
+  manual Optimize needs it. Automatic upload jobs still wait for setup (`UploadHook`).
+- **Lease tokens:** one random token per claim, shared by the items leased together; `lease_token` doubles as the
+  claim ID, so no `claim_id` column. A result is accepted while its token still matches, even after the lease
+  time ran out; a reclaim or takeover rotates or clears the token, which is the real guard.
+- **Schema 3:** `oo_jobs.attachment_id` and `taken_over_from`, `oo_job_items.width`/`height`, and
+  `oo_log.taken_over_from` (the log keeps both users after a takeover).
+- **Steps 1 to 5 kept the stage 3 page runner working** by leasing a whole job to its owner when the panel loaded
+  it (`JobRepository::lease_all()`); step 6 removed it with the page runner (`single-job.js`). The shared per-item
+  logic is `src/runner/item.js`; the preview is `src/runner/preview.js`.
+- **Claim response** also carries `claimable` (queued items left), so the widget's count stays current without
+  waiting for a heartbeat.
+- **Widget panel:** the admin bar resets every descendant's styles (`#wpadminbar *`), so the panel is a disclosure
+  rendered in a portal on `<body>` instead of a `Popover` inside the bar. Escape and outside clicks close it.
+- **Takeover:** a 403 `open_optimizer_not_owner` on the old owner's next call is treated like a 409, so its runner
+  drops the item quietly.
+- **Media panel:** `GET /media/{id}` returns the active job's summary (status, counts, `can`) and `lastRun` (each
+  file's outcome in the last finished job), so per-file results survive a reload. While a job is active the panel
+  refreshes on runner events and every 4 seconds (the runner may be in another browser). The summary now updates
+  per file, so the e2e `optimize()` helper waits for the Cancel button to go away.
+- **Deleted media:** queued items become `skipped: deleted` without `open_optimizer_item_skipped` (the attachment is
+  being deleted); the job finishes and is logged.
+- **Controller:** on a plateau (less than 10% gain, less than 25% loss) the worker count stays; it doesn't step back.
+- **Tests:** PHPUnit's plugin tables are temporary, so a second `wpdb` connection can't see them; concurrent claims
+  are covered by the conditional UPDATE plus sequential claim, renew and takeover tests rather than two
+  connections. The stage 3 manual-optimize e2e specs run with automatic optimization off (`settingsDuringAll`).
+  `authCookies()` in `tests/e2e/wp.mjs` signs in any user (the takeover test uses an author).
+
+Test counts: PHPUnit 118 (single site: 1 multisite-only skip), Vitest 128 (+8 opt-in), Playwright 50 (+6 opt-in);
+`OO_SAMPLE_IMAGES` compare suite 4 passed.

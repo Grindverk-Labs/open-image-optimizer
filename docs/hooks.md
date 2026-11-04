@@ -10,6 +10,8 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_capability_map` | `array $map` | Plugin capability → native capability (`manage`, `optimize`, `view_all_logs`). |
 | `open_optimizer_supported_mime_types` | `string[] $types` | MIME types to optimize. Only `image/jpeg`, `image/png` and `image/webp` are honored. |
 | `open_optimizer_backup_dir` | `string $dir` | Absolute backup directory, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_BACKUP_DIR` constant does the same (one subfolder per site on multisite). |
+| `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
+| `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
 | `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting backups). Default 10; the waiting request gets a 409 when it runs out. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 
@@ -17,10 +19,13 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 
 | Action | Arguments | When |
 |---|---|---|
-| `open_optimizer_job_created` | `int $job_id` | A job was created. |
+| `open_optimizer_job_created` | `int $job_id` | A job was created (manual, preview or automatic upload). |
+| `open_optimizer_job_paused` | `int $job_id` | A job was paused. Files already being optimized still finish. |
+| `open_optimizer_job_resumed` | `int $job_id` | A paused job was resumed. |
+| `open_optimizer_job_taken_over` | `int $job_id, int $from_user, int $to_user` | A manager took over another user's job (`$from_user` is 0 for an unowned job). |
 | `open_optimizer_file_replaced` | `int $attachment_id, array $file, array $result` | One file was replaced in place. |
 | `open_optimizer_item_optimized` | `int $attachment_id, string $file_key, array $result` | An item finished and its file was replaced. |
-| `open_optimizer_item_skipped` | same | An item finished without a replacement (e.g. `not-smaller`, `stale`). |
+| `open_optimizer_item_skipped` | same | An item finished without a replacement (e.g. `not-smaller`, `stale`). Items of a deleted image are skipped as `deleted` without this action. |
 | `open_optimizer_item_failed` | same | An item failed after its retry. |
 | `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
 | `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored`, `failed` and `skipped` file keys. |
