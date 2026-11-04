@@ -527,6 +527,51 @@ describe( 'queue runner', () => {
 		expect( server.result ).not.toHaveBeenCalled();
 	} );
 
+	it( 'advances a bulk run when it runs low on work', async () => {
+		const server = fakeServer( [] );
+		let waiting = 2;
+		const claim = server.claim.getMockImplementation();
+		server.claim.mockImplementation( async ( count ) => ( {
+			...( await claim( count ) ),
+			claimable: server.queue.filter( ( i ) => i.status === 'queued' )
+				.length,
+			bulkWaiting: waiting,
+		} ) );
+		server.bulkAdvance = vi.fn( async () => {
+			// The server makes jobs of the next images.
+			for ( ; waiting > 0; waiting-- ) {
+				server.queue.push( {
+					id: 10 + waiting,
+					jobId: 7,
+					attachmentId: 1,
+					fileKey: `b${ waiting }.jpg`,
+					width: 100,
+					height: 100,
+					status: 'queued',
+					token: '',
+				} );
+			}
+			return { prepared: 2, waiting: 0 };
+		} );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		expect( server.bulkAdvance ).toHaveBeenCalledTimes( 1 );
+		expect( runner.getState().inFlight ).toHaveLength( 1 );
+		for ( let i = 0; i < 2; i++ ) {
+			workers.finishAll();
+			await settle();
+		}
+		expect( runner.getState().optimized ).toBe( 2 );
+		expect( server.bulkAdvance ).toHaveBeenCalledTimes( 1 ); // Nothing left waiting.
+	} );
+
 	it( 'records items as unsupported without starting workers', async () => {
 		const server = fakeServer( items( 2 ) );
 		const workers = manualWorkers();

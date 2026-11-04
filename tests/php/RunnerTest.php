@@ -70,9 +70,10 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( admin_url( 'upload.php?page=' . QueuePage::PAGE ), $config['queueUrl'] );
 		$this->assertSame(
 			array(
-				'claimable' => 0,
-				'active'    => 0,
-				'paused'    => 0,
+				'claimable'   => 0,
+				'active'      => 0,
+				'paused'      => 0,
+				'bulkWaiting' => 0,
 			),
 			$config['initial']
 		);
@@ -105,9 +106,10 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( 0, Runner::summary( $author )['paused'] );
 		$this->assertSame(
 			array(
-				'claimable' => 0, // Paused.
-				'active'    => 1,
-				'paused'    => 1,
+				'claimable'   => 0, // Paused.
+				'active'      => 1,
+				'paused'      => 1,
+				'bulkWaiting' => 0,
 			),
 			Runner::summary( $admin ),
 			'An administrator\'s runner works on unowned jobs.'

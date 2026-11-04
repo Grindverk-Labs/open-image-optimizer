@@ -47,6 +47,8 @@ export function createQueueRunner( {
 	let maxUploadBytes = 0;
 	let stopped = true;
 	let claiming = false;
+	let advancing = false;
+	let bulkWaiting = 0; // Images of the user's bulk run not yet made into jobs.
 	let heartbeat = null;
 	let retryTimer = null;
 	let backoffUntil = 0;
@@ -153,6 +155,11 @@ export function createQueueRunner( {
 		buffer.push( ...claim.items );
 		startBuffered();
 		const claimable = claim.claimable ?? state.claimable;
+		bulkWaiting = claim.bulkWaiting ?? 0;
+		// Keep a few bulk images lined up ahead of the workers.
+		if ( bulkWaiting > 0 && claimable < 2 * control.concurrency ) {
+			advance();
+		}
 		if ( ! active.size && ! buffer.length ) {
 			set( { status: 'idle', claimable, error: null } );
 			return;
@@ -160,6 +167,27 @@ export function createQueueRunner( {
 		set( { status: 'working', claimable, error: null } );
 		if ( claim.items.length === room ) {
 			pump(); // There may be more.
+		}
+	}
+
+	/** Asks the server to make jobs of the next bulk images, then claims them. */
+	async function advance() {
+		if ( advancing || stopped ) {
+			return;
+		}
+		advancing = true;
+		let result;
+		try {
+			result = await api.bulkAdvance();
+		} catch ( error ) {
+			advancing = false;
+			failed( error );
+			return;
+		}
+		advancing = false;
+		bulkWaiting = result.waiting;
+		if ( result.prepared > 0 ) {
+			pump();
 		}
 	}
 

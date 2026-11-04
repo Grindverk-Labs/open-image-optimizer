@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Admin;
 
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
 use WP_Admin_Bar;
@@ -81,15 +82,17 @@ final class Runner {
 	 * own, plus unowned ones for managers).
 	 *
 	 * @param int $user_id User ID.
-	 * @return array{claimable: int, active: int, paused: int}
+	 * @return array{claimable: int, active: int, paused: int, bulkWaiting: int}
 	 */
 	public static function summary( int $user_id ): array {
 		$manager = user_can( $user_id, Capabilities::MANAGE );
 		$counts  = JobRepository::active_counts( $user_id, $manager );
 		return array(
-			'claimable' => JobRepository::claimable_count( $user_id, $manager ),
-			'active'    => array_sum( $counts ),
-			'paused'    => $counts['paused'] ?? 0,
+			'claimable'   => JobRepository::claimable_count( $user_id, $manager ),
+			'active'      => array_sum( $counts ),
+			'paused'      => $counts['paused'] ?? 0,
+			// Bulk images not yet jobs: the runner advances the run.
+			'bulkWaiting' => BulkService::waiting_for( $user_id ),
 		);
 	}
 

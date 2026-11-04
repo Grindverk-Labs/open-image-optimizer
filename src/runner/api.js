@@ -94,6 +94,18 @@ export const restApi = {
 	},
 
 	/**
+	 * Turns the next images of the user's bulk run into jobs.
+	 *
+	 * @return {Promise<{ prepared: number, waiting: number }>} Images prepared and still waiting.
+	 */
+	bulkAdvance() {
+		return apiFetch( {
+			path: `${ BASE }/bulk/advance`,
+			method: 'POST',
+		} );
+	},
+
+	/**
 	 * Leases one item (a held job's preview).
 	 *
 	 * @param {number} itemId
