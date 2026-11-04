@@ -1,0 +1,153 @@
+<?php
+/**
+ * Automatic optimization of new uploads.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Queue;
+
+use OpenOptimizer\Capabilities;
+use OpenOptimizer\Settings\Settings;
+use WP_REST_Request;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Queues a priority-1 job for each new supported upload once WordPress has
+ * made its sizes (notes/upload-baseline.md):
+ *
+ * - Server pipeline (classic uploader, REST, WP-CLI, apps): at
+ *   `wp_generate_attachment_metadata` with context `create`.
+ * - Block editor with client-side processing: the upload request sets
+ *   `generate_sub_sizes=false` and has no sizes yet, so wait; the sizes are
+ *   sideloaded, then `/finalize` runs the filter with context `update`.
+ *
+ * The filter runs before the metadata is saved, so the job is built from
+ * the metadata it passes.
+ */
+final class UploadHook {
+
+	/**
+	 * The REST request being dispatched, if any.
+	 *
+	 * @var WP_REST_Request|null
+	 */
+	private static ?WP_REST_Request $request = null;
+
+	/**
+	 * Hooks the upload filter and tracks the current REST request.
+	 */
+	public static function register(): void {
+		add_filter( 'wp_generate_attachment_metadata', array( self::class, 'on_metadata' ), 1000, 3 );
+		add_filter( 'rest_pre_dispatch', array( self::class, 'remember_request' ), 10, 3 );
+		add_filter( 'rest_post_dispatch', array( self::class, 'forget_request' ) );
+	}
+
+	/**
+	 * Remembers the REST request (rest_pre_dispatch).
+	 *
+	 * @param mixed $result  Short-circuit value, passed through.
+	 * @param mixed $server  REST server.
+	 * @param mixed $request Request.
+	 * @return mixed
+	 */
+	public static function remember_request( $result, $server, $request ) {
+		if ( $request instanceof WP_REST_Request ) {
+			self::$request = $request;
+		}
+		return $result;
+	}
+
+	/**
+	 * Forgets the REST request (rest_post_dispatch).
+	 *
+	 * @param mixed $response Response, passed through.
+	 * @return mixed
+	 */
+	public static function forget_request( $response ) {
+		self::$request = null;
+		return $response;
+	}
+
+	/**
+	 * Filter callback for wp_generate_attachment_metadata.
+	 *
+	 * @param mixed  $metadata      Attachment metadata, passed through.
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $context       create or update.
+	 * @return mixed
+	 */
+	public static function on_metadata( $metadata, $attachment_id = 0, $context = 'create' ) {
+		if ( is_array( $metadata ) && self::should_enqueue( (string) $context ) ) {
+			self::enqueue( (int) $attachment_id, $metadata );
+		}
+		return $metadata;
+	}
+
+	/**
+	 * Whether this metadata pass is the end of an upload.
+	 *
+	 * @param string $context create or update.
+	 */
+	private static function should_enqueue( string $context ): bool {
+		$request = self::$request;
+		$route   = $request ? $request->get_route() : '';
+		if ( 'create' === $context ) {
+			// The block editor makes the sizes itself and finalizes later.
+			return ! ( $request && 'POST' === $request->get_method() && '/wp/v2/media' === $route && false === $request['generate_sub_sizes'] );
+		}
+		return 'update' === $context && 1 === preg_match( '#^/wp/v2/media/\d+/finalize$#', $route );
+	}
+
+	/**
+	 * Queues an upload job, if automatic optimization applies.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $metadata      The metadata about to be saved.
+	 */
+	public static function enqueue( int $attachment_id, array $metadata ): void {
+		$settings = Settings::get();
+		if ( ! $settings['automatic'] || ! Settings::is_setup_complete() ) {
+			return;
+		}
+
+		/**
+		 * Filters whether a new upload is queued for automatic optimization.
+		 *
+		 * @param bool $enqueue       Whether to queue it. Default true.
+		 * @param int  $attachment_id Attachment ID.
+		 */
+		if ( ! apply_filters( 'open_optimizer_enqueue_upload', true, $attachment_id ) ) {
+			return;
+		}
+
+		// FileSet reads the saved metadata, which doesn't have the new sizes yet.
+		$current = static function ( $data, $id ) use ( $attachment_id, $metadata ) {
+			return (int) $id === $attachment_id ? $metadata : $data;
+		};
+		add_filter( 'wp_get_attachment_metadata', $current, 1000, 2 );
+		try {
+			// Errors (busy, nothing eligible, unsupported) mean there's nothing to queue.
+			JobService::start( $attachment_id, self::owner( $attachment_id ), false, 'upload' );
+		} finally {
+			remove_filter( 'wp_get_attachment_metadata', $current, 1000 );
+		}
+	}
+
+	/**
+	 * Who owns an upload job: the uploader, else the attachment's author,
+	 * when they may optimize it; otherwise nobody (any manager's runner).
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private static function owner( int $attachment_id ): int {
+		$candidates = array( get_current_user_id(), (int) get_post_field( 'post_author', $attachment_id ) );
+		foreach ( $candidates as $user_id ) {
+			if ( $user_id && user_can( $user_id, Capabilities::OPTIMIZE, $attachment_id ) ) {
+				return $user_id;
+			}
+		}
+		return 0;
+	}
+}

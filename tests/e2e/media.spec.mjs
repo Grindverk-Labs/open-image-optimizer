@@ -11,6 +11,7 @@ import path from 'node:path';
 import {
 	attachmentUrl,
 	cleanUpAfterAll,
+	settingsDuringAll,
 	expectOptimized,
 	files,
 	optimize,
@@ -27,6 +28,8 @@ const EXPOSED_PLUGIN = path.join(
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
 cleanUpAfterAll( () => fs.rmSync( EXPOSED_PLUGIN, { force: true } ) );
+// These tests optimize by hand; automatic uploads are covered in queue.spec.
+settingsDuringAll( { automatic: false } );
 
 test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	page,

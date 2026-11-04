@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import {
 	cleanUpAfterAll,
+	settingsDuringAll,
 	expectOptimized,
 	files,
 	optimize,
@@ -25,6 +26,7 @@ const SAMPLES = process.env.OO_SAMPLE_IMAGES;
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
 cleanUpAfterAll();
+settingsDuringAll( { automatic: false } );
 
 /**
  * Opens the preview for an attachment in the list view.

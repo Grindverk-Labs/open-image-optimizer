@@ -192,6 +192,38 @@ export async function expectOptimized( request, before, after ) {
 }
 
 /**
+ * Overrides plugin settings for the spec file and restores them afterwards.
+ *
+ * @param {Object} overrides Settings to merge, e.g. { automatic: false }.
+ */
+export function settingsDuringAll( overrides ) {
+	let saved;
+	test.beforeAll( () => {
+		saved = wp(
+			'option',
+			'get',
+			'open_optimizer_settings',
+			'--format=json'
+		);
+		wp(
+			'eval',
+			`update_option( 'open_optimizer_settings', array_merge( (array) get_option( 'open_optimizer_settings' ), json_decode( '${ JSON.stringify(
+				overrides
+			) }', true ) ) );`
+		);
+	} );
+	test.afterAll( () => {
+		wp(
+			'option',
+			'update',
+			'open_optimizer_settings',
+			saved,
+			'--format=json'
+		);
+	} );
+}
+
+/**
  * Deletes the attachments and auto-drafts created after the suite started
  * (IDs above the starting maximum; earlier drafts are left alone),
  * even when a test failed.
