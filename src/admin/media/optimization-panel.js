@@ -25,6 +25,7 @@ import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import CompareModal from './compare-modal';
 import { fileText, summaryText } from './format';
+import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
 
 const BASE = '/open-optimizer/v1';
@@ -125,18 +126,15 @@ export default function OptimizationPanel( {
 		return () => window.clearInterval( timer );
 	}, [ previewItem ] );
 
-	// Poll while a job is active, in case its runner is in another browser.
+	// Follow an active job, in case its runner is in another browser. The
+	// page shares one queue poll between its panels.
 	const activeId = status?.activeJob?.id;
 	useEffect( () => {
 		if ( ! activeId ) {
 			return undefined;
 		}
 		watching.current = activeId;
-		const timer = window.setInterval(
-			() => refresh().catch( () => {} ),
-			4000
-		);
-		return () => window.clearInterval( timer );
+		return watchJob( activeId, () => refresh().catch( () => {} ) );
 	}, [ activeId, refresh ] );
 
 	// The watched job finished.
