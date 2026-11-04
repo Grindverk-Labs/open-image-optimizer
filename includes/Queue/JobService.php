@@ -197,7 +197,7 @@ final class JobService {
 	 * Leases up to `$count` items for the current user's runner.
 	 *
 	 * @param int $count Most items (1 to 8).
-	 * @return array<string, mixed> { items: [...], jobs: { id: { type, options } }, maxUploadBytes, leaseSeconds }.
+	 * @return array<string, mixed> { items: [...], jobs: { id: { type, options } }, claimable (queued items left, leased included), maxUploadBytes, leaseSeconds }.
 	 */
 	public static function claim( int $count ): array {
 		$rows  = JobRepository::claim( get_current_user_id(), current_user_can( Capabilities::MANAGE ), max( 1, min( 8, $count ) ), self::lease_seconds() );
@@ -218,6 +218,7 @@ final class JobService {
 		return array(
 			'items'          => $items,
 			'jobs'           => (object) $jobs,
+			'claimable'      => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
 			'maxUploadBytes' => (int) wp_max_upload_size(),
 			'leaseSeconds'   => self::lease_seconds(),
 		);

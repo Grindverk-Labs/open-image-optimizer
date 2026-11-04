@@ -150,11 +150,12 @@ export function createQueueRunner( {
 		maxUploadBytes = claim.maxUploadBytes;
 		buffer.push( ...claim.items );
 		startBuffered();
+		const claimable = claim.claimable ?? state.claimable;
 		if ( ! active.size && ! buffer.length ) {
-			set( { status: 'idle', claimable: 0, error: null } );
+			set( { status: 'idle', claimable, error: null } );
 			return;
 		}
-		set( { status: 'working', error: null } );
+		set( { status: 'working', claimable, error: null } );
 		if ( claim.items.length === room ) {
 			pump(); // There may be more.
 		}
