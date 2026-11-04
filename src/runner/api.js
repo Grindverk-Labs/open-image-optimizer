@@ -1,0 +1,155 @@
+/**
+ * REST calls the runners make (open-optimizer/v1).
+ */
+import apiFetch from '@wordpress/api-fetch';
+
+const BASE = '/open-optimizer/v1';
+
+/**
+ * REST calls used by the runner.
+ */
+export const restApi = {
+	/**
+	 * @param {number} itemId
+	 * @param {string} leaseToken
+	 * @return {Promise<ArrayBuffer>} Source bytes.
+	 */
+	async source( itemId, leaseToken ) {
+		const response = await apiFetch( {
+			path: `${ BASE }/items/${ itemId }/source?leaseToken=${ encodeURIComponent(
+				leaseToken
+			) }`,
+			parse: false,
+		} ).catch( async ( error ) => {
+			// With parse: false, apiFetch rejects with the raw Response.
+			const body = error?.json
+				? await error.json().catch( () => ( {} ) )
+				: error;
+			throw Object.assign(
+				new Error( body?.message || 'Could not read the file.' ),
+				{ code: body?.code, data: body?.data, status: error?.status }
+			);
+		} );
+		return response.arrayBuffer();
+	},
+
+	/**
+	 * @param {number}    itemId
+	 * @param {string}    leaseToken
+	 * @param {Object}    report     Worker result without its bytes.
+	 * @param {Blob|null} file       Optimized file.
+	 * @return {Promise<{ item: Object, jobStatus: string }>} Server outcome.
+	 */
+	result( itemId, leaseToken, report, file ) {
+		const body = new FormData();
+		body.append( 'leaseToken', leaseToken );
+		body.append( 'report', JSON.stringify( report ) );
+		if ( file ) {
+			body.append( 'file', file, 'optimized' );
+		}
+		return apiFetch( {
+			path: `${ BASE }/items/${ itemId }/result`,
+			method: 'POST',
+			body,
+		} );
+	},
+
+	/**
+	 * Leases up to `count` items of the user's queued jobs.
+	 *
+	 * @param {number} count
+	 * @return {Promise<{ items: Object[], jobs: Object, maxUploadBytes: number, leaseSeconds: number }>} Claim.
+	 */
+	claim( count ) {
+		return apiFetch( {
+			path: `${ BASE }/queue/claim`,
+			method: 'POST',
+			data: { count },
+		} );
+	},
+
+	/**
+	 * @param {Object<number, string>} leases Item ID → lease token.
+	 * @return {Promise<{ lost: number[], claimable: number }>} Lost leases and queue size.
+	 */
+	heartbeat( leases ) {
+		return apiFetch( {
+			path: `${ BASE }/queue/heartbeat`,
+			method: 'POST',
+			data: { leases },
+		} );
+	},
+
+	/**
+	 * @param {Object<number, string>} leases Item ID → lease token.
+	 * @return {Promise} Done.
+	 */
+	release( leases ) {
+		return apiFetch( {
+			path: `${ BASE }/queue/release`,
+			method: 'POST',
+			data: { leases },
+			parse: false,
+		} );
+	},
+
+	/**
+	 * Leases one item (a held job's preview).
+	 *
+	 * @param {number} itemId
+	 * @return {Promise<Object>} The lease.
+	 */
+	claimItem( itemId ) {
+		return apiFetch( {
+			path: `${ BASE }/items/${ itemId }/claim`,
+			method: 'POST',
+		} );
+	},
+
+	/**
+	 * @param {number}                                         jobId
+	 * @param {'pause'|'resume'|'release'|'takeover'|'cancel'} action
+	 * @return {Promise<Object>} The job's summary.
+	 */
+	jobAction( jobId, action ) {
+		return apiFetch( {
+			path: `${ BASE }/jobs/${ jobId }/${ action }`,
+			method: 'POST',
+		} );
+	},
+
+	/**
+	 * @param {{ scope?: string, finished?: boolean }} [query]
+	 * @return {Promise<{ active: Object[], finished?: Object[], claimable: number }>} Jobs.
+	 */
+	queue( { scope = 'mine', finished = false } = {} ) {
+		return apiFetch( {
+			path: `${ BASE }/queue?scope=${ scope }${
+				finished ? '&finished=1' : ''
+			}`,
+		} );
+	},
+};
+
+/**
+ * Gives leases back while the page unloads. sendBeacon can't send headers,
+ * so the REST nonce goes in the form data.
+ *
+ * @param {Object<number, string>} leases          Item ID → lease token.
+ * @param {Object}                 config
+ * @param {string}                 config.restRoot REST API root URL.
+ * @param {string}                 config.nonce    wp_rest nonce.
+ * @return {boolean} Whether the browser queued the request.
+ */
+export function releaseOnUnload( leases, { restRoot, nonce } ) {
+	if ( ! Object.keys( leases ).length || ! navigator.sendBeacon ) {
+		return false;
+	}
+	const body = new FormData();
+	body.append( '_wpnonce', apiFetch.nonceMiddleware?.nonce || nonce );
+	body.append( 'leases', JSON.stringify( leases ) );
+	return navigator.sendBeacon(
+		`${ restRoot.replace( /\/$/, '' ) }${ BASE }/queue/release`,
+		body
+	);
+}

@@ -1,0 +1,444 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+	DEFAULTS,
+	initialState,
+	maxWorkers,
+	step,
+} from '../../src/runner/controller';
+import { electLeader } from '../../src/runner/leader';
+import { createPool } from '../../src/runner/pool';
+import { createQueueRunner } from '../../src/runner/queue-runner';
+
+const supported = { supported: true, missing: [] };
+
+/**
+ * Lets pending promise callbacks run.
+ *
+ * @param {number} [rounds] Event-loop turns.
+ */
+const settle = async ( rounds = 20 ) => {
+	for ( let i = 0; i < rounds; i++ ) {
+		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+	}
+};
+
+/**
+ * A fake server holding queued items in priority order.
+ *
+ * @param {Object[]} items { id, jobId, width, height }.
+ */
+function fakeServer( items ) {
+	const queue = items.map( ( item ) => ( {
+		attachmentId: 1,
+		fileKey: `f${ item.id }.jpg`,
+		width: 1000,
+		height: 1000,
+		...item,
+		status: 'queued',
+		token: '',
+	} ) );
+	let next = 0;
+	const server = {
+		queue,
+		claims: [],
+		released: [],
+		lost: new Set(),
+		claim: vi.fn( async ( count ) => {
+			server.claims.push( count );
+			const free = queue
+				.filter( ( i ) => i.status === 'queued' && ! i.token )
+				.slice( 0, count );
+			for ( const item of free ) {
+				item.token = `t${ ++next }`;
+			}
+			return {
+				items: free.map( ( i ) => ( { ...i, leaseToken: i.token } ) ),
+				jobs: { 7: { id: 7, options: { quality: { jpeg: 70 } } } },
+				maxUploadBytes: 1e9,
+			};
+		} ),
+		source: vi.fn( async () => new Uint8Array( [ 1, 2, 3 ] ).buffer ),
+		result: vi.fn( async ( id, token, report ) => {
+			const item = queue.find( ( i ) => i.id === id );
+			if ( item.token !== token || server.lost.has( id ) ) {
+				throw { status: 409, code: 'open_optimizer_bad_lease' };
+			}
+			item.status =
+				report.outcome === 'optimized' ? 'done' : report.outcome;
+			return {
+				item: {
+					status: item.status,
+					reason: report.reason,
+					elapsed_ms: 10,
+					source_bytes: 100,
+					optimized_bytes: 60,
+				},
+				jobStatus: 'running',
+			};
+		} ),
+		heartbeat: vi.fn( async ( leases ) => ( {
+			lost: Object.keys( leases )
+				.map( Number )
+				.filter( ( id ) => server.lost.has( id ) ),
+			claimable: queue.filter( ( i ) => i.status === 'queued' ).length,
+		} ) ),
+		release: vi.fn( async ( leases ) => {
+			server.released.push( leases );
+			for ( const id of Object.keys( leases ).map( Number ) ) {
+				queue.find( ( i ) => i.id === id ).token = '';
+			}
+		} ),
+	};
+	return server;
+}
+
+/** Workers that finish when told to, so tests can see items in flight. */
+function manualWorkers() {
+	const pending = [];
+	const created = [];
+	return {
+		created,
+		pending,
+		createWorker: () => {
+			const worker = {
+				optimize: vi.fn(
+					() =>
+						new Promise( ( resolve ) =>
+							pending.push( () =>
+								resolve( {
+									outcome: 'optimized',
+									mime: 'image/jpeg',
+									output: new Uint8Array( [ 9 ] ).buffer,
+									elapsedMs: 10,
+								} )
+							)
+						)
+				),
+				terminate: vi.fn(),
+			};
+			created.push( worker );
+			return worker;
+		},
+		/** Finishes every running optimization. */
+		finishAll() {
+			pending.splice( 0 ).forEach( ( finish ) => finish() );
+		},
+	};
+}
+
+const fakeTimers = () => ( {
+	setTimeout: vi.fn( () => 1 ),
+	clearTimeout: vi.fn(),
+	setInterval: vi.fn( () => 2 ),
+	clearInterval: vi.fn(),
+} );
+
+describe( 'controller', () => {
+	const done = ( state, count, mpPerItem, msEach, from = 0 ) => {
+		let at = from;
+		for ( let i = 0; i < count; i++ ) {
+			at += msEach;
+			state = step( state, { type: 'done', megapixels: mpPerItem, at } );
+		}
+		return { state, at };
+	};
+
+	it( 'leaves one core for the page, between 1 and 4 workers', () => {
+		expect( maxWorkers( 1 ) ).toBe( 1 );
+		expect( maxWorkers( 4 ) ).toBe( 3 );
+		expect( maxWorkers( 16 ) ).toBe( 4 );
+		expect( maxWorkers( 0 ) ).toBe( 1 ); // Unknown core count.
+	} );
+
+	it( 'adds a worker while throughput keeps improving', () => {
+		let { state, at } = done( initialState( 4, 0 ), 4, 1, 1000 );
+		expect( state.concurrency ).toBe( 2 );
+		expect( state.rate ).toBeCloseTo( 1 );
+		// Twice as fast with two workers: climb again.
+		( { state, at } = done( state, 4, 1, 500, at ) );
+		expect( state.concurrency ).toBe( 3 );
+		// Only 5% better: stay.
+		( { state, at } = done( state, 4, 1, 476, at ) );
+		expect( state.concurrency ).toBe( 3 );
+		( { state } = done( state, 4, 1, 470, at ) );
+		expect( state.concurrency ).toBe( 3 );
+	} );
+
+	it( 'never goes past the ceiling', () => {
+		let state = initialState( 2, 0 );
+		let at = 0;
+		for ( let round = 1; round < 6; round++ ) {
+			( { state, at } = done( state, 4, 1, 1000 / round, at ) );
+		}
+		expect( state.concurrency ).toBe( 2 );
+	} );
+
+	it( 'drops a worker on a slowdown or an error, then holds', () => {
+		let { state, at } = done( initialState( 4, 0 ), 4, 1, 1000 );
+		( { state, at } = done( state, 4, 1, 500, at ) );
+		expect( state.concurrency ).toBe( 3 );
+		// Much slower (memory pressure): back off and hold.
+		( { state, at } = done( state, 4, 1, 1000, at ) );
+		expect( state.concurrency ).toBe( 2 );
+		expect( state.cooldown ).toBe( DEFAULTS.hold );
+		( { state, at } = done( state, DEFAULTS.hold, 1, 100, at ) );
+		expect( state.concurrency ).toBe( 2 );
+		expect( state.cooldown ).toBe( 0 );
+
+		state = step( state, { type: 'error', at } );
+		expect( state.concurrency ).toBe( 1 );
+		state = step( state, { type: 'error', at } );
+		expect( state.concurrency ).toBe( 1 );
+	} );
+
+	it( 'weighs items by megapixels, not count', () => {
+		const small = done( initialState( 4, 0 ), 4, 0.01, 100 ).state.rate;
+		const large = done( initialState( 4, 0 ), 4, 12, 4000 ).state.rate;
+		expect( large ).toBeGreaterThan( small );
+	} );
+} );
+
+describe( 'pool', () => {
+	it( 'keeps big images from decoding together', async () => {
+		const workers = manualWorkers();
+		const pool = createPool( {
+			createWorker: workers.createWorker,
+			pixelBudget: 30e6,
+		} );
+		expect( pool.canStart( 24e6, 3 ) ).toBe( true );
+		const first = pool.run( 24e6, ( w ) => w.optimize() );
+		expect( pool.canStart( 24e6, 3 ) ).toBe( false );
+		expect( pool.canStart( 1e6, 3 ) ).toBe( true );
+		expect( pool.canStart( 1e6, 1 ) ).toBe( false );
+		workers.finishAll();
+		await first;
+		expect( pool.canStart( 24e6, 3 ) ).toBe( true );
+		expect( pool.size ).toBe( 1 );
+		pool.trim( 0 );
+		expect( pool.size ).toBe( 0 );
+		expect( workers.created[ 0 ].terminate ).toHaveBeenCalled();
+	} );
+} );
+
+describe( 'leader election', () => {
+	it( 'uses Web Locks when available', async () => {
+		let granted;
+		const locks = {
+			request: vi.fn( ( name, callback ) => {
+				granted = callback();
+				return granted;
+			} ),
+		};
+		const onLead = vi.fn();
+		const handle = electLeader( 'oo-1-2', { onLead }, { locks } );
+		expect( handle.mode ).toBe( 'locks' );
+		expect( locks.request.mock.calls[ 0 ][ 0 ] ).toBe( 'oo-1-2' );
+		expect( onLead ).toHaveBeenCalledTimes( 1 );
+		handle.stop();
+		await expect( granted ).resolves.toBeUndefined();
+	} );
+
+	it( 'falls back to a localStorage lease on http', () => {
+		const data = new Map();
+		const storage = {
+			getItem: ( k ) => data.get( k ) ?? null,
+			setItem: ( k, v ) => data.set( k, v ),
+			removeItem: ( k ) => data.delete( k ),
+		};
+		let clock = 0;
+		const ticks = [];
+		const env = () => ( {
+			locks: null,
+			storage,
+			now: () => clock,
+			setInterval: ( fn ) => ticks.push( fn ),
+			clearInterval: () => {},
+		} );
+		const leadA = vi.fn();
+		const leadB = vi.fn();
+		const a = electLeader( 'oo', { onLead: leadA }, env() );
+		const b = electLeader( 'oo', { onLead: leadB }, env() );
+		expect( a.mode ).toBe( 'storage' );
+		// A claimed first; B sees a live lease and stands back. A leads
+		// once its claim survives a tick.
+		ticks.forEach( ( tick ) => tick() );
+		expect( leadA ).toHaveBeenCalledTimes( 1 );
+		expect( leadB ).not.toHaveBeenCalled();
+
+		// A's tab closes; B takes over once the lease is free.
+		a.stop();
+		clock += 2000;
+		ticks[ 1 ]();
+		expect( leadB ).not.toHaveBeenCalled();
+		ticks[ 1 ]();
+		expect( leadB ).toHaveBeenCalledTimes( 1 );
+
+		// A tab whose lease was taken (e.g. it was frozen) steps down.
+		const loseA = vi.fn();
+		const c = electLeader(
+			'oo',
+			{ onLead: vi.fn(), onLose: loseA },
+			env()
+		);
+		expect( c.mode ).toBe( 'storage' );
+		storage.setItem(
+			'oo',
+			JSON.stringify( { id: 'other', until: clock + 6000 } )
+		);
+		ticks[ 1 ]();
+		expect( loseA ).not.toHaveBeenCalled(); // C never led.
+		b.stop();
+	} );
+} );
+
+describe( 'queue runner', () => {
+	const items = ( count, extra = {} ) =>
+		Array.from( { length: count }, ( _, n ) => ( {
+			id: n + 1,
+			jobId: 7,
+			...extra,
+		} ) );
+
+	it( 'claims, optimizes and posts every item, then goes idle', async () => {
+		const server = fakeServer( items( 3 ) );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			maxWorkers: 4,
+			timers: fakeTimers(),
+		} );
+		const events = [];
+		runner.subscribe(
+			( state, event ) => event && events.push( event.type )
+		);
+		runner.start();
+		await settle();
+
+		expect( server.claims[ 0 ] ).toBe( 1 ); // Starts with one worker.
+		expect( runner.getState().inFlight ).toHaveLength( 1 );
+		expect( Object.keys( runner.leases() ) ).toEqual( [ '1' ] );
+
+		for ( let i = 0; i < 3; i++ ) {
+			workers.finishAll();
+			await settle();
+		}
+		const state = runner.getState();
+		expect( server.queue.map( ( i ) => i.status ) ).toEqual( [
+			'done',
+			'done',
+			'done',
+		] );
+		expect( state.status ).toBe( 'idle' );
+		expect( state.optimized ).toBe( 3 );
+		expect( state.bytesSaved ).toBe( 120 );
+		expect( state.avgEncodeMs ).toBe( 10 );
+		expect( events.filter( ( e ) => e === 'finished' ) ).toHaveLength( 3 );
+		expect( server.result.mock.calls[ 0 ][ 1 ] ).toBe( 't1' );
+	} );
+
+	it( 'gives leases back when stopped', async () => {
+		const server = fakeServer( items( 2 ) );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		runner.stop();
+		expect( server.released ).toEqual( [ { 1: 't1' } ] );
+		expect( workers.created[ 0 ].terminate ).toHaveBeenCalled();
+		expect( runner.getState().status ).toBe( 'stopped' );
+	} );
+
+	it( 'drops items whose lease the server took back', async () => {
+		const server = fakeServer( items( 1 ) );
+		const workers = manualWorkers();
+		const timers = fakeTimers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers,
+		} );
+		const closed = [];
+		runner.subscribe(
+			( state, event ) => event?.type === 'closed' && closed.push( event )
+		);
+		runner.start();
+		await settle();
+
+		server.lost.add( 1 ); // Taken over by an administrator.
+		await timers.setInterval.mock.calls[ 0 ][ 0 ](); // Heartbeat.
+		workers.finishAll();
+		await settle();
+		expect( closed ).toHaveLength( 1 );
+		expect( runner.getState().processed ).toBe( 0 );
+	} );
+
+	it( 'stops when signed out', async () => {
+		const server = fakeServer( items( 1 ) );
+		server.claim.mockRejectedValueOnce( {
+			status: 401,
+			message: 'Signed out',
+		} );
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: manualWorkers().createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		expect( runner.getState().status ).toBe( 'error' );
+		runner.wake();
+		await settle();
+		expect( server.claim ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'backs off after a server error and tries again later', async () => {
+		const server = fakeServer( items( 1 ) );
+		server.claim.mockRejectedValueOnce( { status: 503 } );
+		const timers = fakeTimers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: manualWorkers().createWorker,
+			support: supported,
+			timers,
+		} );
+		runner.start();
+		await settle();
+		expect( runner.getState().status ).toBe( 'waiting' );
+		expect( timers.setTimeout ).toHaveBeenCalled();
+		runner.wake(); // e.g. a new upload in this tab.
+		await settle();
+		expect( runner.getState().inFlight ).toHaveLength( 1 );
+	} );
+
+	it( 'records items as unsupported without starting workers', async () => {
+		const server = fakeServer( items( 2 ) );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: { supported: false, missing: [ 'WebAssembly SIMD' ] },
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		expect( workers.created ).toHaveLength( 0 );
+		expect( server.queue.map( ( i ) => i.status ) ).toEqual( [
+			'skipped',
+			'skipped',
+		] );
+		expect( server.result.mock.calls[ 0 ][ 2 ].reason ).toBe(
+			'browser-unsupported'
+		);
+		expect( runner.getState().unsupported ).toBe( true );
+	} );
+} );

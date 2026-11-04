@@ -1,0 +1,169 @@
+/**
+ * Processes one leased item: fetch the source, optimize it in a worker,
+ * post the result. Shared by the page runner (stage 3) and the queue runner.
+ */
+import { restApi } from './api';
+
+/** Room left in the upload limit for the other multipart fields. */
+const UPLOAD_OVERHEAD = 64 * 1024;
+
+/** Returned by runItem when the server closed the item (cancelled, taken over, lease lost). */
+export const CLOSED = Symbol( 'closed' );
+
+/**
+ * @param {Object} error Rejection from apiFetch or restApi.source.
+ * @return {number|undefined} HTTP status, if the server answered.
+ */
+export const statusOf = ( error ) => error?.status ?? error?.data?.status;
+
+/**
+ * Whether an error means the item is no longer ours: 409 (closed, lease
+ * revoked) or 403 because the job now belongs to someone else.
+ *
+ * @param {Object} error
+ * @return {boolean} Closed.
+ */
+const isClosed = ( error ) =>
+	statusOf( error ) === 409 ||
+	( statusOf( error ) === 403 && error?.code === 'open_optimizer_not_owner' );
+
+/**
+ * Splits a worker result into the report the server logs and the file.
+ *
+ * @param {Object} result Worker message.
+ * @return {{ report: Object, file: Blob|null }} Report and optimized bytes.
+ */
+export function splitResult( result ) {
+	const { output, type, id, ...report } = result;
+	const file =
+		report.outcome === 'optimized' && output
+			? new Blob( [ output ], { type: report.mime || '' } )
+			: null;
+	return { report, file };
+}
+
+/**
+ * Processes one item until the server records a final status.
+ *
+ * @param {Object} item
+ * @param {Object} options               Worker options.
+ * @param {Object} deps
+ * @param {Object} deps.worker           From createWorkerClient().
+ * @param {Object} [deps.api]            REST calls (restApi).
+ * @param {Object} deps.support          browserSupport() result.
+ * @param {Object} [deps.prepared]       { report, file } to post instead of optimizing.
+ * @param {number} [deps.maxUploadBytes] Largest file the server accepts.
+ * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
+ */
+export async function runItem(
+	item,
+	options,
+	{ worker, api = restApi, support, prepared, maxUploadBytes }
+) {
+	// The server re-queues a failed item once, so at most two rounds.
+	for ( let round = 0; ; round++ ) {
+		let report;
+		let file = null;
+		if ( prepared && round === 0 ) {
+			( { report, file } = prepared );
+		} else if ( ! support.supported ) {
+			report = {
+				outcome: 'skipped',
+				reason: 'browser-unsupported',
+				detail: support.missing.join( ', ' ),
+			};
+		} else {
+			let source;
+			try {
+				source = await withRetry( () =>
+					api.source( item.id, item.leaseToken )
+				);
+			} catch ( error ) {
+				// 404: the file or its backup is gone; record that and go on.
+				// 409: the item was closed elsewhere. Anything else (signed
+				// out, network down) stops the run, which stays resumable.
+				if ( isClosed( error ) ) {
+					return CLOSED;
+				}
+				if ( statusOf( error ) !== 404 ) {
+					throw error;
+				}
+				const reasons = {
+					open_optimizer_backup_missing: 'backup-missing',
+					// No longer allowed, e.g. backups deleted mid-job.
+					open_optimizer_ineligible: error.data?.reason,
+				};
+				report = {
+					outcome: 'failed',
+					reason: reasons[ error.code ] || 'missing',
+					detail: error.message,
+				};
+			}
+			if ( source ) {
+				try {
+					( { report, file } = splitResult(
+						await worker.optimize( source, options )
+					) );
+				} catch ( error ) {
+					report = {
+						outcome: 'failed',
+						reason: 'worker-error',
+						detail: String( error?.message || error ),
+					};
+				}
+			}
+		}
+		if (
+			file &&
+			maxUploadBytes &&
+			file.size > maxUploadBytes - UPLOAD_OVERHEAD
+		) {
+			// PHP would refuse it, or drop the whole request.
+			report = {
+				...report,
+				outcome: 'skipped',
+				reason: 'upload-too-large',
+			};
+			file = null;
+		}
+		let response;
+		try {
+			response = await api.result(
+				item.id,
+				item.leaseToken,
+				report,
+				file
+			);
+		} catch ( error ) {
+			if ( isClosed( error ) ) {
+				return CLOSED;
+			}
+			throw error;
+		}
+		if ( response.item.status !== 'queued' || round > 0 ) {
+			return {
+				...response.item,
+				fileKey: item.fileKey,
+				jobStatus: response.jobStatus,
+			};
+		}
+	}
+}
+
+/**
+ * Runs a request, retrying once on a network or server (5xx) error.
+ *
+ * @template T
+ * @param {() => Promise<T>} request
+ * @return {Promise<T>} Its result.
+ */
+export async function withRetry( request ) {
+	try {
+		return await request();
+	} catch ( error ) {
+		if ( statusOf( error ) < 500 ) {
+			throw error;
+		}
+		return request();
+	}
+}
