@@ -1,0 +1,198 @@
+#!/usr/bin/env bash
+#
+# Runs the project checks quietly: one line per check, and for a failing
+# check only the failure excerpt plus the path to its full log.
+#
+#   bin/check                 everything (the pre-commit set)
+#   bin/check php js          groups: php, js, e2e
+#   bin/check phpstan vitest  single checks (names below)
+#   bin/check --fail-fast     stop at the first failure
+#
+# Checks: phpunit phpunit-ms phpcs phpstan vitest eslint build playwright
+# Full logs go to .check-logs/<check>.log. OO_SAMPLE_IMAGES is passed through
+# to Vitest and Playwright. OO_CHECK_LINES caps each excerpt (default 60).
+
+set -u
+
+cd "$(dirname "$0")/.." || exit 2
+ROOT=$(pwd -L)
+REAL=$(pwd -P)
+LOGS="$ROOT/.check-logs"
+LINES=${OO_CHECK_LINES:-60}
+FAIL_FAST=0
+
+php_group="phpunit phpunit-ms phpcs phpstan"
+js_group="vitest eslint"
+e2e_group="build playwright"
+all="$php_group $js_group $e2e_group"
+
+selected=""
+for arg in "$@"; do
+	case "$arg" in
+		--fail-fast) FAIL_FAST=1 ;;
+		-h | --help)
+			sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+			exit 0
+			;;
+		php) selected="$selected $php_group" ;;
+		js) selected="$selected $js_group" ;;
+		e2e) selected="$selected $e2e_group" ;;
+		phpunit | phpunit-ms | phpcs | phpstan | vitest | eslint | build | playwright)
+			selected="$selected $arg"
+			;;
+		*)
+			echo "check: unknown argument '$arg' (try --help)" >&2
+			exit 2
+			;;
+	esac
+done
+selected=${selected:-$all}
+
+# Local's PHP, wp-cli and MySQL: the nearest .envrc above the plugin's real
+# directory (a checkout elsewhere may be a symlink into the site). Set
+# OO_ENVRC to point elsewhere; with none found, PATH is used as is.
+envrc=${OO_ENVRC:-}
+if [ -z "$envrc" ]; then
+	dir=$(dirname "$REAL")
+	while [ "$dir" != "/" ]; do
+		if [ -f "$dir/.envrc" ]; then
+			envrc="$dir/.envrc"
+			break
+		fi
+		dir=$(dirname "$dir")
+	done
+fi
+if [ -n "$envrc" ]; then
+	# shellcheck disable=SC1090
+	. "$envrc"
+fi
+
+# Node from .nvmrc, when nvm is installed.
+export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
+if [ -s "$NVM_DIR/nvm.sh" ]; then
+	# shellcheck disable=SC1091
+	. "$NVM_DIR/nvm.sh"
+	nvm use >/dev/null 2>&1 || echo "check: nvm use failed, using $(node -v 2>/dev/null)" >&2
+fi
+
+export NO_COLOR=1 FORCE_COLOR=0 CI=${CI:-}
+mkdir -p "$LOGS"
+
+# Prints at most $LINES lines of stdin, then a note if more were cut.
+cap() {
+	awk -v max="$LINES" 'NR <= max { print } END { if (NR > max) printf "  ... %d more lines\n", NR - max }'
+}
+
+run() {
+	case "$1" in
+		phpunit) php vendor/bin/phpunit --colors=never ;;
+		phpunit-ms) WP_MULTISITE=1 php vendor/bin/phpunit --colors=never ;;
+		phpcs) php vendor/bin/phpcs -q --report=emacs ;;
+		phpstan) php vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=raw ;;
+		vitest) npx vitest run ;;
+		eslint) npx wp-scripts lint-js src tests ;;
+		build) npm run build ;;
+		playwright) npx playwright test --reporter=line ;;
+	esac
+}
+
+# Shortens absolute paths in stdin to paths inside the plugin.
+relative() {
+	sed -e "s|$REAL/||g" -e "s|$ROOT/||g"
+}
+
+# One-line result from a log.
+summary() {
+	local log=$1
+	case "$2" in
+		phpunit | phpunit-ms)
+			grep -E '^(OK|Tests:|OK, but)' "$log" | tail -1
+			;;
+		eslint)
+			if [ "$3" -eq 0 ]; then
+				echo clean
+			else
+				grep -E '^✖ [0-9]+ problem' "$log" | sed -E 's/^✖ //; s/ \(.*//'
+			fi
+			;;
+		phpcs | phpstan)
+			if [ "$3" -eq 0 ]; then
+				echo clean
+			else
+				n=$(grep -cE ':[0-9]+:' "$log")
+				[ "$n" -gt 0 ] && echo "$n problems"
+			fi
+			;;
+		vitest)
+			grep -E '^ +Tests +' "$log" | tail -1 | sed -E 's/^ +Tests +//'
+			;;
+		build)
+			[ "$3" -eq 0 ] && echo ok || echo failed
+			;;
+		playwright)
+			grep -E '^ +[0-9]+ (passed|failed|flaky|skipped|did not run|interrupted)' "$log" |
+				sed -E 's/^ +//' | paste -sd ',' - | sed 's/,/, /g'
+			;;
+	esac
+}
+
+# The part of a failing log worth reading.
+excerpt() {
+	local log=$1
+	case "$2" in
+		phpunit | phpunit-ms)
+			# From "There was/were N failure(s)/error(s)" to the totals.
+			awk '/^There (was|were) [0-9]+ (failure|error|risky|warning)/ { on = 1 } on { print }' "$log" | grep -v '^$'
+			;;
+		phpcs | phpstan)
+			grep -E ':[0-9]+:' "$log" | relative
+			;;
+		eslint)
+			grep -vE '^$|^> ' "$log" | relative
+			;;
+		vitest)
+			# The "Failed Tests" section, without the separator rules.
+			awk '/Failed Tests [0-9]+/ { on = 1 } /^ +Test Files / { on = 0 } on' "$log" |
+				grep -vE '^[⎯ ]*$'
+			;;
+		playwright)
+			# Each numbered failure, without Playwright's call logs.
+			awk '
+				/^ +[0-9]+\) / { on = 1; call = 0 }
+				/^ +[0-9]+ (passed|failed|flaky|skipped)/ { on = 0 }
+				!on { next }
+				/Call log:/ { call = 1; print "    (call log omitted)"; next }
+				call && /^ *$/ { call = 0 }
+				call { next }
+				/^ *$/ { next }
+				{ print }
+			' "$log"
+			;;
+		*)
+			tail -n 40 "$log"
+			;;
+	esac
+}
+
+failed=0
+for name in $selected; do
+	log="$LOGS/$name.log"
+	start=$(date +%s)
+	run "$name" >"$log" 2>&1
+	status=$?
+	secs=$(($(date +%s) - start))
+	result=$(summary "$log" "$name" "$status")
+	if [ "$status" -eq 0 ]; then
+		printf 'PASS  %-11s %s (%ss)\n' "$name" "${result:-ok}" "$secs"
+	else
+		failed=$((failed + 1))
+		printf 'FAIL  %-11s %s (%ss, exit %s)\n' "$name" "${result:-see log}" "$secs" "$status"
+		body=$(excerpt "$log" "$name")
+		[ -n "$body" ] || body=$(tail -n 40 "$log")
+		printf '%s\n' "$body" | relative | cap | sed 's/^/      /'
+		printf '      full log: %s\n' "${log#"$ROOT"/}"
+		[ "$FAIL_FAST" -eq 1 ] && break
+	fi
+done
+
+[ "$failed" -eq 0 ]

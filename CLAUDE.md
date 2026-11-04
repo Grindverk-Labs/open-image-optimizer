@@ -12,13 +12,16 @@
 ## Environment
 - PHP, wp-cli, composer and mysql come from Local: run `source ../../../../.envrc` first. System PHP is broken.
 - Node: `export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use` (.nvmrc). Don't pipe `nvm use`.
-- Build before e2e: `npm run build`.
+- Build before e2e: `npm run build` (`bin/check e2e` does both).
 
 ## Checks (run all before committing)
-- `composer test` and `WP_MULTISITE=1 composer test`, `composer lint`, `composer phpstan`
-- `npm test`, `npx wp-scripts lint-js src tests`
-- `npx playwright test` (needs the .envrc shell, since e2e calls wp-cli)
-- Opt-in: set `OO_SAMPLE_IMAGES` to run the real-photo suites.
+- `bin/check` runs them all and prints one line per check; a failing check shows only its
+  failure excerpt and the path to the full log in `.check-logs/`. It sources Local's .envrc
+  and runs `nvm use` itself. Use it instead of calling the tools directly.
+- Narrow while fixing: `bin/check php`, `bin/check js`, `bin/check e2e`, or single checks
+  (`phpunit phpunit-ms phpcs phpstan vitest eslint build playwright`). `--fail-fast` stops early.
+- Read the full log only when the excerpt isn't enough. Opt-in: set `OO_SAMPLE_IMAGES` to run
+  the real-photo suites.
 
 ## Constraints
 - Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;
