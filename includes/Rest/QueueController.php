@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Rest;
 
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -19,7 +21,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Routes the runner and the queue screens use: claiming and leasing items,
- * listing jobs, and pausing, resuming, releasing or taking over a job.
+ * listing jobs (bulk runs as one row each), and pausing, resuming,
+ * releasing or taking over a job, or everything the runner works on.
  */
 final class QueueController {
 
@@ -56,9 +59,36 @@ final class QueueController {
 						'type'    => 'boolean',
 						'default' => false,
 					),
+					'bulk'     => array(
+						'description' => 'List the jobs of bulk runs one by one too (the media panels watch them).',
+						'type'        => 'boolean',
+						'default'     => false,
+					),
+					'page'     => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'default' => 1,
+					),
+					'per_page' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => 100,
+						'default' => 50,
+					),
 				),
 			)
 		);
+		foreach ( array( 'pause', 'resume' ) as $action ) {
+			register_rest_route(
+				$ns,
+				'/queue/' . $action,
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'queue_action' ),
+					'permission_callback' => array( $this, 'can_run' ),
+				)
+			);
+		}
 		register_rest_route(
 			$ns,
 			'/queue/claim',
@@ -177,19 +207,74 @@ final class QueueController {
 	 */
 	public function get_queue( WP_REST_Request $request ): WP_REST_Response {
 		JobService::expire_held();
-		$owner = 'all' === $request['scope'] ? null : get_current_user_id();
-		$jobs  = JobRepository::list_jobs( $owner, JobRepository::JOB_ACTIVE );
-		$data  = array(
+		$owner    = 'all' === $request['scope'] ? null : get_current_user_id();
+		$bulk     = (bool) $request['bulk'];
+		$per_page = (int) $request['per_page'];
+		$total    = JobRepository::count_jobs( $owner, JobRepository::JOB_ACTIVE, $bulk );
+		$jobs     = JobRepository::list_jobs( $owner, JobRepository::JOB_ACTIVE, '', $per_page, ( (int) $request['page'] - 1 ) * $per_page, $bulk );
+		$data     = array(
 			'active'    => array_map( array( self::class, 'job_summary' ), $jobs ),
+			'total'     => $total,
+			'pages'     => max( 1, (int) ceil( $total / $per_page ) ),
 			'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
+			'runs'      => self::runs( $owner, (bool) $request['finished'] ),
 		);
 		if ( $request['finished'] ) {
 			$data['finished'] = array_map(
 				array( self::class, 'job_summary' ),
-				JobRepository::list_jobs( $owner, array( 'done', 'cancelled' ), JobRepository::now( -self::FINISHED_WINDOW ), 50 )
+				JobRepository::list_jobs( $owner, array( 'done', 'cancelled' ), JobRepository::now( -self::FINISHED_WINDOW ), 50, 0, false )
 			);
 		}
 		return new WP_REST_Response( $data );
+	}
+
+	/**
+	 * Bulk runs to show on the Queue page: the active one, and with
+	 * `$finished` the last one if it finished within the window.
+	 *
+	 * @param int|null $owner    Only this owner's runs, or null for all.
+	 * @param bool     $finished Include the last finished run.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function runs( ?int $owner, bool $finished ): array {
+		$runs   = array();
+		$active = BulkRepository::active_run();
+		if ( $active ) {
+			$runs[] = $active;
+		}
+		$last = $finished ? BulkRepository::last_finished() : null;
+		if ( $last && $last['finished_at'] >= JobRepository::now( -self::FINISHED_WINDOW ) ) {
+			$runs[] = $last;
+		}
+		$runs = array_filter( $runs, static fn( array $run ): bool => null === $owner || $owner === $run['owner_id'] );
+		return array_values( array_map( array( BulkController::class, 'run_summary' ), $runs ) );
+	}
+
+	/**
+	 * POST /queue/(pause|resume): every job the user's runner works on, and
+	 * their bulk run.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function queue_action( WP_REST_Request $request ): WP_REST_Response {
+		$pause   = '/pause' === substr( $request->get_route(), -6 );
+		$user_id = get_current_user_id();
+		$manager = current_user_can( Capabilities::MANAGE );
+		$changed = 0;
+		$run     = BulkRepository::active_run();
+		if ( $run && $run['owner_id'] === $user_id ) {
+			$changed += null === ( $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] ) ) ? 1 : 0;
+		}
+		$statuses = $pause ? JobRepository::JOB_CLAIMABLE : array( 'paused' );
+		foreach ( JobRepository::runnable_job_ids( $user_id, $manager, $statuses ) as $job_id ) {
+			$changed += null === ( $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id ) ) ? 1 : 0;
+		}
+		return new WP_REST_Response(
+			array(
+				'changed'   => $changed,
+				'claimable' => JobRepository::claimable_count( $user_id, $manager ),
+			)
+		);
 	}
 
 	/**
@@ -198,7 +283,7 @@ final class QueueController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function claim( WP_REST_Request $request ): WP_REST_Response {
-		return new WP_REST_Response( JobService::claim( (int) $request['count'] ) );
+		return new WP_REST_Response( JobService::claim( (int) $request['count'] ) + array( 'bulkWaiting' => BulkService::waiting_for( get_current_user_id() ) ) );
 	}
 
 	/**

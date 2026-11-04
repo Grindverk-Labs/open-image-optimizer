@@ -469,24 +469,57 @@ final class JobRepository {
 	 * @param string[] $statuses Job statuses.
 	 * @param string   $since    Only jobs updated at or after this UTC time ('' for any).
 	 * @param int      $limit    Most jobs.
+	 * @param int      $offset   Jobs to skip (pagination).
+	 * @param bool     $bulk     Include jobs of bulk runs (the Queue page shows a run as one row instead).
 	 * @return array<int, array<string, mixed>> Jobs with `counts` (item status => count).
 	 */
-	public static function list_jobs( ?int $owner_id, array $statuses, string $since = '', int $limit = 100 ): array {
+	public static function list_jobs( ?int $owner_id, array $statuses, string $since = '', int $limit = 100, int $offset = 0, bool $bulk = true ): array {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
-		$in    = "'" . implode( "','", array_map( 'esc_sql', $statuses ) ) . "'";
-		$rows  = $wpdb->get_results(
+		$jobs = self::table( 'oo_jobs' );
+		$in   = self::in_list( $statuses );
+		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT * FROM {$jobs} WHERE status IN ({$in}) AND ( %d = 0 OR owner_id = %d ) AND updated_at >= %s ORDER BY id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+				"SELECT * FROM {$jobs} WHERE status IN ({$in}) AND ( %d = 0 OR owner_id = %d ) AND updated_at >= %s AND ( %d = 1 OR run_id = 0 ) ORDER BY id DESC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 				null === $owner_id ? 0 : 1,
 				(int) $owner_id,
 				'' === $since ? '1970-01-01 00:00:00' : $since,
-				$limit
+				$bulk ? 1 : 0,
+				$limit,
+				$offset
 			),
 			ARRAY_A
 		);
 		return self::with_counts( $rows );
+	}
+
+	/**
+	 * How many jobs list_jobs() would page through.
+	 *
+	 * @param int|null $owner_id Only this owner's jobs, or null for all.
+	 * @param string[] $statuses Job statuses.
+	 * @param bool     $bulk     Include jobs of bulk runs.
+	 */
+	public static function count_jobs( ?int $owner_id, array $statuses, bool $bulk = true ): int {
+		global $wpdb;
+		$jobs = self::table( 'oo_jobs' );
+		$in   = self::in_list( $statuses );
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$jobs} WHERE status IN ({$in}) AND ( %d = 0 OR owner_id = %d ) AND ( %d = 1 OR run_id = 0 )", null === $owner_id ? 0 : 1, (int) $owner_id, $bulk ? 1 : 0 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Jobs a user's runner works on (own, plus unowned for managers) with
+	 * one of these statuses.
+	 *
+	 * @param int      $user_id  User ID.
+	 * @param bool     $manager  Whether unowned jobs count.
+	 * @param string[] $statuses Job statuses.
+	 * @return int[] Job IDs.
+	 */
+	public static function runnable_job_ids( int $user_id, bool $manager, array $statuses ): array {
+		global $wpdb;
+		$jobs = self::table( 'oo_jobs' );
+		$in   = self::in_list( $statuses );
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND status IN ({$in}) ORDER BY id", $user_id, $manager ? 0 : $user_id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
 	/**

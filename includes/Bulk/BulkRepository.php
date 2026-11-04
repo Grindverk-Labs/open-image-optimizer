@@ -45,6 +45,15 @@ final class BulkRepository {
 	}
 
 	/**
+	 * How many supported images the library has (the "all" estimate).
+	 */
+	public static function supported_count(): int {
+		global $wpdb;
+		$mimes = "'" . implode( "','", array_map( 'esc_sql', Support::mime_types() ) ) . "'";
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN ({$mimes})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Escaped mime list.
+	}
+
+	/**
 	 * Creates a run and lists its images.
 	 *
 	 * @param int                  $owner_id       Administrator who started it.

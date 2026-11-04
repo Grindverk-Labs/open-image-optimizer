@@ -1,0 +1,192 @@
+<?php
+/**
+ * Bulk REST endpoints, queue pagination, and queue-wide pause and resume.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use WP_REST_Request;
+use WP_REST_Response;
+use WP_UnitTestCase;
+
+/**
+ * @covers \OpenOptimizer\Rest\BulkController
+ * @covers \OpenOptimizer\Rest\QueueController
+ */
+class BulkControllerTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	/**
+	 * Users by role.
+	 *
+	 * @var array<string, int>
+	 */
+	private array $users = array();
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install();
+		foreach ( array( 'administrator', 'author' ) as $role ) {
+			$this->users[ $role ] = self::factory()->user->create( array( 'role' => $role ) );
+		}
+		$this->users['admin2'] = self::factory()->user->create( array( 'role' => 'administrator' ) );
+	}
+
+	/**
+	 * Dispatches a request as a user.
+	 *
+	 * @param string               $user   Key in $this->users.
+	 * @param string               $method HTTP method.
+	 * @param string               $route  Route under the namespace.
+	 * @param array<string, mixed> $params Parameters.
+	 */
+	private function as( string $user, string $method, string $route, array $params = array() ): WP_REST_Response {
+		wp_set_current_user( $this->users[ $user ] );
+		$request = new WP_REST_Request( $method, '/open-optimizer/v1' . $route );
+		foreach ( $params as $key => $value ) {
+			$request->set_param( $key, $value );
+		}
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_only_managers_run_bulk(): void {
+		$this->upload( 'photo.jpg' );
+		$this->assertSame( 403, $this->as( 'author', 'GET', '/bulk' )->get_status() );
+		$this->assertSame( 403, $this->as( 'author', 'POST', '/bulk' )->get_status() );
+		$this->assertSame( 403, $this->as( 'author', 'POST', '/bulk/advance' )->get_status() );
+
+		$get = $this->as( 'administrator', 'GET', '/bulk' )->get_data();
+		$this->assertNull( $get['active'] );
+		$this->assertSame( 1, $get['supported'] );
+	}
+
+	public function test_start_advance_and_run_actions(): void {
+		$ids     = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.webp' ) );
+		$started = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope'    => 'selected',
+				'ids'      => $ids,
+				'pngLossy' => true,
+			)
+		);
+		$this->assertSame( 201, $started->get_status() );
+		$run = $started->get_data();
+		$this->assertSame( 2, $run['total'] );
+		$this->assertSame( 2, $run['images']['waiting'] );
+		$this->assertTrue( $run['options']['pngLossy'] );
+		$this->assertSame( array( 'pause' => true, 'resume' => false, 'cancel' => true, 'takeOver' => false ), $run['can'] ); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+
+		$again = $this->as( 'admin2', 'POST', '/bulk', array( 'scope' => 'all' ) );
+		$this->assertSame( 409, $again->get_status() );
+		$this->assertSame( $run['id'], $again->get_data()['data']['run_id'] );
+
+		// The claim tells the owner's runner to advance; another manager's isn't told.
+		$this->assertSame( 2, $this->as( 'administrator', 'POST', '/queue/claim' )->get_data()['bulkWaiting'] );
+		$this->assertSame( 0, $this->as( 'admin2', 'POST', '/queue/claim' )->get_data()['bulkWaiting'] );
+		$this->assertSame( 2, $this->as( 'administrator', 'POST', '/bulk/advance' )->get_data()['prepared'] );
+		$this->assertSame( 2, $this->as( 'administrator', 'GET', '/bulk' )->get_data()['active']['images']['queued'] );
+
+		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/pause" )->get_data()['status'] );
+		$this->assertSame( 409, $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/pause" )->get_status() );
+		$this->assertSame( 'running', $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/resume" )->get_data()['status'] );
+		$taken = $this->as( 'admin2', 'POST', "/bulk/{$run['id']}/takeover" )->get_data();
+		$this->assertTrue( $taken['mine'] );
+		$this->assertSame( get_userdata( $this->users['administrator'] )->display_name, $taken['takenOverFrom'] );
+		$cancelled = $this->as( 'admin2', 'POST', "/bulk/{$run['id']}/cancel" )->get_data();
+		$this->assertSame( 'cancelled', $cancelled['status'] );
+		$this->assertSame( $run['id'], $this->as( 'admin2', 'GET', '/bulk' )->get_data()['last']['id'] );
+		$this->assertSame( 404, $this->as( 'admin2', 'POST', '/bulk/999999/pause' )->get_status() );
+	}
+
+	public function test_the_queue_folds_bulk_jobs_into_their_run_and_pages(): void {
+		$bulk = $this->upload( 'photo.jpg' );
+		wp_set_current_user( $this->users['administrator'] );
+		$manual = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$manual[] = (int) JobService::start( $this->upload( 'photo.webp' ), $this->users['administrator'] )['id'];
+		}
+		$this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $bulk ),
+			)
+		);
+		$this->as( 'administrator', 'POST', '/bulk/advance' );
+
+		$page = $this->as(
+			'administrator',
+			'GET',
+			'/queue',
+			array(
+				'scope'    => 'all',
+				'per_page' => 2,
+			)
+		)->get_data();
+		$this->assertSame( 3, $page['total'], 'The bulk job is folded into its run.' );
+		$this->assertSame( 2, $page['pages'] );
+		$this->assertSame( array( $manual[2], $manual[1] ), array_column( $page['active'], 'id' ) );
+		$this->assertCount( 1, $page['runs'] );
+		$this->assertSame( 1, $page['runs'][0]['images']['queued'] );
+
+		$second = $this->as(
+			'administrator',
+			'GET',
+			'/queue',
+			array(
+				'scope'    => 'all',
+				'per_page' => 2,
+				'page'     => 2,
+			)
+		)->get_data();
+		$this->assertSame( array( $manual[0] ), array_column( $second['active'], 'id' ) );
+
+		$watched = $this->as( 'administrator', 'GET', '/queue', array( 'bulk' => true ) )->get_data();
+		$this->assertSame( 4, $watched['total'], 'The media panels see bulk jobs too.' );
+	}
+
+	public function test_queue_pause_and_resume_cover_everything_the_runner_works_on(): void {
+		wp_set_current_user( $this->users['administrator'] );
+		$own     = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'] )['id'];
+		$nobody  = (int) JobService::start( $this->upload( 'photo.jpg' ), 0 )['id'];
+		$theirs  = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['admin2'] )['id'];
+		$started = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $this->upload( 'photo.webp' ) ),
+			)
+		)->get_data();
+
+		$paused = $this->as( 'administrator', 'POST', '/queue/pause' )->get_data();
+		$this->assertSame( 3, $paused['changed'], 'Own job, unowned job and the run.' );
+		$this->assertSame( 'paused', JobRepository::job( $own )['status'] );
+		$this->assertSame( 'paused', JobRepository::job( $nobody )['status'] );
+		$this->assertSame( 'queued', JobRepository::job( $theirs )['status'] );
+		$this->assertSame( 'paused', BulkRepository::run( $started['id'] )['status'] );
+		$this->assertSame( 0, $paused['claimable'] );
+
+		$this->assertSame( 3, $this->as( 'administrator', 'POST', '/queue/resume' )->get_data()['changed'] );
+		$this->assertSame( 'queued', JobRepository::job( $own )['status'] );
+		$this->assertSame( 'running', BulkRepository::run( $started['id'] )['status'] );
+
+		// An author pauses only their own.
+		$this->assertSame( 0, $this->as( 'author', 'POST', '/queue/pause' )->get_data()['changed'] );
+	}
+}
