@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
@@ -119,6 +120,39 @@ class UploadHookTest extends WP_UnitTestCase {
 		$job = $this->job( $id );
 		$this->assertNotNull( $job );
 		$this->assertCount( 1 + count( $meta['sizes'] ), JobRepository::items( $job['id'] ), 'The full file and every new size.' );
+	}
+
+	public function test_uploads_finished_by_a_post_process_retry_are_queued_once(): void {
+		$this->configure( false, false );
+		$id   = $this->upload( 'photo.jpg' );
+		$meta = wp_get_attachment_metadata( $id );
+		$this->configure( true, true );
+
+		// The first pass died before the create filter; the client retries.
+		UploadHook::remember_request( null, null, new WP_REST_Request( 'POST', "/wp/v2/media/$id/post-process" ) );
+		UploadHook::on_metadata( $meta, $id, 'update' );
+		$job = $this->job( $id );
+		$this->assertNotNull( $job );
+
+		// Another retry after that job finished doesn't queue it again.
+		JobService::cancel( $job['id'] );
+		UploadHook::on_metadata( $meta, $id, 'update' );
+		$this->assertNull( $this->job( $id ) );
+	}
+
+	public function test_admin_ajax_retries_are_queued(): void {
+		$this->configure( false, false );
+		$id = $this->upload( 'photo.jpg' );
+		$this->configure( true, true );
+		add_filter( 'wp_doing_ajax', '__return_true' );
+		$_REQUEST['action'] = 'media-create-image-subsizes';
+		try {
+			UploadHook::on_metadata( wp_get_attachment_metadata( $id ), $id, 'update' );
+		} finally {
+			unset( $_REQUEST['action'] );
+			remove_filter( 'wp_doing_ajax', '__return_true' );
+		}
+		$this->assertNotNull( $this->job( $id ) );
 	}
 
 	public function test_other_metadata_updates_are_ignored(): void {

@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Queue;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 
@@ -22,6 +23,10 @@ defined( 'ABSPATH' ) || exit;
  * - Block editor with client-side processing: the upload request sets
  *   `generate_sub_sizes=false` and has no sizes yet, so wait; the sizes are
  *   sideloaded, then `/finalize` runs the filter with context `update`.
+ * - An upload whose sizes failed (the server ran out of memory or time) is
+ *   finished by the client's retry, REST `/post-process` or admin-ajax
+ *   `media-create-image-subsizes`, again with context `update`. It is
+ *   queued then, unless the first pass already got that far.
  *
  * The filter runs before the metadata is saved, so the job is built from
  * the metadata it passes.
@@ -79,7 +84,7 @@ final class UploadHook {
 	 * @return mixed
 	 */
 	public static function on_metadata( $metadata, $attachment_id = 0, $context = 'create' ) {
-		if ( is_array( $metadata ) && self::should_enqueue( (string) $context ) ) {
+		if ( is_array( $metadata ) && self::should_enqueue( (string) $context, (int) $attachment_id ) ) {
 			self::enqueue( (int) $attachment_id, $metadata );
 		}
 		return $metadata;
@@ -88,16 +93,39 @@ final class UploadHook {
 	/**
 	 * Whether this metadata pass is the end of an upload.
 	 *
-	 * @param string $context create or update.
+	 * @param string $context       create or update.
+	 * @param int    $attachment_id Attachment ID.
 	 */
-	private static function should_enqueue( string $context ): bool {
+	private static function should_enqueue( string $context, int $attachment_id ): bool {
 		$request = self::$request;
 		$route   = $request ? $request->get_route() : '';
 		if ( 'create' === $context ) {
 			// The block editor makes the sizes itself and finalizes later.
 			return ! ( $request && 'POST' === $request->get_method() && '/wp/v2/media' === $route && false === $request['generate_sub_sizes'] );
 		}
-		return 'update' === $context && 1 === preg_match( '#^/wp/v2/media/\d+/finalize$#', $route );
+		if ( 'update' !== $context ) {
+			return false;
+		}
+		if ( 1 === preg_match( '#^/wp/v2/media/\d+/finalize$#', $route ) ) {
+			return true;
+		}
+		// A retry after the first pass queued a job would only repeat it.
+		return self::is_retry( $route ) && empty( State::get( $attachment_id )['last_job_id'] );
+	}
+
+	/**
+	 * Whether this request finishes the sizes of an upload that failed
+	 * part-way (core's post-processing retry).
+	 *
+	 * @param string $route Current REST route, or ''.
+	 */
+	private static function is_retry( string $route ): bool {
+		if ( 1 === preg_match( '#^/wp/v2/media/\d+/post-process$#', $route ) ) {
+			return true;
+		}
+		// Core checks the nonce before it calls wp_update_image_subsizes().
+		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return wp_doing_ajax() && 'media-create-image-subsizes' === $action;
 	}
 
 	/**
