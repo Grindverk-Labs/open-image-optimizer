@@ -139,6 +139,20 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 2, BulkRepository::counts( $run['id'] )['queued'] );
 	}
 
+	public function test_uploads_and_manual_jobs_are_claimed_before_bulk(): void {
+		$bulk = $this->upload( 'photo.jpg' );
+		$this->start( 'selected', array( $bulk ) );
+		BulkService::advance( $this->admin );
+		$manual = JobService::start( $this->upload( 'photo.webp' ), $this->admin );
+		$upload = JobService::start( $this->upload( 'photo.png' ), $this->admin, false, 'upload' );
+
+		// One item at a time: each claim takes the highest priority first.
+		foreach ( array( (int) $upload['id'], (int) $manual['id'], (int) JobRepository::active_job_for( $bulk )['id'] ) as $expected ) {
+			$this->assertSame( $expected, JobService::claim( 1 )['items'][0]['jobId'] );
+			JobService::cancel( $expected );
+		}
+	}
+
 	public function test_advance_stops_at_its_budget(): void {
 		add_filter( 'open_optimizer_bulk_advance_seconds', static fn() => 1 );
 		$ids = array();
