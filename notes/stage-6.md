@@ -30,7 +30,7 @@ files as JSON). This stage fills the gaps in what gets logged, adds retention, t
 
 ## Decisions
 
-Q2, Q4, Q5 and Q8 approved 2026-11-05 as proposed; the rest pending.
+All approved 2026-11-05 as proposed.
 
 | # | Case | Proposal |
 |---|---|---|

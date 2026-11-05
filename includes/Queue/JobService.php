@@ -135,13 +135,23 @@ final class JobService {
 
 		$options = self::worker_options( $png_lossy );
 		$hash    = self::settings_hash( $options );
+		$all     = FileSet::for_attachment( $attachment_id );
 		$files   = array_values(
 			array_filter(
-				FileSet::for_attachment( $attachment_id ),
+				$all,
 				// Bulk leaves files already optimized with these settings alone.
 				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ( $f['optimized']['settings_hash'] ?? null ) !== $hash )
 			)
 		);
+		if ( in_array( $type, array( 'upload', 'bulk' ), true ) ) {
+			// Files that can't be optimized (animated, over a limit) are logged
+			// as skipped; files already optimized are not, so reruns stay quiet.
+			foreach ( $all as $file ) {
+				if ( ! $file['eligible'] && ! $file['optimized'] ) {
+					$skipped[ $file['key'] ] = (string) $file['reason'];
+				}
+			}
+		}
 		if ( ! $files && ! $skipped ) {
 			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}

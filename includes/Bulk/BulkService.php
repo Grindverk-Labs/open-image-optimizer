@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Bulk;
 
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -207,7 +208,7 @@ final class BulkService {
 	private static function make_job( array $run, array $item, bool $recovering ): void {
 		$attachment_id = $item['attachment_id'];
 		if ( ! get_post( $attachment_id ) ) {
-			self::settle( $item, 'skipped', 'deleted' );
+			self::settle_deleted( $run, $item );
 			return;
 		}
 		if ( $recovering ) {
@@ -287,6 +288,26 @@ final class BulkService {
 				'reason' => $reason,
 			)
 		);
+	}
+
+	/**
+	 * Settles an image whose attachment was deleted before it got a job, and
+	 * logs it (a job would have logged it otherwise).
+	 *
+	 * @param array<string, mixed> $run  Run row.
+	 * @param array<string, mixed> $item Image row.
+	 */
+	private static function settle_deleted( array $run, array $item ): void {
+		if ( BulkRepository::update_item(
+			$item['id'],
+			(string) $item['status'],
+			array(
+				'status' => 'skipped',
+				'reason' => 'deleted',
+			)
+		) ) {
+			Logger::log_bulk_skip( $run, $item['attachment_id'], 'deleted' );
+		}
 	}
 
 	/**
@@ -455,8 +476,11 @@ final class BulkService {
 	 */
 	public static function on_delete_attachment( int $attachment_id ): void {
 		foreach ( BulkRepository::waiting_for_attachment( $attachment_id ) as $item ) {
-			self::settle( $item, 'skipped', 'deleted' );
-			self::maybe_finish( $item['run_id'] );
+			$run = BulkRepository::run( $item['run_id'] );
+			if ( $run ) {
+				self::settle_deleted( $run, $item );
+				self::maybe_finish( $item['run_id'] );
+			}
 		}
 	}
 

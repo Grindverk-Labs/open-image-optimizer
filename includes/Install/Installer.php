@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 4;
+	public const SCHEMA_VERSION = 5;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -166,6 +166,7 @@ final class Installer {
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 				created_at datetime NOT NULL,
 				job_id bigint(20) unsigned NOT NULL DEFAULT 0,
+				run_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				attachment_id bigint(20) unsigned NOT NULL,
 				user_id bigint(20) unsigned NOT NULL,
 				taken_over_from bigint(20) unsigned NOT NULL DEFAULT 0,
@@ -179,7 +180,9 @@ final class Installer {
 				PRIMARY KEY  (id),
 				KEY created_at (created_at),
 				KEY user_id (user_id),
-				KEY attachment_id (attachment_id)
+				KEY attachment_id (attachment_id),
+				KEY run_id (run_id),
+				KEY outcome (outcome)
 			) {$charset};
 			CREATE TABLE {$runs} (
 				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
