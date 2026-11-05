@@ -88,3 +88,26 @@ All approved 2026-11-05 as proposed.
 
 - CSV export (excluded from the first release by the definition).
 - **Stage 7:** the uninstall choices screen, i18n and the WCAG pass across all screens.
+
+## Outcome (completed 2026-11-05)
+
+Implemented as planned, with these deviations and details:
+
+- **Commits:** step 4 is two commits. A bare `logs/` rule in `.gitignore` (meant for the root) also ignored
+  `src/admin/logs/`, so the first commit (`25ab61a`) lacked the page's sources; the rule is now `/logs/` and the
+  sources are in the follow-up. Steps 1 to 3 and 5 were committed after the PHP checks (plus JS for step 5); the
+  full suite ran at step 4.
+- **Ineligible files (Q4):** a file counts as already optimized when it has an optimization record, whatever its
+  ineligibility reason, so `no-backup` and a limit lowered after optimizing are both left out.
+- **Logs page:** "Delete all log records" is offered only while no filter is set, so its count is the whole log.
+  Record dates are formatted on the server in the site's time zone and formats (`date`), with `createdAt` in UTC.
+- **Shared pager:** the Queue page's pager moved to `src/admin/common/pager.js` with a label property.
+- **Reason texts:** `deleted`, `busy`, `nothing-to-do`, `size-not-generated`, `generation-failed` and `partial`
+  were added to the panel's reason texts, which the Logs page shares.
+- **Retention fields:** the inputs have browser minimums (100 records, 1 day), matching the server's sanitizer.
+- **Incident:** the first version of the e2e "Delete all" stub matched only the `DELETE` method; apiFetch sends
+  DELETE as POST with `X-HTTP-Method-Override`, so the request reached the server and deleted the dev site's 430
+  log records (recoverable from the MySQL binlog; the user chose not to restore them). The stub now answers every
+  non-GET request to `/logs`, and the spec was rerun with a check that records survive.
+
+Test counts: PHPUnit 164 (single site: 1 multisite-only skip), Vitest 136 (+8 opt-in), Playwright 63 (+6 opt-in).

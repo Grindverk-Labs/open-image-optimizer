@@ -34,6 +34,10 @@ They are queued for the user who uploaded them and optimized the next time that 
 
 Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone.
 
+= Where can I see what was optimized? =
+
+Media › Optimization Log lists one record per image and run, with its outcome, the reason when it was skipped or failed, the bytes saved, the settings used and how long it took. Expand a record to see each file and the metadata kept or removed. Administrators see everyone's records; other users see their own. Records older than 90 days, and the oldest beyond 10,000, are deleted daily; both limits can be changed in Settings › Image Optimizer.
+
 = Why does it use more than one worker? =
 
 The plugin starts with one worker and adds more while that makes it faster, up to one less than the device's processor cores (at most four). It backs off when the browser slows down or a worker fails.
