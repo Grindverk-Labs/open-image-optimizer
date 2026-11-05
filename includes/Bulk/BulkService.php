@@ -207,17 +207,12 @@ final class BulkService {
 	 */
 	private static function make_job( array $run, array $item, bool $recovering ): void {
 		$attachment_id = $item['attachment_id'];
+		if ( $recovering && self::link_existing( $run, $item ) ) {
+			return;
+		}
 		if ( ! get_post( $attachment_id ) ) {
 			self::settle_deleted( $run, $item );
 			return;
-		}
-		if ( $recovering ) {
-			// It may have died after making the job, before linking it.
-			$job = JobRepository::job_for_run( $run['id'], $attachment_id );
-			if ( $job ) {
-				self::link( $item, $job['id'] );
-				return;
-			}
 		}
 
 		// Held from the busy check through job creation, so no other job
@@ -248,6 +243,23 @@ final class BulkService {
 			return;
 		}
 		self::link( $item, (int) $job['id'] );
+	}
+
+	/**
+	 * Links a preparing image to a job the run already made for it: the
+	 * request that made the job may have died before linking it.
+	 *
+	 * @param array<string, mixed> $run  Run row.
+	 * @param array<string, mixed> $item Image row (status preparing).
+	 * @return bool Whether there was such a job.
+	 */
+	private static function link_existing( array $run, array $item ): bool {
+		$job = JobRepository::job_for_run( $run['id'], $item['attachment_id'] );
+		if ( ! $job ) {
+			return false;
+		}
+		self::link( $item, $job['id'] );
+		return true;
 	}
 
 	/**
@@ -477,10 +489,14 @@ final class BulkService {
 	public static function on_delete_attachment( int $attachment_id ): void {
 		foreach ( BulkRepository::waiting_for_attachment( $attachment_id ) as $item ) {
 			$run = BulkRepository::run( $item['run_id'] );
-			if ( $run ) {
-				self::settle_deleted( $run, $item );
-				self::maybe_finish( $item['run_id'] );
+			if ( ! $run ) {
+				continue;
 			}
+			// A job that was made but not linked logs the image itself.
+			if ( 'preparing' !== $item['status'] || ! self::link_existing( $run, $item ) ) {
+				self::settle_deleted( $run, $item );
+			}
+			self::maybe_finish( $item['run_id'] );
 		}
 	}
 

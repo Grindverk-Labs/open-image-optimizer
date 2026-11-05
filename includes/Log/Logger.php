@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Log;
 
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Queue\JobRepository;
 
 defined( 'ABSPATH' ) || exit;
@@ -41,7 +42,8 @@ final class Logger {
 
 	/**
 	 * Logs a bulk image that was settled without a job (its attachment was
-	 * deleted while it waited).
+	 * deleted while it waited). Its main file is recorded while it is still
+	 * known (during `delete_attachment`), so the record can name it.
 	 *
 	 * @param array<string, mixed> $run           Run row.
 	 * @param int                  $attachment_id Attachment ID.
@@ -49,6 +51,15 @@ final class Logger {
 	 */
 	public static function log_bulk_skip( array $run, int $attachment_id, string $reason ): int {
 		global $wpdb;
+		$path  = get_attached_file( $attachment_id, true );
+		$key   = $path ? FileSet::key_for( $path ) : null;
+		$files = null === $key ? array() : array(
+			array(
+				'key'    => $key,
+				'status' => 'skipped',
+				'reason' => $reason,
+			),
+		);
 		$wpdb->insert(
 			JobRepository::table( 'oo_log' ),
 			array(
@@ -59,7 +70,7 @@ final class Logger {
 				'outcome'       => 'skipped',
 				'reason'        => $reason,
 				'settings'      => wp_json_encode( $run['options'] ),
-				'files'         => '[]',
+				'files'         => wp_json_encode( $files ),
 			)
 		);
 		return (int) $wpdb->insert_id;

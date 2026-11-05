@@ -172,6 +172,7 @@ class LogTest extends WP_UnitTestCase {
 		$this->assertSame( 'skipped', $log[0]['outcome'] );
 		$this->assertSame( 'animated', $log[0]['reason'] );
 		$this->assertSame( 'animated', $log[0]['files'][0]['reason'] );
+		$this->assertSame( filesize( get_attached_file( $id ) ), $log[0]['files'][0]['source_bytes'], 'Its size is kept.' );
 		$this->assertNull( JobRepository::active_job_for( $id ), 'Its job finished at once.' );
 
 		// Optimizing it by hand still says so at once, without a job.
@@ -213,6 +214,7 @@ class LogTest extends WP_UnitTestCase {
 		$log = Logger::for_attachment( $gone );
 		$this->assertCount( 1, $log );
 		$this->assertSame( array( 'skipped', 'deleted', $run['id'], $this->admin ), array( $log[0]['outcome'], $log[0]['reason'], $log[0]['run_id'], $log[0]['user_id'] ) );
+		$this->assertSame( 'photo', preg_replace( '/-\d+$/', '', pathinfo( $log[0]['files'][0]['key'], PATHINFO_FILENAME ) ), 'Its file is named.' );
 
 		BulkService::advance( $this->admin );
 		$job = JobRepository::active_job_for( $keep );
@@ -220,5 +222,22 @@ class LogTest extends WP_UnitTestCase {
 		JobService::cancel( $job['id'] );
 		$this->assertSame( $run['id'], Logger::for_attachment( $keep )[0]['run_id'], 'Job records carry the run.' );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+	}
+
+	public function test_a_deleted_image_with_an_unlinked_job_is_logged_once_and_counted(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$run  = BulkService::start( $this->admin, 'selected', array( $id ), array() );
+		$item = BulkRepository::items_with_status( $run['id'], 'waiting', 1 )[0];
+		BulkRepository::update_item( $item['id'], 'waiting', array( 'status' => 'preparing' ) );
+		$this->assertIsArray( JobService::start( $id, $this->admin, false, 'bulk', 'queued', $run['id'] ) ); // The request died before linking it.
+
+		wp_delete_attachment( $id, true );
+		$log = Logger::for_attachment( $id );
+		$this->assertCount( 1, $log, 'Only the job logs it.' );
+		$this->assertSame( $run['id'], $log[0]['run_id'] );
+		$this->assertSame( 0, BulkRepository::counts( $run['id'] )['preparing'] );
+		$finished = BulkRepository::run( $run['id'] );
+		$this->assertSame( 'done', $finished['status'] );
+		$this->assertGreaterThan( 0, $finished['files_skipped'], 'Its files count towards the run.' );
 	}
 }

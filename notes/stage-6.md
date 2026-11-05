@@ -111,3 +111,16 @@ Implemented as planned, with these deviations and details:
   non-GET request to `/logs`, and the spec was rerun with a check that records survive.
 
 Test counts: PHPUnit 164 (single site: 1 multisite-only skip), Vitest 136 (+8 opt-in), Playwright 63 (+6 opt-in).
+
+### Copilot review (PR #6)
+
+All four findings were accepted:
+
+- **Deleted image with an unlinked job:** when a `preparing` bulk image is deleted, a job the run already made for
+  it is linked (its record and counts stand) instead of logging a second `deleted` record. Recovery during
+  advance checks for such a job before checking whether the attachment still exists.
+- **Naming deleted images:** a bulk image deleted while it waited records its main file (known during
+  `delete_attachment`), so the Logs page names it; without a file name it shows "Image #ID (deleted)".
+- **Skipped file sizes:** ineligible files recorded as skipped keep `source_bytes`, so the Before column shows
+  them. `JobRepository::create` takes either a reason or result fields per skipped key.
+- **Out-of-order answers:** the Logs page numbers its requests and shows only the newest one's answer or error.

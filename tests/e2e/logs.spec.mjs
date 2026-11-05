@@ -165,6 +165,31 @@ test( 'an author sees only their records, filters and pages them', async ( {
 	}
 } );
 
+test( 'a slow answer for an earlier filter is not shown', async ( {
+	page,
+} ) => {
+	const animated = importAs( ADMIN(), 'gen/animated.webp' );
+	await page.goto( `${ LOGS }&attachment=${ animated }` );
+	await expect( records( page ) ).toContainText( 'Skipped' );
+
+	// The answer for "Failed" (no records) arrives after the one for "Skipped".
+	await page.route(
+		( url ) =>
+			decodeURIComponent( url.toString() ).includes( 'outcome=failed' ),
+		async ( route ) => {
+			await new Promise( ( resolve ) => setTimeout( resolve, 1500 ) );
+			await route.continue();
+		}
+	);
+	const outcome = page.getByLabel( 'Outcome' );
+	await outcome.selectOption( 'failed' );
+	await outcome.selectOption( 'skipped' );
+	await expect( records( page ) ).toContainText( 'Skipped' );
+	await page.waitForTimeout( 2500 );
+	await expect( records( page ) ).toContainText( 'Skipped' );
+	await expect( page.getByText( '1 record', { exact: true } ) ).toBeVisible();
+} );
+
 test( 'an administrator deletes all records after confirming', async ( {
 	page,
 } ) => {

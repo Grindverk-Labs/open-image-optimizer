@@ -6,7 +6,13 @@
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { Button, Notice, SelectControl, Spinner } from '@wordpress/components';
-import { Fragment, useCallback, useEffect, useState } from '@wordpress/element';
+import {
+	Fragment,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import Pager from '../common/pager';
@@ -78,18 +84,35 @@ export default function LogsPage( { config } ) {
 	const [ confirming, setConfirming ] = useState( false );
 	const [ busy, setBusy ] = useState( false );
 
+	const latest = useRef( 0 );
+
+	// Only the newest request's answer (or error) is shown: an older one
+	// may finish later and would show other filters or another page.
 	const load = useCallback( async () => {
+		const request = ++latest.current;
 		const query = new URLSearchParams( { page: String( page ) } );
 		for ( const [ key, value ] of Object.entries( filters ) ) {
 			if ( value ) {
 				query.set( key, String( value ) );
 			}
 		}
-		setData( await apiFetch( { path: `${ BASE }/logs?${ query }` } ) );
+		try {
+			const fresh = await apiFetch( {
+				path: `${ BASE }/logs?${ query }`,
+			} );
+			if ( request === latest.current ) {
+				setData( fresh );
+				setError( null );
+			}
+		} catch ( e ) {
+			if ( request === latest.current ) {
+				setError( e.message );
+			}
+		}
 	}, [ filters, page ] );
 
 	useEffect( () => {
-		load().catch( ( e ) => setError( e.message ) );
+		load();
 	}, [ load ] );
 
 	/**
@@ -376,15 +399,21 @@ function LogTable( { rows, open, toggle } ) {
 
 /**
  * @param {Object} props
- * @param {Object} props.attachment { exists, title, editUrl, thumb, file }.
+ * @param {Object} props.attachment { id, exists, title, editUrl, thumb, file }.
  */
 function ImageCell( { attachment } ) {
 	if ( ! attachment.exists ) {
-		return sprintf(
-			/* translators: %s: file name. */
-			__( '%s (deleted)', 'open-optimizer' ),
-			attachment.file || __( 'Image', 'open-optimizer' )
-		);
+		return attachment.file
+			? sprintf(
+					/* translators: %s: file name. */
+					__( '%s (deleted)', 'open-optimizer' ),
+					attachment.file
+				)
+			: sprintf(
+					/* translators: %d: attachment ID. */
+					__( 'Image #%d (deleted)', 'open-optimizer' ),
+					attachment.id
+				);
 	}
 	return (
 		<span className="open-optimizer-logs__image">
