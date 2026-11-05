@@ -61,6 +61,17 @@ final class FileSet {
 	}
 
 	/**
+	 * The size names of each of an attachment's files, without touching the
+	 * files.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, string[]> File key => size names.
+	 */
+	public static function size_names( int $attachment_id ): array {
+		return array_map( static fn( array $entry ): array => $entry[0], self::paths( $attachment_id ) );
+	}
+
+	/**
 	 * Every file path of an attachment, in processing order, without
 	 * touching the files.
 	 *

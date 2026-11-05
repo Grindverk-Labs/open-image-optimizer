@@ -22,6 +22,7 @@ use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
 use OpenOptimizer\Rest\BulkController;
 use OpenOptimizer\Rest\FileResponse;
+use OpenOptimizer\Rest\LogsController;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\QueueController;
 use OpenOptimizer\Rest\SettingsController;
@@ -54,6 +55,7 @@ final class Plugin {
 				( new MediaController() )->register_routes();
 				( new QueueController() )->register_routes();
 				( new BulkController() )->register_routes();
+				( new LogsController() )->register_routes();
 			}
 		);
 		FileResponse::register();
