@@ -1,0 +1,476 @@
+/**
+ * The bulk screen: start a run, then follow it. The run itself is worked
+ * through by the runner on any admin page (stage 4); this page only shows
+ * its progress and offers Pause, Resume, Cancel and Take over.
+ */
+import { speak } from '@wordpress/a11y';
+import apiFetch from '@wordpress/api-fetch';
+import {
+	Button,
+	CheckboxControl,
+	Notice,
+	RadioControl,
+	Spinner,
+} from '@wordpress/components';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+
+import { formatBytes } from '../media/format';
+import { Stats } from '../runner/widget';
+
+const BASE = '/open-optimizer/v1';
+
+const wake = () => window.openOptimizerRunner?.wake?.();
+
+/**
+ * @param {Object} props
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl }.
+ */
+export default function BulkPage( { config } ) {
+	const [ data, setData ] = useState( null );
+	const [ runner, setRunner ] = useState( null );
+	const [ error, setError ] = useState( null );
+	const [ busy, setBusy ] = useState( null );
+	const pending = useRef( null );
+	const activeId = useRef( null );
+
+	const load = useCallback( async () => {
+		const fresh = await apiFetch( { path: `${ BASE }/bulk` } );
+		// Announce a run that finished while the page was open.
+		if ( activeId.current && ! fresh.active && fresh.last ) {
+			speak(
+				fresh.last.status === 'done'
+					? __( 'Bulk optimization finished.', 'open-optimizer' )
+					: __( 'Bulk optimization cancelled.', 'open-optimizer' )
+			);
+		}
+		activeId.current = fresh.active?.id ?? null;
+		setData( fresh );
+	}, [] );
+
+	useEffect( () => {
+		load().catch( ( e ) => setError( e.message ) );
+		const timer = window.setInterval( () => {
+			if ( ! document.hidden ) {
+				load().catch( () => {} );
+			}
+		}, 5000 );
+		const onRunner = ( { detail } ) => {
+			setRunner( detail.state );
+			if ( detail.event?.type === 'finished' ) {
+				window.clearTimeout( pending.current );
+				pending.current = window.setTimeout(
+					() => load().catch( () => {} ),
+					500
+				);
+			}
+		};
+		window.addEventListener( 'open-optimizer:runner', onRunner );
+		return () => {
+			window.clearInterval( timer );
+			window.clearTimeout( pending.current );
+			window.removeEventListener( 'open-optimizer:runner', onRunner );
+		};
+	}, [ load ] );
+
+	/**
+	 * Runs a request, shows its error, then reloads.
+	 *
+	 * @param {string}              name    What's busy.
+	 * @param {() => Promise<void>} request
+	 */
+	const perform = async ( name, request ) => {
+		setBusy( name );
+		setError( null );
+		try {
+			await request();
+		} catch ( e ) {
+			setError( e.message );
+		}
+		await load().catch( () => {} );
+		setBusy( null );
+	};
+
+	if ( ! data ) {
+		return error ? (
+			<Notice status="error" isDismissible={ false }>
+				{ error }
+			</Notice>
+		) : (
+			<Spinner />
+		);
+	}
+
+	return (
+		<div className="open-optimizer-bulk">
+			{ error && (
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
+			) }
+			{ data.active ? (
+				<RunProgress
+					run={ data.active }
+					runner={ runner }
+					busy={ busy }
+					perform={ perform }
+					queueUrl={ config.queueUrl }
+				/>
+			) : (
+				<StartForm
+					supported={ data.supported }
+					selected={ config.selected ?? [] }
+					busy={ busy }
+					perform={ perform }
+				/>
+			) }
+			{ data.last && <LastRun run={ data.last } /> }
+		</div>
+	);
+}
+
+/**
+ * The form that starts a run.
+ *
+ * @param {Object}                                                        props
+ * @param {number}                                                        props.supported Supported images in the library.
+ * @param {number[]}                                                      props.selected  Images chosen in the Media list.
+ * @param {?string}                                                       props.busy
+ * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
+ */
+function StartForm( { supported, selected, busy, perform } ) {
+	const [ scope, setScope ] = useState(
+		selected.length ? 'selected' : 'all'
+	);
+	const [ regenerate, setRegenerate ] = useState( false );
+	const [ pngLossy, setPngLossy ] = useState( false );
+	const count = scope === 'selected' ? selected.length : supported;
+
+	const options = [
+		{
+			value: 'all',
+			label: sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'All supported images (%d)',
+					'All supported images (%d)',
+					supported,
+					'open-optimizer'
+				),
+				supported
+			),
+		},
+	];
+	if ( selected.length ) {
+		options.unshift( {
+			value: 'selected',
+			label: sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'The %d image selected in the Media Library',
+					'The %d images selected in the Media Library',
+					selected.length,
+					'open-optimizer'
+				),
+				selected.length
+			),
+		} );
+	}
+
+	const start = () =>
+		perform( 'start', async () => {
+			await apiFetch( {
+				path: `${ BASE }/bulk`,
+				method: 'POST',
+				data: {
+					scope,
+					ids: scope === 'selected' ? selected : [],
+					regenerate,
+					pngLossy,
+				},
+			} );
+			speak( __( 'Bulk optimization started.', 'open-optimizer' ) );
+			wake();
+		} );
+
+	return (
+		<section
+			className="open-optimizer-bulk__panel"
+			aria-labelledby="open-optimizer-bulk-start"
+		>
+			<h2 id="open-optimizer-bulk-start">
+				{ __( 'Optimize many images', 'open-optimizer' ) }
+			</h2>
+			<RadioControl
+				label={ __( 'Images', 'open-optimizer' ) }
+				selected={ scope }
+				options={ options }
+				onChange={ setScope }
+			/>
+			<CheckboxControl
+				__nextHasNoMarginBottom
+				label={ __(
+					'Generate missing image sizes first',
+					'open-optimizer'
+				) }
+				help={ __(
+					'Creates the sizes your theme and plugins register that an image doesn’t have yet, then optimizes them too. This writes new files and takes server time.',
+					'open-optimizer'
+				) }
+				checked={ regenerate }
+				onChange={ setRegenerate }
+			/>
+			<CheckboxControl
+				__nextHasNoMarginBottom
+				label={ __( 'Use lossy PNG compression', 'open-optimizer' ) }
+				checked={ pngLossy }
+				onChange={ setPngLossy }
+			/>
+			<p className="description">
+				{ __(
+					'Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their backups. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open.',
+					'open-optimizer'
+				) }
+			</p>
+			<div className="open-optimizer-bulk__actions">
+				<Button
+					variant="primary"
+					onClick={ start }
+					disabled={ busy !== null || count === 0 }
+					isBusy={ busy === 'start' }
+				>
+					{ __( 'Start', 'open-optimizer' ) }
+				</Button>
+			</div>
+		</section>
+	);
+}
+
+/**
+ * Images finished in a run.
+ *
+ * @param {Object} run Run summary.
+ * @return {number} Done, skipped or cancelled.
+ */
+const finishedImages = ( run ) =>
+	run.images.done + run.images.skipped + run.images.cancelled;
+
+/**
+ * The run's numbers.
+ *
+ * @param {Object} props
+ * @param {Object} props.run Run summary.
+ */
+function Counts( { run } ) {
+	const rows = [
+		[
+			__( 'Images', 'open-optimizer' ),
+			sprintf(
+				/* translators: 1: images finished, 2: all images, 3: images skipped. */
+				__( '%1$d of %2$d (%3$d skipped)', 'open-optimizer' ),
+				finishedImages( run ),
+				run.total,
+				run.images.skipped
+			),
+		],
+		[
+			__( 'Files', 'open-optimizer' ),
+			sprintf(
+				/* translators: 1: optimized, 2: skipped, 3: failed. */
+				__(
+					'%1$d optimized, %2$d skipped, %3$d failed',
+					'open-optimizer'
+				),
+				run.files.done,
+				run.files.skipped,
+				run.files.failed
+			),
+		],
+		[ __( 'Saved', 'open-optimizer' ), formatBytes( run.bytesSaved ) ],
+	];
+	return (
+		<dl className="open-optimizer-bulk__counts">
+			{ rows.map( ( [ term, value ] ) => (
+				<div key={ term }>
+					<dt>{ term }</dt>
+					<dd>{ value }</dd>
+				</div>
+			) ) }
+		</dl>
+	);
+}
+
+/**
+ * A run in progress.
+ *
+ * @param {Object}                                                        props
+ * @param {Object}                                                        props.run      Run summary.
+ * @param {?Object}                                                       props.runner   This browser's runner state.
+ * @param {?string}                                                       props.busy
+ * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
+ * @param {string}                                                        props.queueUrl
+ */
+function RunProgress( { run, runner, busy, perform, queueUrl } ) {
+	const [ confirmCancel, setConfirmCancel ] = useState( false );
+	const act = ( action ) =>
+		perform( action, async () => {
+			setConfirmCancel( false );
+			await apiFetch( {
+				path: `${ BASE }/bulk/${ run.id }/${ action }`,
+				method: 'POST',
+			} );
+			const done = {
+				pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
+				resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
+				cancel: __( 'Bulk optimization cancelled.', 'open-optimizer' ),
+				takeover: __(
+					'Bulk optimization taken over. This browser will run it.',
+					'open-optimizer'
+				),
+			};
+			speak( done[ action ] );
+			if ( action === 'resume' || action === 'takeover' ) {
+				wake();
+			}
+		} );
+	const button = ( action, label, variant = 'secondary' ) => (
+		<Button
+			variant={ variant }
+			onClick={ () => act( action ) }
+			disabled={ busy !== null }
+			isBusy={ busy === action }
+		>
+			{ label }
+		</Button>
+	);
+
+	return (
+		<section
+			className="open-optimizer-bulk__panel"
+			aria-labelledby="open-optimizer-bulk-run"
+		>
+			<h2 id="open-optimizer-bulk-run">
+				{ run.status === 'paused'
+					? __( 'Bulk optimization paused', 'open-optimizer' )
+					: __( 'Bulk optimization in progress', 'open-optimizer' ) }
+			</h2>
+			<progress
+				className="open-optimizer-bulk__progress"
+				max={ run.total }
+				value={ finishedImages( run ) }
+				aria-label={ __( 'Images finished', 'open-optimizer' ) }
+			/>
+			<Counts run={ run } />
+			{ ! run.mine && (
+				<p>
+					{ sprintf(
+						/* translators: %s: user name. */
+						__( 'Running in %s’s browser.', 'open-optimizer' ),
+						run.ownerName
+					) }
+				</p>
+			) }
+			{ run.mine && runner && <Stats runner={ runner } /> }
+			{ run.mine && (
+				<p className="description">
+					{ __(
+						'Keep an admin page open in this browser to make progress. You can leave this page.',
+						'open-optimizer'
+					) }
+				</p>
+			) }
+			{ confirmCancel ? (
+				<div
+					className="open-optimizer-bulk__actions"
+					role="group"
+					aria-label={ __( 'Confirm cancelling', 'open-optimizer' ) }
+				>
+					<p>
+						{ __(
+							'Cancel the bulk optimization? Files already optimized stay optimized.',
+							'open-optimizer'
+						) }
+					</p>
+					{ button(
+						'cancel',
+						__( 'Cancel optimization', 'open-optimizer' ),
+						'primary'
+					) }
+					<Button
+						variant="tertiary"
+						onClick={ () => setConfirmCancel( false ) }
+					>
+						{ __( 'Keep going', 'open-optimizer' ) }
+					</Button>
+				</div>
+			) : (
+				<div className="open-optimizer-bulk__actions">
+					{ run.can.pause &&
+						button( 'pause', __( 'Pause', 'open-optimizer' ) ) }
+					{ run.can.resume &&
+						button(
+							'resume',
+							__( 'Resume', 'open-optimizer' ),
+							'primary'
+						) }
+					{ run.can.takeOver &&
+						button(
+							'takeover',
+							__( 'Take over', 'open-optimizer' )
+						) }
+					{ run.can.cancel && (
+						<Button
+							variant="tertiary"
+							onClick={ () => setConfirmCancel( true ) }
+							disabled={ busy !== null }
+						>
+							{ __( 'Cancel…', 'open-optimizer' ) }
+						</Button>
+					) }
+					<a href={ queueUrl }>
+						{ __( 'Open the queue', 'open-optimizer' ) }
+					</a>
+				</div>
+			) }
+		</section>
+	);
+}
+
+/**
+ * The most recent finished run.
+ *
+ * @param {Object} props
+ * @param {Object} props.run Run summary.
+ */
+function LastRun( { run } ) {
+	const when = run.finishedAt
+		? new Date( run.finishedAt ).toLocaleString( undefined, {
+				dateStyle: 'medium',
+				timeStyle: 'short',
+			} )
+		: '';
+	return (
+		<section
+			className="open-optimizer-bulk__panel"
+			aria-labelledby="open-optimizer-bulk-last"
+		>
+			<h2 id="open-optimizer-bulk-last">
+				{ __( 'Last bulk optimization', 'open-optimizer' ) }
+			</h2>
+			<p>
+				{ run.status === 'done'
+					? sprintf(
+							/* translators: %s: date and time. */
+							__( 'Finished %s.', 'open-optimizer' ),
+							when
+						)
+					: sprintf(
+							/* translators: %s: date and time. */
+							__( 'Cancelled %s.', 'open-optimizer' ),
+							when
+						) }
+			</p>
+			<Counts run={ run } />
+		</section>
+	);
+}

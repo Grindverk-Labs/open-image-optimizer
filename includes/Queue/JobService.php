@@ -76,33 +76,46 @@ final class JobService {
 	/**
 	 * Starts a job for one attachment.
 	 *
-	 * @param int    $attachment_id Attachment ID.
-	 * @param int    $user_id       Owner; 0 for none.
-	 * @param bool   $png_lossy     Use lossy PNG.
-	 * @param string $type          manual or upload.
-	 * @param string $status        queued, or held for a preview (claimed item by item until released).
+	 * @param int                   $attachment_id Attachment ID.
+	 * @param int                   $user_id       Owner; 0 for none.
+	 * @param bool                  $png_lossy     Use lossy PNG.
+	 * @param string                $type          manual, upload or bulk.
+	 * @param string                $status        queued, or held for a preview (claimed item by item until released).
+	 * @param int                   $run_id        Bulk run: only files not yet optimized with these settings are included.
+	 * @param array<string, string> $skipped       Files to record as skipped up front: key => reason.
 	 * @return array<string, mixed>|WP_Error Job with its items, or an error.
 	 */
-	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued' ) {
+	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued', int $run_id = 0, array $skipped = array() ) {
 		self::expire_held();
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 		// The busy check and the insert must not interleave with another start.
-		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy, $type, $status ) );
+		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy, $type, $status, $run_id, $skipped ) );
+	}
+
+	/**
+	 * The hash recorded with each optimized file: which worker options made it.
+	 *
+	 * @param array<string, mixed> $options Worker options.
+	 */
+	public static function settings_hash( array $options ): string {
+		return md5( (string) wp_json_encode( $options ) );
 	}
 
 	/**
 	 * Creates the job; runs under the attachment's lock.
 	 *
-	 * @param int    $attachment_id Attachment ID.
-	 * @param int    $user_id       Owner.
-	 * @param bool   $png_lossy     Use lossy PNG.
-	 * @param string $type          Job type.
-	 * @param string $status        Initial status.
+	 * @param int                   $attachment_id Attachment ID.
+	 * @param int                   $user_id       Owner.
+	 * @param bool                  $png_lossy     Use lossy PNG.
+	 * @param string                $type          Job type.
+	 * @param string                $status        Initial status.
+	 * @param int                   $run_id        Bulk run, or 0.
+	 * @param array<string, string> $skipped       Files skipped up front.
 	 * @return array<string, mixed>|WP_Error
 	 */
-	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status ) {
+	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status, int $run_id, array $skipped ) {
 		$active = JobRepository::active_job_for( $attachment_id );
 		if ( $active ) {
 			$owner = get_userdata( $active['owner_id'] );
@@ -120,12 +133,20 @@ final class JobService {
 			);
 		}
 
-		$files = array_values( array_filter( FileSet::for_attachment( $attachment_id ), static fn( $f ): bool => $f['eligible'] ) );
-		if ( ! $files ) {
+		$options = self::worker_options( $png_lossy );
+		$hash    = self::settings_hash( $options );
+		$files   = array_values(
+			array_filter(
+				FileSet::for_attachment( $attachment_id ),
+				// Bulk leaves files already optimized with these settings alone.
+				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ( $f['optimized']['settings_hash'] ?? null ) !== $hash )
+			)
+		);
+		if ( ! $files && ! $skipped ) {
 			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 
-		$job_id = JobRepository::create( $type, $user_id, self::worker_options( $png_lossy ), $attachment_id, $files, $status );
+		$job_id = JobRepository::create( $type, $user_id, $options, $attachment_id, $files, $status, $run_id, $skipped );
 		if ( ! $job_id ) {
 			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
@@ -137,6 +158,9 @@ final class JobService {
 		 * @param int $job_id Job ID.
 		 */
 		do_action( 'open_optimizer_job_created', $job_id );
+		if ( ! $files ) {
+			self::maybe_complete( $job_id ); // Only skipped files: log it and finish.
+		}
 
 		return self::describe( $job_id );
 	}
@@ -308,7 +332,7 @@ final class JobService {
 
 		if ( 'optimized' === $result['outcome'] ) {
 			$outcome = $upload
-				? Replacer::accept( $item, $upload, md5( (string) wp_json_encode( $job['options'] ) ) )
+				? Replacer::accept( $item, $upload, self::settings_hash( $job['options'] ) )
 				: array(
 					'status' => 'failed',
 					'reason' => 'missing-file',

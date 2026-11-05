@@ -1,0 +1,282 @@
+/**
+ * Bulk optimization (stage 5): the Media list's bulk action, the Bulk page,
+ * generating missing sizes, pause and resume, cancel, and a run that
+ * carries on after its page is closed.
+ *
+ * Runs only ever cover images these tests import (scope "selected"), so the
+ * dev site's own library is never touched.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import path from 'node:path';
+
+import {
+	cleanUpAfterAll,
+	expectOptimized,
+	files,
+	settingsDuringAll,
+} from './media-helpers.mjs';
+import { wp, wpJson } from './wp.mjs';
+
+test.describe.configure( { mode: 'serial', timeout: 5 * 60 * 1000 } );
+
+// Never leave a run behind for the next spec.
+cleanUpAfterAll( () =>
+	wp(
+		'eval',
+		'$run = OpenOptimizer\\Bulk\\BulkRepository::active_run(); if ( $run ) { OpenOptimizer\\Bulk\\BulkService::cancel( $run["id"] ); }'
+	)
+);
+settingsDuringAll( { automatic: false, setup_complete: true } );
+
+const FIXTURES = path.resolve( import.meta.dirname, '../fixtures' );
+const BULK_PAGE = '/wp-admin/upload.php?page=open-optimizer-bulk';
+
+/**
+ * Imports fixtures with WP-CLI (no job: automatic optimization is off).
+ *
+ * @param {...string} names Fixture names.
+ * @return {number[]} Attachment IDs.
+ */
+const importFixtures = ( ...names ) =>
+	names.map( ( name ) =>
+		Number(
+			wp( 'media', 'import', path.join( FIXTURES, name ), '--porcelain' )
+		)
+	);
+
+/** @return {Object|null} The active run's row, or null. */
+const activeRun = () =>
+	wpJson(
+		'echo wp_json_encode( OpenOptimizer\\Bulk\\BulkRepository::active_run() );'
+	);
+
+/** @return {Object|null} The last finished run's row, or null. */
+const lastRun = () =>
+	wpJson(
+		'echo wp_json_encode( OpenOptimizer\\Bulk\\BulkRepository::last_finished() );'
+	);
+
+/**
+ * Starts a run from the Bulk page over images passed as a selection.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number[]}                        ids
+ * @param {Object}                          [options]
+ * @param {boolean}                         [options.regenerate]
+ */
+async function startRun( page, ids, { regenerate = false } = {} ) {
+	await page.goto( `${ BULK_PAGE }&ids=${ ids.join( ',' ) }` );
+	await expect(
+		page.getByLabel( new RegExp( `^The ${ ids.length } images? selected` ) )
+	).toBeChecked();
+	if ( regenerate ) {
+		await page.getByLabel( 'Generate missing image sizes first' ).check();
+	}
+	await page.getByRole( 'button', { name: 'Start' } ).click();
+	await expect(
+		page.getByRole( 'heading', {
+			name: /Bulk optimization (in progress|paused)/,
+		} )
+	).toBeVisible();
+}
+
+/**
+ * Holds bulk advance requests until released, so a run makes no progress.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<() => Promise<void>>} Releases the hold.
+ */
+async function holdAdvance( page ) {
+	const match = ( url ) =>
+		decodeURIComponent( url.toString() ).includes( '/bulk/advance' );
+	await page.route( match, ( route ) =>
+		route.fulfill( {
+			status: 200,
+			contentType: 'application/json',
+			body: JSON.stringify( { prepared: 0, waiting: 1 } ),
+		} )
+	);
+	return () => page.unroute( match );
+}
+
+/**
+ * Waits until the active run has finished, and returns its row.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<Object>} The finished run.
+ */
+async function finished( page ) {
+	const id = activeRun().id;
+	await expect.poll( () => lastRun()?.id, { timeout: 180000 } ).toBe( id );
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible( {
+		timeout: 10000,
+	} );
+	return lastRun();
+}
+
+test( 'images selected in the Media list are optimized in bulk', async ( {
+	page,
+	request,
+} ) => {
+	const ids = importFixtures(
+		'photo.jpg',
+		'photo.webp',
+		'graphic-alpha.png'
+	);
+	const before = files( ids[ 0 ] );
+
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	for ( const id of ids ) {
+		await page.locator( `#cb-select-${ id }` ).check();
+	}
+	await page
+		.locator( '#bulk-action-selector-top' )
+		.selectOption( 'open_optimizer_bulk' );
+	await page.locator( '#doaction' ).click();
+	await expect( page ).toHaveURL( /page=open-optimizer-bulk/ );
+	await expect(
+		page.getByLabel( 'The 3 images selected in the Media Library' )
+	).toBeChecked();
+
+	const form = await new AxeBuilder( { page } )
+		.include( '#open-optimizer-bulk' )
+		.analyze();
+	expect( form.violations ).toEqual( [] );
+
+	await page.getByRole( 'button', { name: 'Start' } ).click();
+	await expect(
+		page.getByRole( 'heading', { name: 'Bulk optimization in progress' } )
+	).toBeVisible();
+	const progress = await new AxeBuilder( { page } )
+		.include( '#open-optimizer-bulk' )
+		.analyze();
+	expect( progress.violations ).toEqual( [] );
+
+	const run = await finished( page );
+	await expect( page.locator( '#open-optimizer-bulk' ) ).toContainText(
+		'3 of 3'
+	);
+	expect( run.status ).toBe( 'done' );
+	expect( Number( run.files_done ) ).toBeGreaterThan( 0 );
+	await expectOptimized( request, before, files( ids[ 0 ] ) );
+	const jobType = wp(
+		'eval',
+		`echo OpenOptimizer\\Queue\\JobRepository::job( OpenOptimizer\\Media\\State::get( ${ ids[ 0 ] } )['last_job_id'] )['type'];`
+	);
+	expect( jobType ).toBe( 'bulk' );
+} );
+
+test( 'missing sizes are generated, then optimized', async ( { page } ) => {
+	const [ id ] = importFixtures( 'photo.jpg' );
+	// Lose the medium size, file and all, as if it were registered later.
+	const lost = wp(
+		'eval',
+		`$meta = wp_get_attachment_metadata( ${ id } );
+		$file = dirname( get_attached_file( ${ id } ) ) . '/' . $meta['sizes']['medium']['file'];
+		wp_delete_file( $file );
+		unset( $meta['sizes']['medium'] );
+		wp_update_attachment_metadata( ${ id }, $meta );
+		echo OpenOptimizer\\Media\\FileSet::key_for( $file );`
+	);
+
+	await startRun( page, [ id ], { regenerate: true } );
+	await finished( page );
+
+	const medium = files( id ).find( ( f ) => f.key === lost );
+	expect( medium, 'The size was made again' ).toBeTruthy();
+	expect( medium.backup, 'and optimized' ).toBe( true );
+} );
+
+test( 'a run pauses, resumes, and carries on after its page closes', async ( {
+	context,
+	page,
+} ) => {
+	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
+	const release = await holdAdvance( page );
+	await startRun( page, ids );
+
+	const runId = activeRun().id;
+	await page.getByRole( 'button', { name: 'Pause' } ).click();
+	await expect(
+		page.getByRole( 'heading', { name: 'Bulk optimization paused' } )
+	).toBeVisible();
+	expect( activeRun().status ).toBe( 'paused' );
+	await page.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect(
+		page.getByRole( 'heading', { name: 'Bulk optimization in progress' } )
+	).toBeVisible();
+	await release();
+
+	// Close the page; any other admin page picks the run up.
+	await page.close();
+	const next = await context.newPage();
+	await next.goto( '/wp-admin/index.php' );
+	await expect.poll( () => lastRun()?.id, { timeout: 180000 } ).toBe( runId );
+	expect( lastRun().status ).toBe( 'done' );
+	expect( activeRun() ).toBeNull();
+} );
+
+test( 'the Queue page shows a run as one row, and the widget pauses it', async ( {
+	page,
+} ) => {
+	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
+	await holdAdvance( page );
+	await startRun( page, ids );
+
+	await page.goto( '/wp-admin/upload.php?page=open-optimizer-queue' );
+	const runs = page.getByRole( 'table', {
+		name: 'Active bulk optimization',
+	} );
+	await expect( runs.locator( 'tbody tr' ) ).toHaveCount( 1 );
+	await expect( runs ).toContainText( '0 of 2' );
+	await runs.getByRole( 'button', { name: 'Pause' } ).click();
+	await expect( runs ).toContainText( 'Paused' );
+	await runs.getByRole( 'button', { name: 'Resume' } ).click();
+	await expect( runs ).toContainText( 'Running' );
+	const queue = await new AxeBuilder( { page } )
+		.include( '#open-optimizer-queue' )
+		.analyze();
+	expect( queue.violations ).toEqual( [] );
+
+	// The widget's Pause covers the run too.
+	await page
+		.locator( '#wp-admin-bar-open-optimizer-queue' )
+		.getByRole( 'button' )
+		.click();
+	await page
+		.locator( '.open-optimizer-widget__panel' )
+		.getByRole( 'button', { name: 'Pause my optimizations' } )
+		.click();
+	await expect.poll( () => activeRun().status ).toBe( 'paused' );
+	await expect(
+		page
+			.locator( '.open-optimizer-widget__panel' )
+			.getByRole( 'button', { name: 'Resume' } )
+	).toBeVisible();
+	wp(
+		'eval',
+		`OpenOptimizer\\Bulk\\BulkService::cancel( ${ activeRun().id } );`
+	);
+} );
+
+test( 'cancelling a run keeps finished files and stops the rest', async ( {
+	page,
+} ) => {
+	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
+	await holdAdvance( page );
+	await startRun( page, ids );
+
+	await page.getByRole( 'button', { name: 'Cancel…' } ).click();
+	await page
+		.getByRole( 'group', { name: 'Confirm cancelling' } )
+		.getByRole( 'button', { name: 'Cancel optimization' } )
+		.click();
+	await expect( page.locator( '#open-optimizer-bulk' ) ).toContainText(
+		'Cancelled'
+	);
+	const run = lastRun();
+	expect( run.status ).toBe( 'cancelled' );
+	expect( activeRun() ).toBeNull();
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );

@@ -1,0 +1,121 @@
+<?php
+/**
+ * Media › Bulk Optimize, and the Media list's "Optimize" bulk action.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Admin;
+
+use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\Support;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The bulk screen (stage 5, Q1 and Q11): start a run over the whole library
+ * or a selection, then follow its progress. The Media list view's bulk
+ * action opens it with the selection filled in.
+ */
+final class BulkPage {
+
+	public const PAGE = 'open-optimizer-bulk';
+
+	public const ACTION = 'open_optimizer_bulk';
+
+	/**
+	 * Hooks the page and the bulk action.
+	 */
+	public static function register(): void {
+		add_action( 'admin_menu', array( self::class, 'add_page' ) );
+		add_filter( 'bulk_actions-upload', array( self::class, 'add_bulk_action' ) );
+		add_filter( 'handle_bulk_actions-upload', array( self::class, 'handle_bulk_action' ), 10, 3 );
+	}
+
+	/**
+	 * Adds the page under Media.
+	 */
+	public static function add_page(): void {
+		$hook = add_media_page(
+			__( 'Bulk Optimize', 'open-optimizer' ),
+			__( 'Bulk Optimize', 'open-optimizer' ),
+			Capabilities::MANAGE,
+			self::PAGE,
+			array( self::class, 'render' )
+		);
+		if ( $hook ) {
+			add_action( "load-{$hook}", array( self::class, 'enqueue' ) );
+		}
+	}
+
+	/**
+	 * The page's URL.
+	 */
+	public static function url(): string {
+		return admin_url( 'upload.php?page=' . self::PAGE );
+	}
+
+	/**
+	 * Adds "Optimize" to the Media list's bulk actions.
+	 *
+	 * @param array<string, string> $actions Bulk actions.
+	 * @return array<string, string>
+	 */
+	public static function add_bulk_action( array $actions ): array {
+		if ( current_user_can( Capabilities::MANAGE ) ) {
+			$actions[ self::ACTION ] = __( 'Optimize', 'open-optimizer' );
+		}
+		return $actions;
+	}
+
+	/**
+	 * Sends the selection to the Bulk page. Core has checked the list's
+	 * nonce before this filter runs.
+	 *
+	 * @param string $redirect Where core would go.
+	 * @param string $action   Chosen action.
+	 * @param int[]  $ids      Selected attachments.
+	 */
+	public static function handle_bulk_action( string $redirect, string $action, array $ids ): string {
+		if ( self::ACTION !== $action || ! current_user_can( Capabilities::MANAGE ) ) {
+			return $redirect;
+		}
+		return add_query_arg( 'ids', implode( ',', array_map( 'intval', $ids ) ), self::url() );
+	}
+
+	/**
+	 * The selection passed from the Media list: supported images only.
+	 *
+	 * @return int[]
+	 */
+	public static function selection(): array {
+		$raw = isset( $_GET['ids'] ) ? sanitize_text_field( wp_unslash( $_GET['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only prefill; starting a run is a nonce-checked REST call.
+		$ids = array_unique( array_filter( array_map( 'intval', explode( ',', $raw ) ) ) );
+		return array_values( array_filter( $ids, array( Support::class, 'is_supported' ) ) );
+	}
+
+	/**
+	 * Enqueues the bulk app.
+	 */
+	public static function enqueue(): void {
+		$handle = Assets::enqueue( 'bulk' );
+		wp_enqueue_script( 'wp-a11y' );
+		wp_add_inline_script(
+			$handle,
+			'window.openOptimizerBulk = ' . wp_json_encode(
+				array(
+					'selected' => self::selection(),
+					'queueUrl' => QueuePage::url(),
+				)
+			) . ';',
+			'before'
+		);
+	}
+
+	/**
+	 * Page container; the React app mounts into it.
+	 */
+	public static function render(): void {
+		echo '<div class="wrap"><h1>' . esc_html( get_admin_page_title() ) . '</h1><div id="open-optimizer-bulk"></div></div>';
+	}
+}

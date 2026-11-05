@@ -39,10 +39,11 @@ const when = ( iso ) =>
 
 /**
  * @param {Object} props
- * @param {Object} props.config { canManage, userId }.
+ * @param {Object} props.config { canManage, userId, bulkUrl }.
  */
 export default function QueuePage( { config } ) {
 	const [ data, setData ] = useState( null );
+	const [ page, setPage ] = useState( 1 );
 	const [ runner, setRunner ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ busy, setBusy ] = useState( null );
@@ -50,13 +51,17 @@ export default function QueuePage( { config } ) {
 	const pending = useRef( null );
 
 	const load = useCallback( async () => {
-		setData(
-			await restApi.queue( {
-				scope: config.canManage ? 'all' : 'mine',
-				finished: true,
-			} )
-		);
-	}, [ config.canManage ] );
+		const fresh = await restApi.queue( {
+			scope: config.canManage ? 'all' : 'mine',
+			finished: true,
+			page,
+		} );
+		if ( page > fresh.pages ) {
+			setPage( fresh.pages ); // The last page emptied; load that one.
+			return;
+		}
+		setData( fresh );
+	}, [ config.canManage, page ] );
 
 	useEffect( () => {
 		load().catch( ( e ) => setError( e.message ) );
@@ -115,6 +120,37 @@ export default function QueuePage( { config } ) {
 		setBusy( null );
 	};
 
+	/**
+	 * Applies a bulk run action, then reloads.
+	 *
+	 * @param {Object} run
+	 * @param {string} action pause, resume, cancel or takeover.
+	 */
+	const actRun = async ( run, action ) => {
+		setBusy( `run:${ run.id }:${ action }` );
+		setError( null );
+		try {
+			await restApi.runAction( run.id, action );
+			if ( action === 'resume' || action === 'takeover' ) {
+				wake();
+			}
+			const done = {
+				pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
+				resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
+				cancel: __( 'Bulk optimization cancelled.', 'open-optimizer' ),
+				takeover: __(
+					'Bulk optimization taken over. This browser will run it.',
+					'open-optimizer'
+				),
+			};
+			speak( done[ action ] );
+			await load();
+		} catch ( e ) {
+			setError( e.message );
+		}
+		setBusy( null );
+	};
+
 	if ( ! data ) {
 		return error ? (
 			<Notice status="error" isDismissible={ false }>
@@ -124,6 +160,12 @@ export default function QueuePage( { config } ) {
 			<Spinner />
 		);
 	}
+
+	const isActive = ( run ) => [ 'running', 'paused' ].includes( run.status );
+	const activeRuns = ( data.runs ?? [] ).filter( isActive );
+	const finishedRuns = ( data.runs ?? [] ).filter(
+		( run ) => ! isActive( run )
+	);
 
 	return (
 		<div className="open-optimizer-queue">
@@ -159,7 +201,19 @@ export default function QueuePage( { config } ) {
 			</section>
 
 			<h2>{ __( 'Active', 'open-optimizer' ) }</h2>
-			{ data.active.length ? (
+			{ activeRuns.length > 0 && (
+				<RunTable
+					runs={ activeRuns }
+					bulkUrl={ config.bulkUrl }
+					caption={ __(
+						'Active bulk optimization',
+						'open-optimizer'
+					) }
+					busy={ busy }
+					act={ actRun }
+				/>
+			) }
+			{ data.active.length > 0 && (
 				<JobTable
 					jobs={ data.active }
 					caption={ __(
@@ -177,12 +231,30 @@ export default function QueuePage( { config } ) {
 						/>
 					) }
 				/>
-			) : (
+			) }
+			{ data.pages > 1 && (
+				<Pager
+					page={ page }
+					pages={ data.pages }
+					onChange={ setPage }
+				/>
+			) }
+			{ ! data.active.length && ! activeRuns.length && (
 				<p>{ __( 'Nothing is queued.', 'open-optimizer' ) }</p>
 			) }
 
 			<h2>{ __( 'Finished in the last 24 hours', 'open-optimizer' ) }</h2>
-			{ data.finished?.length ? (
+			{ finishedRuns.length > 0 && (
+				<RunTable
+					runs={ finishedRuns }
+					bulkUrl={ config.bulkUrl }
+					caption={ __(
+						'Bulk optimization finished in the last 24 hours',
+						'open-optimizer'
+					) }
+				/>
+			) }
+			{ data.finished?.length > 0 && (
 				<JobTable
 					jobs={ data.finished }
 					caption={ __(
@@ -190,7 +262,8 @@ export default function QueuePage( { config } ) {
 						'open-optimizer'
 					) }
 				/>
-			) : (
+			) }
+			{ ! data.finished?.length && ! finishedRuns.length && (
 				<p>{ __( 'No jobs finished recently.', 'open-optimizer' ) }</p>
 			) }
 		</div>
@@ -447,5 +520,196 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				</Button>
 			) }
 		</div>
+	);
+}
+
+/**
+ * Previous and next page of active jobs.
+ *
+ * @param {Object}                 props
+ * @param {number}                 props.page     Current page.
+ * @param {number}                 props.pages    Pages.
+ * @param {(page: number) => void} props.onChange
+ */
+function Pager( { page, pages, onChange } ) {
+	return (
+		<nav
+			className="open-optimizer-queue__pager"
+			aria-label={ __( 'Active jobs pages', 'open-optimizer' ) }
+		>
+			<Button
+				variant="secondary"
+				size="compact"
+				disabled={ page <= 1 }
+				onClick={ () => onChange( page - 1 ) }
+			>
+				{ __( 'Previous page', 'open-optimizer' ) }
+			</Button>
+			<span>
+				{ sprintf(
+					/* translators: 1: current page, 2: number of pages. */
+					__( 'Page %1$d of %2$d', 'open-optimizer' ),
+					page,
+					pages
+				) }
+			</span>
+			<Button
+				variant="secondary"
+				size="compact"
+				disabled={ page >= pages }
+				onClick={ () => onChange( page + 1 ) }
+			>
+				{ __( 'Next page', 'open-optimizer' ) }
+			</Button>
+		</nav>
+	);
+}
+
+/**
+ * Bulk runs, one row each.
+ *
+ * @param {Object}                                         props
+ * @param {Object[]}                                       props.runs
+ * @param {string}                                         props.bulkUrl The Bulk page.
+ * @param {string}                                         props.caption
+ * @param {string|null}                                    [props.busy]  "run:id:action" in progress.
+ * @param {(run: Object, action: string) => Promise<void>} [props.act]   Applies an action; no actions without it.
+ */
+function RunTable( { runs, bulkUrl, caption, busy = null, act } ) {
+	const statuses = {
+		running: __( 'Running', 'open-optimizer' ),
+		paused: __( 'Paused', 'open-optimizer' ),
+		done: __( 'Done', 'open-optimizer' ),
+		cancelled: __( 'Cancelled', 'open-optimizer' ),
+	};
+	return (
+		<table className="wp-list-table widefat striped open-optimizer-queue__table">
+			<caption className="screen-reader-text">{ caption }</caption>
+			<thead>
+				<tr>
+					<th scope="col">{ __( 'Bulk run', 'open-optimizer' ) }</th>
+					<th scope="col">{ __( 'Owner', 'open-optimizer' ) }</th>
+					<th scope="col">{ __( 'Images', 'open-optimizer' ) }</th>
+					<th scope="col">{ __( 'Files', 'open-optimizer' ) }</th>
+					<th scope="col">{ __( 'Status', 'open-optimizer' ) }</th>
+					{ act && (
+						<th scope="col">
+							{ __( 'Actions', 'open-optimizer' ) }
+						</th>
+					) }
+				</tr>
+			</thead>
+			<tbody>
+				{ runs.map( ( run ) => {
+					const finished =
+						run.images.done +
+						run.images.skipped +
+						run.images.cancelled;
+					const button = ( action, label, variant = 'secondary' ) => (
+						<Button
+							variant={ variant }
+							size="compact"
+							disabled={ busy !== null }
+							isBusy={ busy === `run:${ run.id }:${ action }` }
+							onClick={ () => act( run, action ) }
+						>
+							{ label }
+						</Button>
+					);
+					return (
+						<tr key={ run.id }>
+							<td>
+								{ bulkUrl ? (
+									<a href={ bulkUrl }>
+										{ __(
+											'Bulk optimization',
+											'open-optimizer'
+										) }
+									</a>
+								) : (
+									__( 'Bulk optimization', 'open-optimizer' )
+								) }
+							</td>
+							<td>
+								{ run.ownerName }
+								{ run.takenOverFrom && (
+									<>
+										<br />
+										<span className="description">
+											{ sprintf(
+												/* translators: %s: user name. */
+												__(
+													'Taken over from %s',
+													'open-optimizer'
+												),
+												run.takenOverFrom
+											) }
+										</span>
+									</>
+								) }
+							</td>
+							<td>
+								{ sprintf(
+									/* translators: 1: images finished, 2: all images. */
+									__( '%1$d of %2$d', 'open-optimizer' ),
+									finished,
+									run.total
+								) }
+							</td>
+							<td>
+								{ filesText( {
+									done: run.files.done,
+									total:
+										run.files.done +
+										run.files.skipped +
+										run.files.failed,
+									skipped: run.files.skipped,
+									failed: run.files.failed,
+								} ) }
+							</td>
+							<td>{ statuses[ run.status ] ?? run.status }</td>
+							{ act && (
+								<td>
+									<div className="open-optimizer-queue__actions">
+										{ run.can.pause &&
+											button(
+												'pause',
+												__( 'Pause', 'open-optimizer' )
+											) }
+										{ run.can.resume &&
+											button(
+												'resume',
+												__(
+													'Resume',
+													'open-optimizer'
+												),
+												'primary'
+											) }
+										{ run.can.takeOver &&
+											button(
+												'takeover',
+												__(
+													'Take over',
+													'open-optimizer'
+												),
+												'tertiary'
+											) }
+										{ run.can.cancel &&
+											button(
+												'cancel',
+												__(
+													'Cancel',
+													'open-optimizer'
+												),
+												'tertiary'
+											) }
+									</div>
+								</td>
+							) }
+						</tr>
+					);
+				} ) }
+			</tbody>
+		</table>
 	);
 }

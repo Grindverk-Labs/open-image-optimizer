@@ -134,7 +134,7 @@ if ( $ ) {
 			store.set( { summary } );
 			// Doesn't cut an error backoff short, but restarts a runner
 			// that stopped while signed out.
-			if ( summary.claimable > 0 ) {
+			if ( summary.claimable > 0 || summary.bulkWaiting > 0 ) {
 				wake( { retry: false } );
 			}
 		}

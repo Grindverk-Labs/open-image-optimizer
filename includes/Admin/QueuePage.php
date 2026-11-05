@@ -13,8 +13,9 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * The queue screen (stage 4, Q17): active jobs (everyone's for managers,
- * one's own otherwise) with Pause, Resume, Cancel and Take over, jobs
- * finished in the last day, and this browser's runner numbers.
+ * one's own otherwise) with Pause, Resume, Cancel and Take over, paginated,
+ * a bulk run as one row (stage 5), jobs finished in the last day, and this
+ * browser's runner numbers.
  */
 final class QueuePage {
 
@@ -62,6 +63,7 @@ final class QueuePage {
 				array(
 					'canManage' => current_user_can( Capabilities::MANAGE ),
 					'userId'    => get_current_user_id(),
+					'bulkUrl'   => BulkPage::url(),
 				)
 			) . ';',
 			'before'

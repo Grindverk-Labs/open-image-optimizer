@@ -7,15 +7,19 @@
 
 namespace OpenOptimizer;
 
+use OpenOptimizer\Admin\BulkPage;
 use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Backup\StaleGuard;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
+use OpenOptimizer\Rest\BulkController;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\QueueController;
@@ -36,6 +40,8 @@ final class Plugin {
 		Capabilities::register();
 		BackupStore::register();
 		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );
+		BulkService::register();
+		StaleGuard::register();
 		UploadHook::register();
 		SiteHealth::register();
 
@@ -45,6 +51,7 @@ final class Plugin {
 				( new SettingsController() )->register_routes();
 				( new MediaController() )->register_routes();
 				( new QueueController() )->register_routes();
+				( new BulkController() )->register_routes();
 			}
 		);
 		FileResponse::register();
@@ -57,6 +64,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			Setup::register();
 			QueuePage::register();
+			BulkPage::register();
 			MediaIntegration::register();
 		}
 	}

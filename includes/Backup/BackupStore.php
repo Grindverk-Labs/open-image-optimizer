@@ -150,9 +150,17 @@ final class BackupStore {
 	 * @return bool Whether a verified backup exists afterwards.
 	 */
 	public static function backup( int $attachment_id, array $file ): bool {
-		$manifest = State::backups( $attachment_id );
+		$manifest = State::backups( $attachment_id, true );
 		$key      = $file['key'];
 		$target   = self::path( $key );
+		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
+			// A backup of an earlier version of the file: it must go first.
+			if ( ! self::delete_backup( $key ) ) {
+				return false;
+			}
+			self::add_usage( - (int) $manifest[ $key ]['bytes'] );
+			unset( $manifest[ $key ] );
+		}
 		if ( isset( $manifest[ $key ] ) ) {
 			// Only an intact backup lets the original be replaced.
 			return is_file( $target ) && sha1_file( $target ) === $manifest[ $key ]['sha1'];
@@ -251,13 +259,10 @@ final class BackupStore {
 	 * @return array{freed: int, kept: string[]} Bytes freed, and keys whose files could not be deleted.
 	 */
 	public static function purge( int $attachment_id ): array {
-		$manifest = State::backups( $attachment_id );
+		$manifest = State::backups( $attachment_id, true );
 		$freed    = 0;
 		foreach ( $manifest as $key => $entry ) {
-			$path = self::path( (string) $key );
-			wp_delete_file( $path );
-			clearstatcache( true, $path );
-			if ( ! is_file( $path ) ) {
+			if ( self::delete_backup( (string) $key ) ) {
 				$freed += (int) $entry['bytes'];
 				unset( $manifest[ $key ] );
 			}
@@ -272,6 +277,57 @@ final class BackupStore {
 			'freed' => $freed,
 			'kept'  => array_map( 'strval', array_keys( $manifest ) ),
 		);
+	}
+
+	/**
+	 * Forgets one file's optimization: deletes its backup and drops its
+	 * record. Used when WordPress rewrote the file, so neither matches it.
+	 *
+	 * A backup that can't be deleted keeps its entry, marked stale: it is
+	 * then neither a source nor restored, and isn't adopted as the new
+	 * file's backup. The next backup of the file deletes it first.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @return bool Whether there was anything to forget.
+	 */
+	public static function forget_file( int $attachment_id, string $key ): bool {
+		$manifest = State::backups( $attachment_id, true );
+		$state    = State::get( $attachment_id );
+		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
+			return false;
+		}
+		if ( isset( $manifest[ $key ] ) ) {
+			if ( self::delete_backup( $key ) ) {
+				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
+				unset( $manifest[ $key ] );
+			} else {
+				$manifest[ $key ]['stale'] = true;
+			}
+			if ( $manifest ) {
+				update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+			} else {
+				delete_post_meta( $attachment_id, State::BACKUPS_META );
+			}
+		}
+		if ( isset( $state['files'][ $key ] ) ) {
+			unset( $state['files'][ $key ] );
+			update_post_meta( $attachment_id, State::META, $state );
+		}
+		return true;
+	}
+
+	/**
+	 * Deletes one backup file.
+	 *
+	 * @param string $key File key.
+	 * @return bool Whether it is gone (deleted now, or already missing).
+	 */
+	private static function delete_backup( string $key ): bool {
+		$path = self::path( $key );
+		wp_delete_file( $path );
+		clearstatcache( true, $path );
+		return ! is_file( $path );
 	}
 
 	/**

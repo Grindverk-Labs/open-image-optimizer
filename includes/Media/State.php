@@ -15,7 +15,8 @@ defined( 'ABSPATH' ) || exit;
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
  * optimized_bytes, settings_hash } }, last_job_id }`.
  * `_open_optimizer_backups`: the backup manifest, `{ key: { file, bytes,
- * sha1, created } }`, written by the backup store.
+ * sha1, created, stale? } }`, written by the backup store. A stale entry is
+ * a backup that no longer matches its file but couldn't be deleted yet.
  */
 final class State {
 
@@ -66,11 +67,13 @@ final class State {
 	/**
 	 * The backup manifest.
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param int  $attachment_id Attachment ID.
+	 * @param bool $with_stale    Include stale entries (only the backup store needs them).
 	 * @return array<string, array<string, mixed>>
 	 */
-	public static function backups( int $attachment_id ): array {
+	public static function backups( int $attachment_id, bool $with_stale = false ): array {
 		$manifest = get_post_meta( $attachment_id, self::BACKUPS_META, true );
-		return is_array( $manifest ) ? $manifest : array();
+		$manifest = is_array( $manifest ) ? $manifest : array();
+		return $with_stale ? $manifest : array_filter( $manifest, static fn( $entry ): bool => empty( $entry['stale'] ) );
 	}
 }

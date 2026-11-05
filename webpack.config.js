@@ -34,6 +34,7 @@ const admin = {
 		media: './src/admin/media/index.js',
 		runner: './src/admin/runner/index.js',
 		queue: './src/admin/queue/index.js',
+		bulk: './src/admin/bulk/index.js',
 	},
 	output: { ...defaultConfig.output, clean: false },
 };

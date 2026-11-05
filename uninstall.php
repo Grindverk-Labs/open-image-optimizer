@@ -21,7 +21,7 @@ function open_optimizer_uninstall_site(): void {
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Dropping this plugin's own tables.
 	if ( ! empty( $remove['queue'] ) ) {
-		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_job_items, {$wpdb->prefix}oo_jobs" );
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_job_items, {$wpdb->prefix}oo_jobs, {$wpdb->prefix}oo_bulk_items, {$wpdb->prefix}oo_bulk_runs" );
 	}
 	if ( ! empty( $remove['logs'] ) ) {
 		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" );

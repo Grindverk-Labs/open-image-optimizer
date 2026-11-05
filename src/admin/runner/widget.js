@@ -41,9 +41,16 @@ export default function Widget( { store, config, wake, node } ) {
 		!! runner?.inFlight?.length ||
 		[ 'working', 'waiting' ].includes( runner?.status );
 	const left = runner ? runner.claimable : ( summary?.claimable ?? 0 );
+	// Bulk images not yet made into jobs.
+	const bulk = runner ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 );
 	const paused = summary?.paused ?? 0;
 	const visible =
-		open || working || left > 0 || paused > 0 || runner?.processed > 0;
+		open ||
+		working ||
+		left > 0 ||
+		bulk > 0 ||
+		paused > 0 ||
+		runner?.processed > 0;
 
 	useEffect( () => {
 		node?.classList.toggle( 'is-hidden', ! visible );
@@ -98,23 +105,8 @@ export default function Widget( { store, config, wake, node } ) {
 	}, [ open ] );
 
 	/**
-	 * The jobs this browser's runner claims: the user's own, plus unowned
-	 * ones for managers.
-	 *
-	 * @return {Promise<{ jobs: Object[], claimable: number }>} Active jobs.
-	 */
-	const runnable = async () => {
-		const { active, claimable } = await restApi.queue( {
-			scope: config.canManage ? 'all' : 'mine',
-		} );
-		return {
-			jobs: active.filter( ( job ) => job.mine || ! job.ownerId ),
-			claimable,
-		};
-	};
-
-	/**
-	 * Pauses or resumes every job of the runner's that allows it.
+	 * Pauses or resumes everything this browser's runner works on (the
+	 * user's jobs, unowned ones for managers, and their bulk run).
 	 *
 	 * @param {'pause'|'resume'} action
 	 */
@@ -122,20 +114,8 @@ export default function Widget( { store, config, wake, node } ) {
 		setBusy( true );
 		setError( '' );
 		try {
-			for ( const job of ( await runnable() ).jobs ) {
-				if ( job.can[ action ] ) {
-					await restApi.jobAction( job.id, action );
-				}
-			}
-			const { jobs, claimable } = await runnable();
-			store.set( {
-				summary: {
-					claimable,
-					active: jobs.length,
-					paused: jobs.filter( ( j ) => j.status === 'paused' )
-						.length,
-				},
-			} );
+			const { changed, ...fresh } = await restApi.queueAction( action );
+			store.set( { summary: fresh } );
 			if ( action === 'resume' ) {
 				wake();
 			}
@@ -168,6 +148,17 @@ export default function Widget( { store, config, wake, node } ) {
 		);
 	} else if ( paused ) {
 		label = __( 'Optimization paused', 'open-optimizer' );
+	} else if ( bulk > 0 ) {
+		label = sprintf(
+			/* translators: %d: number of images. */
+			_n(
+				'Bulk optimization: %d image left',
+				'Bulk optimization: %d images left',
+				bulk,
+				'open-optimizer'
+			),
+			bulk
+		);
 	} else {
 		label = __( 'Optimization done', 'open-optimizer' );
 	}
