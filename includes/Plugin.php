@@ -17,6 +17,7 @@ use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Backup\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
 use OpenOptimizer\Rest\BulkController;
@@ -37,6 +38,7 @@ final class Plugin {
 	 */
 	public static function boot(): void {
 		Installer::register();
+		Retention::register();
 		Capabilities::register();
 		BackupStore::register();
 		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );

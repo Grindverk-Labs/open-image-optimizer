@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Install;
 
+use OpenOptimizer\Log\Retention;
+
 use OpenOptimizer\Backup\BackupStore;
 
 defined( 'ABSPATH' ) || exit;
@@ -220,5 +222,6 @@ final class Installer {
 
 		BackupStore::suffix(); // Settle the backup directory name before any request needs it.
 		update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, false );
+		Retention::schedule();
 	}
 }

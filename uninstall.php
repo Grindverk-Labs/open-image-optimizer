@@ -14,6 +14,8 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 function open_optimizer_uninstall_site(): void {
 	global $wpdb;
 
+	wp_clear_scheduled_hook( 'open_optimizer_prune_logs' );
+
 	$settings = get_option( 'open_optimizer_settings', array() );
 	$remove   = is_array( $settings ) && isset( $settings['uninstall'] ) && is_array( $settings['uninstall'] )
 		? $settings['uninstall']
