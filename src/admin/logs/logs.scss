@@ -1,0 +1,65 @@
+.open-optimizer-logs {
+	max-width: 1200px;
+
+	&__filters {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+		margin: 16px 0 8px;
+
+		.components-base-control {
+			min-width: 180px;
+		}
+	}
+
+	&__image {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+
+		img {
+			flex: none;
+			object-fit: cover;
+		}
+	}
+
+	&__reason {
+		color: #50575e;
+	}
+
+	&__files-row > td {
+		padding: 0 8px 12px 24px;
+	}
+
+	&__file-table {
+		width: 100%;
+		border-collapse: collapse;
+
+		th,
+		td {
+			padding: 4px 8px;
+			text-align: left;
+			vertical-align: top;
+			border-top: 1px solid #dcdcde;
+		}
+
+		thead th {
+			border-top: 0;
+			font-weight: 600;
+		}
+	}
+
+	&__pager,
+	&__confirm {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		margin: 8px 0 16px;
+	}
+
+	&__confirm p {
+		flex-basis: 100%;
+		margin: 0;
+	}
+}
