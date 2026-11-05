@@ -54,12 +54,14 @@ final class BulkRepository {
 	}
 
 	/**
-	 * Creates a run and lists its images.
+	 * Creates a run and lists its images. The run stays `starting`, which
+	 * nothing else sees, until every image is listed; if listing fails, the
+	 * run is deleted.
 	 *
 	 * @param int                  $owner_id       Administrator who started it.
 	 * @param string               $scope          all or selected.
 	 * @param array<string, mixed> $options        { regenerate, pngLossy }.
-	 * @param int[]                $attachment_ids Images, in processing order.
+	 * @param int[]                $attachment_ids Distinct images, in processing order.
 	 * @return int Run ID, or 0 when it couldn't be saved.
 	 */
 	public static function create_run( int $owner_id, string $scope, array $options, array $attachment_ids ): int {
@@ -69,7 +71,7 @@ final class BulkRepository {
 			self::table( 'oo_bulk_runs' ),
 			array(
 				'owner_id'   => $owner_id,
-				'status'     => 'running',
+				'status'     => 'starting',
 				'scope'      => $scope,
 				'options'    => (string) wp_json_encode( $options ),
 				'total'      => count( $attachment_ids ),
@@ -90,9 +92,27 @@ final class BulkRepository {
 				array_push( $args, $run_id, (int) $attachment_id, $now );
 			}
 			$values = implode( ', ', $rows );
-			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (run_id, attachment_id, updated_at) VALUES {$values}", $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and one placeholder group per row.
+			if ( false === $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$table} (run_id, attachment_id, updated_at) VALUES {$values}", $args ) ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and one placeholder group per row.
+				self::delete_run( $run_id );
+				return 0;
+			}
+		}
+		if ( ! self::transition_run( $run_id, array( 'starting' ), 'running' ) ) {
+			self::delete_run( $run_id );
+			return 0;
 		}
 		return $run_id;
+	}
+
+	/**
+	 * Deletes a run that couldn't be started, with its images.
+	 *
+	 * @param int $run_id Run ID.
+	 */
+	private static function delete_run( int $run_id ): void {
+		global $wpdb;
+		$wpdb->delete( self::table( 'oo_bulk_items' ), array( 'run_id' => $run_id ) );
+		$wpdb->delete( self::table( 'oo_bulk_runs' ), array( 'id' => $run_id ) );
 	}
 
 	/**
@@ -163,18 +183,23 @@ final class BulkRepository {
 	}
 
 	/**
-	 * Adds a finished image's file counts to its run.
+	 * Finishes a queued image and adds its file counts to its run, in one
+	 * statement, so whoever sees the image final also sees its counts.
 	 *
-	 * @param int $run_id  Run ID.
-	 * @param int $done    Files replaced.
-	 * @param int $skipped Files skipped.
-	 * @param int $failed  Files failed.
-	 * @param int $saved   Bytes saved.
+	 * @param array<string, mixed> $item    Image row (status queued).
+	 * @param string               $status  done or cancelled.
+	 * @param int                  $done    Files replaced.
+	 * @param int                  $skipped Files skipped.
+	 * @param int                  $failed  Files failed.
+	 * @param int                  $saved   Bytes saved.
+	 * @return bool Whether this call finished it.
 	 */
-	public static function add_stats( int $run_id, int $done, int $skipped, int $failed, int $saved ): void {
+	public static function finish_item( array $item, string $status, int $done, int $skipped, int $failed, int $saved ): bool {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_runs' );
-		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET files_done = files_done + %d, files_skipped = files_skipped + %d, files_failed = files_failed + %d, bytes_saved = bytes_saved + %d, updated_at = %s WHERE id = %d", $done, $skipped, $failed, $saved, JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$items = self::table( 'oo_bulk_items' );
+		$runs  = self::table( 'oo_bulk_runs' );
+		$now   = JobRepository::now();
+		return 0 < (int) $wpdb->query( $wpdb->prepare( "UPDATE {$items} b JOIN {$runs} r ON r.id = b.run_id SET b.status = %s, b.updated_at = %s, r.files_done = r.files_done + %d, r.files_skipped = r.files_skipped + %d, r.files_failed = r.files_failed + %d, r.bytes_saved = r.bytes_saved + %d, r.updated_at = %s WHERE b.id = %d AND b.status = 'queued'", $status, $now, $done, $skipped, $failed, $saved, $now, $item['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
 	}
 
 	/**

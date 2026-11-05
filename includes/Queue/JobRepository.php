@@ -180,6 +180,20 @@ final class JobRepository {
 	}
 
 	/**
+	 * The latest job a bulk run made for an attachment, finished or not.
+	 *
+	 * @param int $run_id        Run ID.
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function job_for_run( int $run_id, int $attachment_id ): ?array {
+		global $wpdb;
+		$jobs   = self::table( 'oo_jobs' );
+		$job_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND attachment_id = %d ORDER BY id DESC LIMIT 1", $run_id, $attachment_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		return $job_id ? self::job( $job_id ) : null;
+	}
+
+	/**
 	 * Updates an item.
 	 *
 	 * @param int                  $item_id Item ID.
@@ -241,12 +255,13 @@ final class JobRepository {
 	public static function claim( int $user_id, bool $manager, int $count, int $seconds ): array {
 		global $wpdb;
 		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$in_run    = self::run_allows_claims();
 		$jobs      = self::table( 'oo_jobs' );
 		$items     = self::table( 'oo_job_items' );
 		$now       = self::now();
 		$ids       = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND {$in_run} AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$user_id,
 				$manager ? 0 : $user_id,
 				$now,
@@ -260,7 +275,7 @@ final class JobRepository {
 		$in    = implode( ',', array_map( 'intval', $ids ) );
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = %s, i.lease_expires = %s, i.updated_at = %s WHERE i.id IN ({$in}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) AND j.status IN ({$claimable}) AND ( j.owner_id = %d OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names, integer IDs and escaped status list.
+				"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = %s, i.lease_expires = %s, i.updated_at = %s WHERE i.id IN ({$in}) AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) AND j.status IN ({$claimable}) AND {$in_run} AND ( j.owner_id = %d OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names, integer IDs and escaped status list.
 				$token,
 				self::now( $seconds ),
 				$now,
@@ -451,11 +466,12 @@ final class JobRepository {
 	public static function claimable_count( int $user_id, bool $manager ): int {
 		global $wpdb;
 		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$in_run    = self::run_allows_claims();
 		$jobs      = self::table( 'oo_jobs' );
 		$items     = self::table( 'oo_job_items' );
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND {$in_run} AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$user_id,
 				$manager ? 0 : $user_id
 			)
@@ -589,6 +605,17 @@ final class JobRepository {
 		global $wpdb;
 		$table = self::table( 'oo_job_items' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE job_id = %d AND status = 'queued'", self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
+	 * SQL condition on job alias `j`: the job is in no bulk run, or in a
+	 * running one with the same owner. Pausing, cancelling or taking over a
+	 * run so stops its jobs for the old owner at once, even those whose own
+	 * status or owner couldn't be changed yet.
+	 */
+	private static function run_allows_claims(): string {
+		$runs = self::table( 'oo_bulk_runs' );
+		return "( j.run_id = 0 OR EXISTS ( SELECT 1 FROM {$runs} r WHERE r.id = j.run_id AND r.status = 'running' AND r.owner_id = j.owner_id ) )";
 	}
 
 	/**

@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Bulk;
 
+use OpenOptimizer\Backup\StaleGuard;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -28,7 +30,8 @@ final class Regenerator {
 		if ( ! $missing ) {
 			return array();
 		}
-		$result = wp_update_image_subsizes( $attachment_id );
+		// Core doesn't name the attachment to the size filters on this path.
+		$result = StaleGuard::during( $attachment_id, static fn() => wp_update_image_subsizes( $attachment_id ) );
 		$still  = is_wp_error( $result ) ? $missing : wp_get_missing_image_subsizes( $attachment_id );
 
 		$skipped = array();

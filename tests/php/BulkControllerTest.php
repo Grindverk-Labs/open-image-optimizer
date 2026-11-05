@@ -99,7 +99,7 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $this->as( 'administrator', 'GET', '/bulk' )->get_data()['active']['images']['queued'] );
 
 		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/pause" )->get_data()['status'] );
-		$this->assertSame( 409, $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/pause" )->get_status() );
+		$this->assertSame( 200, $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/pause" )->get_status(), 'Repeating an action is allowed.' );
 		$this->assertSame( 'running', $this->as( 'administrator', 'POST', "/bulk/{$run['id']}/resume" )->get_data()['status'] );
 		$taken = $this->as( 'admin2', 'POST', "/bulk/{$run['id']}/takeover" )->get_data();
 		$this->assertTrue( $taken['mine'] );

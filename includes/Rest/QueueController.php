@@ -263,7 +263,7 @@ final class QueueController {
 		$manager = current_user_can( Capabilities::MANAGE );
 		$changed = 0;
 		$run     = BulkRepository::active_run();
-		if ( $run && $run['owner_id'] === $user_id ) {
+		if ( $run && $run['owner_id'] === $user_id && ( $pause ? 'running' : 'paused' ) === $run['status'] ) {
 			$changed += null === ( $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] ) ) ? 1 : 0;
 		}
 		$statuses = $pause ? JobRepository::JOB_CLAIMABLE : array( 'paused' );

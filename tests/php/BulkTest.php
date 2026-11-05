@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Backup\StaleGuard;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Bulk\Regenerator;
@@ -16,6 +17,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use WP_Error;
 use WP_UnitTestCase;
 
@@ -235,7 +237,7 @@ class BulkTest extends WP_UnitTestCase {
 
 		$this->assertNull( BulkService::pause( $run['id'] ) );
 		$this->assertSame( 0, BulkService::advance( $this->admin )['prepared'], 'A paused run is not advanced.' );
-		$this->assertSame( 'open_optimizer_run_state', BulkService::pause( $run['id'] )->get_error_code() );
+		$this->assertNull( BulkService::pause( $run['id'] ), 'Pausing again is allowed (it pauses jobs a first attempt missed).' );
 		$this->assertNull( BulkService::resume( $run['id'] ) );
 		BulkService::advance( $this->admin );
 		$job = JobRepository::active_job_for( $ids[1] );
@@ -255,7 +257,8 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 'cancelled', BulkRepository::run( $run['id'] )['status'] );
 		$this->assertSame( 'cancelled', JobRepository::job( $job['id'] )['status'] );
 		$this->assertSame( 0, BulkRepository::counts( $run['id'] )['waiting'] + BulkRepository::counts( $run['id'] )['queued'] );
-		$this->assertSame( 'open_optimizer_run_state', BulkService::cancel( $run['id'] )->get_error_code() );
+		$this->assertNull( BulkService::cancel( $run['id'] ), 'Cancelling again is allowed.' );
+		$this->assertSame( 'open_optimizer_run_state', BulkService::resume( $run['id'] )->get_error_code() );
 	}
 
 	public function test_deleted_and_busy_images_are_skipped(): void {
@@ -323,14 +326,171 @@ class BulkTest extends WP_UnitTestCase {
 		);
 		$usage = BackupStore::usage();
 
-		// WordPress makes the size again at the same path.
+		// WordPress makes the size again at the same path, in a later request
+		// than the upload (nothing remembered from it).
 		unset( $meta['sizes'][ $name ] );
 		wp_update_attachment_metadata( $id, $meta );
+		StaleGuard::clear( null );
 		Regenerator::fill_missing( $id );
 
 		$this->assertArrayNotHasKey( $key, State::backups( $id ) );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
 		$this->assertFileDoesNotExist( BackupStore::path( $key ) );
 		$this->assertSame( $usage - (int) $file['bytes'], BackupStore::usage() );
+	}
+
+	/**
+	 * An uploaded image with one size backed up and recorded as optimized.
+	 *
+	 * @return array{0: int, 1: string, 2: string} Attachment ID, size name, file key.
+	 */
+	private function optimized_size(): array {
+		$id   = $this->upload( 'photo.jpg' );
+		$meta = wp_get_attachment_metadata( $id );
+		$name = (string) array_key_first( $meta['sizes'] );
+		$key  = (string) FileSet::key_for( dirname( get_attached_file( $id ) ) . '/' . $meta['sizes'][ $name ]['file'] );
+		$this->assertTrue( BackupStore::backup( $id, FileSet::file( $id, $key ) ) );
+		State::record_file(
+			$id,
+			$key,
+			array(
+				'source_bytes'    => 1,
+				'optimized_bytes' => 1,
+				'settings_hash'   => 'x',
+			)
+		);
+		return array( $id, $name, $key );
+	}
+
+	public function test_core_regenerating_missing_sizes_forgets_rewritten_files(): void {
+		list( $id, $name, $key ) = $this->optimized_size();
+		$meta                    = wp_get_attachment_metadata( $id );
+		unset( $meta['sizes'][ $name ] );
+		wp_update_attachment_metadata( $id, $meta );
+		StaleGuard::clear( null );
+
+		// Core's own retry path, which doesn't fire intermediate_image_sizes_advanced.
+		wp_update_image_subsizes( $id );
+		$this->assertArrayNotHasKey( $key, State::backups( $id, true ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+	}
+
+	public function test_a_backup_that_cannot_be_deleted_is_kept_stale_and_never_used(): void {
+		list( $id, , $key ) = $this->optimized_size();
+		$usage              = BackupStore::usage();
+		add_filter( 'wp_delete_file', '__return_empty_string' );
+		$this->assertTrue( BackupStore::forget_file( $id, $key ) );
+		remove_filter( 'wp_delete_file', '__return_empty_string' );
+
+		$this->assertFileExists( BackupStore::path( $key ) );
+		$this->assertTrue( State::backups( $id, true )[ $key ]['stale'] );
+		$this->assertArrayNotHasKey( $key, State::backups( $id ), 'Not offered for restore.' );
+		$file = FileSet::file( $id, $key );
+		$this->assertNull( $file['backup'] );
+		$this->assertSame( $file['path'], BackupStore::source_for( $file ), 'Optimized from the current file.' );
+		$this->assertSame( $usage, BackupStore::usage(), 'Still counted while on disk.' );
+
+		// The next backup deletes it and copies the current file.
+		file_put_contents( BackupStore::path( $key ), 'older' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertFileEquals( $file['path'], BackupStore::path( $key ) );
+		$this->assertArrayNotHasKey( 'stale', State::backups( $id )[ $key ] );
+	}
+
+	public function test_a_run_whose_images_cannot_be_listed_is_not_started(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$fail   = static fn( $query ) => false !== strpos( $query, 'INSERT IGNORE INTO' ) && false !== strpos( $query, 'oo_bulk_items' ) ? 'SELECT broken FROM nowhere' : $query;
+		add_filter( 'query', $fail );
+		$result = BulkService::start( $this->admin, 'selected', array( $id ), array() );
+		remove_filter( 'query', $fail );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'open_optimizer_db_error', $result->get_error_code() );
+		$this->assertNull( BulkRepository::active_run() );
+		$this->assertNull( BulkRepository::last_finished() );
+		$this->assertIsArray( $this->start( 'selected', array( $id ) ), 'Nothing is left blocking a new run.' );
+	}
+
+	public function test_filtered_ids_are_deduplicated(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$add = static fn( $ids ) => array_merge( $ids, array( $id, (string) $id, 0 ) );
+		add_filter( 'open_optimizer_bulk_attachment_ids', $add );
+		$run = $this->start();
+		remove_filter( 'open_optimizer_bulk_attachment_ids', $add );
+		$this->assertSame( array_sum( BulkRepository::counts( $run['id'] ) ), $run['total'] );
+	}
+
+	public function test_an_advance_that_waited_for_a_pause_does_nothing(): void {
+		$run   = $this->start( 'selected', array( $this->upload( 'photo.jpg' ) ) );
+		$once  = false;
+		$pause = static function ( $query ) use ( $run, &$once ) {
+			if ( ! $once && false !== strpos( $query, 'GET_LOCK' ) ) {
+				$once = true;
+				BulkRepository::transition_run( $run['id'], array( 'running' ), 'paused' ); // Another request, before this one got the lock.
+			}
+			return $query;
+		};
+		add_filter( 'query', $pause );
+		$result = BulkService::advance( $this->admin );
+		remove_filter( 'query', $pause );
+		$this->assertSame( 0, $result['prepared'] );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['waiting'] );
+	}
+
+	public function test_recovery_links_a_job_made_before_the_request_died(): void {
+		$open = $this->upload( 'photo.jpg' );
+		$done = $this->upload( 'photo.webp' );
+		$run  = $this->start( 'selected', array( $open, $done ) );
+		$jobs = array();
+		foreach ( BulkRepository::items_with_status( $run['id'], 'waiting', 2 ) as $item ) {
+			BulkRepository::update_item( $item['id'], 'waiting', array( 'status' => 'preparing' ) );
+			$jobs[ $item['attachment_id'] ] = (int) JobService::start( $item['attachment_id'], $this->admin, false, 'bulk', 'queued', $run['id'] )['id'];
+		}
+		$this->finish_job( $jobs[ $done ] ); // It even finished before the link.
+
+		BulkService::advance( $this->admin );
+		$this->assertSame( $jobs[ $open ], BulkRepository::item_for_job( $jobs[ $open ] )['job_id'] );
+		$this->assertSame( 'queued', BulkRepository::item_for_job( $jobs[ $open ] )['status'], 'Not skipped as busy.' );
+		$this->assertSame( 'done', BulkRepository::item_for_job( $jobs[ $done ] )['status'] );
+		$this->assertGreaterThan( 0, BulkRepository::run( $run['id'] )['files_skipped'], 'Its files are counted.' );
+	}
+
+	public function test_a_busy_image_gets_no_new_sizes(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->assertIsArray( JobService::start( $id, $this->admin ) );
+		add_image_size( 'oo_test', 123, 123, true );
+		$run = $this->start( 'selected', array( $id ), array( 'regenerate' => true ) );
+
+		BulkService::advance( $this->admin );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+		$this->assertArrayNotHasKey( 'oo_test', wp_get_attachment_metadata( $id )['sizes'] );
+	}
+
+	public function test_run_actions_that_miss_a_busy_job_stop_it_and_can_be_repeated(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$run = $this->start( 'selected', array( $id ) );
+		BulkService::advance( $this->admin );
+		$job  = JobRepository::active_job_for( $id );
+		$name = Lock::name( $id );
+		$busy = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "'{$name}'" ) ? 'SELECT 0' : $query;
+
+		add_filter( 'query', $busy );
+		$error = BulkService::cancel( $run['id'] );
+		remove_filter( 'query', $busy );
+		$this->assertSame( 'open_optimizer_run_incomplete', $error->get_error_code() );
+		$this->assertSame( 'cancelled', BulkRepository::run( $run['id'] )['status'] );
+		$this->assertSame( 'queued', JobRepository::job( $job['id'] )['status'] );
+		$this->assertSame( array(), JobService::claim( 5 )['items'], 'A job of a cancelled run is not claimed.' );
+
+		$this->assertNull( BulkService::cancel( $run['id'] ) );
+		$this->assertSame( 'cancelled', JobRepository::job( $job['id'] )['status'] );
+	}
+
+	public function test_a_job_left_with_the_old_owner_is_not_claimed_by_them(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$run = $this->start( 'selected', array( $id ) );
+		BulkService::advance( $this->admin );
+		BulkRepository::reassign_run( $run['id'], self::factory()->user->create( array( 'role' => 'administrator' ) ) ); // Its job wasn't moved.
+		$this->assertSame( array(), JobService::claim( 5 )['items'] );
 	}
 }

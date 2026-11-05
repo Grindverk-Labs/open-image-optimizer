@@ -141,3 +141,27 @@ Implemented as planned, with these deviations and details:
 
 Test counts: PHPUnit 141 (single site: 1 multisite-only skip), Vitest 136 (+8 opt-in, all 144 pass with samples), Playwright 59
 (+6 opt-in); the three sample-photo specs pass with `OO_SAMPLE_IMAGES` (42).
+
+### Copilot review (PR #5)
+
+All ten findings were accepted:
+
+- **Stale backups that can't be deleted** keep their manifest entry, marked `stale`. `State::backups()` leaves stale
+  entries out by default, so they are neither a source nor restored; the next backup of the file deletes the stale
+  one first, and fails if it can't, and purging deletes them.
+- **StaleGuard context:** `wp_update_image_subsizes()` doesn't fire `intermediate_image_sizes_advanced`, so the
+  attachment is also taken from `wp_get_missing_image_subsizes`, cleared on `wp_generate_attachment_metadata`, and
+  `Regenerator` names it explicitly with `StaleGuard::during()`. The update to the image's records takes the
+  attachment's lock; on a lock timeout the file is forgotten anyway. Lock timeouts aren't tested in PHPUnit, because
+  one connection can always take a lock it already holds.
+- **Starting a run:** the run is `starting` (invisible) until all its images are listed, and is deleted if
+  listing fails. Filtered "all images" IDs are deduplicated.
+- **Advance:** reads the run again after taking its lock. It checks for an active job, generates sizes and creates
+  the job under one hold of the attachment's lock; MySQL 5.7+ and MariaDB allow a connection to take a lock it
+  already holds, which `JobService::start` does. Recovery links a job the run already made for the image.
+- **Finishing an image:** its status and the run's file totals change in one multi-table UPDATE
+  (`BulkRepository::finish_item`). The run's lock isn't used here: the run lock is taken before attachment locks
+  elsewhere, so taking it here could deadlock.
+- **Run actions:** claims skip jobs whose run isn't running or has another owner, so Pause, Cancel and Take over
+  take effect at once. Repeating an action applies it to the jobs it missed, so Pause on a paused run or Cancel on a
+  cancelled run succeeds. A job whose lock timed out makes the action return 503 (`open_optimizer_run_incomplete`).
