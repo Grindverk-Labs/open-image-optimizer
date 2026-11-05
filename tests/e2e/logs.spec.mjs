@@ -1,0 +1,210 @@
+/**
+ * The optimization log (stage 6): records of optimized and skipped uploads,
+ * the per-file details, own-only visibility for authors, filters and paging,
+ * and deleting all records.
+ *
+ * The dev site's log holds real records, so tests look only at records of
+ * images they import, and "Delete all" is answered by a stub.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import path from 'node:path';
+
+import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';
+import { authCookies, wp, wpJson } from './wp.mjs';
+
+test.describe.configure( { mode: 'serial', timeout: 3 * 60 * 1000 } );
+
+cleanUpAfterAll();
+settingsDuringAll( { automatic: true, setup_complete: true } );
+
+const FIXTURES = path.resolve( import.meta.dirname, '../fixtures' );
+const LOGS = '/wp-admin/upload.php?page=open-optimizer-logs';
+const ADMIN = () =>
+	wp(
+		'eval',
+		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
+	);
+
+/**
+ * Imports a fixture with WP-CLI as a user, which queues an upload job.
+ *
+ * @param {number|string} user User ID.
+ * @param {string}        name Fixture name.
+ * @return {number} Attachment ID.
+ */
+const importAs = ( user, name ) =>
+	Number(
+		wp(
+			'media',
+			'import',
+			path.join( FIXTURES, name ),
+			`--user=${ user }`,
+			'--porcelain'
+		)
+	);
+
+/**
+ * @param {number} id Attachment ID.
+ * @return {number} Records the attachment has.
+ */
+const recordCount = ( id ) =>
+	wpJson(
+		`echo wp_json_encode( count( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } ) ) );`
+	);
+
+/**
+ * @param {import('@playwright/test').Page} page
+ * @return {import('@playwright/test').Locator} The records table.
+ */
+const records = ( page ) =>
+	page.getByRole( 'table', { name: 'Optimization log records' } );
+
+test( 'optimized and animated uploads are logged with their files', async ( {
+	page,
+} ) => {
+	const photo = importAs( ADMIN(), 'photo.jpg' );
+	const animated = importAs( ADMIN(), 'gen/animated.webp' );
+	expect( recordCount( animated ), 'Logged without a runner' ).toBe( 1 );
+
+	// Any admin page runs the upload job.
+	await page.goto( `${ LOGS }&attachment=${ photo }` );
+	await expect
+		.poll( () => recordCount( photo ), { timeout: 60000 } )
+		.toBe( 1 );
+	await page.reload();
+	const row = records( page ).locator( 'tbody > tr' ).first();
+	await expect( row ).toContainText( 'Optimized' );
+	await expect( row ).toContainText( 'JPEG 82' );
+	await expect(
+		page.getByText( 'Showing records of one image.' )
+	).toBeVisible();
+
+	const toggle = row.getByRole( 'button', {
+		name: /^(Show|Hide) \d+ files$/,
+	} );
+	await toggle.click();
+	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+	const files = page.getByRole( 'table', { name: 'Files' } );
+	await expect( files.getByRole( 'rowheader' ).first() ).toHaveText( 'full' );
+	await expect( files ).toContainText( 'Kept: icc' );
+	const scan = await new AxeBuilder( { page } )
+		.include( '#open-optimizer-logs' )
+		.analyze();
+	expect( scan.violations ).toEqual( [] );
+
+	await page.goto( `${ LOGS }&attachment=${ animated }` );
+	await expect( records( page ) ).toContainText( 'Skipped' );
+	await expect( records( page ) ).toContainText(
+		'animated images are not optimized'
+	);
+
+	// The media screen links to the image's records.
+	await page.goto( `/wp-admin/post.php?post=${ photo }&action=edit` );
+	await expect(
+		page.getByRole( 'link', { name: 'View log' } )
+	).toHaveAttribute( 'href', new RegExp( `attachment=${ photo }$` ) );
+} );
+
+test( 'an author sees only their records, filters and pages them', async ( {
+	browser,
+} ) => {
+	const login = `oo-log-author-${ Date.now() }`;
+	const author = Number(
+		wp(
+			'user',
+			'create',
+			login,
+			`${ login }@example.com`,
+			'--role=author',
+			'--porcelain'
+		)
+	);
+	const context = await browser.newContext( {
+		storageState: { cookies: authCookies( author ), origins: [] },
+	} );
+	try {
+		const animated = importAs( author, 'gen/animated.webp' );
+		// 51 failed records too, enough for a second page.
+		wp(
+			'eval',
+			`global $wpdb; for ( $i = 0; $i < 51; $i++ ) { $wpdb->insert( "{$wpdb->prefix}oo_log", array( 'created_at' => gmdate( 'Y-m-d H:i:s' ), 'attachment_id' => ${ animated }, 'user_id' => ${ author }, 'outcome' => 'failed', 'reason' => 'decode-failed', 'settings' => '{}', 'files' => '[]' ) ); }`
+		);
+
+		const page = await context.newPage();
+		await page.goto( LOGS );
+		await expect( page.getByText( '52 records' ) ).toBeVisible();
+		await expect( page.getByLabel( 'User' ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', { name: 'Delete all log records…' } )
+		).toHaveCount( 0 );
+
+		const pager = page.getByRole( 'navigation', { name: 'Log pages' } );
+		await expect( pager ).toContainText( 'Page 1 of 2' );
+		await pager.getByRole( 'button', { name: 'Next page' } ).click();
+		await expect( pager ).toContainText( 'Page 2 of 2' );
+		await expect( records( page ).locator( 'tbody > tr' ) ).toHaveCount(
+			2
+		);
+
+		await page.getByLabel( 'Outcome' ).selectOption( 'skipped' );
+		await expect(
+			page.getByText( '1 record', { exact: true } )
+		).toBeVisible();
+		await expect( records( page ) ).toContainText(
+			'animated images are not optimized'
+		);
+		await expect( pager ).toHaveCount( 0 );
+	} finally {
+		await context.close();
+		wp(
+			'eval',
+			`global $wpdb; $wpdb->delete( "{$wpdb->prefix}oo_log", array( 'user_id' => ${ author } ) );`
+		);
+		wp( 'user', 'delete', String( author ), '--yes' );
+	}
+} );
+
+test( 'an administrator deletes all records after confirming', async ( {
+	page,
+} ) => {
+	importAs( ADMIN(), 'gen/animated.webp' );
+	// The dev site's own records must survive: anything but a read is
+	// answered by a stub. apiFetch sends DELETE as a POST with an
+	// X-HTTP-Method-Override header, so the method alone can't tell.
+	let deleted = false;
+	await page.route(
+		( url ) => decodeURIComponent( url.toString() ).includes( '/logs' ),
+		( route ) => {
+			const request = route.request();
+			if ( request.method() !== 'GET' ) {
+				deleted =
+					request.method() === 'DELETE' ||
+					request.headers()[ 'x-http-method-override' ] === 'DELETE';
+				return route.fulfill( {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify( { deleted: 3 } ),
+				} );
+			}
+			return route.continue();
+		}
+	);
+
+	await page.goto( LOGS );
+	await expect( page.getByLabel( 'User' ) ).toBeVisible();
+	await page
+		.getByRole( 'button', { name: 'Delete all log records…' } )
+		.click();
+	const confirm = page.getByRole( 'group', { name: 'Confirm deleting' } );
+	await expect( confirm ).toContainText( 'This cannot be undone.' );
+	await confirm.getByRole( 'button', { name: 'Keep them' } ).click();
+	expect( deleted ).toBe( false );
+
+	await page
+		.getByRole( 'button', { name: 'Delete all log records…' } )
+		.click();
+	await confirm.getByRole( 'button', { name: 'Delete records' } ).click();
+	await expect( confirm ).toHaveCount( 0 );
+	expect( deleted ).toBe( true );
+} );

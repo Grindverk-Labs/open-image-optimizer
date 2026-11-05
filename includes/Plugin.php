@@ -8,6 +8,7 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\BulkPage;
+use OpenOptimizer\Admin\LogsPage;
 use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
@@ -69,6 +70,7 @@ final class Plugin {
 			Setup::register();
 			QueuePage::register();
 			BulkPage::register();
+			LogsPage::register();
 			MediaIntegration::register();
 		}
 	}

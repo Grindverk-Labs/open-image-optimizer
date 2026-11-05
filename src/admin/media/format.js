@@ -97,6 +97,21 @@ export function reasonText( reason ) {
 			'no optimized file was received',
 			'open-optimizer'
 		),
+		deleted: __( 'the image was deleted', 'open-optimizer' ),
+		busy: __(
+			'another optimization of this image was under way',
+			'open-optimizer'
+		),
+		'nothing-to-do': __( 'nothing left to optimize', 'open-optimizer' ),
+		'size-not-generated': __(
+			'WordPress could not generate this size',
+			'open-optimizer'
+		),
+		'generation-failed': __(
+			'generating missing sizes stopped unexpectedly',
+			'open-optimizer'
+		),
+		partial: __( 'some files could not be optimized', 'open-optimizer' ),
 	};
 	return texts[ reason ] || reason || '';
 }

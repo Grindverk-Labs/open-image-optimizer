@@ -43,7 +43,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
  * @param {number}      props.attachmentId
  * @param {Object|null} props.initialStatus From GET /media/{id}, or null to fetch.
  * @param {string}      props.context       column, modal or metabox.
- * @param {Object}      props.config        { workerUrl, codecBase }.
+ * @param {Object}      props.config        { workerUrl, codecBase, logsUrl }.
  */
 export default function OptimizationPanel( {
 	attachmentId,
@@ -648,6 +648,15 @@ export default function OptimizationPanel( {
 						) ) }
 					</ul>
 				</details>
+			) }
+			{ ! small && config.logsUrl && (
+				<p className="open-optimizer-panel__log">
+					<a
+						href={ `${ config.logsUrl }&attachment=${ attachmentId }` }
+					>
+						{ __( 'View log', 'open-optimizer' ) }
+					</a>
+				</p>
 			) }
 		</div>
 	);

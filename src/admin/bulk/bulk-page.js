@@ -24,7 +24,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -124,7 +124,9 @@ export default function BulkPage( { config } ) {
 					perform={ perform }
 				/>
 			) }
-			{ data.last && <LastRun run={ data.last } /> }
+			{ data.last && (
+				<LastRun run={ data.last } logsUrl={ config.logsUrl } />
+			) }
 		</div>
 	);
 }
@@ -440,9 +442,10 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
  * The most recent finished run.
  *
  * @param {Object} props
- * @param {Object} props.run Run summary.
+ * @param {Object} props.run     Run summary.
+ * @param {string} props.logsUrl The Logs page.
  */
-function LastRun( { run } ) {
+function LastRun( { run, logsUrl } ) {
 	const when = run.finishedAt
 		? new Date( run.finishedAt ).toLocaleString( undefined, {
 				dateStyle: 'medium',
@@ -471,6 +474,11 @@ function LastRun( { run } ) {
 						) }
 			</p>
 			<Counts run={ run } />
+			<p>
+				<a href={ `${ logsUrl }&run=${ run.id }` }>
+					{ __( 'View its log', 'open-optimizer' ) }
+				</a>
+			</p>
 		</section>
 	);
 }

@@ -49,6 +49,17 @@ final class LogRepository {
 	}
 
 	/**
+	 * Users who have records (as owner or as the owner before a takeover).
+	 *
+	 * @return int[]
+	 */
+	public static function user_ids(): array {
+		global $wpdb;
+		$table = self::table();
+		return array_map( 'intval', $wpdb->get_col( "SELECT user_id FROM {$table} WHERE user_id > 0 UNION SELECT taken_over_from FROM {$table} WHERE taken_over_from > 0" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
 	 * Deletes every record.
 	 *
 	 * @return int Rows deleted.
