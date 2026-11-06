@@ -197,6 +197,41 @@ class UninstallerTest extends WP_UnitTestCase {
 		rmdir( $dir );
 	}
 
+	public function test_a_folder_set_by_the_filter_keeps_empty_folders_that_held_no_backups(): void {
+		$dir = $this->temp_path( 'backups' );
+		add_filter( 'open_optimizer_backup_dir', static fn() => $dir );
+		list( , $paths ) = $this->optimized_image();
+		wp_mkdir_p( "$dir/mount/point" );
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertDirectoryDoesNotExist( dirname( $paths[0] ), 'The folders backups were in go.' );
+		$this->assertDirectoryExists( "$dir/mount/point" );
+		$this->assertSame( array( '.', '..', 'mount' ), scandir( $dir ) );
+		rmdir( "$dir/mount/point" );
+		rmdir( "$dir/mount" );
+		rmdir( $dir );
+	}
+
+	public function test_an_unreadable_folder_does_not_stop_the_uninstall(): void {
+		list( $id )   = $this->optimized_image();
+		$dir          = BackupStore::dir();
+		$this->locked = "$dir/unreadable";
+		mkdir( $this->locked );
+		chmod( $this->locked, 0000 );
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertDirectoryExists( $this->locked );
+		$this->assertSame( array(), State::backups( $id, true ) );
+		chmod( $this->locked, 0755 );
+		rmdir( $this->locked );
+		$this->locked = '';
+		BackupStore::remove_empty_dirs();
+	}
+
 	public function test_each_site_applies_its_own_choices(): void {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
