@@ -16,7 +16,7 @@ description
 hooks/*
 index
 info/
-logs/
+/logs/
 objects/
 packed-refs
 refs/

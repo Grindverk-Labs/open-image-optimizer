@@ -40,14 +40,14 @@ final class JobRepository {
 	 * Creates a job with one queued item per file. Items get a lease token
 	 * only when a runner claims them.
 	 *
-	 * @param string                           $type          upload, manual or bulk.
-	 * @param int                              $owner_id      User ID; 0 for none (any manager's runner may claim it).
-	 * @param array<string, mixed>             $options       Worker options.
-	 * @param int                              $attachment_id Attachment ID.
-	 * @param array<int, array<string, mixed>> $files         FileSet records.
-	 * @param string                           $status        queued, or held for a preview.
-	 * @param int                              $run_id        Bulk run, or 0.
-	 * @param array<string, string>            $skipped       Files skipped before the job starts: key => reason (sizes WordPress couldn't generate).
+	 * @param string                                     $type          upload, manual or bulk.
+	 * @param int                                        $owner_id      User ID; 0 for none (any manager's runner may claim it).
+	 * @param array<string, mixed>                       $options       Worker options.
+	 * @param int                                        $attachment_id Attachment ID.
+	 * @param array<int, array<string, mixed>>           $files         FileSet records.
+	 * @param string                                     $status        queued, or held for a preview.
+	 * @param int                                        $run_id        Bulk run, or 0.
+	 * @param array<string, string|array<string, mixed>> $skipped Files skipped before the job starts: key => reason, or key => result fields (reason, source_bytes).
 	 * @return int Job ID, or 0 when the job or one of its items couldn't be saved.
 	 */
 	public static function create( string $type, int $owner_id, array $options, int $attachment_id, array $files, string $status = 'queued', int $run_id = 0, array $skipped = array() ): int {
@@ -83,16 +83,13 @@ final class JobRepository {
 			);
 		}
 		foreach ( $skipped as $key => $reason ) {
+			// A reason, or the result fields (reason, source_bytes).
+			$result = is_array( $reason ) ? $reason : array( 'reason' => $reason );
 			$rows[] = array(
 				'file_key'  => (string) $key,
 				'file_path' => '',
 				'status'    => 'skipped',
-				'result'    => (string) wp_json_encode(
-					array(
-						'outcome' => 'skipped',
-						'reason'  => $reason,
-					)
-				),
+				'result'    => (string) wp_json_encode( array( 'outcome' => 'skipped' ) + $result ),
 			);
 		}
 		foreach ( $rows as $row ) {

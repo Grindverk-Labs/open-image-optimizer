@@ -37,5 +37,6 @@ spl_autoload_register(
 );
 
 register_activation_hook( __FILE__, array( OpenOptimizer\Install\Installer::class, 'activate' ) );
+register_deactivation_hook( __FILE__, array( OpenOptimizer\Log\Retention::class, 'deactivate' ) );
 
 add_action( 'plugins_loaded', array( OpenOptimizer\Plugin::class, 'boot' ) );

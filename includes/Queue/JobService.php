@@ -106,13 +106,13 @@ final class JobService {
 	/**
 	 * Creates the job; runs under the attachment's lock.
 	 *
-	 * @param int                   $attachment_id Attachment ID.
-	 * @param int                   $user_id       Owner.
-	 * @param bool                  $png_lossy     Use lossy PNG.
-	 * @param string                $type          Job type.
-	 * @param string                $status        Initial status.
-	 * @param int                   $run_id        Bulk run, or 0.
-	 * @param array<string, string> $skipped       Files skipped up front.
+	 * @param int                                        $attachment_id Attachment ID.
+	 * @param int                                        $user_id       Owner.
+	 * @param bool                                       $png_lossy     Use lossy PNG.
+	 * @param string                                     $type          Job type.
+	 * @param string                                     $status        Initial status.
+	 * @param int                                        $run_id        Bulk run, or 0.
+	 * @param array<string, string|array<string, mixed>> $skipped Files skipped up front: key => reason or result fields.
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status, int $run_id, array $skipped ) {
@@ -135,13 +135,26 @@ final class JobService {
 
 		$options = self::worker_options( $png_lossy );
 		$hash    = self::settings_hash( $options );
+		$all     = FileSet::for_attachment( $attachment_id );
 		$files   = array_values(
 			array_filter(
-				FileSet::for_attachment( $attachment_id ),
+				$all,
 				// Bulk leaves files already optimized with these settings alone.
 				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ( $f['optimized']['settings_hash'] ?? null ) !== $hash )
 			)
 		);
+		if ( in_array( $type, array( 'upload', 'bulk' ), true ) ) {
+			// Files that can't be optimized (animated, over a limit) are logged
+			// as skipped; files already optimized are not, so reruns stay quiet.
+			foreach ( $all as $file ) {
+				if ( ! $file['eligible'] && ! $file['optimized'] ) {
+					$skipped[ $file['key'] ] = array(
+						'reason'       => (string) $file['reason'],
+						'source_bytes' => (int) $file['bytes'],
+					);
+				}
+			}
+		}
 		if ( ! $files && ! $skipped ) {
 			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}

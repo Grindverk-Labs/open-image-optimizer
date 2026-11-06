@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Log;
 
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Queue\JobRepository;
 
 defined( 'ABSPATH' ) || exit;
@@ -15,7 +16,8 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Writes one `oo_log` row per attachment per job, with per-file details in
- * the `files` JSON. Retention and the logs screen are stage 6.
+ * the `files` JSON, and a row for a bulk image deleted before it got a job.
+ * Reading and pruning are in LogRepository.
  */
 final class Logger {
 
@@ -39,6 +41,42 @@ final class Logger {
 	}
 
 	/**
+	 * Logs a bulk image that was settled without a job (its attachment was
+	 * deleted while it waited). Its main file is recorded while it is still
+	 * known (during `delete_attachment`), so the record can name it.
+	 *
+	 * @param array<string, mixed> $run           Run row.
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param string               $reason        Why it was skipped.
+	 */
+	public static function log_bulk_skip( array $run, int $attachment_id, string $reason ): int {
+		global $wpdb;
+		$path  = get_attached_file( $attachment_id, true );
+		$key   = $path ? FileSet::key_for( $path ) : null;
+		$files = null === $key ? array() : array(
+			array(
+				'key'    => $key,
+				'status' => 'skipped',
+				'reason' => $reason,
+			),
+		);
+		$wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'run_id'        => (int) $run['id'],
+				'attachment_id' => $attachment_id,
+				'user_id'       => (int) $run['owner_id'],
+				'outcome'       => 'skipped',
+				'reason'        => $reason,
+				'settings'      => wp_json_encode( $run['options'] ),
+				'files'         => wp_json_encode( $files ),
+			)
+		);
+		return (int) $wpdb->insert_id;
+	}
+
+	/**
 	 * Fetches log rows for an attachment, newest first.
 	 *
 	 * @param int $attachment_id Attachment ID.
@@ -48,11 +86,7 @@ final class Logger {
 		global $wpdb;
 		$table = JobRepository::table( 'oo_log' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE attachment_id = %d ORDER BY id DESC", $attachment_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
-		foreach ( $rows as &$row ) {
-			$row['settings'] = json_decode( (string) $row['settings'], true );
-			$row['files']    = json_decode( (string) $row['files'], true );
-		}
-		return $rows;
+		return array_map( array( LogRepository::class, 'decode' ), (array) $rows );
 	}
 
 	/**
@@ -106,6 +140,7 @@ final class Logger {
 			array(
 				'created_at'      => gmdate( 'Y-m-d H:i:s' ),
 				'job_id'          => (int) $job['id'],
+				'run_id'          => (int) ( $job['run_id'] ?? 0 ),
 				'attachment_id'   => $attachment_id,
 				'user_id'         => (int) $job['owner_id'],
 				'taken_over_from' => (int) ( $job['taken_over_from'] ?? 0 ),

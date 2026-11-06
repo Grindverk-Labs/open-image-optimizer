@@ -83,6 +83,37 @@ test.describe( 'setup screen', () => {
 		expect( stored.quality.jpeg ).toBe( 75 );
 	} );
 
+	test( 'saves the log retention limits', async ( { page } ) => {
+		await page.goto( SETUP );
+		const records = page.getByRole( 'spinbutton', {
+			name: 'Keep at most this many log records',
+		} );
+		const days = page.getByRole( 'spinbutton', {
+			name: 'Delete log records older than (days)',
+		} );
+		await expect( records ).toHaveValue( '10000' );
+		await expect( days ).toHaveValue( '90' );
+
+		// Below the minimum: the browser refuses to submit.
+		await days.fill( '0' );
+		expect( await days.evaluate( ( input ) => input.validity.valid ) ).toBe(
+			false
+		);
+
+		await records.fill( '500' );
+		await days.fill( '30' );
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'Settings confirmed.' )
+		).toBeVisible();
+		expect( read().log_retention ).toEqual( {
+			max_records: 500,
+			max_days: 30,
+		} );
+	} );
+
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {
 		await page.goto( SETUP );
 		await page

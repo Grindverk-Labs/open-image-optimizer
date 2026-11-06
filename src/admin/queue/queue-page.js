@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
+import Pager from '../common/pager';
 import { Stats } from '../runner/widget';
 
 const TYPES = {
@@ -234,6 +235,8 @@ export default function QueuePage( { config } ) {
 			) }
 			{ data.pages > 1 && (
 				<Pager
+					className="open-optimizer-queue__pager"
+					label={ __( 'Active jobs pages', 'open-optimizer' ) }
 					page={ page }
 					pages={ data.pages }
 					onChange={ setPage }
@@ -520,48 +523,6 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				</Button>
 			) }
 		</div>
-	);
-}
-
-/**
- * Previous and next page of active jobs.
- *
- * @param {Object}                 props
- * @param {number}                 props.page     Current page.
- * @param {number}                 props.pages    Pages.
- * @param {(page: number) => void} props.onChange
- */
-function Pager( { page, pages, onChange } ) {
-	return (
-		<nav
-			className="open-optimizer-queue__pager"
-			aria-label={ __( 'Active jobs pages', 'open-optimizer' ) }
-		>
-			<Button
-				variant="secondary"
-				size="compact"
-				disabled={ page <= 1 }
-				onClick={ () => onChange( page - 1 ) }
-			>
-				{ __( 'Previous page', 'open-optimizer' ) }
-			</Button>
-			<span>
-				{ sprintf(
-					/* translators: 1: current page, 2: number of pages. */
-					__( 'Page %1$d of %2$d', 'open-optimizer' ),
-					page,
-					pages
-				) }
-			</span>
-			<Button
-				variant="secondary"
-				size="compact"
-				disabled={ page >= pages }
-				onClick={ () => onChange( page + 1 ) }
-			>
-				{ __( 'Next page', 'open-optimizer' ) }
-			</Button>
-		</nav>
 	);
 }
 

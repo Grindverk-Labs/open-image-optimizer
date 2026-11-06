@@ -35,6 +35,7 @@ const admin = {
 		runner: './src/admin/runner/index.js',
 		queue: './src/admin/queue/index.js',
 		bulk: './src/admin/bulk/index.js',
+		logs: './src/admin/logs/index.js',
 	},
 	output: { ...defaultConfig.output, clean: false },
 };

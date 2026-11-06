@@ -11,6 +11,7 @@ import {
 	Notice,
 	RadioControl,
 	RangeControl,
+	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
 import { useState } from '@wordpress/element';
@@ -49,6 +50,7 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 						mode: settings.metadata.mode,
 						keep_icc: settings.metadata.keep_icc,
 					},
+					log_retention: settings.log_retention,
 				},
 			} );
 			setSettings( saved );
@@ -224,6 +226,60 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 									set( 'metadata.keep_icc', value )
 								}
 							/>
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<h2>{ __( 'Logs', 'open-optimizer' ) }</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<TextControl
+								__nextHasNoMarginBottom
+								__next40pxDefaultSize
+								type="number"
+								min={ 100 }
+								label={ __(
+									'Keep at most this many log records',
+									'open-optimizer'
+								) }
+								value={ String(
+									settings.log_retention.max_records
+								) }
+								onChange={ ( value ) =>
+									set(
+										'log_retention.max_records',
+										Number( value )
+									)
+								}
+							/>
+							<TextControl
+								__nextHasNoMarginBottom
+								__next40pxDefaultSize
+								type="number"
+								min={ 1 }
+								label={ __(
+									'Delete log records older than (days)',
+									'open-optimizer'
+								) }
+								value={ String(
+									settings.log_retention.max_days
+								) }
+								onChange={ ( value ) =>
+									set(
+										'log_retention.max_days',
+										Number( value )
+									)
+								}
+							/>
+							<p className="description">
+								{ __(
+									'Both limits apply: once a day, records older than the age limit are deleted, then the oldest beyond the count limit. At least 100 records and 1 day are kept.',
+									'open-optimizer'
+								) }
+							</p>
 						</Flex>
 					</CardBody>
 				</Card>

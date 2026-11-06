@@ -87,6 +87,19 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'unknown', get_option( Settings::OPTION ) );
 	}
 
+	public function test_log_retention_has_minimums(): void {
+		$s = Settings::update(
+			array(
+				'log_retention' => array(
+					'max_records' => 5,
+					'max_days'    => 0,
+				),
+			)
+		);
+		$this->assertSame( 100, $s['log_retention']['max_records'] );
+		$this->assertSame( 1, $s['log_retention']['max_days'] );
+	}
+
 	public function test_settings_filter_applies(): void {
 		add_filter(
 			'open_optimizer_settings',

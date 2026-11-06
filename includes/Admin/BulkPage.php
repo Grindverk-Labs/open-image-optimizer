@@ -106,6 +106,7 @@ final class BulkPage {
 				array(
 					'selected' => self::selection(),
 					'queueUrl' => QueuePage::url(),
+					'logsUrl'  => LogsPage::url(),
 				)
 			) . ';',
 			'before'

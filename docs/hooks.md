@@ -34,6 +34,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
 | `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored`, `failed` and `skipped` file keys. |
 | `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | Once per attachment after its files changed at the same URLs (optimize or restore). Purge page caches and CDNs here. |
+| `open_optimizer_logs_pruned` | `int $deleted` | Log records were removed, by the daily retention run or by "Delete all log records". |
 
 File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.
 
@@ -42,3 +43,14 @@ File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-
 When WordPress writes a size file over one the plugin optimized (a bulk run generating missing sizes, WP-CLI
 `media regenerate`, another plugin), that file's backup is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
+
+## Logs and retention
+
+Each finished job writes one log record per image, with its files. Upload and bulk jobs also record files that
+can't be optimized (animated, over a size or pixel limit, unsupported format) as skipped, unless they were
+optimized before, so such an upload is logged too. A bulk image deleted while it waited is logged as skipped
+(`deleted`) with its run.
+
+The WP-Cron event `open_optimizer_prune_logs` runs daily on each site: it deletes records older than
+`log_retention.max_days`, then all but the newest `log_retention.max_records`. It is scheduled on activation and
+by any admin page that finds it missing, and removed on deactivation and uninstall.

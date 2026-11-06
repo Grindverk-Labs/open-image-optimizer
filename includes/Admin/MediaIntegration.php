@@ -151,7 +151,7 @@ final class MediaIntegration {
 		wp_enqueue_script( 'wp-a11y' );
 		wp_add_inline_script(
 			$handle,
-			'window.openOptimizerMedia = ' . wp_json_encode( Assets::worker_config() ) . ';',
+			'window.openOptimizerMedia = ' . wp_json_encode( Assets::worker_config() + array( 'logsUrl' => LogsPage::url() ) ) . ';',
 			'before'
 		);
 	}
