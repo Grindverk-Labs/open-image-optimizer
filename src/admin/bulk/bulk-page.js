@@ -12,9 +12,16 @@ import {
 	RadioControl,
 	Spinner,
 } from '@wordpress/components';
-import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
+import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
 import { Stats } from '../runner/widget';
 
@@ -314,6 +321,9 @@ function Counts( { run } ) {
  */
 function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 	const [ confirmCancel, setConfirmCancel ] = useState( false );
+	const focus = useConfirmFocus( confirmCancel );
+	const heading = useRef( null );
+	const question = useId();
 	const act = ( action ) =>
 		perform( action, async () => {
 			setConfirmCancel( false );
@@ -334,6 +344,7 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 			if ( action === 'resume' || action === 'takeover' ) {
 				wake();
 			}
+			refocusIfLost( heading.current );
 		} );
 	const button = ( action, label, variant = 'secondary' ) => (
 		<Button
@@ -351,7 +362,7 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 			className="open-optimizer-bulk__panel"
 			aria-labelledby="open-optimizer-bulk-run"
 		>
-			<h2 id="open-optimizer-bulk-run">
+			<h2 id="open-optimizer-bulk-run" ref={ heading } tabIndex={ -1 }>
 				{ run.status === 'paused'
 					? __( 'Bulk optimization paused', 'open-optimizer' )
 					: __( 'Bulk optimization in progress', 'open-optimizer' ) }
@@ -386,8 +397,9 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 					className="open-optimizer-bulk__actions"
 					role="group"
 					aria-label={ __( 'Confirm cancelling', 'open-optimizer' ) }
+					aria-describedby={ question }
 				>
-					<p>
+					<p id={ question }>
 						{ __(
 							'Cancel the bulk optimization? Files already optimized stay optimized.',
 							'open-optimizer'
@@ -399,6 +411,7 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 						'primary'
 					) }
 					<Button
+						ref={ focus.safe }
 						variant="tertiary"
 						onClick={ () => setConfirmCancel( false ) }
 					>
@@ -422,6 +435,7 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 						) }
 					{ run.can.cancel && (
 						<Button
+							ref={ focus.trigger }
 							variant="tertiary"
 							onClick={ () => setConfirmCancel( true ) }
 							disabled={ busy !== null }

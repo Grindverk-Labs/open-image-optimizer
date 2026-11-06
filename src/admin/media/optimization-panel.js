@@ -15,7 +15,13 @@ import {
 	Notice,
 	Spinner,
 } from '@wordpress/components';
-import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
@@ -23,6 +29,7 @@ import { CLOSED, runItem } from '../../runner/item';
 import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
+import useConfirmFocus from '../common/confirm-focus';
 import CompareModal from './compare-modal';
 import { fileText, summaryText } from './format';
 import { watchJob } from './queue-watch';
@@ -65,6 +72,8 @@ export default function OptimizationPanel( {
 	const [ focusAfterModal, setFocusAfterModal ] = useState( null );
 	const previewButton = useRef();
 	const summary = useRef();
+	const purgeFocus = useConfirmFocus( confirmPurge, summary );
+	const purgeQuestion = useId();
 	// The job this panel watches until it finishes.
 	const watching = useRef( initialStatus?.activeJob?.id ?? null );
 	const pendingRefresh = useRef( null );
@@ -569,6 +578,7 @@ export default function OptimizationPanel( {
 							totals.backups > 0 &&
 							! confirmPurge && (
 								<Button
+									ref={ purgeFocus.trigger }
 									variant="tertiary"
 									isDestructive
 									size={ size }
@@ -590,8 +600,9 @@ export default function OptimizationPanel( {
 								'Confirm deleting backups',
 								'open-optimizer'
 							) }
+							aria-describedby={ purgeQuestion }
 						>
-							<p>
+							<p id={ purgeQuestion }>
 								{ __(
 									'Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image.',
 									'open-optimizer'
@@ -609,6 +620,7 @@ export default function OptimizationPanel( {
 									{ __( 'Delete backups', 'open-optimizer' ) }
 								</Button>
 								<Button
+									ref={ purgeFocus.safe }
 									variant="tertiary"
 									size={ size }
 									onClick={ () => setConfirmPurge( false ) }

@@ -4,10 +4,17 @@
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
+import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import Pager from '../common/pager';
 import { Stats } from '../runner/widget';
 
@@ -48,6 +55,7 @@ export default function QueuePage( { config } ) {
 	const [ runner, setRunner ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ busy, setBusy ] = useState( null );
+	const activeHeading = useRef( null );
 	const [ confirming, setConfirming ] = useState( null );
 	const pending = useRef( null );
 
@@ -119,6 +127,7 @@ export default function QueuePage( { config } ) {
 			setError( e.message );
 		}
 		setBusy( null );
+		refocusIfLost( activeHeading.current );
 	};
 
 	/**
@@ -150,6 +159,7 @@ export default function QueuePage( { config } ) {
 			setError( e.message );
 		}
 		setBusy( null );
+		refocusIfLost( activeHeading.current );
 	};
 
 	if ( ! data ) {
@@ -201,7 +211,9 @@ export default function QueuePage( { config } ) {
 				</p>
 			</section>
 
-			<h2>{ __( 'Active', 'open-optimizer' ) }</h2>
+			<h2 ref={ activeHeading } tabIndex={ -1 }>
+				{ __( 'Active', 'open-optimizer' ) }
+			</h2>
 			{ activeRuns.length > 0 && (
 				<RunTable
 					runs={ activeRuns }
@@ -449,6 +461,8 @@ function filesText( counts ) {
  */
 function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 	const title = job.title || __( '(no title)', 'open-optimizer' );
+	const focus = useConfirmFocus( confirming );
+	const question = useId();
 	const button = ( action, label, variant = 'secondary', extra = {} ) => (
 		<Button
 			variant={ variant }
@@ -479,8 +493,9 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				className="open-optimizer-queue__confirm"
 				role="group"
 				aria-label={ __( 'Confirm taking over', 'open-optimizer' ) }
+				aria-describedby={ question }
 			>
-				<p>
+				<p id={ question }>
 					{ job.counts.leased > 0
 						? sprintf(
 								/* translators: %s: user name. */
@@ -501,6 +516,7 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 					'primary'
 				) }
 				<Button
+					ref={ focus.safe }
 					variant="tertiary"
 					size="compact"
 					onClick={ onCancelConfirm }
@@ -535,6 +551,7 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				) }
 			{ job.can.takeOver && (
 				<Button
+					ref={ focus.trigger }
 					variant="tertiary"
 					size="compact"
 					disabled={ busy !== null }

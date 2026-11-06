@@ -3,9 +3,10 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 import { Button, Notice } from '@wordpress/components';
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useId, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
 
 const USAGE = '/open-optimizer/v1/backups/usage';
@@ -15,6 +16,8 @@ export default function BackupStatus() {
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
 	const [ error, setError ] = useState( null );
+	const focus = useConfirmFocus( confirming );
+	const question = useId();
 
 	useEffect( () => {
 		apiFetch( { path: `${ USAGE }?check=1` } )
@@ -58,7 +61,7 @@ export default function BackupStatus() {
 					</pre>
 				</Notice>
 			) }
-			<p>
+			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
 					__( 'Backups use %s.', 'open-optimizer' ),
@@ -72,6 +75,7 @@ export default function BackupStatus() {
 			) }
 			{ usage.bytes > 0 && ! confirming && (
 				<Button
+					ref={ focus.trigger }
 					variant="secondary"
 					isDestructive
 					onClick={ () => setConfirming( true ) }
@@ -86,8 +90,9 @@ export default function BackupStatus() {
 						'Confirm deleting all backups',
 						'open-optimizer'
 					) }
+					aria-describedby={ question }
 				>
-					<p>
+					<p id={ question }>
 						{ __(
 							'Delete every original kept by the optimizer? Optimized images stay, but they can no longer be restored or re-optimized.',
 							'open-optimizer'
@@ -103,6 +108,7 @@ export default function BackupStatus() {
 						{ __( 'Delete all backups', 'open-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
+						ref={ focus.safe }
 						variant="tertiary"
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
