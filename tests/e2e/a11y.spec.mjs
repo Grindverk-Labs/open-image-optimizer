@@ -59,8 +59,8 @@ const SCREENS = {
 
 /**
  * Targets smaller than 24 by 24 pixels whose 24-pixel circle overlaps
- * another target (WCAG 2.2 2.5.8, with its spacing exception). Links inside
- * text are exempt.
+ * another target, or the circle of another undersized target (WCAG 2.2
+ * 2.5.8, with its spacing exception). Links inside text are exempt.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string}                          root Selector of the areas to check.
@@ -82,14 +82,18 @@ const smallTargets = ( page, root ) =>
 			el.tagName === 'A' &&
 			window.getComputedStyle( el ).display === 'inline' &&
 			el.parentElement.textContent.trim() !== el.textContent.trim();
+		const undersized = ( el ) => {
+			const r = el.getBoundingClientRect();
+			return ( r.width < 24 || r.height < 24 ) && ! inline( el );
+		};
+		const center = ( r ) => [ r.left + r.width / 2, r.top + r.height / 2 ];
 		const failing = [];
 		for ( const el of targets ) {
-			const r = el.getBoundingClientRect();
-			if ( ( r.width >= 24 && r.height >= 24 ) || inline( el ) ) {
+			if ( ! undersized( el ) ) {
 				continue;
 			}
-			const cx = r.left + r.width / 2;
-			const cy = r.top + r.height / 2;
+			const r = el.getBoundingClientRect();
+			const [ cx, cy ] = center( r );
 			const crowded = targets.some( ( other ) => {
 				if (
 					other === el ||
@@ -101,7 +105,14 @@ const smallTargets = ( page, root ) =>
 				const o = other.getBoundingClientRect();
 				const dx = Math.max( o.left - cx, 0, cx - o.right );
 				const dy = Math.max( o.top - cy, 0, cy - o.bottom );
-				return Math.hypot( dx, dy ) < 12;
+				if ( Math.hypot( dx, dy ) < 12 ) {
+					return true;
+				}
+				// Two 24-pixel circles overlap when their centers are closer than 24.
+				const [ ox, oy ] = center( o );
+				return (
+					undersized( other ) && Math.hypot( ox - cx, oy - cy ) < 24
+				);
 			} );
 			if ( crowded ) {
 				failing.push(
