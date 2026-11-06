@@ -81,7 +81,7 @@ test( 'optimized and animated uploads are logged with their files', async ( {
 	).toBeVisible();
 
 	const toggle = row.getByRole( 'button', {
-		name: /^(Show|Hide) \d+ files$/,
+		name: /^(Show|Hide) \d+ files?$/,
 	} );
 	await toggle.click();
 	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
@@ -109,7 +109,7 @@ test( 'optimized and animated uploads are logged with their files', async ( {
 test( 'an author sees only their records, filters and pages them', async ( {
 	browser,
 } ) => {
-	const login = `oo-log-author-${ Date.now() }`;
+	const login = `oologauthor${ Date.now() }`; // Multisite allows a-z and 0-9 only.
 	const author = Number(
 		wp(
 			'user',

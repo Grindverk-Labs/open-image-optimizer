@@ -124,6 +124,8 @@ test( 'classic upload is optimized without visiting the Media screen', async ( {
 } );
 
 test.describe( 'block editor pipeline (https)', () => {
+	// The compatibility sites (bin/compat) are served over http only.
+	test.skip( !! process.env.OO_COMPAT_SITE, 'Needs the https dev site.' );
 	test.use( { baseURL: 'https://oio.local', ignoreHTTPSErrors: true } );
 
 	test( 'an editor upload is queued at finalize and optimized', async ( {
@@ -139,7 +141,8 @@ test( 'work resumes on the next admin page', async ( { page } ) => {
 	const ids = [ 'photo.jpg', 'photo.png', 'photo.jpg' ].map( importAsAdmin );
 	const claims = [];
 	page.on( 'request', ( r ) => {
-		if ( r.url().includes( 'queue/claim' ) ) {
+		// Also ?rest_route=%2F... on sites without pretty permalinks.
+		if ( decodeURIComponent( r.url() ).includes( 'queue/claim' ) ) {
 			claims.push( r.url() );
 		}
 	} );
@@ -172,7 +175,8 @@ test( 'only one tab runs the queue', async ( { context } ) => {
 	] );
 	for ( const p of [ first, second ] ) {
 		p.on( 'request', ( r ) => {
-			if ( r.url().includes( 'queue/claim' ) ) {
+			// Also ?rest_route=%2F... on sites without pretty permalinks.
+			if ( decodeURIComponent( r.url() ).includes( 'queue/claim' ) ) {
 				claimsBy.set( p, claimsBy.get( p ) + 1 );
 			}
 		} );
@@ -233,7 +237,14 @@ test( 'pausing from the widget also pauses unowned jobs for an administrator', a
 	const job = queueState( id ).job;
 	expect( Number( job.owner_id ) ).toBe( 0 );
 
+	// The runner has started and is waiting on its first claim: the widget
+	// still shows the queued work.
+	const claimed = page.waitForRequest( ( r ) =>
+		decodeURIComponent( r.url() ).includes( '/queue/claim' )
+	);
 	await page.goto( '/wp-admin/index.php' );
+	await claimed;
+	await expect( widget( page ) ).toContainText( 'files left' );
 	await widget( page ).getByRole( 'button' ).click();
 	await page
 		.locator( '.open-optimizer-widget__panel' )
@@ -302,7 +313,7 @@ test( 'an administrator takes over an author’s running job', async ( {
 	page,
 	browser,
 } ) => {
-	const login = `oo-author-${ Date.now() }`;
+	const login = `ooauthor${ Date.now() }`; // Multisite allows a-z and 0-9 only.
 	const author = Number(
 		wp(
 			'user',

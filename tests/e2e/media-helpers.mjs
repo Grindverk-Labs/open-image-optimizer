@@ -201,22 +201,25 @@ export async function expectOptimized( request, before, after ) {
  * @param {Object} overrides Settings to merge, e.g. { automatic: false }.
  */
 export function settingsDuringAll( overrides ) {
+	// A fresh site has no stored settings; null restores that.
 	let saved;
 	test.beforeAll( () => {
 		saved = wp(
-			'option',
-			'get',
-			'open_optimizer_settings',
-			'--format=json'
+			'eval',
+			"echo wp_json_encode( get_option( 'open_optimizer_settings', null ) );"
 		);
 		wp(
 			'eval',
-			`update_option( 'open_optimizer_settings', array_merge( (array) get_option( 'open_optimizer_settings' ), json_decode( '${ JSON.stringify(
+			`update_option( 'open_optimizer_settings', array_merge( (array) get_option( 'open_optimizer_settings', array() ), json_decode( '${ JSON.stringify(
 				overrides
 			) }', true ) ) );`
 		);
 	} );
 	test.afterAll( () => {
+		if ( saved === 'null' ) {
+			wp( 'option', 'delete', 'open_optimizer_settings' );
+			return;
+		}
 		wp(
 			'option',
 			'update',

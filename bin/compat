@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+#
+# Throwaway WordPress sites for compatibility runs, outside the repository:
+# the oldest supported WordPress (single site) and the current WordPress as a
+# subdirectory multisite, each with its own database on the local MySQL
+# server, served by PHP's built-in server, with this plugin symlinked in.
+#
+#   bin/compat setup <dir>            download, install, activate (once)
+#   bin/compat serve <dir> <site>     serve a site in the foreground
+#   bin/compat test <dir> <site> ...  run Playwright against a served site
+#   bin/compat destroy <dir>          drop the databases, delete the sites
+#
+# Sites: oldest (http://localhost:8866), multisite (http://localhost:8867).
+# Needs wp-cli, mysql and php on PATH (Local's .envrc), MySQL user root/root.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.." || exit 2
+PLUGIN=$(pwd -P)
+OLDEST=6.6
+CURRENT=${OO_COMPAT_CURRENT:-latest}
+
+envrc() {
+	local dir=$PLUGIN
+	while [ "$dir" != "/" ]; do
+		if [ -f "$dir/.envrc" ]; then
+			# shellcheck disable=SC1091
+			. "$dir/.envrc"
+			return
+		fi
+		dir=$(dirname "$dir")
+	done
+}
+
+port() {
+	case "$1" in
+		oldest) echo 8866 ;;
+		multisite) echo 8867 ;;
+		*)
+			echo "compat: unknown site '$1' (oldest, multisite)" >&2
+			exit 2
+			;;
+	esac
+}
+
+install_site() {
+	local dir=$1 name=$2 version=$3
+	local path="$dir/$name" db="oo_compat_$name" url
+	url="http://localhost:$(port "$name")"
+	mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS \`$db\`" 2>/dev/null
+	wp core download --path="$path" --version="$version" --skip-content
+	wp config create --path="$path" --dbname="$db" --dbuser=root --dbpass=root --dbhost=localhost --skip-check
+	wp config set --path="$path" WP_ENVIRONMENT_TYPE local
+	mkdir -p "$path/wp-content/plugins" "$path/wp-content/themes"
+	# Any bundled theme will do; take the newest one the main site has.
+	if [ ! -e "$path/wp-content/themes/twentytwentyfour" ]; then
+		cp -R "$PLUGIN/../../themes/twentytwentyfour" "$path/wp-content/themes/"
+	fi
+	ln -sfn "$PLUGIN" "$path/wp-content/plugins/open-optimizer"
+	if [ "$name" = multisite ]; then
+		wp core multisite-install --path="$path" --url="$url" --title="OO compat $name" \
+			--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
+		wp site create --path="$path" --url="$url" --slug=second --title="Second site"
+		wp plugin activate open-optimizer --network --path="$path" --url="$url"
+	else
+		wp core install --path="$path" --url="$url" --title="OO compat $name" \
+			--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
+		wp plugin activate open-optimizer --path="$path"
+	fi
+	wp theme activate twentytwentyfour --path="$path" --url="$url"
+}
+
+envrc
+cmd=${1:-}
+dir=${2:-}
+if [ -z "$cmd" ] || [ -z "$dir" ]; then
+	sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
+	exit 2
+fi
+case "$dir" in
+	"$PLUGIN" | "$PLUGIN"/*)
+		echo "compat: <dir> must be outside the plugin" >&2
+		exit 2
+		;;
+esac
+
+case "$cmd" in
+	setup)
+		mkdir -p "$dir"
+		install_site "$dir" oldest "$OLDEST"
+		install_site "$dir" multisite "$CURRENT"
+		;;
+	serve)
+		site=${3:?site}
+		# Several workers: the runner fetches and posts files in parallel. The
+		# router serves a subdirectory multisite's paths, as rewrites would.
+		PHP_CLI_SERVER_WORKERS=4 php -S "localhost:$(port "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
+		;;
+	test)
+		site=${3:?site}
+		shift 3
+		export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
+		# shellcheck disable=SC1091
+		[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
+		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$site")" OO_COMPAT_SITE="$site" \
+			npx playwright test "$@"
+		;;
+	destroy)
+		for name in oldest multisite; do
+			mysql -uroot -proot -e "DROP DATABASE IF EXISTS \`oo_compat_$name\`" 2>/dev/null
+		done
+		# Only what setup made.
+		rm -rf "$dir/oldest" "$dir/multisite"
+		rmdir "$dir" 2>/dev/null || true
+		;;
+	*)
+		echo "compat: unknown command '$cmd'" >&2
+		exit 2
+		;;
+esac

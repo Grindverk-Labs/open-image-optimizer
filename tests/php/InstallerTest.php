@@ -54,4 +54,42 @@ class InstallerTest extends WP_UnitTestCase {
 		$this->assertContains( $wpdb->prefix . 'oo_jobs', $tables );
 		$this->assertCount( count( Installer::TABLES ), $tables );
 	}
+
+	/**
+	 * Whether a plugin table exists on the current site (tests use temporary
+	 * tables, which SHOW TABLES omits).
+	 *
+	 * @param string $table Table name without the prefix.
+	 */
+	private function has_table( string $table ): bool {
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors();
+		$exists   = null !== $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}{$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$wpdb->suppress_errors( $suppress );
+		return $exists;
+	}
+
+	public function test_network_activation_installs_every_site_and_new_sites(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$existing = self::factory()->blog->create();
+
+		Installer::activate( true );
+
+		switch_to_blog( $existing );
+		$this->assertTrue( $this->has_table( 'oo_log' ) );
+		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
+		restore_current_blog();
+		$this->assertFalse( get_option( Installer::REDIRECT_OPTION ), 'No setup redirect from the network admin.' );
+
+		// A site created later, while the plugin is network-active.
+		$plugin = plugin_basename( OPEN_OPTIMIZER_FILE );
+		update_site_option( 'active_sitewide_plugins', array( $plugin => time() ) + (array) get_site_option( 'active_sitewide_plugins', array() ) );
+		$later = self::factory()->blog->create();
+		switch_to_blog( $later );
+		$this->assertTrue( $this->has_table( 'oo_jobs' ) );
+		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
+		restore_current_blog();
+	}
 }
