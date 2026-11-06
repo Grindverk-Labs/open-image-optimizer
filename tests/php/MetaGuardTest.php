@@ -77,6 +77,40 @@ class MetaGuardTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_backslashes_in_kept_values_survive(): void {
+		$id                              = $this->upload( 'photo.jpg' );
+		$meta                            = wp_get_attachment_metadata( $id, true );
+		$meta['image_meta']['copyright'] = 'ACME\\Studio';
+		$meta['image_meta']['caption']   = 'C:\\\\photos';
+		update_post_meta( $id, '_wp_attachment_metadata', wp_slash( $meta ) );
+		$this->drop_on_update( array( 'image_meta' ) );
+
+		Disk::update_filesizes( $id, array_keys( FileSet::for_attachment( $id ) ) );
+
+		$after = wp_get_attachment_metadata( $id, true );
+		$this->assertSame( 'ACME\\Studio', $after['image_meta']['copyright'] );
+		$this->assertSame( 'C:\\\\photos', $after['image_meta']['caption'] );
+	}
+
+	public function test_listed_file_keys_do_not_undo_the_plugins_updates(): void {
+		$id = $this->upload( 'photo.jpg' );
+		Settings::update( array( 'metadata' => array( 'attachment_meta' => array( 'image_meta', 'sizes', 'filesize' ) ) ) );
+		add_image_size( 'oo_guard', 101, 101, true );
+		try {
+			Regenerator::fill_missing( $id );
+			$this->assertArrayHasKey( 'oo_guard', wp_get_attachment_metadata( $id, true )['sizes'] );
+		} finally {
+			remove_image_size( 'oo_guard' );
+		}
+
+		// A stale stored size, as after a replacement: the update corrects it.
+		$meta             = wp_get_attachment_metadata( $id, true );
+		$meta['filesize'] = 1;
+		update_post_meta( $id, '_wp_attachment_metadata', $meta );
+		Disk::update_filesizes( $id, array_keys( FileSet::for_attachment( $id ) ) );
+		$this->assertSame( filesize( get_attached_file( $id ) ), wp_get_attachment_metadata( $id, true )['filesize'] );
+	}
+
 	public function test_nothing_is_written_when_the_keys_are_intact(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$writes = 0;

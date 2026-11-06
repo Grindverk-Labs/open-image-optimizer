@@ -17,8 +17,14 @@ defined( 'ABSPATH' ) || exit;
  * focal-point plugin's key) when a change the plugin makes loses or alters
  * them, for example another plugin's filter on size generation. Applies in
  * every metadata mode: the modes concern embedded metadata only.
+ *
+ * The keys that describe the files themselves are never put back, even when
+ * listed: those are what the plugin's changes update.
  */
 final class MetaGuard {
+
+	/** Keys the plugin's own changes write. */
+	private const FILE_KEYS = array( 'file', 'width', 'height', 'filesize', 'sizes', 'original_image' );
 
 	/**
 	 * Runs a change to an attachment and restores its listed keys afterwards.
@@ -37,8 +43,9 @@ final class MetaGuard {
 			if ( is_array( $after ) ) {
 				$fixed = array_replace( $after, $kept );
 				if ( $fixed !== $after ) {
-					// Directly, so the update filter that may have dropped them can't again.
-					update_post_meta( $attachment_id, '_wp_attachment_metadata', $fixed );
+					// Directly, so the update filter that may have dropped them can't
+					// again. Slashed: update_post_meta() unslashes what it is given.
+					update_post_meta( $attachment_id, '_wp_attachment_metadata', wp_slash( $fixed ) );
 				}
 			}
 		}
@@ -46,11 +53,11 @@ final class MetaGuard {
 	}
 
 	/**
-	 * The listed keys.
+	 * The listed keys, without the file keys.
 	 *
 	 * @return string[]
 	 */
 	private static function keys(): array {
-		return array_map( 'strval', (array) Settings::get()['metadata']['attachment_meta'] );
+		return array_diff( array_map( 'strval', (array) Settings::get()['metadata']['attachment_meta'] ), self::FILE_KEYS );
 	}
 }

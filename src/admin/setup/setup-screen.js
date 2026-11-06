@@ -326,7 +326,7 @@ export default function SetupScreen( {
 									'open-optimizer'
 								) }
 								help={ __(
-									"Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them.",
+									"Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated.",
 									'open-optimizer'
 								) }
 								keys={ settings.metadata.attachment_meta }
