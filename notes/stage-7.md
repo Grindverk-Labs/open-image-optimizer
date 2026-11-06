@@ -70,7 +70,7 @@ Q4 to Q7 and the version in Q12 were decided 2026-11-05; the rest approved as pr
 Implemented as planned, with these deviations and findings:
 
 - **Commits:** plan `5d22d9a`, steps 1 to 8 `9addacd`, `358ee09`, `16cbc56`, `d1e1fa8`, `64808c8`, `82fe489`,
-  `7752e06` and the step 8 commit. The e2e `Show|Hide N files?` locator change (step 5's plural) went into
+  `7752e06` and `877ef1e`. The e2e `Show|Hide N files?` locator change (step 5's plural) went into
   step 4's commit with the same file's username fix.
 - **Uninstall (Q2):** the schema version option goes when both table groups (queue and logs) are removed, not
   with the settings: it describes the tables. Cache notices are deleted through the options table; with a
