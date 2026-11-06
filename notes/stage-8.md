@@ -1,0 +1,71 @@
+# Stage 8: Beta Testing and UX Tuning (Detailed Plan)
+
+Parent plan: `notes/implementation.md`, milestone 8 ("A Site Health info section testers can copy into reports;
+rounds of 0.9.x zips with a task script, across Apache and nginx shared hosts, a CDN or page cache, a library of
+5,000+ images, Safari and Firefox, a low-memory device, and editor and author roles; triage and fixes each round,
+and UX tuning of first-run setup, wording, and the queue, bulk and log screens").
+
+## Goal
+
+Before 1.0, the plugin has been used by people other than its authors, on hosts, browsers and libraries the dev
+site can't stand in for, and what they ran into is fixed. Before the first tester sees it, the parts we can test
+ourselves (other browsers, a large library, slow devices) are tested, and the screens have had a UX review, so
+testers' time goes to what only they can find.
+
+## What the survey found
+
+| Area | Today | Gap |
+|---|---|---|
+| Reports | No telemetry by design (no outbound requests) | A tester has no way to describe their setup except by hand. Site Health has only the backup-exposure test; no Info section. The browser's capability check (`src/runner/support.js`) is never recorded on the server |
+| Browsers | Playwright runs Chromium only | Firefox and Safari (WebKit) are claimed through Baseline but never run: workers, WASM SIMD, Web Locks, BroadcastChannel, the compare modal |
+| Scale | e2e libraries hold a few images | Nothing measures a 5,000-image library: starting "all supported", the Queue and Logs queries, the Media list column, widget polling, backup usage |
+| Slow devices | No throttling anywhere | The adaptive pool and lease timeouts (about 2 min) are untested on a slow CPU or a slow upload |
+| Hosts | Local (nginx) and `php -S` test sites | Apache `.htaccess` guards, IIS `web.config`, CDNs and page caches are untested; only real hosts cover them |
+| UX | Built screen by screen over seven stages | No pass over the whole flow as a new user sees it: first-run setup, empty states, wording consistency, error messages, what happens after each action |
+| Distribution | `bin/package` builds a zip | No release notes per build, no place for testers to get builds or report, no task script. The GitHub repository is private |
+| Deferred items | Thumbnail regeneration, one MetaGuard filter, CSV export | Taken up only if testing shows a need (Q9) |
+
+## Decisions
+
+Proposed; nothing is approved yet. Q2, Q3 and Q8 need answers only you have.
+
+| # | Case | Proposal |
+|---|---|---|
+| Q1 | Diagnostics | A Site Health **Info** section "Image Optimizer" (`debug_information`), included in "Copy site info to clipboard": plugin and schema version; settings (automatic, backups, quality, metadata mode and list sizes, limits, retention, capability mapping, uninstall choices); backup directory (default, constant or filter), its usage and the last exposure result; queue counts by status and the oldest queued job's age; bulk run status; log outcome counts for the last 30 days by reason; the server's image editors and PHP memory and upload limits. **Browser:** the runner posts its capability result (`supported`, `missing`, `hardwareConcurrency`, user agent) once per session to a new `POST /diagnostics/browser`, stored per user (user meta, last value only), and the section lists the current user's last browser. Nothing leaves the site; uninstall's "settings" choice removes the meta. |
+| Q2 | Distribution and reports | **Open: depends on who the testers are.** Proposal: each round is a tagged GitHub prerelease (`v0.9.1`, ...) with the zip from `bin/package` and its changelog, and reports go in GitHub issues through a bug-report form asking for the Site Health info, steps and browser. The repository is private, so testers need access, or the repository becomes public, or reports come by email and are logged in `notes/beta-feedback.md` (private). |
+| Q3 | Testers and rounds | **Open.** Proposal: two or three rounds of about a week each, 3 to 6 testers who together cover the matrix in Q5, with a short task script (Q6). A round closes when its reports are triaged; the next build follows the fixes. |
+| Q4 | Our own pre-beta testing | Before round 1, in this repository: (a) Playwright **Firefox and WebKit projects** running the specs that need no destructive server setup (setup, media optimize and compare, queue, bulk, logs, worker, a11y); (b) a **5,000-image library** on a throwaway site from `bin/compat` (generated images of mixed formats and sizes, never user photos), timing bulk start, the Queue, Logs and Media list pages, widget polling and the backup usage recount, with query counts, and fixing any page over 1 s or query that scans without an index; (c) a **slow-device run**: Chromium with CPU throttling (6x) and a slow-3G-like upload, checking the pool backs off, leases don't expire mid-item and nothing fails that wouldn't otherwise. Findings are fixed before round 1. |
+| Q5 | Tester matrix | What only testers cover: Apache shared hosting (guards honored), nginx shared hosting (Site Health warns, the rule works), IIS if available; a CDN or page cache (does the purge hook help, does the notice make sense); Safari on macOS and iOS/iPadOS; Firefox; a low-memory laptop or Chromebook; an existing library of thousands of real images; editor and author accounts; multisite if a tester runs one. |
+| Q6 | Task script | `docs/beta-testing.md` (shipped in the repository, not the zip): install and setup; upload a few images both ways (Media › Add New and the block editor); optimize one by hand and compare; restore it; bulk-optimize part of the library and leave the page mid-run; check the Logs; change a setting; delete the plugin with and without the uninstall choices on a staging copy. Each task says what to expect and what to report, and that backups exist but a staging copy is still the safe place. |
+| Q7 | UX review | Before round 1, a walkthrough of every screen and state as a new administrator, an editor and an author, with screenshots, judged on: first-run setup (what to choose, what happens next), empty states, wording (one term per thing: "optimize", "backup", "original"), error and skip messages a non-developer understands, feedback after each action, and the admin-bar widget's visibility. The result is a list of proposed changes for your approval; approved ones are implemented with tests. After each round, the same for what testers report. |
+| Q8 | Versions | Each round's build is 0.9.x (0.9.1 for round 1) with a changelog entry. Tags and prereleases are made only after you confirm each one. |
+| Q9 | Deferred items | **One MetaGuard filter:** done in Q4 (b) only if the large-library timing shows the per-call cost matters. **Thumbnail regeneration** and **CSV export:** only if testers ask; otherwise they stay after 1.0. |
+| Q10 | Exit criteria | Stage 8 ends when: the Q4 tests pass and are in `bin/check` (the large-library run stays manual and is recorded); the matrix in Q5 is covered by at least one tester each, or recorded as uncovered; the last round brings no new data-loss, lockout or broken-flow report; and every report is fixed, declined with a reason, or recorded for after 1.0. |
+
+## Steps (one commit each)
+
+1. Diagnostics: Site Health Info section and the browser report (Q1). PHPUnit for the section's fields and the
+   endpoint (permissions, per-user storage, removal on uninstall); e2e that the report arrives.
+2. Firefox and WebKit projects (Q4 a); fixes for what they find.
+3. Large library (Q4 b): a `bin/compat` command that fills a site with generated images; measurements recorded in
+   Outcome; fixes for what they find.
+4. Slow device (Q4 c): a throttled e2e run, opt-in like the sample suites; fixes for what it finds.
+5. UX review (Q7): screenshots and the proposed list, for approval (the list goes in this plan, not a commit of
+   its own if nothing changes yet); then the approved changes with tests.
+6. Beta kit (Q2, Q6): `docs/beta-testing.md`, the issue form if GitHub is used, version 0.9.1 and changelog.
+7. Rounds: per round, the triage table in Outcome, one commit per fix, the next 0.9.x.
+8. Outcome: the matrix coverage, what was deferred and why.
+
+Steps 1 to 6 happen before any tester sees the plugin; step 7 repeats.
+
+## Verification
+
+- `bin/check` (all), now with Firefox and WebKit, plus `OO_SAMPLE_IMAGES`, plus the opt-in throttled run.
+- The large-library measurements before and after any fix.
+- Each tester report traced to a fix, a decline or a recorded deferral.
+
+## Out of scope
+
+- **Stage 9:** WordPress.org assets, submission, the SVN deploy script, 1.0.0.
+- **Stage 10:** server-side optimization.
+- Telemetry of any kind: reports are copied by testers, never sent by the plugin.
