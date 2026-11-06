@@ -63,7 +63,7 @@ Q4 to Q7 and the version in Q12 were decided 2026-11-05; the rest approved as pr
 ## Out of scope
 
 - WordPress.org screenshots, banner and icon.
-- **Stage 8:** server-side optimization.
+- **Stage 10:** server-side optimization (stage 8 is beta testing, stage 9 the 1.0 release).
 
 ## Outcome (completed 2026-11-06)
 
