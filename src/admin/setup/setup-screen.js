@@ -12,11 +12,13 @@ import {
 	Notice,
 	RadioControl,
 	RangeControl,
+	SelectControl,
+	TextareaControl,
 	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 import BackupStatus from './backup-status';
 
@@ -48,7 +50,48 @@ const uninstallChoices = () => [
 	},
 ];
 
-export default function SetupScreen( { initialSettings, mediaUrl } ) {
+/**
+ * The plugin capabilities that can be mapped, in the order shown.
+ *
+ * @return {Array<{name: string, label: string}>} Capabilities.
+ */
+const accessRoles = () => [
+	{
+		name: 'manage',
+		label: __( 'Manage settings, backups and all jobs', 'open-optimizer' ),
+	},
+	{
+		name: 'optimize',
+		label: __( 'Optimize images they can edit', 'open-optimizer' ),
+	},
+	{
+		name: 'view_all_logs',
+		label: __( "View everyone's log records", 'open-optimizer' ),
+	},
+];
+
+/**
+ * A keep-list as text, one key per line.
+ *
+ * @param {string[]} keys Keys.
+ * @return {string} Text.
+ */
+const toLines = ( keys ) => keys.join( '\n' );
+
+/**
+ * Keys from text; blank lines are dropped when saved.
+ *
+ * @param {string} text Text.
+ * @return {string[]} Keys.
+ */
+const fromLines = ( text ) => text.split( '\n' ).map( ( key ) => key.trim() );
+
+export default function SetupScreen( {
+	initialSettings,
+	defaults,
+	capabilities,
+	mediaUrl,
+} ) {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
@@ -78,7 +121,11 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 					metadata: {
 						mode: settings.metadata.mode,
 						keep_icc: settings.metadata.keep_icc,
+						embedded: settings.metadata.embedded.filter( Boolean ),
+						attachment_meta:
+							settings.metadata.attachment_meta.filter( Boolean ),
 					},
+					capabilities: settings.capabilities,
 					log_retention: settings.log_retention,
 					uninstall: settings.uninstall,
 				},
@@ -256,6 +303,38 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 									set( 'metadata.keep_icc', value )
 								}
 							/>
+							{ settings.metadata.mode === 'whitelist' && (
+								<KeepList
+									label={ __(
+										'Embedded metadata to keep',
+										'open-optimizer'
+									) }
+									help={ __(
+										'One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights.',
+										'open-optimizer'
+									) }
+									keys={ settings.metadata.embedded }
+									defaults={ defaults.embedded }
+									onChange={ ( keys ) =>
+										set( 'metadata.embedded', keys )
+									}
+								/>
+							) }
+							<KeepList
+								label={ __(
+									'Attachment metadata to keep',
+									'open-optimizer'
+								) }
+								help={ __(
+									"Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them.",
+									'open-optimizer'
+								) }
+								keys={ settings.metadata.attachment_meta }
+								defaults={ defaults.attachment_meta }
+								onChange={ ( keys ) =>
+									set( 'metadata.attachment_meta', keys )
+								}
+							/>
 						</Flex>
 					</CardBody>
 				</Card>
@@ -316,6 +395,41 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 
 				<Card>
 					<CardHeader>
+						<h2>{ __( 'Access', 'open-optimizer' ) }</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<p className="description">
+								{ __(
+									'Who can use each part of the plugin, by the WordPress capability they need. Optimizing an image also needs permission to edit it.',
+									'open-optimizer'
+								) }
+							</p>
+							{ accessRoles().map( ( role ) => (
+								<SelectControl
+									key={ role.name }
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+									label={ role.label }
+									value={ settings.capabilities[ role.name ] }
+									options={ withCurrent(
+										capabilities,
+										settings.capabilities[ role.name ]
+									) }
+									onChange={ ( value ) =>
+										set(
+											`capabilities.${ role.name }`,
+											value
+										)
+									}
+								/>
+							) ) }
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
 						<h2>
 							{ __(
 								'When the plugin is deleted',
@@ -367,5 +481,58 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 				</div>
 			</Flex>
 		</form>
+	);
+}
+
+/**
+ * The capability choices, plus the current one when it was set elsewhere.
+ *
+ * @param {Array<{value: string, label: string}>} choices Choices.
+ * @param {string}                                current Current capability.
+ * @return {Array<{value: string, label: string}>} Options.
+ */
+function withCurrent( choices, current ) {
+	return choices.some( ( choice ) => choice.value === current )
+		? choices
+		: [ ...choices, { value: current, label: current } ];
+}
+
+/**
+ * A text area editing a list of keys, with a way back to the defaults.
+ *
+ * @param {Object}                   props
+ * @param {string}                   props.label    Label.
+ * @param {string}                   props.help     Help text.
+ * @param {string[]}                 props.keys     Current keys.
+ * @param {string[]}                 props.defaults Default keys.
+ * @param {(keys: string[]) => void} props.onChange Called with the new keys.
+ */
+function KeepList( { label, help, keys, defaults, onChange } ) {
+	const isDefault = toLines( keys.filter( Boolean ) ) === toLines( defaults );
+	return (
+		<div>
+			<TextareaControl
+				__nextHasNoMarginBottom
+				label={ label }
+				help={ help }
+				rows={ Math.min( 12, Math.max( 3, keys.length + 1 ) ) }
+				value={ toLines( keys ) }
+				onChange={ ( text ) => onChange( fromLines( text ) ) }
+			/>
+			<Button
+				variant="secondary"
+				size="compact"
+				disabled={ isDefault }
+				accessibleWhenDisabled
+				aria-label={ sprintf(
+					/* translators: %s: the list's label. */
+					__( 'Restore defaults: %s', 'open-optimizer' ),
+					label
+				) }
+				onClick={ () => onChange( [ ...defaults ] ) }
+			>
+				{ __( 'Restore defaults', 'open-optimizer' ) }
+			</Button>
+		</div>
 	);
 }

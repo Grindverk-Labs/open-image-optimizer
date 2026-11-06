@@ -48,28 +48,34 @@ final class Disk {
 	/**
 	 * Updates the `filesize` values in attachment metadata for changed files:
 	 * the top-level one for the attached file and `sizes[*].filesize` for
-	 * every size stored in a changed file.
+	 * every size stored in a changed file. Reads the stored metadata, not the
+	 * filtered view, and keeps listed keys (MetaGuard).
 	 *
 	 * @param int      $attachment_id Attachment ID.
 	 * @param string[] $keys          Changed file keys.
 	 */
 	public static function update_filesizes( int $attachment_id, array $keys ): void {
-		$meta     = wp_get_attachment_metadata( $attachment_id );
-		$attached = get_attached_file( $attachment_id, true );
-		if ( ! is_array( $meta ) || ! $attached ) {
-			return;
-		}
-		clearstatcache();
-		if ( in_array( FileSet::key_for( $attached ), $keys, true ) ) {
-			$meta['filesize'] = (int) filesize( $attached );
-		}
-		foreach ( $meta['sizes'] ?? array() as $name => $size ) {
-			$path = dirname( $attached ) . '/' . wp_basename( $size['file'] );
-			if ( in_array( FileSet::key_for( $path ), $keys, true ) ) {
-				$meta['sizes'][ $name ]['filesize'] = (int) filesize( $path );
+		MetaGuard::during(
+			$attachment_id,
+			static function () use ( $attachment_id, $keys ): void {
+				$meta     = wp_get_attachment_metadata( $attachment_id, true );
+				$attached = get_attached_file( $attachment_id, true );
+				if ( ! is_array( $meta ) || ! $attached ) {
+					return;
+				}
+				clearstatcache();
+				if ( in_array( FileSet::key_for( $attached ), $keys, true ) ) {
+					$meta['filesize'] = (int) filesize( $attached );
+				}
+				foreach ( $meta['sizes'] ?? array() as $name => $size ) {
+					$path = dirname( $attached ) . '/' . wp_basename( $size['file'] );
+					if ( in_array( FileSet::key_for( $path ), $keys, true ) ) {
+						$meta['sizes'][ $name ]['filesize'] = (int) filesize( $path );
+					}
+				}
+				wp_update_attachment_metadata( $attachment_id, $meta );
 			}
-		}
-		wp_update_attachment_metadata( $attachment_id, $meta );
+		);
 	}
 
 	/**

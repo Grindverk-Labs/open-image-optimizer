@@ -91,8 +91,7 @@ final class Settings {
 	 * @return array<string, mixed>
 	 */
 	public static function get(): array {
-		$stored = get_option( self::OPTION, array() );
-		$merged = self::merge( self::defaults(), is_array( $stored ) ? $stored : array() );
+		$merged = self::stored();
 
 		/**
 		 * Filters the effective plugin settings.
@@ -100,6 +99,17 @@ final class Settings {
 		 * @param array $settings Settings merged over defaults.
 		 */
 		return (array) apply_filters( 'open_optimizer_settings', $merged );
+	}
+
+	/**
+	 * The saved settings merged over defaults, before the filter: what the
+	 * settings screen edits, so saving it doesn't store filtered values.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function stored(): array {
+		$stored = get_option( self::OPTION, array() );
+		return self::merge( self::defaults(), is_array( $stored ) ? $stored : array() );
 	}
 
 	/**

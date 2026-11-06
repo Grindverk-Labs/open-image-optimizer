@@ -94,12 +94,46 @@ final class Setup {
 			$handle,
 			'window.openOptimizerSetup = ' . wp_json_encode(
 				array(
-					'settings' => Settings::get(),
-					'mediaUrl' => admin_url( 'upload.php' ),
+					'settings'     => Settings::stored(),
+					'defaults'     => array(
+						'embedded'        => Settings::defaults()['metadata']['embedded'],
+						'attachment_meta' => Settings::defaults()['metadata']['attachment_meta'],
+					),
+					'capabilities' => self::capability_choices(),
+					'mediaUrl'     => admin_url( 'upload.php' ),
 				)
 			) . ';',
 			'before'
 		);
+	}
+
+	/**
+	 * Native capabilities offered for the plugin's capabilities, with who has
+	 * them by default.
+	 *
+	 * @return array<int, array{value: string, label: string}>
+	 */
+	private static function capability_choices(): array {
+		$choices = array(
+			/* translators: %s: capability name. */
+			'manage_options'    => __( '%s (administrators)', 'open-optimizer' ),
+			/* translators: %s: capability name. */
+			'edit_others_posts' => __( '%s (editors and administrators)', 'open-optimizer' ),
+			/* translators: %s: capability name. */
+			'publish_posts'     => __( '%s (authors, editors and administrators)', 'open-optimizer' ),
+			/* translators: %s: capability name. */
+			'upload_files'      => __( '%s (authors, editors and administrators)', 'open-optimizer' ),
+			/* translators: %s: capability name. */
+			'edit_posts'        => __( '%s (contributors and above)', 'open-optimizer' ),
+		);
+		$list    = array();
+		foreach ( $choices as $cap => $label ) {
+			$list[] = array(
+				'value' => $cap,
+				'label' => sprintf( $label, $cap ),
+			);
+		}
+		return $list;
 	}
 
 	/**

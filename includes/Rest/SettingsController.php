@@ -9,6 +9,7 @@ namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Settings\Settings;
+use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -73,21 +74,43 @@ final class SettingsController {
 	 * the setup endpoint.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error The saved settings, before the filter.
 	 */
-	public function update_settings( WP_REST_Request $request ): WP_REST_Response {
+	public function update_settings( WP_REST_Request $request ) {
 		$changes = (array) $request->get_json_params();
 		unset( $changes['setup_complete'] );
-		return new WP_REST_Response( Settings::update( $changes ) );
+		return $this->save( $changes );
 	}
 
 	/**
 	 * Saves the confirmed setup choices and enables automatic processing.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error The saved settings, before the filter.
 	 */
-	public function complete_setup( WP_REST_Request $request ): WP_REST_Response {
+	public function complete_setup( WP_REST_Request $request ) {
 		$changes                   = (array) $request->get_json_params();
 		$changes['setup_complete'] = true;
-		return new WP_REST_Response( Settings::update( $changes ) );
+		return $this->save( $changes );
+	}
+
+	/**
+	 * Saves changes unless they would take managing away from the user
+	 * saving them.
+	 *
+	 * @param array<string, mixed> $changes Changes.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function save( array $changes ) {
+		$manage = $changes['capabilities']['manage'] ?? null;
+		if ( is_string( $manage ) && ! current_user_can( sanitize_key( $manage ) ) ) {
+			return new WP_Error(
+				'open_optimizer_lockout',
+				__( 'You cannot choose a capability for managing the plugin that you do not have yourself.', 'open-optimizer' ),
+				array( 'status' => 400 )
+			);
+		}
+		Settings::update( $changes );
+		return new WP_REST_Response( Settings::stored() );
 	}
 }
