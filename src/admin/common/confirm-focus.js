@@ -2,7 +2,8 @@
  * Keyboard focus for an inline confirmation that replaces the button asking
  * for it (WCAG 2.4.3): opening it focuses its safe choice, and closing it
  * returns focus to that button, or to a fallback when the button is gone
- * (the action removed it).
+ * (the action removed it). Closing leaves focus alone when it is somewhere
+ * else already, such as another confirmation that opened in its place.
  */
 import { useEffect, useRef } from '@wordpress/element';
 
@@ -26,7 +27,10 @@ export default function useConfirmFocus( open, existing ) {
 			safe.current?.focus();
 		} else if ( shown.current ) {
 			shown.current = false;
-			( trigger.current || fallback.current )?.focus();
+			const target = trigger.current || fallback.current;
+			if ( target && lost( target.ownerDocument ) ) {
+				target.focus();
+			}
 		}
 	}, [ open, fallback ] );
 
@@ -42,12 +46,18 @@ export default function useConfirmFocus( open, existing ) {
  */
 export function refocusIfLost( element ) {
 	window.setTimeout( () => {
-		const active = element?.ownerDocument.activeElement;
-		if (
-			element?.isConnected &&
-			( ! active || active === active.ownerDocument.body )
-		) {
+		if ( element?.isConnected && lost( element.ownerDocument ) ) {
 			element.focus();
 		}
 	}, 0 );
+}
+
+/**
+ * Whether focus fell back to the page (its element was removed).
+ *
+ * @param {Document} doc Document.
+ * @return {boolean} Lost.
+ */
+function lost( doc ) {
+	return ! doc.activeElement || doc.activeElement === doc.body;
 }

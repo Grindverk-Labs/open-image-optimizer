@@ -309,6 +309,57 @@ test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
 	expect( queueState( cancelled ).outcome ).toBe( 'cancelled' );
 } );
 
+test( 'moving the takeover confirmation to another row moves focus with it', async ( {
+	page,
+} ) => {
+	const login = `ooauthor${ Date.now() }`; // Multisite allows a-z and 0-9 only.
+	const author = Number(
+		wp(
+			'user',
+			'create',
+			login,
+			`${ login }@example.com`,
+			'--role=author',
+			'--porcelain'
+		)
+	);
+	try {
+		// Two queued jobs nobody runs: the author's browser never opens.
+		const ids = [
+			importAs( author, 'photo.jpg' ),
+			importAs( author, 'photo.png' ),
+		];
+		await page.goto( QUEUE_PAGE );
+		const table = page.getByRole( 'table', {
+			name: 'Active optimization jobs',
+		} );
+		const rows = ids.map( ( id ) => rowFor( table, id ) );
+		await expect( rows[ 1 ] ).toBeVisible();
+		const order = await Promise.all(
+			rows.map( ( row ) => row.evaluate( ( el ) => el.rowIndex ) )
+		);
+		const [ upper, lower ] =
+			order[ 0 ] < order[ 1 ] ? rows : [ rows[ 1 ], rows[ 0 ] ];
+		const ask = ( row ) =>
+			row.getByRole( 'button', { name: /^Take over…/ } );
+		const keep = ( row ) => row.getByRole( 'button', { name: 'Keep it' } );
+
+		// Both directions: the closing row comes after, then before, the opening one.
+		await ask( upper ).click();
+		await expect( keep( upper ) ).toBeFocused();
+		await ask( lower ).click();
+		await expect( keep( lower ) ).toBeFocused();
+		await expect( keep( upper ) ).toHaveCount( 0 );
+		await ask( upper ).click();
+		await expect( keep( upper ) ).toBeFocused();
+
+		await page.keyboard.press( 'Enter' );
+		await expect( ask( upper ) ).toBeFocused();
+	} finally {
+		wp( 'user', 'delete', String( author ), '--yes' );
+	}
+} );
+
 test( 'an administrator takes over an author’s running job', async ( {
 	page,
 	browser,
