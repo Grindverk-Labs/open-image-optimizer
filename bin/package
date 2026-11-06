@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#
+# Builds the release zip: dist/open-optimizer-<version>.zip, holding an
+# open-optimizer/ folder with everything not in .distignore. Builds the
+# scripts and regenerates languages/open-optimizer.pot first.
+#
+#   bin/package
+
+set -euo pipefail
+
+cd "$(dirname "$0")/.." || exit 2
+ROOT=$(pwd -P)
+
+dir=$ROOT
+while [ "$dir" != "/" ]; do
+	if [ -f "$dir/.envrc" ]; then
+		# shellcheck disable=SC1091
+		. "$dir/.envrc"
+		break
+	fi
+	dir=$(dirname "$dir")
+done
+export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
+# shellcheck disable=SC1091
+[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
+
+version=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-optimizer.php)
+stable=$(sed -nE 's/^Stable tag: +(.+)$/\1/p' readme.txt)
+if [ -z "$version" ] || [ "$version" != "$stable" ]; then
+	echo "package: header version '$version' and readme Stable tag '$stable' differ" >&2
+	exit 1
+fi
+
+npm run build
+node tests/build/script-handles.mjs
+bin/pot
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+rsync -a --exclude-from=.distignore ./ "$stage/open-optimizer/"
+mkdir -p dist
+rm -f "dist/open-optimizer-$version.zip"
+(cd "$stage" && zip -qrX "$ROOT/dist/open-optimizer-$version.zip" open-optimizer)
+echo "dist/open-optimizer-$version.zip"

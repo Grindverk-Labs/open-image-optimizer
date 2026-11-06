@@ -48,3 +48,4 @@ notes/notes.md
 .phpunit.result.cache
 .phpunit.cache/
 /.check-logs/
+/dist/

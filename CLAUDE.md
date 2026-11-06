@@ -22,6 +22,9 @@
   (`phpunit phpunit-ms phpcs phpstan vitest eslint build playwright`). `--fail-fast` stops early.
 - Read the full log only when the excerpt isn't enough. Opt-in: set `OO_SAMPLE_IMAGES` to run
   the real-photo suites.
+- Oldest WordPress and multisite: `bin/compat setup <dir>` (outside the repo) makes throwaway
+  6.6 and multisite sites; `bin/compat serve <dir> <site>` and `bin/compat test <dir> <site>` run
+  the e2e suite there. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
 
 ## Constraints
 - Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;

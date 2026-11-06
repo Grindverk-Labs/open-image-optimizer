@@ -11,11 +11,25 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
 
-import { settingsDuringAll } from './media-helpers.mjs';
+import path from 'node:path';
+
+import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';
+import { wp } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial' } );
 
+cleanUpAfterAll();
 settingsDuringAll( { setup_complete: true } );
+
+// One image, so the Media list has the plugin's column to check.
+test.beforeAll( () => {
+	wp(
+		'media',
+		'import',
+		path.resolve( import.meta.dirname, '../fixtures/photo.jpg' ),
+		'--porcelain'
+	);
+} );
 
 const TAGS = [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ];
 
@@ -147,6 +161,7 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 					} )
 	);
 	await page.goto( '/wp-admin/upload.php?page=open-optimizer-logs' );
+	await page.locator( '.open-optimizer-logs__total' ).waitFor();
 	const ask = page.getByRole( 'button', { name: 'Delete all log records…' } );
 	test.skip( ! ( await ask.count() ), 'The log is empty.' );
 
