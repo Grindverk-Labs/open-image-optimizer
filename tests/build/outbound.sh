@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Lists calls in the plugin's code that could reach another server. The only
-# one allowed is the Site Health loopback probe in BackupStore, which
-# requests this site's own backup directory. Exits 1 when it finds any other.
+# one allowed is the Site Health loopback probe in BackupStore::local_get(),
+# which requests this site's own backup directory. Exits 1 when it finds any other.
 
 cd "$(dirname "$0")/../.." || exit 2
 
@@ -11,13 +11,26 @@ php='wp_remote_|wp_safe_remote_|WP_Http|Requests::|curl_|fsockopen|stream_socket
 # flag any with a literal address, and sockets.
 js='(fetch|sendBeacon|importScripts|new EventSource)\( *['"'"'"`]https?:|new WebSocket'
 
+# Helpers that read a response or build a URL send nothing.
+helpers='wp_remote_retrieve_[a-z_]+|WP_Http::make_absolute_url'
+# The probe: the one request in BackupStore::local_get().
+probe='^includes/Backup/BackupStore\.php:[0-9]+:[[:space:]]*\$response = wp_remote_get\($'
+
+calls=$(
+	grep -rnE "$php" includes open-optimizer.php uninstall.php |
+		sed -E "s/$helpers//g" | grep -E "$php"
+)
+probes=$(printf '%s\n' "$calls" | grep -cE "$probe")
 found=$(
 	{
-		grep -rnE "$php" includes open-optimizer.php uninstall.php |
-			grep -v '^includes/Backup/BackupStore.php:'
+		printf '%s\n' "$calls" | grep -vE "$probe"
 		grep -rnE "$js" src
-	}
+	} | grep -v '^$'
 )
+if [ "$probes" -ne 1 ]; then
+	echo "Expected one loopback request in BackupStore::local_get(), found $probes."
+	exit 1
+fi
 if [ -n "$found" ]; then
 	printf '%s\n' "$found"
 	exit 1
