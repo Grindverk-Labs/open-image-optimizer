@@ -13,7 +13,7 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import Pager from '../common/pager';
 import { formatBytes, formatPercent, reasonText } from '../media/format';
@@ -361,16 +361,20 @@ function LogTable( { rows, open, toggle } ) {
 											{ expanded
 												? sprintf(
 														/* translators: %d: number of files. */
-														__(
+														_n(
+															'Hide %d file',
 															'Hide %d files',
+															row.files.length,
 															'open-optimizer'
 														),
 														row.files.length
 													)
 												: sprintf(
 														/* translators: %d: number of files. */
-														__(
+														_n(
+															'Show %d file',
 															'Show %d files',
+															row.files.length,
 															'open-optimizer'
 														),
 														row.files.length
@@ -600,7 +604,11 @@ function MetadataCell( { metadata } ) {
 		<div key={ label }>
 			{ sprintf(
 				/* translators: 1: Kept, Removed or Could not keep; 2: list of metadata. */
-				__( '%1$s: %2$s', 'open-optimizer' ),
+				_x(
+					'%1$s: %2$s',
+					'metadata status and list',
+					'open-optimizer'
+				),
 				label,
 				values.join( ', ' )
 			) }

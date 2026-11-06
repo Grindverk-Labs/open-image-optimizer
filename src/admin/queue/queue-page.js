@@ -5,7 +5,7 @@
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
 import Pager from '../common/pager';
@@ -386,27 +386,51 @@ function filesText( counts ) {
 	const parts = [
 		sprintf(
 			/* translators: 1: files optimized, 2: all files. */
-			__( '%1$d of %2$d optimized', 'open-optimizer' ),
+			_n(
+				'%1$d of %2$d optimized',
+				'%1$d of %2$d optimized',
+				counts.total,
+				'open-optimizer'
+			),
 			counts.done,
 			counts.total
 		),
 	];
 	if ( counts.skipped ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d skipped', 'open-optimizer' ), counts.skipped )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n(
+					'%d skipped',
+					'%d skipped',
+					counts.skipped,
+					'open-optimizer'
+				),
+				counts.skipped
+			)
 		);
 	}
 	if ( counts.failed ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d failed', 'open-optimizer' ), counts.failed )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n( '%d failed', '%d failed', counts.failed, 'open-optimizer' ),
+				counts.failed
+			)
 		);
 	}
 	if ( counts.cancelled ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d cancelled', 'open-optimizer' ), counts.cancelled )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n(
+					'%d cancelled',
+					'%d cancelled',
+					counts.cancelled,
+					'open-optimizer'
+				),
+				counts.cancelled
+			)
 		);
 	}
 	return parts.join( ', ' );
@@ -434,7 +458,11 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 			onClick={ () => act( job, action ) }
 			label={ sprintf(
 				/* translators: 1: action, e.g. "Pause", 2: image title. */
-				__( '%1$s: %2$s', 'open-optimizer' ),
+				_x(
+					'%1$s: %2$s',
+					'button label: action and image',
+					'open-optimizer'
+				),
 				label,
 				title
 			) }
@@ -512,8 +540,12 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 					disabled={ busy !== null }
 					onClick={ onConfirm }
 					label={ sprintf(
-						/* translators: 1: action, 2: image title. */
-						__( '%1$s: %2$s', 'open-optimizer' ),
+						/* translators: 1: action, e.g. "Pause", 2: image title. */
+						_x(
+							'%1$s: %2$s',
+							'button label: action and image',
+							'open-optimizer'
+						),
 						__( 'Take over…', 'open-optimizer' ),
 						title
 					) }
