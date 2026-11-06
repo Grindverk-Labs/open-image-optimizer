@@ -125,3 +125,14 @@ Implemented as planned, with these deviations and findings:
   both keeping everything (default) and removing everything. The worker spec loads a harness from `tests/`,
   which the zip doesn't ship, so it skips there. PHP's built-in server caches resolved paths per worker:
   after swapping a symlinked plugin for a copy, restart `bin/compat serve`.
+- **Code review fixes (after step 8):** saving checks the manage capability only when it changes, so a user who
+  manages the plugin through `open_optimizer_capability_map` can save; capabilities that aren't names are
+  refused (400); `GET /settings` returns the stored settings like saving does. MetaGuard writes slashed values
+  (backslashes survived only one level before) and never puts back the keys the plugin's changes write
+  (`file`, `width`, `height`, `filesize`, `sizes`, `original_image`). Uninstall no longer recurses on an
+  unreadable folder, and in a directory set by the constant or filter removes only the folders deleted backups
+  were in. Moving the takeover confirmation between Queue rows keeps focus on the one that opened. The outbound
+  scan exempts only the probe's one request.
+- **Deferred:** MetaGuard wraps each call site (the size update and the Regenerator), which adds unfiltered
+  metadata reads per replaced file. A single guard on the `wp_update_attachment_metadata` filter while the
+  plugin writes would cover every write path; left for a later stage, as the cost is a few cached meta reads.
