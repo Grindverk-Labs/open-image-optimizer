@@ -85,7 +85,9 @@ final class Uninstaller {
 	 * Deletes every backup and what the store left on disk.
 	 *
 	 * @return bool Whether all are gone; a file that can't be deleted keeps
-	 *              its manifest entry, the directory and the options.
+	 *              its manifest entry, the directory and the options, and a
+	 *              file no manifest lists keeps the directory, its guards
+	 *              and the folder name.
 	 */
 	private static function remove_backups(): bool {
 		global $wpdb;
@@ -94,9 +96,13 @@ final class Uninstaller {
 		if ( $left ) {
 			return false;
 		}
-		BackupStore::remove_empty_dirs();
-		delete_option( BackupStore::SUFFIX_OPTION );
 		delete_option( BackupStore::USAGE_OPTION );
+		if ( ! BackupStore::remove_empty_dirs() ) {
+			// Files no manifest lists are left: keep the name, so the folder
+			// can still be found.
+			return false;
+		}
+		delete_option( BackupStore::SUFFIX_OPTION );
 		return true;
 	}
 }

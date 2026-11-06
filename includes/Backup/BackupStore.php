@@ -86,18 +86,23 @@ final class BackupStore {
 	}
 
 	/**
-	 * Removes what is left on disk once the backups are deleted: the guard
-	 * files and, when the plugin named the directory (the default folder, or
-	 * a site's folder under the constant's path), every empty folder in it
-	 * and the directory itself. A directory set by the constant on a single
-	 * site or by the filter is kept, and so are empty folders in it that no
-	 * deleted backup was in (purge_all() removes those). Other files are
-	 * never touched.
+	 * Removes what is left on disk once the backups are deleted: when the
+	 * plugin named the directory (the default folder, or a site's folder
+	 * under the constant's path), every empty folder in it; then, if nothing
+	 * but the guard files is left, the guard files and that directory. A
+	 * directory set by the constant on a single site or by the filter is
+	 * kept, and so are empty folders in it that no deleted backup was in
+	 * (purge_all() removes those). Other files are never touched, and while
+	 * any remain (such as a backup copied before its manifest was saved, or
+	 * a folder that can't be read) the guards stay to protect them.
+	 * Empty folders don't keep the guards.
+	 *
+	 * @return bool Whether nothing is left that the guards protect.
 	 */
-	public static function remove_empty_dirs(): void {
+	public static function remove_empty_dirs(): bool {
 		$dir = self::dir();
 		if ( ! is_dir( $dir ) ) {
-			return;
+			return true;
 		}
 		$owned = ( ! ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) || is_multisite() )
 			&& wp_normalize_path( self::unfiltered_dir() ) === $dir;
@@ -106,17 +111,46 @@ final class BackupStore {
 		}
 		$left = self::entries( $dir );
 		if ( null === $left ) {
-			return;
+			return false;
 		}
-		foreach ( self::GUARDS as $name => $contents ) {
-			if ( in_array( $name, $left, true ) && file_get_contents( "$dir/$name" ) === $contents ) {
-				wp_delete_file( "$dir/$name" );
-				$left = array_diff( $left, array( $name ) );
+		$guards = array_filter(
+			$left,
+			static fn( string $name ): bool => isset( self::GUARDS[ $name ] ) && file_get_contents( "$dir/$name" ) === self::GUARDS[ $name ]
+		);
+		foreach ( array_diff( $left, $guards ) as $name ) {
+			if ( self::holds_files( "$dir/$name" ) ) {
+				return false;
 			}
 		}
-		if ( ! $left && $owned ) {
+		foreach ( $guards as $name ) {
+			wp_delete_file( "$dir/$name" );
+		}
+		if ( $owned && array() === self::entries( $dir ) ) {
 			rmdir( $dir );
 		}
+		return true;
+	}
+
+	/**
+	 * Whether a path is, or contains, anything but empty folders. A folder
+	 * that can't be read counts as holding files.
+	 *
+	 * @param string $path Path.
+	 */
+	private static function holds_files( string $path ): bool {
+		if ( ! is_dir( $path ) || is_link( $path ) ) {
+			return true;
+		}
+		$entries = self::entries( $path );
+		if ( null === $entries ) {
+			return true;
+		}
+		foreach ( $entries as $name ) {
+			if ( self::holds_files( "$path/$name" ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

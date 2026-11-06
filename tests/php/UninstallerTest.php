@@ -190,11 +190,32 @@ class UninstallerTest extends WP_UnitTestCase {
 		Uninstaller::site();
 
 		$this->assertFileDoesNotExist( $paths[0] );
-		$this->assertFileDoesNotExist( "$dir/.htaccess" );
 		$this->assertFileExists( "$dir/README.txt" );
-		$this->assertSame( array( '.', '..', 'README.txt' ), scandir( $dir ) );
+		$this->assertFileExists( "$dir/.htaccess", 'The guards stay while other files are left.' );
 		wp_delete_file( "$dir/README.txt" );
+
+		// Once nothing else is left, a second uninstall removes the guards.
+		Uninstaller::site();
+		$this->assertSame( array( '.', '..' ), scandir( $dir ) );
 		rmdir( $dir );
+	}
+
+	public function test_a_backup_no_manifest_lists_keeps_the_guards_and_the_folder_name(): void {
+		$this->optimized_image();
+		$dir    = BackupStore::dir();
+		$orphan = "$dir/2020/01/orphan.jpg";
+		wp_mkdir_p( dirname( $orphan ) );
+		file_put_contents( $orphan, 'An original copied before its manifest was saved.' );
+		$this->choose( array( 'settings', 'logs', 'queue', 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertFileExists( $orphan );
+		$this->assertFileExists( "$dir/.htaccess" );
+		$this->assertFileExists( "$dir/web.config" );
+		$this->assertNotFalse( get_option( BackupStore::SUFFIX_OPTION ), 'The folder can still be found.' );
+		wp_delete_file( $orphan );
+		BackupStore::remove_empty_dirs();
 	}
 
 	public function test_a_folder_set_by_the_filter_keeps_empty_folders_that_held_no_backups(): void {
