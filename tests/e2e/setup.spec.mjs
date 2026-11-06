@@ -114,6 +114,42 @@ test.describe( 'setup screen', () => {
 		} );
 	} );
 
+	test( 'saves what deleting the plugin removes', async ( { page } ) => {
+		await page.goto( SETUP );
+		const card = page
+			.locator( '.components-card' )
+			.filter( { hasText: 'When the plugin is deleted' } );
+		const boxes = card.getByRole( 'checkbox' );
+		await expect( boxes ).toHaveCount( 4 );
+		for ( const box of await boxes.all() ) {
+			await expect( box ).not.toBeChecked();
+		}
+		await expect( card ).toContainText(
+			'Originals cannot be restored afterwards.'
+		);
+
+		await card
+			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
+			.check();
+		await card
+			.getByRole( 'checkbox', {
+				name: 'Delete the backups of original files',
+			} )
+			.check();
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'Settings confirmed.' )
+		).toBeVisible();
+		expect( read().uninstall ).toEqual( {
+			settings: false,
+			logs: true,
+			queue: false,
+			backups: true,
+		} );
+	} );
+
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {
 		await page.goto( SETUP );
 		await page

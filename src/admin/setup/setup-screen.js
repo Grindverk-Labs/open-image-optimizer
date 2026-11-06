@@ -7,6 +7,7 @@ import {
 	Card,
 	CardBody,
 	CardHeader,
+	CheckboxControl,
 	Flex,
 	Notice,
 	RadioControl,
@@ -18,6 +19,34 @@ import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 import BackupStatus from './backup-status';
+
+/**
+ * The data a deletion can remove, in the order shown.
+ *
+ * @return {Array<{name: string, label: string, help?: string}>} Choices.
+ */
+const uninstallChoices = () => [
+	{
+		name: 'settings',
+		label: __( 'Remove the settings', 'open-optimizer' ),
+	},
+	{
+		name: 'logs',
+		label: __( 'Remove the optimization log', 'open-optimizer' ),
+	},
+	{
+		name: 'queue',
+		label: __( 'Remove the queue and bulk run history', 'open-optimizer' ),
+	},
+	{
+		name: 'backups',
+		label: __( 'Delete the backups of original files', 'open-optimizer' ),
+		help: __(
+			'Originals cannot be restored afterwards. Optimized images stay in the Media Library.',
+			'open-optimizer'
+		),
+	},
+];
 
 export default function SetupScreen( { initialSettings, mediaUrl } ) {
 	const [ settings, setSettings ] = useState( initialSettings );
@@ -51,6 +80,7 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 						keep_icc: settings.metadata.keep_icc,
 					},
 					log_retention: settings.log_retention,
+					uninstall: settings.uninstall,
 				},
 			} );
 			setSettings( saved );
@@ -280,6 +310,44 @@ export default function SetupScreen( { initialSettings, mediaUrl } ) {
 									'open-optimizer'
 								) }
 							</p>
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<h2>
+							{ __(
+								'When the plugin is deleted',
+								'open-optimizer'
+							) }
+						</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<p className="description">
+								{ __(
+									'By default everything is kept, so reinstalling the plugin carries on where it left off. Deactivating never removes anything. These choices apply to this site only.',
+									'open-optimizer'
+								) }
+							</p>
+							{ uninstallChoices().map( ( choice ) => (
+								<CheckboxControl
+									key={ choice.name }
+									__nextHasNoMarginBottom
+									label={ choice.label }
+									help={ choice.help }
+									checked={
+										settings.uninstall[ choice.name ]
+									}
+									onChange={ ( value ) =>
+										set(
+											`uninstall.${ choice.name }`,
+											value
+										)
+									}
+								/>
+							) ) }
 						</Flex>
 					</CardBody>
 				</Card>

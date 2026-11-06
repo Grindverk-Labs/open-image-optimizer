@@ -60,24 +60,72 @@ final class BackupStore {
 	 * The backup directory for the current site (no trailing slash).
 	 */
 	public static function dir(): string {
-		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
-			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
-			if ( is_multisite() ) {
-				$dir .= '/site-' . get_current_blog_id();
-			}
-		} else {
-			$suffix = self::suffix();
-			$base   = wp_get_upload_dir()['basedir'];
-			$dir    = ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . $suffix;
-		}
-
 		/**
 		 * Filters the backup directory. Prefer a location outside the web
 		 * root when the server ignores .htaccess (nginx).
 		 *
 		 * @param string $dir Absolute path, no trailing slash.
 		 */
-		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', $dir ) ) );
+		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', self::unfiltered_dir() ) ) );
+	}
+
+	/**
+	 * The directory before the filter: the per-site folder under the
+	 * constant's path, or the default one in uploads.
+	 */
+	private static function unfiltered_dir(): string {
+		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
+			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
+			if ( is_multisite() ) {
+				$dir .= '/site-' . get_current_blog_id();
+			}
+			return $dir;
+		}
+		$base = wp_get_upload_dir()['basedir'];
+		return ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . self::suffix();
+	}
+
+	/**
+	 * Removes what is left on disk once the backups are deleted: empty
+	 * folders, the guard files, and the directory itself when the plugin
+	 * named it (the default folder, or a site's folder under the constant's
+	 * path). A directory set by the constant on a single site or by the
+	 * filter is kept. Other files are never touched.
+	 */
+	public static function remove_empty_dirs(): void {
+		$dir = self::dir();
+		if ( ! is_dir( $dir ) ) {
+			return;
+		}
+		self::remove_empty_children( $dir );
+		$left = array_diff( (array) scandir( $dir ), array( '.', '..' ) );
+		foreach ( self::GUARDS as $name => $contents ) {
+			if ( in_array( $name, $left, true ) && file_get_contents( "$dir/$name" ) === $contents ) {
+				wp_delete_file( "$dir/$name" );
+				$left = array_diff( $left, array( $name ) );
+			}
+		}
+		$owned = ! ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) || is_multisite();
+		if ( ! $left && $owned && wp_normalize_path( self::unfiltered_dir() ) === $dir ) {
+			rmdir( $dir );
+		}
+	}
+
+	/**
+	 * Removes the empty folders below a directory, deepest first.
+	 *
+	 * @param string $dir Directory.
+	 */
+	private static function remove_empty_children( string $dir ): void {
+		foreach ( array_diff( (array) scandir( $dir ), array( '.', '..' ) ) as $name ) {
+			$path = "$dir/$name";
+			if ( is_dir( $path ) && ! is_link( $path ) ) {
+				self::remove_empty_children( $path );
+				if ( 2 === count( (array) scandir( $path ) ) ) {
+					rmdir( $path );
+				}
+			}
+		}
 	}
 
 	/**
