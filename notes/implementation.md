@@ -116,9 +116,16 @@ Actions: `open_optimizer_job_created|paused|resumed|cancelled|completed`, `open_
 7. **Release hardening.** Uninstall choices, multisite verification, i18n (`wp i18n make-pot`, JS translations), WCAG 2.2 AA
    pass (keyboard, focus, live regions for progress, contrast), readme.txt with codec source and license notes,
    Plugin Check plugin, no outbound requests (verified with `pre_http_request` logging during e2e).
-8. **Server-side optimization (investigate, then build).** After the browser implementation is complete: an optional
-   fallback for items no browser will process (REST/WP-CLI/app uploads), e.g. Imagick/GD recompression or local
-   `cwebp`/`jpegtran` binaries when present, behind a setting and limited to what the host provides.
+8. **Beta testing and UX tuning.** A Site Health info section testers can copy into reports (the plugin sends
+   nothing itself); rounds of 0.9.x zips with a task script, across Apache and nginx shared hosts, a CDN or page
+   cache, a library of 5,000+ images, Safari and Firefox, a low-memory device, and editor and author roles;
+   triage and fixes each round, and UX tuning of first-run setup, wording, and the queue, bulk and log screens.
+9. **1.0 release.** WordPress.org banner, icon and screenshots; plugin submission (started during the last beta
+   round, as review can take weeks); an SVN deploy script; support and FAQ pass; version 1.0.0.
+10. **Server-side optimization (investigate, then build), after 1.0.** An optional fallback for items no browser
+   will process (REST/WP-CLI/app uploads), e.g. Imagick/GD recompression or local `cwebp`/`jpegtran` binaries
+   when present, behind a setting and limited to what the host provides. Beta feedback decides whether it is
+   needed and for which hosts.
 
 ## Verification
 - `source ../../../../.envrc` (Local's PHP and wp-cli) → `composer test` (PHPUnit), `composer lint`, `composer phpstan`.

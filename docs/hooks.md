@@ -54,3 +54,23 @@ optimized before, so such an upload is logged too. A bulk image deleted while it
 The WP-Cron event `open_optimizer_prune_logs` runs daily on each site: it deletes records older than
 `log_retention.max_days`, then all but the newest `log_retention.max_records`. It is scheduled on activation and
 by any admin page that finds it missing, and removed on deactivation and uninstall.
+
+## Metadata keep-lists and capabilities in code
+
+The keep-lists and the capability mapping are settings (Settings › Image Optimizer), so a site changes them in
+code with `open_optimizer_settings`. The screen and the REST endpoint (`GET`/`POST open-optimizer/v1/settings`) read and write the saved
+values; the filter applies on top of them.
+
+```php
+add_filter( 'open_optimizer_settings', function ( array $settings ): array {
+	// Embedded keys kept in "Keep rights, layout, and color information" mode.
+	$settings['metadata']['embedded'][] = 'xmp:photoshop:Headline';
+	// Top-level keys of the attachment metadata the plugin puts back if they
+	// are lost or changed while it updates an image (in every mode).
+	$settings['metadata']['attachment_meta'][] = 'my_focal_point';
+	return $settings;
+} );
+```
+
+`open_optimizer_capability_map` overrides the mapping after the settings. Saving refuses a change of
+the manage capability to one the saving user doesn't have.

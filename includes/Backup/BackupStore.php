@@ -60,24 +60,142 @@ final class BackupStore {
 	 * The backup directory for the current site (no trailing slash).
 	 */
 	public static function dir(): string {
-		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
-			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
-			if ( is_multisite() ) {
-				$dir .= '/site-' . get_current_blog_id();
-			}
-		} else {
-			$suffix = self::suffix();
-			$base   = wp_get_upload_dir()['basedir'];
-			$dir    = ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . $suffix;
-		}
-
 		/**
 		 * Filters the backup directory. Prefer a location outside the web
 		 * root when the server ignores .htaccess (nginx).
 		 *
 		 * @param string $dir Absolute path, no trailing slash.
 		 */
-		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', $dir ) ) );
+		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', self::unfiltered_dir() ) ) );
+	}
+
+	/**
+	 * The directory before the filter: the per-site folder under the
+	 * constant's path, or the default one in uploads.
+	 */
+	private static function unfiltered_dir(): string {
+		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
+			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
+			if ( is_multisite() ) {
+				$dir .= '/site-' . get_current_blog_id();
+			}
+			return $dir;
+		}
+		$base = wp_get_upload_dir()['basedir'];
+		return ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . self::suffix();
+	}
+
+	/**
+	 * Removes what is left on disk once the backups are deleted: when the
+	 * plugin named the directory (the default folder, or a site's folder
+	 * under the constant's path), every empty folder in it; then, if nothing
+	 * but the guard files is left, the guard files and that directory. A
+	 * directory set by the constant on a single site or by the filter is
+	 * kept, and so are empty folders in it that no deleted backup was in
+	 * (purge_all() removes those). Other files are never touched, and while
+	 * any remain (such as a backup copied before its manifest was saved, or
+	 * a folder that can't be read) the guards stay to protect them.
+	 * Empty folders don't keep the guards.
+	 *
+	 * @return bool Whether nothing is left that the guards protect.
+	 */
+	public static function remove_empty_dirs(): bool {
+		$dir = self::dir();
+		if ( ! is_dir( $dir ) ) {
+			return true;
+		}
+		$owned = ( ! ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) || is_multisite() )
+			&& wp_normalize_path( self::unfiltered_dir() ) === $dir;
+		if ( $owned ) {
+			self::remove_empty_children( $dir );
+		}
+		$left = self::entries( $dir );
+		if ( null === $left ) {
+			return false;
+		}
+		$guards = array_filter(
+			$left,
+			static fn( string $name ): bool => isset( self::GUARDS[ $name ] ) && file_get_contents( "$dir/$name" ) === self::GUARDS[ $name ]
+		);
+		foreach ( array_diff( $left, $guards ) as $name ) {
+			if ( self::holds_files( "$dir/$name" ) ) {
+				return false;
+			}
+		}
+		foreach ( $guards as $name ) {
+			wp_delete_file( "$dir/$name" );
+		}
+		if ( $owned && array() === self::entries( $dir ) ) {
+			rmdir( $dir );
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a path is, or contains, anything but empty folders. A folder
+	 * that can't be read counts as holding files.
+	 *
+	 * @param string $path Path.
+	 */
+	private static function holds_files( string $path ): bool {
+		if ( ! is_dir( $path ) || is_link( $path ) ) {
+			return true;
+		}
+		$entries = self::entries( $path );
+		if ( null === $entries ) {
+			return true;
+		}
+		foreach ( $entries as $name ) {
+			if ( self::holds_files( "$path/$name" ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Removes the empty folders below a directory, deepest first.
+	 *
+	 * @param string $dir Directory.
+	 */
+	private static function remove_empty_children( string $dir ): void {
+		foreach ( self::entries( $dir ) ?? array() as $name ) {
+			$path = "$dir/$name";
+			if ( is_dir( $path ) && ! is_link( $path ) ) {
+				self::remove_empty_children( $path );
+				if ( array() === self::entries( $path ) ) {
+					rmdir( $path );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Removes the folders deleted backups were in, from the deepest up to
+	 * the backup directory, as long as they are empty.
+	 *
+	 * @param string[] $keys Keys of deleted backups.
+	 */
+	private static function remove_empty_parents( array $keys ): void {
+		$root = self::dir();
+		foreach ( $keys as $key ) {
+			$path = dirname( self::path( $key ) );
+			while ( 0 === strpos( $path, $root . '/' ) && ! is_link( $path ) && array() === self::entries( $path ) ) {
+				rmdir( $path );
+				$path = dirname( $path );
+			}
+		}
+	}
+
+	/**
+	 * A directory's entries without `.` and `..`.
+	 *
+	 * @param string $dir Directory.
+	 * @return string[]|null Null when it can't be read.
+	 */
+	private static function entries( string $dir ): ?array {
+		$names = is_dir( $dir ) && is_readable( $dir ) ? scandir( $dir ) : false;
+		return false === $names ? null : array_values( array_diff( $names, array( '.', '..' ) ) );
 	}
 
 	/**
@@ -331,7 +449,8 @@ final class BackupStore {
 	}
 
 	/**
-	 * Deletes every backup on the site, in batches.
+	 * Deletes every backup on the site, in batches, and the folders they
+	 * leave empty.
 	 *
 	 * @return int Attachments purged.
 	 */
@@ -353,7 +472,8 @@ final class BackupStore {
 				)
 			);
 			foreach ( $ids as $id ) {
-				self::purge( $id );
+				$keys = array_map( 'strval', array_keys( State::backups( $id, true ) ) );
+				self::remove_empty_parents( array_diff( $keys, self::purge( $id )['kept'] ) );
 				++$count;
 				$after = $id;
 			}

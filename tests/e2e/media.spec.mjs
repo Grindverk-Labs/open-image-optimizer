@@ -4,7 +4,7 @@
  * processing over https): optimize, verify on disk, restore, purge.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -161,6 +161,8 @@ test( 'unsupported files get no controls', async ( { page } ) => {
 } );
 
 test.describe( 'block editor pipeline (https)', () => {
+	// The compatibility sites (bin/compat) are served over http only.
+	test.skip( !! process.env.OO_COMPAT_SITE, 'Needs the https dev site.' );
 	test.use( { baseURL: 'https://oio.local', ignoreHTTPSErrors: true } );
 
 	test( 'optimize a PNG from the Attachment details modal', async ( {

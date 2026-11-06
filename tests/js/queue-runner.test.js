@@ -367,6 +367,35 @@ describe( 'queue runner', () => {
 		expect( server.result.mock.calls[ 0 ][ 1 ] ).toBe( 't1' );
 	} );
 
+	it( 'has counts only once a claim has answered', async () => {
+		const server = fakeServer( items( 2 ) );
+		let answer;
+		const claim = server.claim;
+		server.claim = vi.fn(
+			( count ) =>
+				new Promise( ( resolve ) => {
+					answer = () => resolve( claim( count ) );
+				} )
+		);
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: manualWorkers().createWorker,
+			support: supported,
+			maxWorkers: 4,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		expect( runner.getState() ).toMatchObject( {
+			status: 'idle',
+			counted: false,
+		} );
+
+		answer();
+		await settle();
+		expect( runner.getState().counted ).toBe( true );
+	} );
+
 	it( 'gives leases back when stopped', async () => {
 		const server = fakeServer( items( 2 ) );
 		const workers = manualWorkers();

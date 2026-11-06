@@ -1,0 +1,275 @@
+<?php
+/**
+ * Uninstall: each choice removes its data and nothing else.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Retention;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Settings\Settings;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixtures on local disk.
+
+/**
+ * @covers \OpenOptimizer\Install\Uninstaller
+ * @covers \OpenOptimizer\Backup\BackupStore::remove_empty_dirs
+ */
+class UninstallerTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+		tear_down as uploads_tear_down;
+	}
+
+	/**
+	 * A directory a test made read-only.
+	 *
+	 * @var string
+	 */
+	private string $locked = '';
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install();
+	}
+
+	public function tear_down(): void {
+		if ( $this->locked ) {
+			chmod( $this->locked, 0755 );
+		}
+		$this->uploads_tear_down();
+	}
+
+	/**
+	 * Sets the uninstall choices.
+	 *
+	 * @param string[] $remove Choices to turn on.
+	 */
+	private function choose( array $remove ): void {
+		$choices = array();
+		foreach ( array( 'settings', 'logs', 'queue', 'backups' ) as $name ) {
+			$choices[ $name ] = in_array( $name, $remove, true );
+		}
+		Settings::update( array( 'uninstall' => $choices ) );
+	}
+
+	/**
+	 * Uploads an image and backs up and records all its files.
+	 *
+	 * @return array{0: int, 1: string[]} Attachment ID and backup paths.
+	 */
+	private function optimized_image(): array {
+		$id    = $this->upload( 'photo.jpg' );
+		$paths = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			BackupStore::backup( $id, $file );
+			State::record_file( $id, $key, array( 'source_bytes' => 1 ) );
+			$paths[] = BackupStore::path( $key );
+		}
+		return array( $id, $paths );
+	}
+
+	/**
+	 * Whether a plugin table still exists (tests use temporary tables, which
+	 * SHOW TABLES omits).
+	 *
+	 * @param string $table Table name without the prefix.
+	 */
+	private function table_exists( string $table ): bool {
+		global $wpdb;
+		$suppress = $wpdb->suppress_errors();
+		$exists   = null !== $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}{$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$wpdb->suppress_errors( $suppress );
+		return $exists;
+	}
+
+	public function test_by_default_everything_is_kept_but_the_event_and_notices(): void {
+		list( $id, $paths ) = $this->optimized_image();
+		Settings::update( array( 'automatic' => false ) );
+		set_transient( 'open_optimizer_cache_notice_1', 1, DAY_IN_SECONDS );
+		$this->assertNotFalse( wp_next_scheduled( Retention::HOOK ) );
+
+		Uninstaller::site();
+
+		$this->assertFalse( wp_next_scheduled( Retention::HOOK ) );
+		$this->assertFalse( get_transient( 'open_optimizer_cache_notice_1' ) );
+		$this->assertFalse( Settings::get()['automatic'] );
+		foreach ( Installer::TABLES as $table ) {
+			$this->assertTrue( $this->table_exists( $table ), $table );
+		}
+		$this->assertFileExists( $paths[0] );
+		$this->assertNotSame( array(), State::backups( $id ) );
+		$this->assertNotSame( array(), State::get( $id )['files'] );
+		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
+	}
+
+	public function test_each_choice_removes_only_its_data(): void {
+		$this->choose( array( 'logs' ) );
+		Uninstaller::site();
+		$this->assertFalse( $this->table_exists( 'oo_log' ) );
+		$this->assertTrue( $this->table_exists( 'oo_jobs' ) );
+		$this->assertNotFalse( get_option( Settings::OPTION ) );
+
+		Installer::install();
+		$this->choose( array( 'queue' ) );
+		Uninstaller::site();
+		foreach ( array( 'oo_jobs', 'oo_job_items', 'oo_bulk_runs', 'oo_bulk_items' ) as $table ) {
+			$this->assertFalse( $this->table_exists( $table ), $table );
+		}
+		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+		$this->assertNotFalse( get_option( Installer::SCHEMA_OPTION ), 'The log table still needs its schema version.' );
+
+		Installer::install();
+		update_option( Installer::REDIRECT_OPTION, 1 );
+		$this->choose( array( 'settings' ) );
+		Uninstaller::site();
+		$this->assertFalse( get_option( Settings::OPTION ) );
+		$this->assertFalse( get_option( Installer::REDIRECT_OPTION ) );
+		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+	}
+
+	public function test_removing_backups_deletes_files_folders_and_manifests_but_not_records(): void {
+		list( $id, $paths ) = $this->optimized_image();
+		$dir                = BackupStore::dir();
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		foreach ( $paths as $path ) {
+			$this->assertFileDoesNotExist( $path );
+		}
+		$this->assertDirectoryDoesNotExist( $dir );
+		$this->assertSame( array(), State::backups( $id, true ) );
+		$this->assertFalse( get_option( BackupStore::SUFFIX_OPTION ) );
+		$this->assertFalse( get_option( BackupStore::USAGE_OPTION ) );
+		$this->assertNotSame( array(), State::get( $id )['files'], 'Optimization records are kept.' );
+		$this->assertFileExists( get_attached_file( $id ), 'Media files are kept.' );
+	}
+
+	public function test_removing_everything_also_removes_the_optimization_records(): void {
+		list( $id ) = $this->optimized_image();
+		$this->choose( array( 'settings', 'logs', 'queue', 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertSame( array(), State::get( $id )['files'] );
+		$this->assertFalse( get_option( Installer::SCHEMA_OPTION ) );
+		$this->assertFalse( get_option( Settings::OPTION ) );
+	}
+
+	public function test_a_backup_that_cannot_be_deleted_keeps_its_folder_manifest_and_records(): void {
+		list( $id, $paths ) = $this->optimized_image();
+		$this->locked       = dirname( $paths[0] );
+		chmod( $this->locked, 0555 );
+		$this->choose( array( 'settings', 'logs', 'queue', 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertFileExists( $paths[0] );
+		$this->assertNotSame( array(), State::backups( $id, true ) );
+		$this->assertNotFalse( get_option( BackupStore::SUFFIX_OPTION ), 'The folder can still be found.' );
+		$this->assertNotSame( array(), State::get( $id )['files'] );
+	}
+
+	public function test_a_folder_set_by_the_filter_keeps_itself_and_other_files(): void {
+		$dir = $this->temp_path( 'backups' );
+		add_filter( 'open_optimizer_backup_dir', static fn() => $dir );
+		list( , $paths ) = $this->optimized_image();
+		BackupStore::ensure_dir();
+		file_put_contents( "$dir/README.txt", 'Not the plugin\'s.' );
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertFileDoesNotExist( $paths[0] );
+		$this->assertFileExists( "$dir/README.txt" );
+		$this->assertFileExists( "$dir/.htaccess", 'The guards stay while other files are left.' );
+		wp_delete_file( "$dir/README.txt" );
+
+		// Once nothing else is left, a second uninstall removes the guards.
+		Uninstaller::site();
+		$this->assertSame( array( '.', '..' ), scandir( $dir ) );
+		rmdir( $dir );
+	}
+
+	public function test_a_backup_no_manifest_lists_keeps_the_guards_and_the_folder_name(): void {
+		$this->optimized_image();
+		$dir    = BackupStore::dir();
+		$orphan = "$dir/2020/01/orphan.jpg";
+		wp_mkdir_p( dirname( $orphan ) );
+		file_put_contents( $orphan, 'An original copied before its manifest was saved.' );
+		$this->choose( array( 'settings', 'logs', 'queue', 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertFileExists( $orphan );
+		$this->assertFileExists( "$dir/.htaccess" );
+		$this->assertFileExists( "$dir/web.config" );
+		$this->assertNotFalse( get_option( BackupStore::SUFFIX_OPTION ), 'The folder can still be found.' );
+		wp_delete_file( $orphan );
+		BackupStore::remove_empty_dirs();
+	}
+
+	public function test_a_folder_set_by_the_filter_keeps_empty_folders_that_held_no_backups(): void {
+		$dir = $this->temp_path( 'backups' );
+		add_filter( 'open_optimizer_backup_dir', static fn() => $dir );
+		list( , $paths ) = $this->optimized_image();
+		wp_mkdir_p( "$dir/mount/point" );
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertDirectoryDoesNotExist( dirname( $paths[0] ), 'The folders backups were in go.' );
+		$this->assertDirectoryExists( "$dir/mount/point" );
+		$this->assertSame( array( '.', '..', 'mount' ), scandir( $dir ) );
+		rmdir( "$dir/mount/point" );
+		rmdir( "$dir/mount" );
+		rmdir( $dir );
+	}
+
+	public function test_an_unreadable_folder_does_not_stop_the_uninstall(): void {
+		list( $id )   = $this->optimized_image();
+		$dir          = BackupStore::dir();
+		$this->locked = "$dir/unreadable";
+		mkdir( $this->locked );
+		chmod( $this->locked, 0000 );
+		$this->choose( array( 'backups' ) );
+
+		Uninstaller::site();
+
+		$this->assertDirectoryExists( $this->locked );
+		$this->assertSame( array(), State::backups( $id, true ) );
+		chmod( $this->locked, 0755 );
+		rmdir( $this->locked );
+		$this->locked = '';
+		BackupStore::remove_empty_dirs();
+	}
+
+	public function test_each_site_applies_its_own_choices(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$other = self::factory()->blog->create();
+		switch_to_blog( $other );
+		Installer::install();
+		$this->choose( array( 'logs' ) );
+		restore_current_blog();
+		$this->choose( array() );
+
+		Uninstaller::run();
+
+		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+		switch_to_blog( $other );
+		$this->assertFalse( $this->table_exists( 'oo_log' ) );
+		$this->assertTrue( $this->table_exists( 'oo_jobs' ) );
+		restore_current_blog();
+	}
+}

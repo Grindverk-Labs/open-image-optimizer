@@ -8,7 +8,8 @@
 #   bin/check phpstan vitest  single checks (names below)
 #   bin/check --fail-fast     stop at the first failure
 #
-# Checks: phpunit phpunit-ms phpcs phpstan vitest eslint build playwright
+# Checks: phpunit phpunit-ms phpcs phpstan outbound vitest eslint build
+# playwright. outbound lists code that could reach another server.
 # Full logs go to .check-logs/<check>.log. OO_SAMPLE_IMAGES is passed through
 # to Vitest and Playwright. OO_CHECK_LINES caps each excerpt (default 60).
 
@@ -21,7 +22,7 @@ LOGS="$ROOT/.check-logs"
 LINES=${OO_CHECK_LINES:-60}
 FAIL_FAST=0
 
-php_group="phpunit phpunit-ms phpcs phpstan"
+php_group="phpunit phpunit-ms phpcs phpstan outbound"
 js_group="vitest eslint"
 e2e_group="build playwright"
 all="$php_group $js_group $e2e_group"
@@ -31,13 +32,13 @@ for arg in "$@"; do
 	case "$arg" in
 		--fail-fast) FAIL_FAST=1 ;;
 		-h | --help)
-			sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'
+			sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
 			exit 0
 			;;
 		php) selected="$selected $php_group" ;;
 		js) selected="$selected $js_group" ;;
 		e2e) selected="$selected $e2e_group" ;;
-		phpunit | phpunit-ms | phpcs | phpstan | vitest | eslint | build | playwright)
+		phpunit | phpunit-ms | phpcs | phpstan | outbound | vitest | eslint | build | playwright)
 			selected="$selected $arg"
 			;;
 		*)
@@ -89,9 +90,10 @@ run() {
 		phpunit-ms) WP_MULTISITE=1 php vendor/bin/phpunit --colors=never ;;
 		phpcs) php vendor/bin/phpcs -q --report=emacs ;;
 		phpstan) php vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=raw ;;
+		outbound) tests/build/outbound.sh ;;
 		vitest) npx vitest run ;;
 		eslint) npx wp-scripts lint-js src tests ;;
-		build) npm run build ;;
+		build) npm run build && node tests/build/script-handles.mjs ;;
 		playwright) npx playwright test --reporter=line ;;
 	esac
 }
@@ -115,7 +117,7 @@ summary() {
 				grep -E '^✖ [0-9]+ problem' "$log" | sed -E 's/^✖ //; s/ \(.*//'
 			fi
 			;;
-		phpcs | phpstan)
+		phpcs | phpstan | outbound)
 			if [ "$3" -eq 0 ]; then
 				echo clean
 			else
@@ -144,7 +146,7 @@ excerpt() {
 			# From "There was/were N failure(s)/error(s)" to the totals.
 			awk '/^There (was|were) [0-9]+ (failure|error|risky|warning)/ { on = 1 } on { print }' "$log" | grep -v '^$'
 			;;
-		phpcs | phpstan)
+		phpcs | phpstan | outbound)
 			grep -E ':[0-9]+:' "$log" | relative
 			;;
 		eslint)

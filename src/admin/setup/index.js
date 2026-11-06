@@ -13,6 +13,8 @@ if ( container ) {
 	createRoot( container ).render(
 		<SetupScreen
 			initialSettings={ window.openOptimizerSetup.settings }
+			defaults={ window.openOptimizerSetup.defaults }
+			capabilities={ window.openOptimizerSetup.capabilities }
 			mediaUrl={ window.openOptimizerSetup.mediaUrl }
 		/>
 	);

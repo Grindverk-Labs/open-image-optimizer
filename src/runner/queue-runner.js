@@ -61,6 +61,9 @@ export function createQueueRunner( {
 		workers: 0,
 		concurrency: control.concurrency,
 		maxWorkers: control.max,
+		// claimable and bulkWaiting come from a claim answer yet; until then
+		// the page's summary has the counts.
+		counted: false,
 		claimable: 0,
 		bulkWaiting: 0,
 		inFlight: [],
@@ -162,10 +165,22 @@ export function createQueueRunner( {
 			advance();
 		}
 		if ( ! active.size && ! buffer.length ) {
-			set( { status: 'idle', claimable, bulkWaiting, error: null } );
+			set( {
+				status: 'idle',
+				counted: true,
+				claimable,
+				bulkWaiting,
+				error: null,
+			} );
 			return;
 		}
-		set( { status: 'working', claimable, bulkWaiting, error: null } );
+		set( {
+			status: 'working',
+			counted: true,
+			claimable,
+			bulkWaiting,
+			error: null,
+		} );
 		if ( claim.items.length === room ) {
 			pump(); // There may be more.
 		}
@@ -331,7 +346,7 @@ export function createQueueRunner( {
 				lost.add( id ); // Its result will be refused; ignore it.
 			}
 		}
-		set( { claimable: answer.claimable } );
+		set( { counted: true, claimable: answer.claimable } );
 		pump();
 	}
 

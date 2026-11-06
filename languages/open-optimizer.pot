@@ -1,0 +1,1632 @@
+# Copyright (C) 2026 schnoggo
+# This file is distributed under the GPL-2.0-or-later.
+msgid ""
+msgstr ""
+"Project-Id-Version: Open Image Optimizer 0.9.0\n"
+"Report-Msgid-Bugs-To: https://github.com/schnoggo/open-optimizer/issues\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"POT-Creation-Date: 2026-11-06T17:16:12+00:00\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"X-Generator: WP-CLI 2.12.0\n"
+"X-Domain: open-optimizer\n"
+
+#. Plugin Name of the plugin
+#: open-optimizer.php
+msgid "Open Image Optimizer"
+msgstr ""
+
+#. Plugin URI of the plugin
+#: open-optimizer.php
+msgid "https://github.com/schnoggo/open-optimizer"
+msgstr ""
+
+#. Description of the plugin
+#: open-optimizer.php
+msgid "Optimize JPEG, PNG, and WebP Media Library images in your browser with bundled WebAssembly codecs. No accounts, services, or server image libraries required."
+msgstr ""
+
+#. Author of the plugin
+#: open-optimizer.php
+msgid "schnoggo"
+msgstr ""
+
+#: includes/Admin/BulkPage.php:40
+#: includes/Admin/BulkPage.php:41
+msgid "Bulk Optimize"
+msgstr ""
+
+#: includes/Admin/BulkPage.php:66
+#: build/media.js:12
+msgid "Optimize"
+msgstr ""
+
+#: includes/Admin/LogsPage.php:35
+#: includes/Admin/LogsPage.php:36
+msgid "Optimization Log"
+msgstr ""
+
+#: includes/Admin/MediaIntegration.php:49
+#: includes/Admin/MediaIntegration.php:82
+#: includes/Admin/MediaIntegration.php:101
+msgid "Optimization"
+msgstr ""
+
+#: includes/Admin/MediaIntegration.php:180
+#: build/media.js:8
+msgid "Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files."
+msgstr ""
+
+#: includes/Admin/QueuePage.php:36
+#: includes/Admin/QueuePage.php:37
+msgid "Optimization Queue"
+msgstr ""
+
+#: includes/Admin/Setup.php:38
+msgid "Open Image Optimizer Setup"
+msgstr ""
+
+#: includes/Admin/Setup.php:39
+msgid "Image Optimizer"
+msgstr ""
+
+#: includes/Admin/Setup.php:82
+msgid "Open Image Optimizer will not optimize anything until its settings are confirmed."
+msgstr ""
+
+#: includes/Admin/Setup.php:84
+msgid "Review settings"
+msgstr ""
+
+#. translators: %s: capability name.
+#: includes/Admin/Setup.php:119
+#, php-format
+msgid "%s (administrators)"
+msgstr ""
+
+#. translators: %s: capability name.
+#: includes/Admin/Setup.php:121
+#, php-format
+msgid "%s (editors and administrators)"
+msgstr ""
+
+#. translators: %s: capability name.
+#: includes/Admin/Setup.php:123
+#: includes/Admin/Setup.php:125
+#, php-format
+msgid "%s (authors, editors and administrators)"
+msgstr ""
+
+#. translators: %s: capability name.
+#: includes/Admin/Setup.php:127
+#, php-format
+msgid "%s (contributors and above)"
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:36
+#: includes/Admin/SiteHealth.php:50
+msgid "Image optimizer backups are private"
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:53
+msgid "Security"
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:56
+msgid "Original images kept as backups cannot be downloaded from the web."
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:64
+msgid "Image optimizer backups can be downloaded from the web"
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:68
+msgid "Could not check whether image optimizer backups are private"
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:69
+msgid "The site could not request a test file from its own backup directory. Make sure the directory is not reachable from the web."
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:78
+msgid "This server ignores the .htaccess and web.config files that protect the backup directory (nginx does). Anyone who knows a backup's address can download the original image, including any location data it contains."
+msgstr ""
+
+#: includes/Admin/SiteHealth.php:79
+msgid "Add this rule to the site's nginx configuration:"
+msgstr ""
+
+#. translators: %s: PHP constant name.
+#: includes/Admin/SiteHealth.php:83
+#, php-format
+msgid "Or move backups outside the web root by defining %s in wp-config.php."
+msgstr ""
+
+#: includes/Bulk/BulkService.php:75
+msgid "There are no supported images to optimize."
+msgstr ""
+
+#: includes/Bulk/BulkService.php:85
+msgid "A bulk optimization is already running. Pause or cancel it before starting another."
+msgstr ""
+
+#: includes/Bulk/BulkService.php:99
+msgid "The bulk optimization could not be saved. Try again."
+msgstr ""
+
+#. translators: %d: number of images.
+#: includes/Bulk/BulkService.php:476
+#, php-format
+msgid "%d image was busy and was not updated. Try again."
+msgid_plural "%d images were busy and were not updated. Try again."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/Bulk/BulkService.php:512
+msgid "This bulk optimization does not exist."
+msgstr ""
+
+#: includes/Bulk/BulkService.php:528
+msgid "This bulk optimization has changed meanwhile. Reload to see its current state."
+msgstr ""
+
+#: includes/Queue/JobService.php:91
+msgid "This file type cannot be optimized."
+msgstr ""
+
+#. translators: %s: user display name.
+#: includes/Queue/JobService.php:126
+#, php-format
+msgid "This image is already being optimized by %s."
+msgstr ""
+
+#: includes/Queue/JobService.php:127
+msgid "another user"
+msgstr ""
+
+#: includes/Queue/JobService.php:159
+msgid "None of this image's files can be optimized."
+msgstr ""
+
+#: includes/Queue/JobService.php:164
+msgid "The optimization could not be saved. Try again."
+msgstr ""
+
+#: includes/Queue/JobService.php:214
+#: includes/Queue/JobService.php:323
+msgid "This item is no longer being processed."
+msgstr ""
+
+#: includes/Queue/JobService.php:217
+msgid "This item belongs to another user's job."
+msgstr ""
+
+#: includes/Queue/JobService.php:221
+#: includes/Queue/JobService.php:327
+msgid "This item is leased to another runner, or its lease was revoked."
+msgstr ""
+
+#: includes/Queue/JobService.php:282
+msgid "Another runner is working on this file."
+msgstr ""
+
+#: includes/Queue/JobService.php:570
+msgid "This job does not exist."
+msgstr ""
+
+#: includes/Queue/JobService.php:588
+msgid "This job has changed meanwhile. Reload to see its current state."
+msgstr ""
+
+#: includes/Queue/Lock.php:76
+msgid "This image is busy. Try again in a moment."
+msgstr ""
+
+#: includes/Rest/MediaController.php:231
+msgid "The file no longer exists."
+msgstr ""
+
+#: includes/Rest/MediaController.php:237
+msgid "This file can no longer be optimized."
+msgstr ""
+
+#: includes/Rest/MediaController.php:247
+msgid "The backup of this file is missing."
+msgstr ""
+
+#: includes/Rest/MediaController.php:267
+msgid "The result report is not valid JSON."
+msgstr ""
+
+#: includes/Rest/MediaController.php:327
+msgid "This image has no backups to restore."
+msgstr ""
+
+#: includes/Rest/MediaController.php:371
+msgid "Wait for running optimizations to finish or cancel them first."
+msgstr ""
+
+#: includes/Rest/MediaController.php:492
+msgid "Wait for the running optimization to finish or cancel it first."
+msgstr ""
+
+#: includes/Rest/SettingsController.php:114
+msgid "Each capability must be the name of a WordPress capability, not one of the plugin's own."
+msgstr ""
+
+#: includes/Rest/SettingsController.php:122
+msgid "You cannot choose a capability for managing the plugin that you do not have yourself."
+msgstr ""
+
+#. translators: %d: number of files.
+#: build/bulk.js:2
+#: build/queue.js:3
+#: build/runner.js:5
+#, js-format
+msgid "%d file is waiting to be optimized."
+msgid_plural "%d files are waiting to be optimized."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/bulk.js:2
+#: build/queue.js:3
+#: build/runner.js:5
+msgid "This browser can’t run the image codecs, so queued images are skipped and logged. Use a current version of Chrome, Edge, Firefox or Safari."
+msgstr ""
+
+#: build/bulk.js:2
+#: build/queue.js:3
+#: build/runner.js:5
+msgid "Workers"
+msgstr ""
+
+#. translators: 1: workers busy, 2: workers allowed now, 3: most for this device.
+#: build/bulk.js:3
+#: build/queue.js:4
+#: build/runner.js:6
+#, js-format
+msgid "%1$d busy, %2$d allowed (up to %3$d)"
+msgstr ""
+
+#: build/bulk.js:3
+#: build/queue.js:4
+#: build/runner.js:6
+msgid "Speed"
+msgstr ""
+
+#. translators: %s: megapixels per second, e.g. "3.2".
+#: build/bulk.js:4
+#: build/queue.js:5
+#: build/runner.js:7
+#, js-format
+msgid "%s megapixels per second"
+msgstr ""
+
+#: build/bulk.js:4
+#: build/queue.js:5
+#: build/runner.js:7
+msgid "Average time per file"
+msgstr ""
+
+#. translators: %d: milliseconds.
+#: build/bulk.js:5
+#: build/logs.js:3
+#: build/queue.js:6
+#: build/runner.js:8
+#, js-format
+msgid "%d ms"
+msgstr ""
+
+#: build/bulk.js:5
+#: build/queue.js:6
+#: build/runner.js:8
+msgid "Files this session"
+msgstr ""
+
+#. translators: 1: optimized, 2: skipped, 3: failed.
+#: build/bulk.js:6
+#: build/bulk.js:10
+#: build/queue.js:7
+#: build/runner.js:9
+#, js-format
+msgid "%1$d optimized, %2$d skipped, %3$d failed"
+msgstr ""
+
+#: build/bulk.js:6
+#: build/bulk.js:10
+#: build/logs.js:7
+#: build/queue.js:7
+#: build/runner.js:9
+msgid "Saved"
+msgstr ""
+
+#: build/bulk.js:6
+msgid "Bulk optimization finished."
+msgstr ""
+
+#: build/bulk.js:6
+#: build/bulk.js:10
+#: build/queue.js:7
+msgid "Bulk optimization cancelled."
+msgstr ""
+
+#. translators: %d: number of images.
+#: build/bulk.js:7
+#, js-format
+msgid "All supported images (%d)"
+msgid_plural "All supported images (%d)"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of images.
+#: build/bulk.js:8
+#, js-format
+msgid "The %d image selected in the Media Library"
+msgid_plural "The %d images selected in the Media Library"
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/bulk.js:8
+msgid "Optimize many images"
+msgstr ""
+
+#: build/bulk.js:8
+#: build/queue.js:16
+msgid "Images"
+msgstr ""
+
+#: build/bulk.js:8
+msgid "Generate missing image sizes first"
+msgstr ""
+
+#: build/bulk.js:8
+msgid "Creates the sizes your theme and plugins register that an image doesn’t have yet, then optimizes them too. This writes new files and takes server time."
+msgstr ""
+
+#: build/bulk.js:8
+#: build/media.js:12
+msgid "Use lossy PNG compression"
+msgstr ""
+
+#: build/bulk.js:8
+msgid "Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their backups. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open."
+msgstr ""
+
+#: build/bulk.js:8
+msgid "Bulk optimization started."
+msgstr ""
+
+#: build/bulk.js:8
+msgid "Start"
+msgstr ""
+
+#. translators: 1: images finished, 2: all images, 3: images skipped.
+#: build/bulk.js:9
+#, js-format
+msgid "%1$d of %2$d (%3$d skipped)"
+msgstr ""
+
+#: build/bulk.js:9
+#: build/logs.js:7
+#: build/logs.js:16
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Files"
+msgstr ""
+
+#: build/bulk.js:10
+#: build/queue.js:7
+msgid "Bulk optimization paused."
+msgstr ""
+
+#: build/bulk.js:10
+#: build/queue.js:7
+msgid "Bulk optimization resumed."
+msgstr ""
+
+#: build/bulk.js:10
+#: build/queue.js:7
+msgid "Bulk optimization taken over. This browser will run it."
+msgstr ""
+
+#: build/bulk.js:10
+msgid "Bulk optimization paused"
+msgstr ""
+
+#: build/bulk.js:10
+msgid "Bulk optimization in progress"
+msgstr ""
+
+#: build/bulk.js:10
+msgid "Images finished"
+msgstr ""
+
+#. translators: %s: user name.
+#: build/bulk.js:11
+#, js-format
+msgid "Running in %s’s browser."
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Keep an admin page open in this browser to make progress. You can leave this page."
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Confirm cancelling"
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Cancel the bulk optimization? Files already optimized stay optimized."
+msgstr ""
+
+#: build/bulk.js:11
+#: build/media.js:12
+msgid "Cancel optimization"
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Keep going"
+msgstr ""
+
+#: build/bulk.js:11
+#: build/queue.js:15
+#: build/queue.js:18
+msgid "Pause"
+msgstr ""
+
+#: build/bulk.js:11
+#: build/media.js:12
+#: build/queue.js:15
+#: build/queue.js:18
+#: build/runner.js:4
+msgid "Resume"
+msgstr ""
+
+#: build/bulk.js:11
+#: build/queue.js:15
+#: build/queue.js:18
+msgid "Take over"
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Cancel…"
+msgstr ""
+
+#: build/bulk.js:11
+#: build/runner.js:4
+msgid "Open the queue"
+msgstr ""
+
+#: build/bulk.js:11
+msgid "Last bulk optimization"
+msgstr ""
+
+#. translators: %s: date and time.
+#: build/bulk.js:12
+#, js-format
+msgid "Finished %s."
+msgstr ""
+
+#. translators: %s: date and time.
+#: build/bulk.js:13
+#, js-format
+msgid "Cancelled %s."
+msgstr ""
+
+#: build/bulk.js:13
+msgid "View its log"
+msgstr ""
+
+#: build/logs.js:1
+#: build/queue.js:1
+msgid "Previous page"
+msgstr ""
+
+#. translators: 1: current page, 2: number of pages.
+#: build/logs.js:2
+#: build/queue.js:2
+#, js-format
+msgid "Page %1$d of %2$d"
+msgstr ""
+
+#: build/logs.js:2
+#: build/queue.js:2
+msgid "Next page"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "format not supported"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "animated images are not optimized"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "CMYK images are not optimized"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file is over the size limit"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "image is over the pixel limit"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "already optimized and no original was kept"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file is missing"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the backup of this file is missing"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the optimized file is larger than this server accepts as an upload"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file changed while it was being optimized"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "already as small as it gets"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "result had the wrong format"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "result had the wrong size"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the original could not be backed up"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the file could not be written"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "blocked by a site customization"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "this browser cannot run the optimizer"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the optimizer stopped unexpectedly"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file is damaged"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file could not be read"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "file could not be compressed"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "metadata could not be kept"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the result did not check out"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "no optimized file was received"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "the image was deleted"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "another optimization of this image was under way"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "nothing left to optimize"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "WordPress could not generate this size"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "generating missing sizes stopped unexpectedly"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:1
+msgid "some files could not be optimized"
+msgstr ""
+
+#: build/logs.js:2
+#: build/media.js:6
+msgid "Optimized"
+msgstr ""
+
+#: build/logs.js:2
+msgid "Skipped"
+msgstr ""
+
+#: build/logs.js:2
+msgid "Failed"
+msgstr ""
+
+#: build/logs.js:2
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Cancelled"
+msgstr ""
+
+#: build/logs.js:2
+msgid "kept rights, layout and color"
+msgstr ""
+
+#: build/logs.js:2
+msgid "kept all"
+msgstr ""
+
+#: build/logs.js:2
+msgid "removed nonessential"
+msgstr ""
+
+#. translators: %s: seconds.
+#: build/logs.js:4
+#, js-format
+msgid "%s s"
+msgstr ""
+
+#: build/logs.js:4
+msgid "Partly optimized"
+msgstr ""
+
+#: build/logs.js:4
+#: build/logs.js:7
+msgid "Outcome"
+msgstr ""
+
+#: build/logs.js:4
+msgid "All"
+msgstr ""
+
+#: build/logs.js:4
+#: build/logs.js:7
+msgid "User"
+msgstr ""
+
+#: build/logs.js:4
+msgid "All users"
+msgstr ""
+
+#. translators: %d: bulk run ID.
+#: build/logs.js:5
+#, js-format
+msgid "Showing records of bulk optimization #%d."
+msgstr ""
+
+#: build/logs.js:5
+msgid "Showing records of one image."
+msgstr ""
+
+#: build/logs.js:5
+msgid "Show all records"
+msgstr ""
+
+#. translators: %d: number of log records.
+#: build/logs.js:6
+#, js-format
+msgid "%d record"
+msgid_plural "%d records"
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/logs.js:6
+msgid "No log records."
+msgstr ""
+
+#: build/logs.js:6
+msgid "Log pages"
+msgstr ""
+
+#. translators: %d: number of log records.
+#: build/logs.js:7
+#, js-format
+msgid "%d log record deleted."
+msgid_plural "%d log records deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/logs.js:7
+msgid "Optimization log records"
+msgstr ""
+
+#: build/logs.js:7
+msgid "Date"
+msgstr ""
+
+#: build/logs.js:7
+#: build/queue.js:7
+msgid "Image"
+msgstr ""
+
+#: build/logs.js:7
+msgid "Settings"
+msgstr ""
+
+#: build/logs.js:7
+#: build/logs.js:16
+msgid "Time"
+msgstr ""
+
+#. translators: %d: number of files.
+#: build/logs.js:8
+#, js-format
+msgid "Hide %d file"
+msgid_plural "Hide %d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of files.
+#: build/logs.js:9
+#, js-format
+msgid "Show %d file"
+msgid_plural "Show %d files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/logs.js:9
+#: build/queue.js:7
+#: build/queue.js:13
+msgid "(no title)"
+msgstr ""
+
+#. translators: %s: file name.
+#: build/logs.js:10
+#, js-format
+msgid "%s (deleted)"
+msgstr ""
+
+#. translators: %d: attachment ID.
+#: build/logs.js:11
+#, js-format
+msgid "Image #%d (deleted)"
+msgstr ""
+
+#: build/logs.js:11
+msgid "Deleted user"
+msgstr ""
+
+#: build/logs.js:11
+#: build/queue.js:7
+msgid "Any administrator"
+msgstr ""
+
+#. translators: %s: user display name.
+#: build/logs.js:12
+#, js-format
+msgid "taken over from %s"
+msgstr ""
+
+#: build/logs.js:12
+msgid "a deleted user"
+msgstr ""
+
+#. translators: 1: bytes saved, 2: percent saved.
+#: build/logs.js:13
+#, js-format
+msgid "%1$s (%2$s)"
+msgstr ""
+
+#. translators: %d: quality from 1 to 100.
+#: build/logs.js:14
+#, js-format
+msgid "JPEG %d"
+msgstr ""
+
+#. translators: %d: quality from 1 to 100.
+#: build/logs.js:15
+#, js-format
+msgid "WebP %d"
+msgstr ""
+
+#: build/logs.js:15
+msgid "PNG lossy"
+msgstr ""
+
+#: build/logs.js:15
+msgid "PNG lossless"
+msgstr ""
+
+#. translators: %s: what happened to metadata, e.g. "kept all".
+#: build/logs.js:16
+#, js-format
+msgid "Metadata: %s"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Size"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Result"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Before"
+msgstr ""
+
+#: build/logs.js:16
+msgid "After"
+msgstr ""
+
+#: build/logs.js:16
+#: build/setup.js:2
+msgid "Metadata"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Kept"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Removed"
+msgstr ""
+
+#: build/logs.js:16
+msgid "Could not keep"
+msgstr ""
+
+#. translators: 1: Kept, Removed or Could not keep; 2: list of metadata.
+#: build/logs.js:17
+#, js-format
+msgctxt "metadata status and list"
+msgid "%1$s: %2$s"
+msgstr ""
+
+#: build/logs.js:17
+msgid "Confirm deleting"
+msgstr ""
+
+#. translators: %d: number of log records.
+#: build/logs.js:18
+#, js-format
+msgid "Delete %d log record? This cannot be undone."
+msgid_plural "Delete all %d log records? This cannot be undone."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/logs.js:18
+msgid "Delete records"
+msgstr ""
+
+#: build/logs.js:18
+msgid "Keep them"
+msgstr ""
+
+#: build/logs.js:18
+msgid "Delete all log records…"
+msgstr ""
+
+#. translators: %s: reason, e.g. "image is over the pixel limit".
+#: build/media.js:2
+#, js-format
+msgid "Cannot be optimized: %s."
+msgstr ""
+
+#: build/media.js:2
+msgid "Not optimized."
+msgstr ""
+
+#. translators: 1: bytes saved, e.g. "120 kB", 2: percentage.
+#: build/media.js:3
+#, js-format
+msgid "Optimized: %1$s smaller (−%2$s)."
+msgstr ""
+
+#. translators: 1: optimized files, 2: all files.
+#: build/media.js:4
+#, js-format
+msgid "%1$d of %2$d file."
+msgid_plural "%1$d of %2$d files."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %s: reason.
+#: build/media.js:5
+#, js-format
+msgid "Not replaced: %s"
+msgstr ""
+
+#. translators: 1: original size, 2: optimized size, 3: percentage.
+#: build/media.js:6
+#, js-format
+msgid "%1$s → %2$s (−%3$s)"
+msgstr ""
+
+#: build/media.js:6
+msgid "Original"
+msgstr ""
+
+#: build/media.js:6
+msgid "Compare before and after"
+msgstr ""
+
+#. translators: 1: original size, 2: optimized size, 3: percentage saved.
+#: build/media.js:7
+#, js-format
+msgid "Original: %1$s. Optimized: %2$s (−%3$s)."
+msgstr ""
+
+#. translators: %s: reason.
+#: build/media.js:8
+#, js-format
+msgid "The main file was not made smaller: %s. The other sizes may still be."
+msgstr ""
+
+#: build/media.js:8
+msgid "Image shown"
+msgstr ""
+
+#: build/media.js:8
+msgid "Side by side"
+msgstr ""
+
+#: build/media.js:8
+msgid "Replace files"
+msgstr ""
+
+#: build/media.js:8
+#: build/queue.js:15
+#: build/queue.js:18
+msgid "Cancel"
+msgstr ""
+
+#. translators: 1: replaced files, 2: processed files.
+#: build/media.js:9
+#, js-format
+msgid "Optimization finished. %1$d of %2$d files replaced."
+msgstr ""
+
+#. translators: %d: files left.
+#: build/media.js:10
+#, js-format
+msgid "Optimization is paused with %d file left."
+msgid_plural "Optimization is paused with %d files left."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/media.js:10
+msgid "A preview was left without Replace or Cancel. Continue to optimize every file, or cancel."
+msgstr ""
+
+#: build/media.js:10
+msgid "Waiting for a preview to be confirmed."
+msgstr ""
+
+#. translators: %s: user name.
+#: build/media.js:11
+#, js-format
+msgid "Being optimized by %s."
+msgstr ""
+
+#: build/media.js:11
+msgid "the automatic queue"
+msgstr ""
+
+#. translators: 1: current file number, 2: total files.
+#: build/media.js:12
+#, js-format
+msgid "Optimizing %1$d of %2$d files…"
+msgstr ""
+
+#: build/media.js:12
+msgid "Continue optimizing"
+msgstr ""
+
+#: build/media.js:12
+msgid "Optimization started."
+msgstr ""
+
+#: build/media.js:12
+msgid "Optimize again"
+msgstr ""
+
+#: build/media.js:12
+msgid "The main image file cannot be previewed."
+msgstr ""
+
+#: build/media.js:12
+msgid "Preview…"
+msgstr ""
+
+#. translators: %d: number of files.
+#: build/media.js:13
+#, js-format
+msgid "%d file changed after it was optimized, so it was left as it is."
+msgid_plural "%d files changed after they were optimized, so they were left as they are."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of files.
+#: build/media.js:14
+#, js-format
+msgid "%d file could not be restored."
+msgid_plural "%d files could not be restored."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/media.js:14
+msgid "Original files restored."
+msgstr ""
+
+#: build/media.js:14
+msgid "Restore original"
+msgstr ""
+
+#: build/media.js:14
+msgid "Delete backups…"
+msgstr ""
+
+#: build/media.js:14
+msgid "Confirm deleting backups"
+msgstr ""
+
+#: build/media.js:14
+msgid "Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image."
+msgstr ""
+
+#. translators: %d: number of files.
+#: build/media.js:15
+#, js-format
+msgid "%d backup could not be deleted."
+msgid_plural "%d backups could not be deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/media.js:15
+msgid "Backups deleted."
+msgstr ""
+
+#: build/media.js:15
+msgid "Delete backups"
+msgstr ""
+
+#: build/media.js:15
+#: build/setup.js:2
+msgid "Keep backups"
+msgstr ""
+
+#: build/media.js:15
+msgid "File details"
+msgstr ""
+
+#: build/media.js:15
+msgid "View log"
+msgstr ""
+
+#: build/queue.js:7
+msgid "New upload"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Manual"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Bulk"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Waiting for a preview"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Queued"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Running"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Paused"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Done"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Job paused."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Job resumed."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Job queued."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Job cancelled."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Job taken over. This browser will run it."
+msgstr ""
+
+#: build/queue.js:7
+msgid "This browser"
+msgstr ""
+
+#: build/queue.js:7
+msgid "The runner starts when there is work for you."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Images are optimized in the browser of the person who queued them, on any admin page they have open. Large queues finish faster with an admin tab left open."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Active"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Active bulk optimization"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Active optimization jobs"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Active jobs pages"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Nothing is queued."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Finished in the last 24 hours"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Bulk optimization finished in the last 24 hours"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Optimization jobs finished in the last 24 hours"
+msgstr ""
+
+#: build/queue.js:7
+msgid "No jobs finished recently."
+msgstr ""
+
+#: build/queue.js:7
+msgid "Type"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Owner"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Status"
+msgstr ""
+
+#: build/queue.js:7
+msgid "Finished"
+msgstr ""
+
+#: build/queue.js:7
+#: build/queue.js:16
+msgid "Actions"
+msgstr ""
+
+#: build/queue.js:7
+msgid "(deleted image)"
+msgstr ""
+
+#. translators: %s: user name.
+#: build/queue.js:8
+#: build/queue.js:17
+#, js-format
+msgid "Taken over from %s"
+msgstr ""
+
+#. translators: %d: number of files.
+#: build/queue.js:9
+#, js-format
+msgid "%d file being optimized now"
+msgid_plural "%d files being optimized now"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: files optimized, 2: all files.
+#: build/queue.js:10
+#, js-format
+msgid "%1$d of %2$d optimized"
+msgid_plural "%1$d of %2$d optimized"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of files.
+#: build/queue.js:11
+#, js-format
+msgid "%d skipped"
+msgid_plural "%d skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of files.
+#: build/queue.js:12
+#, js-format
+msgid "%d failed"
+msgid_plural "%d failed"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of files.
+#: build/queue.js:13
+#, js-format
+msgid "%d cancelled"
+msgid_plural "%d cancelled"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: action, e.g. "Pause", 2: image title.
+#: build/queue.js:14
+#: build/queue.js:16
+#, js-format
+msgctxt "button label: action and image"
+msgid "%1$s: %2$s"
+msgstr ""
+
+#: build/queue.js:14
+msgid "Confirm taking over"
+msgstr ""
+
+#. translators: %s: user name.
+#: build/queue.js:15
+#, js-format
+msgid "%s’s browser is working on this job right now. It will stop, and this browser will finish the job."
+msgstr ""
+
+#: build/queue.js:15
+msgid "This browser will run the job from now on."
+msgstr ""
+
+#: build/queue.js:15
+msgid "Keep it"
+msgstr ""
+
+#: build/queue.js:15
+msgid "Continue"
+msgstr ""
+
+#: build/queue.js:16
+msgid "Take over…"
+msgstr ""
+
+#: build/queue.js:16
+msgid "Bulk run"
+msgstr ""
+
+#: build/queue.js:16
+msgid "Bulk optimization"
+msgstr ""
+
+#. translators: 1: images finished, 2: all images.
+#: build/queue.js:18
+#, js-format
+msgid "%1$d of %2$d"
+msgstr ""
+
+#. translators: 1: number of files, 2: bytes saved, e.g. "1.2 MB".
+#: build/runner.js:2
+#, js-format
+msgid "Image optimization finished: %1$d files optimized, %2$s saved."
+msgstr ""
+
+#: build/runner.js:2
+msgid "Optimization paused."
+msgstr ""
+
+#: build/runner.js:2
+msgid "Optimization resumed."
+msgstr ""
+
+#: build/runner.js:2
+msgid "Images can’t be optimized here"
+msgstr ""
+
+#: build/runner.js:2
+msgid "Optimization stopped"
+msgstr ""
+
+#. translators: %d: number of files waiting or in progress.
+#: build/runner.js:3
+#, js-format
+msgid "Optimizing: %d file left"
+msgid_plural "Optimizing: %d files left"
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/runner.js:3
+msgid "Optimization paused"
+msgstr ""
+
+#. translators: %d: number of images.
+#: build/runner.js:4
+#, js-format
+msgid "Bulk optimization: %d image left"
+msgid_plural "Bulk optimization: %d images left"
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/runner.js:4
+msgid "Optimization done"
+msgstr ""
+
+#: build/runner.js:4
+msgid "Image optimization"
+msgstr ""
+
+#: build/runner.js:4
+msgid "Pause my optimizations"
+msgstr ""
+
+#: build/setup.js:1
+msgid "Backups can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_BACKUP_DIR in wp-config.php to keep backups outside the web root:"
+msgstr ""
+
+#. translators: %s: storage size, e.g. "12 MB".
+#: build/setup.js:2
+#, js-format
+msgid "Backups use %s."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Delete all backups…"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Confirm deleting all backups"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Delete every original kept by the optimizer? Optimized images stay, but they can no longer be restored or re-optimized."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Delete all backups"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Settings could not be saved."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Settings confirmed. New uploads will be optimized as configured."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Go to the Media Library"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Processing"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Optimize new uploads automatically"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Uploads finish normally, then are optimized in the background while an administrator has a wp-admin page open."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Backups"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keep original files"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Stores byte-for-byte copies so you can restore originals and re-optimize from them. Without backups, an image can only be optimized once."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Quality"
+msgstr ""
+
+#: build/setup.js:2
+msgid "JPEG quality"
+msgstr ""
+
+#: build/setup.js:2
+msgid "WebP quality"
+msgstr ""
+
+#: build/setup.js:2
+msgid "PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Embedded metadata"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keep rights, layout, and color information (recommended)"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keep all metadata"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Remove nonessential metadata"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keep ICC color profiles"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Embedded metadata to keep"
+msgstr ""
+
+#: build/setup.js:2
+msgid "One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Attachment metadata to keep"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Logs"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Keep at most this many log records"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Delete log records older than (days)"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Both limits apply: once a day, records older than the age limit are deleted, then the oldest beyond the count limit. At least 100 records and 1 day are kept."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Access"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Who can use each part of the plugin, by the WordPress capability they need. Optimizing an image also needs permission to edit it."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Manage settings, backups and all jobs"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Optimize images they can edit"
+msgstr ""
+
+#: build/setup.js:2
+msgid "View everyone's log records"
+msgstr ""
+
+#: build/setup.js:2
+msgid "When the plugin is deleted"
+msgstr ""
+
+#: build/setup.js:2
+msgid "By default everything is kept, so reinstalling the plugin carries on where it left off. Deactivating never removes anything. These choices apply to this site only."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Remove the settings"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Remove the optimization log"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Remove the queue and bulk run history"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Delete the backups of original files"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Originals cannot be restored afterwards. Optimized images stay in the Media Library."
+msgstr ""
+
+#: build/setup.js:2
+msgid "Save settings"
+msgstr ""
+
+#: build/setup.js:2
+msgid "Confirm settings"
+msgstr ""
+
+#. translators: %s: the list's label.
+#: build/setup.js:3
+#, js-format
+msgid "Restore defaults: %s"
+msgstr ""
+
+#: build/setup.js:3
+msgid "Restore defaults"
+msgstr ""

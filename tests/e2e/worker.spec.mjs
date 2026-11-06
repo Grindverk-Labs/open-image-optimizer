@@ -5,12 +5,13 @@
  *
  * OO_SAMPLE_IMAGES=/path/to/images also runs real photos.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { inspect } from '../../src/formats/inspect.js';
 import { collectMetadata } from '../../src/metadata/policy.js';
+import { WP_PATH } from './wp.mjs';
 
 const DEFAULT_EMBEDDED = JSON.parse(
 	fs.readFileSync(
@@ -44,6 +45,17 @@ const SKIPS = {
 
 test.describe( 'codec worker in the browser', () => {
 	test.describe.configure( { timeout: 5 * 60 * 1000 } );
+	// The harness ships with a checkout of the plugin, not with the release zip.
+	test.skip(
+		! fs.existsSync(
+			path.join(
+				WP_PATH,
+				'wp-content/plugins/open-optimizer',
+				'tests/e2e/worker-harness.html'
+			)
+		),
+		'Needs the plugin checkout (tests/) on the site.'
+	);
 	const offsite = [];
 
 	test.beforeEach( async ( { page } ) => {

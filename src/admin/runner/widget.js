@@ -40,9 +40,11 @@ export default function Widget( { store, config, wake, node } ) {
 	const working =
 		!! runner?.inFlight?.length ||
 		[ 'working', 'waiting' ].includes( runner?.status );
-	const left = runner ? runner.claimable : ( summary?.claimable ?? 0 );
+	// The runner's counts once it has claimed; the page's summary before.
+	const counted = !! runner?.counted;
+	const left = counted ? runner.claimable : ( summary?.claimable ?? 0 );
 	// Bulk images not yet made into jobs.
-	const bulk = runner ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 );
+	const bulk = counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 );
 	const paused = summary?.paused ?? 0;
 	const visible =
 		open ||

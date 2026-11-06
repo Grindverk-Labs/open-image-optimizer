@@ -1,10 +1,10 @@
 === Open Image Optimizer ===
 Contributors: schnoggo
 Tags: images, optimization, compression, webp, media library
-Requires at least: 6.4
+Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.1.0
+Stable tag: 0.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,6 +19,14 @@ Open Image Optimizer reduces the size of Media Library images without sending th
 * No accounts, licenses, telemetry, or outbound requests.
 
 Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media list and choosing Optimize.
+
+== Installation ==
+
+1. Install and activate the plugin from Plugins › Add New, or upload the zip there.
+2. Settings › Image Optimizer opens. Review the backup, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
+3. Keep a wp-admin page open while images are optimized. Existing images can be optimized from Media › Bulk Optimize.
+
+On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and backups, and is set up from its own Settings › Image Optimizer.
 
 == Frequently Asked Questions ==
 
@@ -37,6 +45,18 @@ Use Media › Bulk Optimize (administrators only). It can also generate image si
 = Where can I see what was optimized? =
 
 Media › Optimization Log lists one record per image and run, with its outcome, the reason when it was skipped or failed, the bytes saved, the settings used and how long it took. Expand a record to see each file and the metadata kept or removed. Administrators see everyone's records; other users see their own. Records older than 90 days, and the oldest beyond 10,000, are deleted daily; both limits can be changed in Settings › Image Optimizer.
+
+= Which browsers does it work in? =
+
+Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with SIMD and module Web Workers, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
+
+= Does it contact any server? =
+
+No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that backups can't be downloaded, which asks your own site for a test file.
+
+= What happens when I delete the plugin? =
+
+By default everything is kept: settings, the log, queue history and the backups of your original files, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 
@@ -58,5 +78,12 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 == Changelog ==
 
-= 0.1.0 =
-* Development scaffold.
+= 0.9.0 =
+* First public release.
+* Optimizes JPEG, PNG and WebP in the browser with bundled MozJPEG, libwebp, oxipng and libimagequant codecs, keeping each image's format, dimensions, orientation and URLs.
+* New uploads are optimized automatically after setup; single images from the Media Library; existing images in bulk, optionally generating missing sizes first.
+* Original files are backed up and can be restored; backups can be purged per image or all at once.
+* One queue for the site with pause, resume, cancel and take over, running on any wp-admin page.
+* Metadata kept by a configurable list (rights, layout and color by default), or all, or only the essentials.
+* Optimization log with per-file details, visible to each user for their own images and to administrators for all, pruned by age and count.
+* Configurable capabilities and the choice of what is removed when the plugin is deleted.

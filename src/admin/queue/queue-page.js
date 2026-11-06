@@ -4,10 +4,17 @@
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from '@wordpress/element';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
+import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import Pager from '../common/pager';
 import { Stats } from '../runner/widget';
 
@@ -48,6 +55,7 @@ export default function QueuePage( { config } ) {
 	const [ runner, setRunner ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ busy, setBusy ] = useState( null );
+	const activeHeading = useRef( null );
 	const [ confirming, setConfirming ] = useState( null );
 	const pending = useRef( null );
 
@@ -119,6 +127,7 @@ export default function QueuePage( { config } ) {
 			setError( e.message );
 		}
 		setBusy( null );
+		refocusIfLost( activeHeading.current );
 	};
 
 	/**
@@ -150,6 +159,7 @@ export default function QueuePage( { config } ) {
 			setError( e.message );
 		}
 		setBusy( null );
+		refocusIfLost( activeHeading.current );
 	};
 
 	if ( ! data ) {
@@ -201,7 +211,9 @@ export default function QueuePage( { config } ) {
 				</p>
 			</section>
 
-			<h2>{ __( 'Active', 'open-optimizer' ) }</h2>
+			<h2 ref={ activeHeading } tabIndex={ -1 }>
+				{ __( 'Active', 'open-optimizer' ) }
+			</h2>
 			{ activeRuns.length > 0 && (
 				<RunTable
 					runs={ activeRuns }
@@ -386,27 +398,51 @@ function filesText( counts ) {
 	const parts = [
 		sprintf(
 			/* translators: 1: files optimized, 2: all files. */
-			__( '%1$d of %2$d optimized', 'open-optimizer' ),
+			_n(
+				'%1$d of %2$d optimized',
+				'%1$d of %2$d optimized',
+				counts.total,
+				'open-optimizer'
+			),
 			counts.done,
 			counts.total
 		),
 	];
 	if ( counts.skipped ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d skipped', 'open-optimizer' ), counts.skipped )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n(
+					'%d skipped',
+					'%d skipped',
+					counts.skipped,
+					'open-optimizer'
+				),
+				counts.skipped
+			)
 		);
 	}
 	if ( counts.failed ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d failed', 'open-optimizer' ), counts.failed )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n( '%d failed', '%d failed', counts.failed, 'open-optimizer' ),
+				counts.failed
+			)
 		);
 	}
 	if ( counts.cancelled ) {
 		parts.push(
-			/* translators: %d: number of files. */
-			sprintf( __( '%d cancelled', 'open-optimizer' ), counts.cancelled )
+			sprintf(
+				/* translators: %d: number of files. */
+				_n(
+					'%d cancelled',
+					'%d cancelled',
+					counts.cancelled,
+					'open-optimizer'
+				),
+				counts.cancelled
+			)
 		);
 	}
 	return parts.join( ', ' );
@@ -425,6 +461,8 @@ function filesText( counts ) {
  */
 function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 	const title = job.title || __( '(no title)', 'open-optimizer' );
+	const focus = useConfirmFocus( confirming );
+	const question = useId();
 	const button = ( action, label, variant = 'secondary', extra = {} ) => (
 		<Button
 			variant={ variant }
@@ -434,7 +472,11 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 			onClick={ () => act( job, action ) }
 			label={ sprintf(
 				/* translators: 1: action, e.g. "Pause", 2: image title. */
-				__( '%1$s: %2$s', 'open-optimizer' ),
+				_x(
+					'%1$s: %2$s',
+					'button label: action and image',
+					'open-optimizer'
+				),
 				label,
 				title
 			) }
@@ -451,8 +493,9 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				className="open-optimizer-queue__confirm"
 				role="group"
 				aria-label={ __( 'Confirm taking over', 'open-optimizer' ) }
+				aria-describedby={ question }
 			>
-				<p>
+				<p id={ question }>
 					{ job.counts.leased > 0
 						? sprintf(
 								/* translators: %s: user name. */
@@ -473,6 +516,7 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 					'primary'
 				) }
 				<Button
+					ref={ focus.safe }
 					variant="tertiary"
 					size="compact"
 					onClick={ onCancelConfirm }
@@ -507,13 +551,18 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 				) }
 			{ job.can.takeOver && (
 				<Button
+					ref={ focus.trigger }
 					variant="tertiary"
 					size="compact"
 					disabled={ busy !== null }
 					onClick={ onConfirm }
 					label={ sprintf(
-						/* translators: 1: action, 2: image title. */
-						__( '%1$s: %2$s', 'open-optimizer' ),
+						/* translators: 1: action, e.g. "Pause", 2: image title. */
+						_x(
+							'%1$s: %2$s',
+							'button label: action and image',
+							'open-optimizer'
+						),
 						__( 'Take over…', 'open-optimizer' ),
 						title
 					) }

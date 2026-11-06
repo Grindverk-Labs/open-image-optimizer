@@ -20,6 +20,20 @@ tests_add_filter(
 	}
 );
 
+// No outbound requests: one that no test answers (as the Site Health tests
+// answer the loopback probe) fails the test that made it.
+tests_add_filter(
+	'pre_http_request',
+	static function ( $pre, $args, $url ) {
+		if ( false !== $pre ) {
+			return $pre;
+		}
+		throw new RuntimeException( "Unanswered HTTP request to {$url}" ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Test failure message.
+	},
+	PHP_INT_MAX,
+	3
+);
+
 require $tests_dir . '/includes/bootstrap.php';
 
 require __DIR__ . '/php/UploadsFixtures.php';

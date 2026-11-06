@@ -7,7 +7,7 @@
  * dev site's own library is never touched.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import path from 'node:path';
 
 import {
@@ -74,11 +74,12 @@ async function startRun( page, ids, { regenerate = false } = {} ) {
 		await page.getByLabel( 'Generate missing image sizes first' ).check();
 	}
 	await page.getByRole( 'button', { name: 'Start' } ).click();
+	// The form and its Start button are gone: focus moves to the run.
 	await expect(
 		page.getByRole( 'heading', {
 			name: /Bulk optimization (in progress|paused)/,
 		} )
-	).toBeVisible();
+	).toBeFocused();
 }
 
 /**
@@ -275,6 +276,10 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	await expect( page.locator( '#open-optimizer-bulk' ) ).toContainText(
 		'Cancelled'
 	);
+	// The run panel and its buttons are gone: focus moves to the last run.
+	await expect(
+		page.getByRole( 'heading', { name: 'Last bulk optimization' } )
+	).toBeFocused();
 	const run = lastRun();
 	expect( run.status ).toBe( 'cancelled' );
 	expect( activeRun() ).toBeNull();

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 import { wp } from './wp.mjs';
 
@@ -111,6 +111,99 @@ test.describe( 'setup screen', () => {
 		expect( read().log_retention ).toEqual( {
 			max_records: 500,
 			max_days: 30,
+		} );
+	} );
+
+	test( 'edits the keep-lists and who can do what', async ( { page } ) => {
+		await page.goto( SETUP );
+		const embedded = page.getByRole( 'textbox', {
+			name: 'Embedded metadata to keep',
+		} );
+		await expect( embedded ).toHaveValue( /^exif:Copyright\n/ );
+		const restore = page.getByRole( 'button', {
+			name: 'Restore defaults: Embedded metadata to keep',
+		} );
+		await expect( restore ).toBeDisabled();
+
+		await embedded.fill( 'exif:Copyright\n\nxmp:custom:Key' );
+		await expect( restore ).toBeEnabled();
+		await page
+			.getByRole( 'textbox', { name: 'Attachment metadata to keep' } )
+			.fill( 'image_meta\nfocal_point' );
+
+		// Only listed in the whitelist mode.
+		await page.getByRole( 'radio', { name: 'Keep all metadata' } ).check();
+		await expect( embedded ).toHaveCount( 0 );
+		await page
+			.getByRole( 'radio', { name: /Keep rights, layout, and color/ } )
+			.check();
+		await expect( embedded ).toHaveValue(
+			'exif:Copyright\n\nxmp:custom:Key'
+		);
+
+		await page
+			.getByRole( 'combobox', { name: 'Optimize images they can edit' } )
+			.selectOption( 'edit_others_posts' );
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'Settings confirmed.' )
+		).toBeVisible();
+		await expect( embedded ).toHaveValue(
+			'exif:Copyright\nxmp:custom:Key'
+		);
+		const stored = read();
+		expect( stored.metadata.embedded ).toEqual( [
+			'exif:Copyright',
+			'xmp:custom:Key',
+		] );
+		expect( stored.metadata.attachment_meta ).toEqual( [
+			'image_meta',
+			'focal_point',
+		] );
+		expect( stored.capabilities.optimize ).toBe( 'edit_others_posts' );
+
+		await restore.click();
+		await expect( embedded ).toHaveValue(
+			/^exif:Copyright\nexif:Artist\n/
+		);
+		await expect( restore ).toBeDisabled();
+	} );
+
+	test( 'saves what deleting the plugin removes', async ( { page } ) => {
+		await page.goto( SETUP );
+		const card = page
+			.locator( '.components-card' )
+			.filter( { hasText: 'When the plugin is deleted' } );
+		const boxes = card.getByRole( 'checkbox' );
+		await expect( boxes ).toHaveCount( 4 );
+		for ( const box of await boxes.all() ) {
+			await expect( box ).not.toBeChecked();
+		}
+		await expect( card ).toContainText(
+			'Originals cannot be restored afterwards.'
+		);
+
+		await card
+			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
+			.check();
+		await card
+			.getByRole( 'checkbox', {
+				name: 'Delete the backups of original files',
+			} )
+			.check();
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'Settings confirmed.' )
+		).toBeVisible();
+		expect( read().uninstall ).toEqual( {
+			settings: false,
+			logs: true,
+			queue: false,
+			backups: true,
 		} );
 	} );
 

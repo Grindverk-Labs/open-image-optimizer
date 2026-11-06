@@ -10,11 +10,13 @@ import {
 	Fragment,
 	useCallback,
 	useEffect,
+	useId,
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
+import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
+import useConfirmFocus from '../common/confirm-focus';
 import Pager from '../common/pager';
 import { formatBytes, formatPercent, reasonText } from '../media/format';
 
@@ -82,6 +84,7 @@ export default function LogsPage( { config } ) {
 	const [ error, setError ] = useState( null );
 	const [ open, setOpen ] = useState( [] );
 	const [ confirming, setConfirming ] = useState( false );
+	const focus = useConfirmFocus( confirming );
 	const [ busy, setBusy ] = useState( false );
 
 	const latest = useRef( 0 );
@@ -240,7 +243,12 @@ export default function LogsPage( { config } ) {
 					</Button>
 				</p>
 			) : null }
-			<p className="open-optimizer-logs__total" aria-live="polite">
+			<p
+				ref={ focus.fallback }
+				tabIndex={ -1 }
+				className="open-optimizer-logs__total"
+				aria-live="polite"
+			>
 				{ sprintf(
 					/* translators: %d: number of log records. */
 					_n(
@@ -274,6 +282,7 @@ export default function LogsPage( { config } ) {
 					total={ data.total }
 					confirming={ confirming }
 					busy={ busy }
+					focus={ focus }
 					onAsk={ () => setConfirming( true ) }
 					onKeep={ () => setConfirming( false ) }
 					onDelete={ deleteAll }
@@ -361,16 +370,20 @@ function LogTable( { rows, open, toggle } ) {
 											{ expanded
 												? sprintf(
 														/* translators: %d: number of files. */
-														__(
+														_n(
+															'Hide %d file',
 															'Hide %d files',
+															row.files.length,
 															'open-optimizer'
 														),
 														row.files.length
 													)
 												: sprintf(
 														/* translators: %d: number of files. */
-														__(
+														_n(
+															'Show %d file',
 															'Show %d files',
+															row.files.length,
 															'open-optimizer'
 														),
 														row.files.length
@@ -600,7 +613,11 @@ function MetadataCell( { metadata } ) {
 		<div key={ label }>
 			{ sprintf(
 				/* translators: 1: Kept, Removed or Could not keep; 2: list of metadata. */
-				__( '%1$s: %2$s', 'open-optimizer' ),
+				_x(
+					'%1$s: %2$s',
+					'metadata status and list',
+					'open-optimizer'
+				),
 				label,
 				values.join( ', ' )
 			) }
@@ -615,15 +632,30 @@ function MetadataCell( { metadata } ) {
  * @param {number}     props.total
  * @param {boolean}    props.confirming
  * @param {boolean}    props.busy
+ * @param {Object}     props.focus      Refs from useConfirmFocus().
  * @param {() => void} props.onAsk
  * @param {() => void} props.onKeep
  * @param {() => void} props.onDelete
  */
-function DeleteAll( { total, confirming, busy, onAsk, onKeep, onDelete } ) {
+function DeleteAll( {
+	total,
+	confirming,
+	busy,
+	focus,
+	onAsk,
+	onKeep,
+	onDelete,
+} ) {
+	const question = useId();
 	if ( ! confirming ) {
 		return (
 			<p>
-				<Button variant="secondary" isDestructive onClick={ onAsk }>
+				<Button
+					ref={ focus.trigger }
+					variant="secondary"
+					isDestructive
+					onClick={ onAsk }
+				>
 					{ __( 'Delete all log records…', 'open-optimizer' ) }
 				</Button>
 			</p>
@@ -634,8 +666,9 @@ function DeleteAll( { total, confirming, busy, onAsk, onKeep, onDelete } ) {
 			className="open-optimizer-logs__confirm"
 			role="group"
 			aria-label={ __( 'Confirm deleting', 'open-optimizer' ) }
+			aria-describedby={ question }
 		>
-			<p>
+			<p id={ question }>
 				{ sprintf(
 					/* translators: %d: number of log records. */
 					_n(
@@ -656,7 +689,12 @@ function DeleteAll( { total, confirming, busy, onAsk, onKeep, onDelete } ) {
 			>
 				{ __( 'Delete records', 'open-optimizer' ) }
 			</Button>
-			<Button variant="tertiary" onClick={ onKeep } disabled={ busy }>
+			<Button
+				ref={ focus.safe }
+				variant="tertiary"
+				onClick={ onKeep }
+				disabled={ busy }
+			>
 				{ __( 'Keep them', 'open-optimizer' ) }
 			</Button>
 		</div>
