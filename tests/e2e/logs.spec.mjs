@@ -7,7 +7,7 @@
  * images they import, and "Delete all" is answered by a stub.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import path from 'node:path';
 
 import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';

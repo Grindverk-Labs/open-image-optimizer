@@ -9,7 +9,7 @@
  * request but a read is stubbed.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 
 import { settingsDuringAll } from './media-helpers.mjs';
 

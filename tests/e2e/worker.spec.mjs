@@ -5,7 +5,7 @@
  *
  * OO_SAMPLE_IMAGES=/path/to/images also runs real photos.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 

@@ -2,7 +2,7 @@
  * Helpers for the Media Library end-to-end tests: uploads through both
  * WordPress pipelines, on-disk file state, and cleanup.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 

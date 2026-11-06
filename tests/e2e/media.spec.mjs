@@ -4,7 +4,7 @@
  * processing over https): optimize, verify on disk, restore, purge.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 

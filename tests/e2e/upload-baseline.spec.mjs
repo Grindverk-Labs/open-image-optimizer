@@ -8,7 +8,7 @@
  * Results go to test-results/upload-baseline/*.json. Uploaded attachments
  * are deleted afterwards unless OO_KEEP_UPLOADS=1.
  */
-import { test } from '@playwright/test';
+import { test } from './test.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 

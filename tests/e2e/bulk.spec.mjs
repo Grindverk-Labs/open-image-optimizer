@@ -7,7 +7,7 @@
  * dev site's own library is never touched.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import path from 'node:path';
 
 import {

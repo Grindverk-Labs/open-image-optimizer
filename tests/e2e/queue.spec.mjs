@@ -4,7 +4,7 @@
  * resuming after navigation, and the admin bar widget.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import path from 'node:path';
 
 import {

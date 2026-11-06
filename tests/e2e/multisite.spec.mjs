@@ -3,7 +3,7 @@
  * backups, and the network admin has no runner. Runs only against a network,
  * such as the bin/compat multisite with its site at /second/.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test.mjs';
 import path from 'node:path';
 
 import { wp } from './wp.mjs';
