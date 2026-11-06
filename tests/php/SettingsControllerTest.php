@@ -125,10 +125,13 @@ class SettingsControllerTest extends WP_UnitTestCase {
 	 */
 	public function malformed_capabilities(): array {
 		return array(
-			'number'    => array( array( 'manage' => 123 ) ),
-			'list'      => array( array( 'manage' => array( 1 ) ) ),
-			'empty'     => array( array( 'optimize' => '!!' ) ),
-			'not a map' => array( 'manage_options' ),
+			'number'            => array( array( 'manage' => 123 ) ),
+			'list'              => array( array( 'manage' => array( 1 ) ) ),
+			'empty'             => array( array( 'optimize' => '!!' ) ),
+			'not a map'         => array( 'manage_options' ),
+			'own manage'        => array( array( 'manage' => Capabilities::MANAGE ) ),
+			'own optimize'      => array( array( 'optimize' => Capabilities::OPTIMIZE ) ),
+			'own view all logs' => array( array( 'view_all_logs' => Capabilities::VIEW_ALL_LOGS ) ),
 		);
 	}
 

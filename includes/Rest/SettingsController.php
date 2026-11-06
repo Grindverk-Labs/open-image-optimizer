@@ -105,11 +105,13 @@ final class SettingsController {
 	 */
 	private function save( array $changes ) {
 		$capabilities = $changes['capabilities'] ?? array();
-		$named        = static fn( $cap ): bool => is_string( $cap ) && '' !== sanitize_key( $cap );
+		// The plugin's own capabilities map to these, so they can't be targets.
+		$own   = array( Capabilities::MANAGE, Capabilities::OPTIMIZE, Capabilities::VIEW_ALL_LOGS );
+		$named = static fn( $cap ): bool => is_string( $cap ) && '' !== sanitize_key( $cap ) && ! in_array( sanitize_key( $cap ), $own, true );
 		if ( ! is_array( $capabilities ) || count( array_filter( $capabilities, $named ) ) !== count( $capabilities ) ) {
 			return new WP_Error(
 				'rest_invalid_param',
-				__( 'Each capability must be a capability name.', 'open-optimizer' ),
+				__( 'Each capability must be the name of a WordPress capability, not one of the plugin\'s own.', 'open-optimizer' ),
 				array( 'status' => 400 )
 			);
 		}
