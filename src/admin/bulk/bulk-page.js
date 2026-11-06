@@ -38,8 +38,11 @@ export default function BulkPage( { config } ) {
 	const [ runner, setRunner ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const [ busy, setBusy ] = useState( null );
+	const [ settled, setSettled ] = useState( 0 );
 	const pending = useRef( null );
 	const activeId = useRef( null );
+	const runHeading = useRef( null );
+	const lastHeading = useRef( null );
 
 	const load = useCallback( async () => {
 		const fresh = await apiFetch( { path: `${ BASE }/bulk` } );
@@ -80,6 +83,15 @@ export default function BulkPage( { config } ) {
 		};
 	}, [ load ] );
 
+	// After an action's reload has rendered: the action may have removed the
+	// focused button (Pause becomes Resume) or the whole panel (Start,
+	// Cancel), so focus the panel that is showing now.
+	useEffect( () => {
+		if ( settled ) {
+			refocusIfLost( runHeading.current || lastHeading.current );
+		}
+	}, [ settled ] );
+
 	/**
 	 * Runs a request, shows its error, then reloads.
 	 *
@@ -96,6 +108,7 @@ export default function BulkPage( { config } ) {
 		}
 		await load().catch( () => {} );
 		setBusy( null );
+		setSettled( ( n ) => n + 1 );
 	};
 
 	if ( ! data ) {
@@ -122,6 +135,7 @@ export default function BulkPage( { config } ) {
 					busy={ busy }
 					perform={ perform }
 					queueUrl={ config.queueUrl }
+					heading={ runHeading }
 				/>
 			) : (
 				<StartForm
@@ -132,7 +146,11 @@ export default function BulkPage( { config } ) {
 				/>
 			) }
 			{ data.last && (
-				<LastRun run={ data.last } logsUrl={ config.logsUrl } />
+				<LastRun
+					run={ data.last }
+					logsUrl={ config.logsUrl }
+					heading={ lastHeading }
+				/>
 			) }
 		</div>
 	);
@@ -318,11 +336,11 @@ function Counts( { run } ) {
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  * @param {string}                                                        props.queueUrl
+ * @param {Object}                                                        props.heading  Ref for the heading, focused after actions.
  */
-function RunProgress( { run, runner, busy, perform, queueUrl } ) {
+function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 	const [ confirmCancel, setConfirmCancel ] = useState( false );
 	const focus = useConfirmFocus( confirmCancel );
-	const heading = useRef( null );
 	const question = useId();
 	const act = ( action ) =>
 		perform( action, async () => {
@@ -344,7 +362,6 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
 			if ( action === 'resume' || action === 'takeover' ) {
 				wake();
 			}
-			refocusIfLost( heading.current );
 		} );
 	const button = ( action, label, variant = 'secondary' ) => (
 		<Button
@@ -458,8 +475,9 @@ function RunProgress( { run, runner, busy, perform, queueUrl } ) {
  * @param {Object} props
  * @param {Object} props.run     Run summary.
  * @param {string} props.logsUrl The Logs page.
+ * @param {Object} props.heading Ref for the heading, focused after actions.
  */
-function LastRun( { run, logsUrl } ) {
+function LastRun( { run, logsUrl, heading } ) {
 	const when = run.finishedAt
 		? new Date( run.finishedAt ).toLocaleString( undefined, {
 				dateStyle: 'medium',
@@ -471,7 +489,7 @@ function LastRun( { run, logsUrl } ) {
 			className="open-optimizer-bulk__panel"
 			aria-labelledby="open-optimizer-bulk-last"
 		>
-			<h2 id="open-optimizer-bulk-last">
+			<h2 id="open-optimizer-bulk-last" ref={ heading } tabIndex={ -1 }>
 				{ __( 'Last bulk optimization', 'open-optimizer' ) }
 			</h2>
 			<p>
