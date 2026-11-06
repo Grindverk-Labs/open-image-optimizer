@@ -4,7 +4,7 @@
  * Plugin URI:        https://github.com/schnoggo/open-optimizer
  * Description:       Optimize JPEG, PNG, and WebP Media Library images in your browser with bundled WebAssembly codecs. No accounts, services, or server image libraries required.
  * Version:           0.1.0
- * Requires at least: 6.4
+ * Requires at least: 6.6
  * Requires PHP:      8.0
  * Author:            schnoggo
  * License:           GPL-2.0-or-later

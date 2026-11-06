@@ -16,7 +16,7 @@ it does not convert images to another format.
 - **Plugin slug and text domain:** `open-optimizer`
 - **License:** GPL-2.0-or-later
 - **Distribution:** WordPress.org
-- **WordPress:** 6.4 and later
+- **WordPress:** 6.6 and later
 - **PHP:** 8.0 and later
 - **Multisite:** Basic support with settings and queues per site
 - **Browser support:** Browser APIs must be Baseline Widely Available when a

@@ -1,7 +1,7 @@
 === Open Image Optimizer ===
 Contributors: schnoggo
 Tags: images, optimization, compression, webp, media library
-Requires at least: 6.4
+Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
 Stable tag: 0.1.0

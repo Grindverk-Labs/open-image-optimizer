@@ -91,7 +91,7 @@ run() {
 		phpstan) php vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=raw ;;
 		vitest) npx vitest run ;;
 		eslint) npx wp-scripts lint-js src tests ;;
-		build) npm run build ;;
+		build) npm run build && node tests/build/script-handles.mjs ;;
 		playwright) npx playwright test --reporter=line ;;
 	esac
 }
