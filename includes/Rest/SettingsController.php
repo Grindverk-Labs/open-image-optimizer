@@ -63,10 +63,11 @@ final class SettingsController {
 	}
 
 	/**
-	 * Returns current settings.
+	 * Returns the saved settings, before the filter: what a client edits and
+	 * sends back, so values a filter adds aren't saved with them.
 	 */
 	public function get_settings(): WP_REST_Response {
-		return new WP_REST_Response( Settings::get() );
+		return new WP_REST_Response( Settings::stored() );
 	}
 
 	/**
@@ -96,14 +97,24 @@ final class SettingsController {
 
 	/**
 	 * Saves changes unless they would take managing away from the user
-	 * saving them.
+	 * saving them. Only a change to the manage capability is checked: a user
+	 * who manages the plugin through a filter can save the rest as stored.
 	 *
 	 * @param array<string, mixed> $changes Changes.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	private function save( array $changes ) {
-		$manage = $changes['capabilities']['manage'] ?? null;
-		if ( is_string( $manage ) && ! current_user_can( sanitize_key( $manage ) ) ) {
+		$capabilities = $changes['capabilities'] ?? array();
+		$named        = static fn( $cap ): bool => is_string( $cap ) && '' !== sanitize_key( $cap );
+		if ( ! is_array( $capabilities ) || count( array_filter( $capabilities, $named ) ) !== count( $capabilities ) ) {
+			return new WP_Error(
+				'rest_invalid_param',
+				__( 'Each capability must be a capability name.', 'open-optimizer' ),
+				array( 'status' => 400 )
+			);
+		}
+		$manage = isset( $capabilities['manage'] ) ? sanitize_key( $capabilities['manage'] ) : null;
+		if ( null !== $manage && Settings::stored()['capabilities']['manage'] !== $manage && ! current_user_can( $manage ) ) {
 			return new WP_Error(
 				'open_optimizer_lockout',
 				__( 'You cannot choose a capability for managing the plugin that you do not have yourself.', 'open-optimizer' ),
