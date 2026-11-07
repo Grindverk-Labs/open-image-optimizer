@@ -173,6 +173,8 @@ class BackupStoreTest extends WP_UnitTestCase {
 	public function test_site_health_flags_exposed_backups(): void {
 		$this->fake_server( true );
 		$result = SiteHealth::run();
+		// Kept for Site Health › Info, which doesn't run the check itself.
+		$this->assertSame( 'exposed', BackupStore::last_exposure()['status'] );
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
 		$this->assertStringContainsString( 'OPEN_OPTIMIZER_BACKUP_DIR', $result['description'] );

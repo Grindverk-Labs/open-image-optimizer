@@ -54,9 +54,13 @@ Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with 
 
 No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that backups can't be downloaded, which asks your own site for a test file.
 
+= How do I report a problem? =
+
+Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, the backup location and its last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the backup folder's path is left out of the copy.
+
 = What happens when I delete the plugin? =
 
-By default everything is kept: settings, the log, queue history and the backups of your original files, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
+By default everything is kept: settings, the log, queue history and the backups of your original files, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 

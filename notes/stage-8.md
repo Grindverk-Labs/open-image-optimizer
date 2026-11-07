@@ -69,3 +69,20 @@ Steps 1 to 6 happen before any tester sees the plugin; step 7 repeats.
 - **Stage 9:** WordPress.org assets, submission, the SVN deploy script, 1.0.0.
 - **Stage 10:** server-side optimization.
 - Telemetry of any kind: reports are copied by testers, never sent by the plugin.
+
+## Outcome
+
+### Step 1: diagnostics
+
+Done as Q1, with these differences:
+
+- **Server image editors and PHP limits** are not repeated in the section: WordPress's own "Media Handling" and
+  "Server" sections, in the same copy, already list the editors, GD and Imagick, memory limit, upload and post
+  sizes.
+- **The last exposure result** is kept in a new option, `open_optimizer_backup_exposure` (status and time),
+  written whenever the check runs (Site Health status tests, the settings screen). The Info section shows it
+  rather than running a loopback request while the page renders. Uninstall removes it with the settings.
+- **The backup directory's path** is in the section but marked private, so the copy leaves it out: its random
+  folder name is what keeps backups unguessable on servers that ignore `.htaccess`.
+- **The browser report** is a user option (per site on multisite). The user agent comes from the request header
+  rather than the payload.

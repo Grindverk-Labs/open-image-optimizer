@@ -34,6 +34,9 @@ final class BackupStore {
 
 	public const USAGE_OPTION = 'open_optimizer_backup_bytes';
 
+	/** Option holding the last exposure() result, for diagnostics. */
+	public const EXPOSURE_OPTION = 'open_optimizer_backup_exposure';
+
 	private const GUARDS = array(
 		'.htaccess'  => "# Open Image Optimizer backups are not public.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder deny,allow\n\tDeny from all\n</IfModule>\n",
 		'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration>\n\t<system.webServer>\n\t\t<security>\n\t\t\t<authorization>\n\t\t\t\t<remove users=\"*\" roles=\"\" verbs=\"\" />\n\t\t\t\t<add accessType=\"Deny\" users=\"*\" />\n\t\t\t</authorization>\n\t\t</security>\n\t</system.webServer>\n</configuration>\n",
@@ -525,6 +528,37 @@ final class BackupStore {
 	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
 	 */
 	public static function exposure(): array {
+		$result = self::probe_exposure();
+		update_option(
+			self::EXPOSURE_OPTION,
+			array(
+				'status'     => $result['status'],
+				'checked_at' => time(),
+			),
+			false
+		);
+		return $result;
+	}
+
+	/**
+	 * The last exposure() result on this site.
+	 *
+	 * @return array{status: string, checked_at: int}|null
+	 */
+	public static function last_exposure(): ?array {
+		$last = get_option( self::EXPOSURE_OPTION );
+		return is_array( $last ) && isset( $last['status'], $last['checked_at'] ) ? array(
+			'status'     => (string) $last['status'],
+			'checked_at' => (int) $last['checked_at'],
+		) : null;
+	}
+
+	/**
+	 * Runs the exposure check.
+	 *
+	 * @return array{status: string, url: string|null}
+	 */
+	private static function probe_exposure(): array {
 		$dir = self::dir();
 		$url = self::url();
 		if ( null === $url ) {

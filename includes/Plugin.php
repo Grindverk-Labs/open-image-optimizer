@@ -8,6 +8,7 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\BulkPage;
+use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Admin\LogsPage;
 use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Admin\QueuePage;
@@ -22,6 +23,7 @@ use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
 use OpenOptimizer\Rest\BulkController;
+use OpenOptimizer\Rest\DiagnosticsController;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Rest\LogsController;
 use OpenOptimizer\Rest\MediaController;
@@ -48,6 +50,7 @@ final class Plugin {
 		StaleGuard::register();
 		UploadHook::register();
 		SiteHealth::register();
+		Diagnostics::register();
 
 		add_action(
 			'rest_api_init',
@@ -57,6 +60,7 @@ final class Plugin {
 				( new QueueController() )->register_routes();
 				( new BulkController() )->register_routes();
 				( new LogsController() )->register_routes();
+				( new DiagnosticsController() )->register_routes();
 			}
 		);
 		FileResponse::register();

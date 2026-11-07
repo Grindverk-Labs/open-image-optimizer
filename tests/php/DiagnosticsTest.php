@@ -1,0 +1,215 @@
+<?php
+/**
+ * Site Health info section and the browser report.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Admin\Diagnostics;
+use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Settings\Settings;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Test rows in the plugin's tables.
+
+/**
+ * @covers \OpenOptimizer\Admin\Diagnostics
+ * @covers \OpenOptimizer\Rest\DiagnosticsController
+ */
+class DiagnosticsTest extends WP_UnitTestCase {
+
+	public function set_up(): void {
+		parent::set_up();
+		Installer::install();
+	}
+
+	private function report( array $body, string $agent = 'TestBrowser/1.0' ): \WP_REST_Response {
+		$request = new WP_REST_Request( 'POST', '/open-optimizer/v1/diagnostics/browser' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_header( 'User-Agent', $agent );
+		$request->set_body( wp_json_encode( $body ) );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	public function test_the_section_is_added_to_site_health_info(): void {
+		$info = apply_filters( 'debug_information', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
+
+		$this->assertArrayHasKey( Diagnostics::SECTION, $info );
+		$fields = $info[ Diagnostics::SECTION ]['fields'];
+		foreach ( array( 'version', 'setup_complete', 'automatic', 'quality', 'metadata', 'capabilities', 'backup_location', 'backup_usage', 'backup_exposure', 'queue', 'bulk', 'log_recent', 'browser' ) as $key ) {
+			$this->assertArrayHasKey( $key, $fields, $key );
+		}
+		$this->assertStringStartsWith( OPEN_OPTIMIZER_VERSION . ' (schema ' . Installer::SCHEMA_VERSION . ')', $fields['version']['value'] );
+		$this->assertStringContainsString( 'default keep-list', $fields['metadata']['value'] );
+		$this->assertSame( 'manage: manage_options, optimize: upload_files, view_all_logs: manage_options', $fields['capabilities']['value'] );
+		$this->assertSame( 'uploads (default)', $fields['backup_location']['value'] );
+		$this->assertSame( 'not checked yet', $fields['backup_exposure']['value'] );
+		$this->assertSame( 'none', $fields['queue']['debug'] );
+	}
+
+	public function test_the_backup_path_is_not_copied(): void {
+		$fields = Diagnostics::fields();
+
+		// Its random name keeps the folder's address unguessable.
+		$this->assertTrue( $fields['backup_dir']['private'] );
+		foreach ( $fields as $key => $field ) {
+			if ( 'backup_dir' !== $key ) {
+				$this->assertStringNotContainsString( BackupStore::suffix(), (string) $field['value'], $key );
+			}
+		}
+	}
+
+	public function test_settings_are_shown_with_their_filter(): void {
+		add_filter(
+			'open_optimizer_settings',
+			static function ( array $settings ): array {
+				$settings['metadata']['embedded'][] = 'xmp:photoshop:Headline';
+				return $settings;
+			}
+		);
+		Settings::update( array( 'uninstall' => array( 'logs' => true ) ) );
+
+		$fields = Diagnostics::fields();
+
+		$this->assertStringContainsString( 'custom keep-list', $fields['metadata']['value'] );
+		$this->assertSame( 'logs', $fields['uninstall']['value'] );
+	}
+
+	public function test_queue_and_recent_outcomes_are_counted(): void {
+		global $wpdb;
+		$owner = self::factory()->user->create();
+		$now   = gmdate( 'Y-m-d H:i:s' );
+		$wpdb->insert(
+			JobRepository::table( 'oo_jobs' ),
+			array(
+				'type'       => 'manual',
+				'priority'   => 2,
+				'status'     => 'queued',
+				'owner_id'   => $owner,
+				'options'    => '{}',
+				'created_at' => $now,
+				'updated_at' => $now,
+			)
+		);
+		foreach ( array( array( 'optimized', '' ), array( 'skipped', 'not-smaller' ), array( 'skipped', 'not-smaller' ) ) as $i => $row ) {
+			$wpdb->insert(
+				JobRepository::table( 'oo_log' ),
+				array(
+					'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+					'attachment_id' => $i + 1,
+					'user_id'       => $owner,
+					'outcome'       => $row[0],
+					'reason'        => $row[1],
+					'settings'      => '{}',
+					'files'         => '[]',
+				)
+			);
+		}
+		// Older than the window.
+		$wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s', time() - 40 * DAY_IN_SECONDS ),
+				'attachment_id' => 9,
+				'user_id'       => $owner,
+				'outcome'       => 'failed',
+				'settings'      => '{}',
+				'files'         => '[]',
+			)
+		);
+
+		$fields = Diagnostics::fields();
+
+		$this->assertStringContainsString( 'queued: 1', $fields['queue']['value'] );
+		$this->assertSame( 'optimized: 1, skipped (not-smaller): 2', $fields['log_recent']['value'] );
+	}
+
+	public function test_the_last_privacy_check_is_shown(): void {
+		update_option(
+			BackupStore::EXPOSURE_OPTION,
+			array(
+				'status'     => 'exposed',
+				'checked_at' => gmmktime( 9, 30, 0, 11, 6, 2026 ),
+			)
+		);
+
+		$this->assertSame( 'exposed, 2026-11-06 09:30 UTC', Diagnostics::fields()['backup_exposure']['value'] );
+	}
+
+	public function test_the_runner_reports_the_browser_per_user(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $author );
+
+		$response = $this->report(
+			array(
+				'supported' => false,
+				'missing'   => array( 'WebAssembly' ),
+				'cores'     => 4,
+			),
+			'Mozilla/5.0 Firefox/140.0'
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Mozilla/5.0 Firefox/140.0', $response->get_data()['user_agent'] );
+		$this->assertStringStartsWith( 'Mozilla/5.0 Firefox/140.0; not supported, missing WebAssembly; 4 cores; ', Diagnostics::browser( $author ) );
+		$this->assertStringStartsWith( 'Mozilla/5.0 Firefox/140.0', Diagnostics::fields()['browser']['value'] );
+
+		// Another user's section shows their own browser.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertStringStartsWith( 'no report yet', Diagnostics::fields()['browser']['value'] );
+	}
+
+	public function test_only_users_who_optimize_can_report(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->report( array( 'supported' => true ) )->get_status() );
+	}
+
+	public function test_a_malformed_report_is_refused(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertSame( 400, $this->report( array( 'cores' => 4 ) )->get_status() );
+		$this->assertSame(
+			400,
+			$this->report(
+				array(
+					'supported' => true,
+					'cores'     => -1,
+				)
+			)->get_status()
+		);
+	}
+
+	public function test_uninstall_removes_reports_with_the_settings(): void {
+		$user = self::factory()->user->create( array( 'role' => 'author' ) );
+		Diagnostics::save_browser(
+			$user,
+			array(
+				'supported'  => true,
+				'missing'    => array(),
+				'cores'      => 8,
+				'user_agent' => 'TestBrowser/1.0',
+			)
+		);
+		update_option(
+			BackupStore::EXPOSURE_OPTION,
+			array(
+				'status'     => 'protected',
+				'checked_at' => time(),
+			)
+		);
+
+		Uninstaller::site();
+		$this->assertIsArray( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
+		$this->assertNotNull( BackupStore::last_exposure() );
+
+		Settings::update( array( 'uninstall' => array( 'settings' => true ) ) );
+		Uninstaller::site();
+		$this->assertFalse( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
+		$this->assertNull( BackupStore::last_exposure() );
+	}
+}

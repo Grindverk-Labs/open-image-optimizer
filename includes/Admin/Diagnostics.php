@@ -1,0 +1,274 @@
+<?php
+/**
+ * Site Health info section and the browser report.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Admin;
+
+use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Settings\Settings;
+
+defined( 'ABSPATH' ) || exit;
+
+// phpcs:disable WordPress.DB.DirectDatabaseQuery -- Counting rows in the plugin's own tables.
+
+/**
+ * Adds an "Image Optimizer" section to Tools › Site Health › Info, so
+ * "Copy site info to clipboard" gives a report everything needed to
+ * reproduce a problem. Nothing is sent anywhere: the user copies it.
+ *
+ * The browser part comes from the runner, which reports its capability
+ * check once per session (POST open-optimizer/v1/diagnostics/browser); the
+ * last report is kept per user and site.
+ */
+final class Diagnostics {
+
+	/** Section key in debug_information. */
+	public const SECTION = 'open-optimizer';
+
+	/** User option (per site) holding the last browser report. */
+	public const BROWSER_OPTION = 'open_optimizer_browser';
+
+	/** Days of log outcomes the section counts. */
+	private const LOG_DAYS = 30;
+
+	/**
+	 * Hooks the section.
+	 */
+	public static function register(): void {
+		add_filter( 'debug_information', array( self::class, 'add_section' ) );
+	}
+
+	/**
+	 * Filter callback for debug_information.
+	 *
+	 * @param array<string, mixed> $info Sections.
+	 * @return array<string, mixed>
+	 */
+	public static function add_section( array $info ): array {
+		$info[ self::SECTION ] = array(
+			'label'  => __( 'Image Optimizer', 'open-optimizer' ),
+			'fields' => self::fields(),
+		);
+		return $info;
+	}
+
+	/**
+	 * The section's fields: settings, backups, queue, bulk run, recent
+	 * outcomes and the current user's browser. The server's image editors
+	 * and PHP limits are in WordPress's own sections.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	public static function fields(): array {
+		$s      = Settings::get();
+		$yes_no = static fn( bool $value ): array => array(
+			'value' => $value ? __( 'Yes', 'open-optimizer' ) : __( 'No', 'open-optimizer' ),
+			'debug' => $value ? 'yes' : 'no',
+		);
+
+		$embedded = $s['metadata']['embedded'];
+		$default  = Settings::defaults()['metadata']['embedded'];
+		$fields   = array(
+			'version'         => array(
+				'label' => __( 'Version', 'open-optimizer' ),
+				'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . (int) get_option( Installer::SCHEMA_OPTION, 0 ) . ')',
+			),
+			'setup_complete'  => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
+			'automatic'       => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
+			'backups'         => array( 'label' => __( 'Keep backups', 'open-optimizer' ) ) + $yes_no( (bool) $s['backups'] ),
+			'quality'         => array(
+				'label' => __( 'Quality', 'open-optimizer' ),
+				'value' => sprintf( 'JPEG %d, WebP %d, PNG lossy %d', $s['quality']['jpeg'], $s['quality']['webp'], $s['quality']['png_lossy'] ),
+			),
+			'metadata'        => array(
+				'label' => __( 'Metadata', 'open-optimizer' ),
+				'value' => sprintf(
+					'%s, ICC %s, %s, attachment meta: %s',
+					$s['metadata']['mode'],
+					$s['metadata']['keep_icc'] ? 'kept' : 'stripped',
+					$embedded === $default ? 'default keep-list' : sprintf( 'custom keep-list (%d keys)', count( $embedded ) ),
+					implode( ', ', $s['metadata']['attachment_meta'] )
+				),
+			),
+			'limits'          => array(
+				'label' => __( 'Limits', 'open-optimizer' ),
+				'value' => sprintf( '%s, %d MP', size_format( $s['limits']['max_bytes'] ), $s['limits']['max_megapixels'] ),
+			),
+			'log_retention'   => array(
+				'label' => __( 'Log retention', 'open-optimizer' ),
+				'value' => sprintf( '%d records, %d days', $s['log_retention']['max_records'], $s['log_retention']['max_days'] ),
+			),
+			'capabilities'    => array(
+				'label' => __( 'Capabilities', 'open-optimizer' ),
+				'value' => self::pairs( $s['capabilities'] ),
+			),
+			'uninstall'       => array(
+				'label' => __( 'Removed on uninstall', 'open-optimizer' ),
+				'value' => implode( ', ', array_keys( array_filter( $s['uninstall'] ) ) ),
+			),
+			'backup_location' => array(
+				'label' => __( 'Backup location', 'open-optimizer' ),
+				'value' => self::backup_source(),
+			),
+			// The path holds the folder's random name: not for copying.
+			'backup_dir'      => array(
+				'label'   => __( 'Backup directory', 'open-optimizer' ),
+				'value'   => BackupStore::dir(),
+				'private' => true,
+			),
+			'backup_usage'    => array(
+				'label' => __( 'Backups use', 'open-optimizer' ),
+				'value' => size_format( BackupStore::usage() ),
+				'debug' => BackupStore::usage(),
+			),
+			'backup_exposure' => array(
+				'label' => __( 'Last backup privacy check', 'open-optimizer' ),
+				'value' => self::exposure(),
+			),
+		);
+		return $fields + self::queue_fields() + array(
+			'browser' => array(
+				'label' => __( 'Your browser', 'open-optimizer' ),
+				'value' => self::browser( get_current_user_id() ),
+			),
+		);
+	}
+
+	/**
+	 * Queue, bulk run and log fields. A null `debug` copies the value.
+	 *
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function queue_fields(): array {
+		global $wpdb;
+		$jobs = JobRepository::table( 'oo_jobs' );
+		$log  = JobRepository::table( 'oo_log' );
+
+		$by_status = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$jobs} WHERE status IN ('held','queued','running','paused') GROUP BY status", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$oldest    = $wpdb->get_var( "SELECT MIN(created_at) FROM {$jobs} WHERE status = 'queued'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$outcomes  = $wpdb->get_results( $wpdb->prepare( "SELECT outcome, reason, COUNT(*) AS n FROM {$log} WHERE created_at >= %s GROUP BY outcome, reason ORDER BY outcome, n DESC", gmdate( 'Y-m-d H:i:s', time() - self::LOG_DAYS * DAY_IN_SECONDS ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+
+		$counts = array();
+		foreach ( (array) $by_status as $row ) {
+			$counts[ $row['status'] ] = (int) $row['n'];
+		}
+		$recent = array();
+		foreach ( (array) $outcomes as $row ) {
+			$recent[ $row['outcome'] . ( '' === $row['reason'] ? '' : ' (' . $row['reason'] . ')' ) ] = (int) $row['n'];
+		}
+		$run = BulkRepository::active_run();
+
+		return array(
+			'queue'      => array(
+				'label' => __( 'Unfinished jobs', 'open-optimizer' ),
+				'value' => $counts ? self::pairs( $counts ) : __( 'None', 'open-optimizer' ),
+				'debug' => $counts ? null : 'none',
+			),
+			'queue_age'  => array(
+				'label' => __( 'Oldest queued job', 'open-optimizer' ),
+				'value' => $oldest ? human_time_diff( (int) strtotime( $oldest . ' UTC' ) ) : __( 'None', 'open-optimizer' ),
+				'debug' => $oldest ? ( time() - (int) strtotime( $oldest . ' UTC' ) ) . ' s' : 'none',
+			),
+			'bulk'       => array(
+				'label' => __( 'Bulk run', 'open-optimizer' ),
+				'value' => $run ? sprintf( '%s, %d images, %d files done, %d skipped, %d failed', $run['status'], $run['total'], $run['files_done'], $run['files_skipped'], $run['files_failed'] ) : __( 'None', 'open-optimizer' ),
+				'debug' => $run ? null : 'none',
+			),
+			'log_recent' => array(
+				/* translators: %d: number of days. */
+				'label' => sprintf( __( 'Log outcomes, last %d days', 'open-optimizer' ), self::LOG_DAYS ),
+				'value' => $recent ? self::pairs( $recent ) : __( 'None', 'open-optimizer' ),
+				'debug' => $recent ? null : 'none',
+			),
+		);
+	}
+
+	/**
+	 * Where the backup directory comes from.
+	 */
+	private static function backup_source(): string {
+		if ( has_filter( 'open_optimizer_backup_dir' ) ) {
+			return 'open_optimizer_backup_dir filter';
+		}
+		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
+			return 'OPEN_OPTIMIZER_BACKUP_DIR constant';
+		}
+		return 'uploads (default)';
+	}
+
+	/**
+	 * The last backup privacy check, which Site Health's status tests and
+	 * the settings screen run; this section doesn't run one.
+	 */
+	private static function exposure(): string {
+		$last = BackupStore::last_exposure();
+		if ( ! $last ) {
+			return 'not checked yet';
+		}
+		return sprintf( '%s, %s UTC', $last['status'], gmdate( 'Y-m-d H:i', $last['checked_at'] ) );
+	}
+
+	/**
+	 * Saves a user's browser report for this site.
+	 *
+	 * @param int                  $user_id User ID.
+	 * @param array<string, mixed> $report  supported, missing, cores, user_agent.
+	 * @return array<string, mixed> What was saved, with reported_at.
+	 */
+	public static function save_browser( int $user_id, array $report ): array {
+		$saved = array(
+			'supported'   => (bool) $report['supported'],
+			'missing'     => array_values( array_map( 'sanitize_text_field', (array) $report['missing'] ) ),
+			'cores'       => max( 0, min( 1024, (int) $report['cores'] ) ),
+			'user_agent'  => substr( sanitize_text_field( (string) $report['user_agent'] ), 0, 300 ),
+			'reported_at' => time(),
+		);
+		update_user_option( $user_id, self::BROWSER_OPTION, $saved );
+		return $saved;
+	}
+
+	/**
+	 * A user's last browser report on this site, as one line.
+	 *
+	 * @param int $user_id User ID.
+	 */
+	public static function browser( int $user_id ): string {
+		$report = get_user_option( self::BROWSER_OPTION, $user_id );
+		if ( ! is_array( $report ) ) {
+			return 'no report yet (open any admin page)';
+		}
+		return sprintf(
+			'%s; %s; %d cores; %s UTC',
+			$report['user_agent'],
+			$report['supported'] ? 'supported' : 'not supported, missing ' . implode( ', ', $report['missing'] ),
+			$report['cores'],
+			gmdate( 'Y-m-d H:i', (int) $report['reported_at'] )
+		);
+	}
+
+	/**
+	 * Removes every user's browser report for this site.
+	 */
+	public static function delete_browser_reports(): void {
+		global $wpdb;
+		delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . self::BROWSER_OPTION, '', true );
+	}
+
+	/**
+	 * "key: value" pairs on one line.
+	 *
+	 * @param array<string, mixed> $pairs Pairs.
+	 */
+	private static function pairs( array $pairs ): string {
+		return implode(
+			', ',
+			array_map( static fn( $key, $value ): string => "$key: $value", array_keys( $pairs ), $pairs )
+		);
+	}
+}

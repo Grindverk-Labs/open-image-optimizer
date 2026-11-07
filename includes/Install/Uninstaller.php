@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Install;
 
+use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Backup\BackupStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\State;
@@ -72,6 +73,8 @@ final class Uninstaller {
 		if ( ! empty( $remove['settings'] ) ) {
 			delete_option( Settings::OPTION );
 			delete_option( Installer::REDIRECT_OPTION );
+			delete_option( BackupStore::EXPOSURE_OPTION );
+			Diagnostics::delete_browser_reports();
 		}
 		if ( ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
 			delete_option( Installer::SCHEMA_OPTION );

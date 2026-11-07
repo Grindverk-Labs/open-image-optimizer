@@ -74,3 +74,15 @@ add_filter( 'open_optimizer_settings', function ( array $settings ): array {
 
 `open_optimizer_capability_map` overrides the mapping after the settings. Saving refuses a change of
 the manage capability to one the saving user doesn't have.
+
+## Diagnostics
+
+Tools › Site Health › Info has an "Image Optimizer" section (`debug_information`, key `open-optimizer`): settings
+after the filter, where the backup directory comes from (default, constant or filter), backup usage, the last
+backup privacy check (stored in `open_optimizer_backup_exposure` whenever the check runs), unfinished jobs, the
+bulk run, log outcomes of the last 30 days, and the current user's browser. The backup path is marked private, so
+"Copy site info to clipboard" leaves it out.
+
+The runner sends its capability check once per browser session to `POST open-optimizer/v1/diagnostics/browser`
+(`supported`, `missing`, `cores`; the user agent comes from the request). The last report per user and site is
+kept in the user option `open_optimizer_browser`, and removed on uninstall with the settings.
