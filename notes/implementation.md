@@ -127,6 +127,10 @@ Actions: `open_optimizer_job_created|paused|resumed|cancelled|completed`, `open_
    when present, behind a setting and limited to what the host provides. Beta feedback decides whether it is
    needed and for which hosts.
 
+11. **After 1.0, from beta feedback.** Log export (CSV of the current filter). Settings as wp-config constants
+   overriding the saved values. Excluding chosen image sizes from optimization, if users ask
+   (`notes/testing-feedback/testing_01-tracker.md`).
+
 ## Verification
 - `source ../../../../.envrc` (Local's PHP and wp-cli) → `composer test` (PHPUnit), `composer lint`, `composer phpstan`.
 - `npm run build`, `npm run test` (Vitest: byte-level metadata round-trips, orientation, size-never-grows rule).
