@@ -144,7 +144,7 @@ test.describe( 'setup screen', () => {
 		);
 
 		await page
-			.getByRole( 'combobox', { name: 'Optimize images they can edit' } )
+			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect(

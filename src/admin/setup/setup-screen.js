@@ -53,23 +53,32 @@ const uninstallChoices = () => [
 /**
  * The plugin capabilities that can be mapped, in the order shown.
  *
- * @return {Array<{name: string, label: string}>} Capabilities.
+ * @return {Array<{name: string, label: string, help: string}>} Capabilities.
  */
 const accessRoles = () => [
 	{
 		name: 'manage',
-		label: __(
-			'Manage settings, original copies and all jobs',
+		label: __( 'Manage the plugin', 'open-optimizer' ),
+		help: __(
+			"Change these settings, run Bulk Optimize, delete original copies, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out.",
 			'open-optimizer'
 		),
 	},
 	{
 		name: 'optimize',
-		label: __( 'Optimize images they can edit', 'open-optimizer' ),
+		label: __( 'Optimize images', 'open-optimizer' ),
+		help: __(
+			"Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators).",
+			'open-optimizer'
+		),
 	},
 	{
 		name: 'view_all_logs',
-		label: __( "View everyone's log records", 'open-optimizer' ),
+		label: __( "See everyone's log records", 'open-optimizer' ),
+		help: __(
+			'Without it, users see only the records of their own jobs. Default manage_options (administrators).',
+			'open-optimizer'
+		),
 	},
 ];
 
@@ -430,7 +439,7 @@ export default function SetupScreen( {
 						<Flex direction="column" gap={ 4 }>
 							<p className="description">
 								{ __(
-									'Who can use each part of the plugin, by the WordPress capability they need. Optimizing an image also needs permission to edit it.',
+									'Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin.',
 									'open-optimizer'
 								) }
 							</p>
@@ -440,6 +449,7 @@ export default function SetupScreen( {
 									__nextHasNoMarginBottom
 									__next40pxDefaultSize
 									label={ role.label }
+									help={ role.help }
 									value={ settings.capabilities[ role.name ] }
 									options={ withCurrent(
 										capabilities,
