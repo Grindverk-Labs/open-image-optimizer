@@ -37,7 +37,7 @@ final class BulkPage {
 	 */
 	public static function add_page(): void {
 		$hook = add_media_page(
-			__( 'Bulk Optimize', 'open-optimizer' ),
+			__( 'Open Image Optimizer: Bulk Optimize', 'open-optimizer' ),
 			__( 'Bulk Optimize', 'open-optimizer' ),
 			Capabilities::MANAGE,
 			self::PAGE,
