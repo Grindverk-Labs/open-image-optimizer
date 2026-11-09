@@ -302,19 +302,42 @@ final class QueueController {
 	 * POST /queue/cancel: the user's own unfinished jobs and their bulk run.
 	 * Unowned jobs and other users' jobs are left alone; finished files stay
 	 * optimized.
+	 *
+	 * @return WP_REST_Response|WP_Error Error when something was busy and was
+	 *                                   left; the rest is cancelled, and
+	 *                                   asking again finishes the job.
 	 */
-	public function cancel_mine(): WP_REST_Response {
+	public function cancel_mine() {
 		$user_id = get_current_user_id();
 		$changed = 0;
+		$busy    = false;
 		$run     = BulkRepository::active_run();
 		if ( $run && $run['owner_id'] === $user_id ) {
-			$changed += null === BulkService::cancel( $run['id'] ) ? 1 : 0;
+			$error    = BulkService::cancel( $run['id'] );
+			$changed += null === $error ? 1 : 0;
+			// Jobs of the run it missed are retried below.
+			$busy = self::is_locked( $error );
 		}
-		// Jobs of the run were cancelled with it; the rest one by one.
+		// The run's jobs were cancelled with it; the rest one by one.
 		foreach ( JobRepository::runnable_job_ids( $user_id, false, JobRepository::JOB_ACTIVE ) as $job_id ) {
-			$changed += null === JobService::cancel( $job_id ) ? 1 : 0;
+			$error    = JobService::cancel( $job_id );
+			$changed += null === $error ? 1 : 0;
+			$busy     = $busy || self::is_locked( $error );
+		}
+		if ( $busy ) {
+			return new WP_Error( 'open_optimizer_cancel_incomplete', __( 'Some of your jobs were busy and were not cancelled. Try again.', 'open-optimizer' ), array( 'status' => 503 ) );
 		}
 		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) + array( 'mine' => self::mine( $user_id ) ) );
+	}
+
+	/**
+	 * Whether a change was left undone because another request held a lock
+	 * (other errors mean it no longer applied, e.g. the job had finished).
+	 *
+	 * @param WP_Error|null $error A change's result.
+	 */
+	private static function is_locked( ?WP_Error $error ): bool {
+		return null !== $error && 'open_optimizer_locked' === $error->get_error_code();
 	}
 
 	/**

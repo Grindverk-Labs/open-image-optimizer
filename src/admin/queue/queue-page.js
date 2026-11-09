@@ -172,12 +172,14 @@ export default function QueuePage( { config } ) {
 		setError( null );
 		try {
 			await restApi.queueAction( 'cancel' );
-			setConfirming( null );
 			speak( __( 'Your jobs were cancelled.', 'open-optimizer' ) );
-			await load();
 		} catch ( e ) {
+			// Some were busy: the rest are cancelled, and the button
+			// stays for another try.
 			setError( e.message );
 		}
+		setConfirming( null );
+		await load().catch( () => {} );
 		setBusy( null );
 		refocusIfLost( activeHeading.current );
 	};

@@ -333,6 +333,19 @@ test( 'cancel all my jobs asks first, naming how many', async ( { page } ) => {
 			),
 		( route ) => {
 			sent++;
+			// The first answer: some jobs were busy.
+			if ( sent === 1 ) {
+				return route.fulfill( {
+					status: 503,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'open_optimizer_cancel_incomplete',
+						message:
+							'Some of your jobs were busy and were not cancelled. Try again.',
+						data: { status: 503 },
+					} ),
+				} );
+			}
 			return route.fulfill( {
 				status: 200,
 				contentType: 'application/json',
@@ -367,14 +380,24 @@ test( 'cancel all my jobs asks first, naming how many', async ( { page } ) => {
 		await expect( ask ).toBeFocused();
 		expect( sent ).toBe( 0 );
 
+		const confirm = page.getByRole( 'button', {
+			name: 'Cancel all my jobs',
+			exact: true,
+		} );
 		await ask.click();
-		await page
-			.getByRole( 'button', { name: 'Cancel all my jobs', exact: true } )
-			.click();
+		await confirm.click();
+		await expect( page.locator( '.open-optimizer-queue' ) ).toContainText(
+			'Some of your jobs were busy and were not cancelled.'
+		);
+		await expect( ask ).toBeVisible();
+		expect( sent ).toBe( 1 );
+
+		await ask.click();
+		await confirm.click();
 		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
 			'Your jobs were cancelled.'
 		);
-		expect( sent ).toBe( 1 );
+		expect( sent ).toBe( 2 );
 	} finally {
 		wp( 'eval', `OpenOptimizer\\Queue\\JobService::cancel( ${ job } );` );
 	}
