@@ -56,8 +56,10 @@ Approved 2026-11-06, with Q2, Q3 and Q5 as answered below.
 7. Rounds: per round, the triage table in Outcome, then one branch per group of related requests
    (`fix/s8-<topic>`, off `feat/stage-8`), one commit per request, a pull request into `feat/stage-8` with a
    Copilot review; trivial fixes go straight onto `feat/stage-8`. The round ends with `feat/stage-8` merged into
-   `main`, the next 0.9.x, and its tag (after confirmation). One checkout, no worktrees: the dev site's symlink
-   and shared test data allow one tested branch at a time.
+   `main`, the next 0.9.x with `languages/open-optimizer.pot` regenerated (`bin/pot`) and committed in the version
+   bump (group PRs leave it alone; `bin/package` regenerates it for every zip anyway), and its tag (after
+   confirmation). One checkout, no worktrees: the dev site's symlink and shared test data allow one tested branch
+   at a time.
 8. Outcome: the matrix coverage, what was deferred and why.
 
 Steps 1 to 6 happen before any tester sees the plugin; step 7 repeats.

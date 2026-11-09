@@ -35,7 +35,7 @@ final class Setup {
 	 */
 	public static function add_page(): void {
 		$hook = add_options_page(
-			__( 'Open Image Optimizer Setup', 'open-optimizer' ),
+			__( 'Open Image Optimizer Settings', 'open-optimizer' ),
 			__( 'Image Optimizer', 'open-optimizer' ),
 			Capabilities::MANAGE,
 			self::PAGE,

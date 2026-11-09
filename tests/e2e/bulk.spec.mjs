@@ -68,6 +68,9 @@ const lastRun = () =>
 async function startRun( page, ids, { regenerate = false } = {} ) {
 	await page.goto( `${ BULK_PAGE }&ids=${ ids.join( ',' ) }` );
 	await expect(
+		page.getByRole( 'heading', { name: 'Bulk image operations' } )
+	).toBeVisible();
+	await expect(
 		page.getByLabel( new RegExp( `^The ${ ids.length } images? selected` ) )
 	).toBeChecked();
 	if ( regenerate ) {

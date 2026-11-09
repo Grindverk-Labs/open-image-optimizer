@@ -145,6 +145,24 @@ for ( const [ name, [ url, root ] ] of Object.entries( SCREENS ) ) {
 	} );
 }
 
+test( 'each page names the plugin in its heading and tab title', async ( {
+	page,
+} ) => {
+	const headings = {
+		Settings: 'Open Image Optimizer Settings',
+		'Optimization Log': 'Open Image Optimizer: Log',
+		'Optimization Queue': 'Open Image Optimizer: Queue',
+		'Bulk Optimize': 'Open Image Optimizer: Bulk Optimize',
+	};
+	for ( const [ name, heading ] of Object.entries( headings ) ) {
+		await page.goto( SCREENS[ name ][ 0 ] );
+		await expect(
+			page.getByRole( 'heading', { level: 1, name: heading } )
+		).toBeVisible();
+		await expect( page ).toHaveTitle( new RegExp( `^${ heading } ` ) );
+	}
+} );
+
 test( 'the widget toggle and panel are large enough', async ( { page } ) => {
 	await page.goto( '/wp-admin/index.php' );
 	const node = page.locator( '#wp-admin-bar-open-optimizer-queue' );

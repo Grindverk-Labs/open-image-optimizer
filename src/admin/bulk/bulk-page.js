@@ -226,7 +226,7 @@ function StartForm( { supported, selected, busy, perform } ) {
 			aria-labelledby="open-optimizer-bulk-start"
 		>
 			<h2 id="open-optimizer-bulk-start">
-				{ __( 'Optimize many images', 'open-optimizer' ) }
+				{ __( 'Bulk image operations', 'open-optimizer' ) }
 			</h2>
 			<RadioControl
 				label={ __( 'Images', 'open-optimizer' ) }

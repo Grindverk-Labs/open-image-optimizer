@@ -32,7 +32,7 @@ final class LogsPage {
 	 */
 	public static function add_page(): void {
 		$hook = add_media_page(
-			__( 'Optimization Log', 'open-optimizer' ),
+			__( 'Open Image Optimizer: Log', 'open-optimizer' ),
 			__( 'Optimization Log', 'open-optimizer' ),
 			Capabilities::OPTIMIZE,
 			self::PAGE,
