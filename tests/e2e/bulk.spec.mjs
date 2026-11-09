@@ -312,7 +312,7 @@ test( 'without original copies, the page says what a run can’t do', async ( {
 	try {
 		await page.reload();
 		await expect( notice ).toContainText(
-			'the originals of what this run optimizes can’t be restored'
+			'Images it optimizes for the first time can’t be restored'
 		);
 	} finally {
 		keep( true );

@@ -249,7 +249,7 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 					'open-optimizer'
 				) }
 				help={ __(
-					'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or changing sizes in Settings › Media), then optimizes them too. This writes new files and uses server time.',
+					'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time.',
 					'open-optimizer'
 				) }
 				checked={ regenerate }
@@ -271,7 +271,7 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 				// A standing remark, not news: shown, not announced.
 				<Notice status="info" isDismissible={ false } spokenMessage="">
 					{ __(
-						'Original copies are off (Settings › Image Optimizer). Images that are already optimized are skipped, since they can only be optimized once, and the originals of what this run optimizes can’t be restored.',
+						'Original copies are off (Settings › Image Optimizer), so this run keeps no new ones. Images it optimizes for the first time can’t be restored, and optimized images without an original copy are skipped, since they can only be optimized once.',
 						'open-optimizer'
 					) }
 				</Notice>
