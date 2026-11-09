@@ -108,3 +108,14 @@ Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-
 - **Reasons renamed with the rest**: `no-original`, `original-missing`, `original-failed`. Error codes
   `open_optimizer_original_missing`, `open_optimizer_no_originals`.
 
+### Feedback batch 1, G3 (`fix/s8-queue-page`)
+
+- **3.4 "Cancel all my jobs"** is `POST /queue/cancel`: the user's active bulk run, then each of their own jobs
+  (held, queued, running, paused). Unowned jobs ("Any administrator") are left alone, unlike the queue-wide pause,
+  which covers them for managers. `GET /queue` returns `mine` (`jobs` outside bulk runs, `run`) for the count.
+- **Strings not in the draft**: singular forms of D6 ("Cancel your %d unfinished job? ..."), and for a user whose
+  only work is the bulk run, "Cancel your bulk optimization? Files already optimized stay optimized." (D6 would
+  have read "your 0 unfinished jobs and your bulk optimization").
+- **E2E stubs the cancel request**: it would reach every job of the dev site's administrator. The server side is
+  covered by PHPUnit.
+

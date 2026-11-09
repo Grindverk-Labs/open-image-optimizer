@@ -92,6 +92,15 @@ final class QueueController {
 		}
 		register_rest_route(
 			$ns,
+			'/queue/cancel',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'cancel_mine' ),
+				'permission_callback' => array( $this, 'can_run' ),
+			)
+		);
+		register_rest_route(
+			$ns,
 			'/queue/claim',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -219,6 +228,7 @@ final class QueueController {
 			'pages'     => max( 1, (int) ceil( $total / $per_page ) ),
 			'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
 			'runs'      => self::runs( $owner, (bool) $request['finished'] ),
+			'mine'      => self::mine( get_current_user_id() ),
 		);
 		if ( $request['finished'] ) {
 			$data['finished'] = array_map(
@@ -256,21 +266,95 @@ final class QueueController {
 	 * their bulk run.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error Error when something was busy and was
+	 *                                   left; the rest changed, and asking
+	 *                                   again finishes the job.
 	 */
-	public function queue_action( WP_REST_Request $request ): WP_REST_Response {
+	public function queue_action( WP_REST_Request $request ) {
 		$pause   = '/pause' === substr( $request->get_route(), -6 );
 		$user_id = get_current_user_id();
 		$manager = current_user_can( Capabilities::MANAGE );
 		$changed = 0;
+		$busy    = false;
 		$run     = BulkRepository::active_run();
-		if ( $run && $run['owner_id'] === $user_id && ( $pause ? 'running' : 'paused' ) === $run['status'] ) {
-			$changed += null === ( $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] ) ) ? 1 : 0;
+		// Pausing a paused run again pauses the jobs an earlier attempt missed.
+		if ( $run && $run['owner_id'] === $user_id && ( $pause || 'paused' === $run['status'] ) ) {
+			$error    = $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] );
+			$changed += null === $error && ( $pause ? 'running' : 'paused' ) === $run['status'] ? 1 : 0;
+			// Jobs of the run it missed are retried below.
+			$busy = self::is_locked( $error );
 		}
 		$statuses = $pause ? JobRepository::JOB_CLAIMABLE : array( 'paused' );
 		foreach ( JobRepository::runnable_job_ids( $user_id, $manager, $statuses ) as $job_id ) {
-			$changed += null === ( $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id ) ) ? 1 : 0;
+			$error    = $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id );
+			$changed += null === $error ? 1 : 0;
+			$busy     = $busy || self::is_locked( $error );
+		}
+		if ( $busy ) {
+			return new WP_Error(
+				'open_optimizer_queue_incomplete',
+				$pause ? __( 'Some jobs were busy and were not paused. Try again.', 'open-optimizer' ) : __( 'Some jobs were busy and were not resumed. Try again.', 'open-optimizer' ),
+				array( 'status' => 503 )
+			);
 		}
 		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) );
+	}
+
+	/**
+	 * The user's own unfinished work, which "Cancel all my jobs" cancels:
+	 * jobs outside bulk runs, and whether they have the active bulk run.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{jobs: int, run: bool}
+	 */
+	private static function mine( int $user_id ): array {
+		$run = BulkRepository::active_run();
+		return array(
+			'jobs' => JobRepository::count_jobs( $user_id, JobRepository::JOB_ACTIVE, false ),
+			'run'  => $run && $run['owner_id'] === $user_id,
+		);
+	}
+
+	/**
+	 * POST /queue/cancel: the user's own unfinished jobs and their bulk run.
+	 * Unowned jobs and other users' jobs are left alone; finished files stay
+	 * optimized.
+	 *
+	 * @return WP_REST_Response|WP_Error Error when something was busy and was
+	 *                                   left; the rest is cancelled, and
+	 *                                   asking again finishes the job.
+	 */
+	public function cancel_mine() {
+		$user_id = get_current_user_id();
+		$changed = 0;
+		$busy    = false;
+		$run     = BulkRepository::active_run();
+		if ( $run && $run['owner_id'] === $user_id ) {
+			$error    = BulkService::cancel( $run['id'] );
+			$changed += null === $error ? 1 : 0;
+			// Jobs of the run it missed are retried below.
+			$busy = self::is_locked( $error );
+		}
+		// The run's jobs were cancelled with it; the rest one by one.
+		foreach ( JobRepository::runnable_job_ids( $user_id, false, JobRepository::JOB_ACTIVE ) as $job_id ) {
+			$error    = JobService::cancel( $job_id );
+			$changed += null === $error ? 1 : 0;
+			$busy     = $busy || self::is_locked( $error );
+		}
+		if ( $busy ) {
+			return new WP_Error( 'open_optimizer_cancel_incomplete', __( 'Some of your jobs were busy and were not cancelled. Try again.', 'open-optimizer' ), array( 'status' => 503 ) );
+		}
+		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) + array( 'mine' => self::mine( $user_id ) ) );
+	}
+
+	/**
+	 * Whether a change was left undone because another request held a lock
+	 * (other errors mean it no longer applied, e.g. the job had finished).
+	 *
+	 * @param WP_Error|null $error A change's result.
+	 */
+	private static function is_locked( ?WP_Error $error ): bool {
+		return null !== $error && 'open_optimizer_locked' === $error->get_error_code();
 	}
 
 	/**

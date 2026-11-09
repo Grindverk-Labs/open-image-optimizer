@@ -1,6 +1,10 @@
 .open-optimizer-queue {
 	max-width: 1100px;
 
+	&__intro {
+		max-width: 720px;
+	}
+
 	&__runner {
 		max-width: 520px;
 		margin: 16px 0 24px;
