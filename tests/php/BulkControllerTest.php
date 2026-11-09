@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
+use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -70,6 +71,22 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$get = $this->as( 'administrator', 'GET', '/bulk' )->get_data();
 		$this->assertNull( $get['active'] );
 		$this->assertSame( 1, $get['supported'] );
+	}
+
+	public function test_managers_who_cannot_optimize_cannot_run_bulk(): void {
+		// No browser of theirs runs the queue, so nothing would process a run.
+		$map = static function ( $map ) {
+			$map[ Capabilities::OPTIMIZE ] = 'do_not_allow';
+			return $map;
+		};
+		add_filter( 'open_optimizer_capability_map', $map );
+		try {
+			$this->assertSame( 403, $this->as( 'administrator', 'GET', '/bulk' )->get_status() );
+			$this->assertSame( 403, $this->as( 'administrator', 'POST', '/bulk' )->get_status() );
+			$this->assertSame( 403, $this->as( 'administrator', 'POST', '/bulk/advance' )->get_status() );
+		} finally {
+			remove_filter( 'open_optimizer_capability_map', $map );
+		}
 	}
 
 	public function test_start_advance_and_run_actions(): void {
