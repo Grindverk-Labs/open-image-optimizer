@@ -1,11 +1,11 @@
 <?php
 /**
- * Byte-for-byte backups of original files.
+ * Byte-for-byte copies of original files.
  *
  * @package OpenOptimizer
  */
 
-namespace OpenOptimizer\Backup;
+namespace OpenOptimizer\Originals;
 
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
@@ -14,31 +14,52 @@ use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
-// phpcs:disable WordPress.WP.AlternativeFunctions -- Byte-exact local file operations in the backup directory.
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Byte-exact local file operations in the originals folder.
 
 /**
  * Keeps each original file before its first replacement, in a directory
  * that mirrors the uploads layout and isn't served as Media Library URLs.
  *
- * Location: `uploads/open-optimizer-backups-<random>/`, overridable with the
- * `OPEN_OPTIMIZER_BACKUP_DIR` constant or the `open_optimizer_backup_dir`
+ * Location: `uploads/open-optimizer-originals-<random>/`, overridable with the
+ * `OPEN_OPTIMIZER_ORIGINALS_DIR` constant or the `open_optimizer_originals_dir`
  * filter. The random part is stored per site, so every multisite site has
  * its own directory. Apache and IIS are denied by guard files; nginx
  * ignores them, which the Site Health test detects (S11).
  *
- * The manifest lives in the `_open_optimizer_backups` attachment meta.
+ * Until 1.0 the old names still work: the `OPEN_OPTIMIZER_BACKUP_DIR`
+ * constant (when the new one isn't defined), the `open_optimizer_backup_dir`
+ * filter, and the `open-optimizer-backups-<random>` folder of sites that
+ * had one before schema 6, which keeps its name because server rules
+ * (nginx deny rules) name it.
+ *
+ * The manifest lives in the `_open_optimizer_originals` attachment meta.
  */
-final class BackupStore {
+final class OriginalStore {
 
-	public const SUFFIX_OPTION = 'open_optimizer_backup_suffix';
+	public const SUFFIX_OPTION = 'open_optimizer_originals_suffix';
 
-	public const USAGE_OPTION = 'open_optimizer_backup_bytes';
+	public const USAGE_OPTION = 'open_optimizer_originals_bytes';
 
 	/** Option holding the last exposure() result, for diagnostics. */
-	public const EXPOSURE_OPTION = 'open_optimizer_backup_exposure';
+	public const EXPOSURE_OPTION = 'open_optimizer_originals_exposure';
+
+	/** Set on sites whose folder kept its name from before schema 6. */
+	public const LEGACY_FOLDER_OPTION = 'open_optimizer_originals_legacy_folder';
+
+	/** The default folder's name, before the random part. */
+	public const FOLDER = 'open-optimizer-originals-';
+
+	/** Where the random part was stored before schema 6. */
+	public const LEGACY_SUFFIX_OPTION = 'open_optimizer_backup_suffix';
+
+	/** The folder's name before schema 6. */
+	public const LEGACY_FOLDER = 'open-optimizer-backups-';
+
+	/** The constant's name before schema 6, honored until 1.0. */
+	public const LEGACY_CONSTANT = 'OPEN_OPTIMIZER_BACKUP_DIR';
 
 	private const GUARDS = array(
-		'.htaccess'  => "# Open Image Optimizer backups are not public.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder deny,allow\n\tDeny from all\n</IfModule>\n",
+		'.htaccess'  => "# Open Image Optimizer original copies are not public.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder deny,allow\n\tDeny from all\n</IfModule>\n",
 		'web.config' => "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration>\n\t<system.webServer>\n\t\t<security>\n\t\t\t<authorization>\n\t\t\t\t<remove users=\"*\" roles=\"\" verbs=\"\" />\n\t\t\t\t<add accessType=\"Deny\" users=\"*\" />\n\t\t\t</authorization>\n\t\t</security>\n\t</system.webServer>\n</configuration>\n",
 		'index.php'  => "<?php\n// Silence is golden.\n",
 	);
@@ -51,7 +72,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Removes a deleted attachment's backups.
+	 * Removes a deleted attachment's original copies.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
@@ -60,16 +81,39 @@ final class BackupStore {
 	}
 
 	/**
-	 * The backup directory for the current site (no trailing slash).
+	 * The originals folder for the current site (no trailing slash).
 	 */
 	public static function dir(): string {
+		$dir = apply_filters_deprecated( 'open_optimizer_backup_dir', array( self::unfiltered_dir() ), '0.9.1', 'open_optimizer_originals_dir' );
+
 		/**
-		 * Filters the backup directory. Prefer a location outside the web
+		 * Filters the originals folder. Prefer a location outside the web
 		 * root when the server ignores .htaccess (nginx).
 		 *
 		 * @param string $dir Absolute path, no trailing slash.
 		 */
-		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_backup_dir', self::unfiltered_dir() ) ) );
+		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_originals_dir', (string) $dir ) ) );
+	}
+
+	/**
+	 * The path set in wp-config.php: OPEN_OPTIMIZER_ORIGINALS_DIR, or the
+	 * old constant when only that one is defined. '' when neither is.
+	 */
+	public static function constant_dir(): string {
+		foreach ( array( 'OPEN_OPTIMIZER_ORIGINALS_DIR', self::LEGACY_CONSTANT ) as $name ) {
+			if ( defined( $name ) ) {
+				return (string) constant( $name );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the folder comes from the old constant, which administrators
+	 * are asked to rename.
+	 */
+	public static function uses_legacy_constant(): bool {
+		return ! defined( 'OPEN_OPTIMIZER_ORIGINALS_DIR' ) && defined( self::LEGACY_CONSTANT );
 	}
 
 	/**
@@ -77,26 +121,34 @@ final class BackupStore {
 	 * constant's path, or the default one in uploads.
 	 */
 	private static function unfiltered_dir(): string {
-		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
-			$dir = untrailingslashit( (string) OPEN_OPTIMIZER_BACKUP_DIR );
+		if ( '' !== self::constant_dir() ) {
+			$dir = untrailingslashit( self::constant_dir() );
 			if ( is_multisite() ) {
 				$dir .= '/site-' . get_current_blog_id();
 			}
 			return $dir;
 		}
-		$base = wp_get_upload_dir()['basedir'];
-		return ( realpath( $base ) ? realpath( $base ) : $base ) . '/open-optimizer-backups-' . self::suffix();
+		$suffix = self::suffix();
+		return self::uploads_dir() . '/' . ( get_option( self::LEGACY_FOLDER_OPTION ) ? self::LEGACY_FOLDER : self::FOLDER ) . $suffix;
 	}
 
 	/**
-	 * Removes what is left on disk once the backups are deleted: when the
+	 * The uploads folder the default folder is in, without symlinks.
+	 */
+	public static function uploads_dir(): string {
+		$base = wp_get_upload_dir()['basedir'];
+		return realpath( $base ) ? realpath( $base ) : $base;
+	}
+
+	/**
+	 * Removes what is left on disk once the copies are deleted: when the
 	 * plugin named the directory (the default folder, or a site's folder
 	 * under the constant's path), every empty folder in it; then, if nothing
 	 * but the guard files is left, the guard files and that directory. A
 	 * directory set by the constant on a single site or by the filter is
-	 * kept, and so are empty folders in it that no deleted backup was in
+	 * kept, and so are empty folders in it that no deleted copy was in
 	 * (purge_all() removes those). Other files are never touched, and while
-	 * any remain (such as a backup copied before its manifest was saved, or
+	 * any remain (such as a copy made before its manifest was saved, or
 	 * a folder that can't be read) the guards stay to protect them.
 	 * Empty folders don't keep the guards.
 	 *
@@ -107,7 +159,7 @@ final class BackupStore {
 		if ( ! is_dir( $dir ) ) {
 			return true;
 		}
-		$owned = ( ! ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) || is_multisite() )
+		$owned = ( '' === self::constant_dir() || is_multisite() )
 			&& wp_normalize_path( self::unfiltered_dir() ) === $dir;
 		if ( $owned ) {
 			self::remove_empty_children( $dir );
@@ -174,10 +226,10 @@ final class BackupStore {
 	}
 
 	/**
-	 * Removes the folders deleted backups were in, from the deepest up to
-	 * the backup directory, as long as they are empty.
+	 * Removes the folders deleted copies were in, from the deepest up to
+	 * the originals folder, as long as they are empty.
 	 *
-	 * @param string[] $keys Keys of deleted backups.
+	 * @param string[] $keys Keys of deleted copies.
 	 */
 	private static function remove_empty_parents( array $keys ): void {
 		$root = self::dir();
@@ -205,6 +257,10 @@ final class BackupStore {
 	 * The random part of the default directory name, created once per site.
 	 * Concurrent first requests must agree on it, so it is inserted only if
 	 * absent and then read back: whichever insert landed first wins.
+	 *
+	 * A site with a folder from before schema 6 keeps its random part and,
+	 * when the folder exists, its old name. This happens here, not only in
+	 * the upgrade, so no request before the upgrade picks a new folder.
 	 */
 	public static function suffix(): string {
 		global $wpdb;
@@ -213,7 +269,11 @@ final class BackupStore {
 		if ( $valid( $suffix ) ) {
 			return $suffix;
 		}
-		$candidate = strtolower( wp_generate_password( 24, false ) );
+		$legacy    = get_option( self::LEGACY_SUFFIX_OPTION );
+		$candidate = $valid( $legacy ) ? $legacy : strtolower( wp_generate_password( 24, false ) );
+		if ( $valid( $legacy ) && is_dir( self::uploads_dir() . '/' . self::LEGACY_FOLDER . $legacy ) ) {
+			update_option( self::LEGACY_FOLDER_OPTION, 1, false );
+		}
 		// add_option() overwrites on a duplicate key; INSERT IGNORE keeps the first value.
 		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::SUFFIX_OPTION, $candidate ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic first write; caches are cleared below.
 		wp_cache_delete( self::SUFFIX_OPTION, 'options' );
@@ -244,7 +304,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Absolute path of a backup.
+	 * Absolute path of an original copy.
 	 *
 	 * @param string $key File key (path relative to uploads).
 	 */
@@ -253,37 +313,37 @@ final class BackupStore {
 	}
 
 	/**
-	 * Where optimization of a file starts: its backup when there is one,
+	 * Where optimization of a file starts: its original copy when there is one,
 	 * otherwise the current file.
 	 *
 	 * @param array<string, mixed> $file FileSet record.
 	 */
 	public static function source_for( array $file ): string {
-		return $file['backup'] ? self::path( $file['key'] ) : $file['path'];
+		return $file['original'] ? self::path( $file['key'] ) : $file['path'];
 	}
 
 	/**
-	 * Backs up a file before its first replacement. An existing backup is
+	 * Copies a file before its first replacement. An existing copy is
 	 * never overwritten.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          FileSet record.
-	 * @return bool Whether a verified backup exists afterwards.
+	 * @return bool Whether a verified copy exists afterwards.
 	 */
-	public static function backup( int $attachment_id, array $file ): bool {
-		$manifest = State::backups( $attachment_id, true );
+	public static function keep( int $attachment_id, array $file ): bool {
+		$manifest = State::originals( $attachment_id, true );
 		$key      = $file['key'];
 		$target   = self::path( $key );
 		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
-			// A backup of an earlier version of the file: it must go first.
-			if ( ! self::delete_backup( $key ) ) {
+			// A copy of an earlier version of the file: it must go first.
+			if ( ! self::delete_copy( $key ) ) {
 				return false;
 			}
 			self::add_usage( - (int) $manifest[ $key ]['bytes'] );
 			unset( $manifest[ $key ] );
 		}
 		if ( isset( $manifest[ $key ] ) ) {
-			// Only an intact backup lets the original be replaced.
+			// Only an intact copy lets the original be replaced.
 			return is_file( $target ) && sha1_file( $target ) === $manifest[ $key ]['sha1'];
 		}
 		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
@@ -306,13 +366,13 @@ final class BackupStore {
 			'sha1'    => $sha1,
 			'created' => time(),
 		);
-		update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+		update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
 		self::add_usage( $manifest[ $key ]['bytes'] );
 		return true;
 	}
 
 	/**
-	 * Puts every backed-up file back. Backups are kept (S8), so the item can
+	 * Puts every copied file back. The copies are kept (S8), so the item can
 	 * be optimized again from them.
 	 *
 	 * A file is only overwritten while it is still the one this plugin wrote
@@ -329,7 +389,7 @@ final class BackupStore {
 			'skipped'  => array(),
 		);
 		$state  = State::get( $attachment_id );
-		foreach ( State::backups( $attachment_id ) as $key => $entry ) {
+		foreach ( State::originals( $attachment_id ) as $key => $entry ) {
 			$key  = (string) $key;
 			$dest = FileSet::path_for( $key );
 			if ( null === $dest ) {
@@ -371,7 +431,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Deletes an attachment's backups and keeps its (optimized) files. An
+	 * Deletes an attachment's original copies and keeps its (optimized) files. An
 	 * entry is dropped only once its file is gone (deleted now, or already
 	 * missing); a file that can't be deleted keeps its entry, so it stays
 	 * tracked and counted.
@@ -380,18 +440,18 @@ final class BackupStore {
 	 * @return array{freed: int, kept: string[]} Bytes freed, and keys whose files could not be deleted.
 	 */
 	public static function purge( int $attachment_id ): array {
-		$manifest = State::backups( $attachment_id, true );
+		$manifest = State::originals( $attachment_id, true );
 		$freed    = 0;
 		foreach ( $manifest as $key => $entry ) {
-			if ( self::delete_backup( (string) $key ) ) {
+			if ( self::delete_copy( (string) $key ) ) {
 				$freed += (int) $entry['bytes'];
 				unset( $manifest[ $key ] );
 			}
 		}
 		if ( $manifest ) {
-			update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
 		} else {
-			delete_post_meta( $attachment_id, State::BACKUPS_META );
+			delete_post_meta( $attachment_id, State::ORIGINALS_META );
 		}
 		self::add_usage( -$freed );
 		return array(
@@ -401,34 +461,34 @@ final class BackupStore {
 	}
 
 	/**
-	 * Forgets one file's optimization: deletes its backup and drops its
+	 * Forgets one file's optimization: deletes its original copy and drops its
 	 * record. Used when WordPress rewrote the file, so neither matches it.
 	 *
-	 * A backup that can't be deleted keeps its entry, marked stale: it is
+	 * A copy that can't be deleted keeps its entry, marked stale: it is
 	 * then neither a source nor restored, and isn't adopted as the new
-	 * file's backup. The next backup of the file deletes it first.
+	 * file's copy. The next copy of the file deletes it first.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
 	 * @return bool Whether there was anything to forget.
 	 */
 	public static function forget_file( int $attachment_id, string $key ): bool {
-		$manifest = State::backups( $attachment_id, true );
+		$manifest = State::originals( $attachment_id, true );
 		$state    = State::get( $attachment_id );
 		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
 			return false;
 		}
 		if ( isset( $manifest[ $key ] ) ) {
-			if ( self::delete_backup( $key ) ) {
+			if ( self::delete_copy( $key ) ) {
 				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
 				unset( $manifest[ $key ] );
 			} else {
 				$manifest[ $key ]['stale'] = true;
 			}
 			if ( $manifest ) {
-				update_post_meta( $attachment_id, State::BACKUPS_META, $manifest );
+				update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
 			} else {
-				delete_post_meta( $attachment_id, State::BACKUPS_META );
+				delete_post_meta( $attachment_id, State::ORIGINALS_META );
 			}
 		}
 		if ( isset( $state['files'][ $key ] ) ) {
@@ -439,12 +499,12 @@ final class BackupStore {
 	}
 
 	/**
-	 * Deletes one backup file.
+	 * Deletes one original copy.
 	 *
 	 * @param string $key File key.
 	 * @return bool Whether it is gone (deleted now, or already missing).
 	 */
-	private static function delete_backup( string $key ): bool {
+	private static function delete_copy( string $key ): bool {
 		$path = self::path( $key );
 		wp_delete_file( $path );
 		clearstatcache( true, $path );
@@ -452,7 +512,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Deletes every backup on the site, in batches, and the folders they
+	 * Deletes every original copy on the site, in batches, and the folders they
 	 * leave empty.
 	 *
 	 * @return int Attachments purged.
@@ -469,13 +529,13 @@ final class BackupStore {
 				$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action, batched by ID.
 					$wpdb->prepare(
 						"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 100",
-						State::BACKUPS_META,
+						State::ORIGINALS_META,
 						$after
 					)
 				)
 			);
 			foreach ( $ids as $id ) {
-				$keys = array_map( 'strval', array_keys( State::backups( $id, true ) ) );
+				$keys = array_map( 'strval', array_keys( State::originals( $id, true ) ) );
 				self::remove_empty_parents( array_diff( $keys, self::purge( $id )['kept'] ) );
 				++$count;
 				$after = $id;
@@ -492,7 +552,7 @@ final class BackupStore {
 	public static function recalculate_usage(): int {
 		global $wpdb;
 		$total = 0;
-		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", State::BACKUPS_META ) ) as $value ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action.
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) ) as $value ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action.
 			$manifest = maybe_unserialize( $value );
 			foreach ( is_array( $manifest ) ? $manifest : array() as $entry ) {
 				$total += (int) ( $entry['bytes'] ?? 0 );
@@ -503,7 +563,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Total bytes held in backups.
+	 * Total bytes held in original copies.
 	 */
 	public static function usage(): int {
 		return max( 0, (int) get_option( self::USAGE_OPTION, 0 ) );
@@ -521,7 +581,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * Whether a backup can be downloaded over HTTP. Writes a probe file and
+	 * Whether an original copy can be downloaded over HTTP. Writes a probe file and
 	 * requests it from the site itself (a loopback request, never a third
 	 * party such as a CDN).
 	 *
@@ -631,7 +691,7 @@ final class BackupStore {
 	}
 
 	/**
-	 * URL of the backup directory on this site's own host, or null when no
+	 * URL of the originals folder on this site's own host, or null when no
 	 * directory the site serves contains it. Tried in order: uploads, the
 	 * WordPress directory, then the web server's document root. A uploads
 	 * URL on another host (a CDN) is skipped.
@@ -674,14 +734,20 @@ final class BackupStore {
 	}
 
 	/**
-	 * An nginx rule that denies the backup directory. The default folder name
+	 * An nginx rule that denies the originals folder. The default folder name
 	 * gets a pattern that covers every site of a network; any other location
 	 * gets a rule for its own URL path.
 	 */
 	public static function nginx_rule(): string {
-		$url = self::url();
-		if ( null === $url || 0 === strpos( wp_basename( self::dir() ), 'open-optimizer-backups-' ) ) {
-			return "location ~ /open-optimizer-backups- {\n\tdeny all;\n}";
+		$url  = self::url();
+		$name = wp_basename( self::dir() );
+		foreach ( array( self::LEGACY_FOLDER, self::FOLDER ) as $prefix ) {
+			if ( 0 === strpos( $name, $prefix ) ) {
+				return "location ~ /{$prefix} {\n\tdeny all;\n}";
+			}
+		}
+		if ( null === $url ) {
+			return 'location ~ /' . self::FOLDER . " {\n\tdeny all;\n}";
 		}
 		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 		return 'location ^~ ' . trailingslashit( $path ) . " {\n\tdeny all;\n}";

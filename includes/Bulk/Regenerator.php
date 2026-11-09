@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Bulk;
 
-use OpenOptimizer\Backup\StaleGuard;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Media\MetaGuard;
 
 defined( 'ABSPATH' ) || exit;

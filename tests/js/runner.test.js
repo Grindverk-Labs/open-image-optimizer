@@ -241,12 +241,12 @@ const httpError = ( status, code ) =>
 	Object.assign( new Error( `HTTP ${ status }` ), { status, code } );
 
 describe( 'runItem HTTP errors', () => {
-	it( 'records a missing file or backup as failed and carries on', async () => {
+	it( 'records a missing file or copy as failed and carries on', async () => {
 		const api = fakeApi();
 		api.source
 			.mockRejectedValueOnce( httpError( 404, 'open_optimizer_missing' ) )
 			.mockRejectedValueOnce(
-				httpError( 404, 'open_optimizer_backup_missing' )
+				httpError( 404, 'open_optimizer_original_missing' )
 			);
 		const worker = optimizedWorker();
 		const run = await runJob( job( [ 'queued', 'queued', 'queued' ] ), {
@@ -257,7 +257,7 @@ describe( 'runItem HTTP errors', () => {
 		expect( run.status ).toBe( 'finished' );
 		expect( api.posted.map( ( p ) => p.report.reason ) ).toEqual( [
 			'missing',
-			'backup-missing',
+			'original-missing',
 			undefined,
 		] );
 		expect( api.posted[ 0 ].file ).toBeNull();
@@ -268,7 +268,7 @@ describe( 'runItem HTTP errors', () => {
 		const api = fakeApi();
 		api.source.mockRejectedValueOnce(
 			Object.assign( httpError( 404, 'open_optimizer_ineligible' ), {
-				data: { reason: 'no-backup' },
+				data: { reason: 'no-original' },
 			} )
 		);
 		await runJob( job( [ 'queued' ] ), {
@@ -276,7 +276,7 @@ describe( 'runItem HTTP errors', () => {
 			worker: optimizedWorker(),
 			support: supported,
 		} );
-		expect( api.posted[ 0 ].report.reason ).toBe( 'no-backup' );
+		expect( api.posted[ 0 ].report.reason ).toBe( 'no-original' );
 	} );
 
 	it( 'stops quietly when the item was closed elsewhere', async () => {

@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -185,11 +185,11 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( count( $original ), $status['totals']['optimized'] );
 		$this->assertLessThan( $status['totals']['sourceBytes'], $status['totals']['optimizedBytes'] );
 
-		// Re-optimizing reads the backup, not the optimized file.
+		// Re-optimizing reads the copy, not the optimized file.
 		$job    = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 		$first  = $this->leased( 'author', $job['items'][0] );
 		$source = $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) );
-		$this->assertSame( BackupStore::path( $first['fileKey'] ), $source->path );
+		$this->assertSame( OriginalStore::path( $first['fileKey'] ), $source->path );
 		$this->assertSame( 'no-store', $source->get_headers()['Cache-Control'] );
 		$this->assertSame( 'image/jpeg', $source->get_headers()['Content-Type'] );
 		$this->assertSame( 409, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Busy.' );
@@ -202,10 +202,10 @@ class MediaControllerTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 0, $restored->get_data()['media']['totals']['optimized'] );
 
-		$this->assertSame( 403, $this->as( 'author', 'DELETE', "/media/$id/backups" )->get_status() );
-		$purged = $this->as( 'administrator', 'DELETE', "/media/$id/backups" );
+		$this->assertSame( 403, $this->as( 'author', 'DELETE', "/media/$id/originals" )->get_status() );
+		$purged = $this->as( 'administrator', 'DELETE', "/media/$id/originals" );
 		$this->assertGreaterThan( 0, $purged->get_data()['freedBytes'] );
-		$this->assertSame( 0, $purged->get_data()['media']['totals']['backups'] );
+		$this->assertSame( 0, $purged->get_data()['media']['totals']['originals'] );
 		$this->assertSame( 400, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Nothing to restore.' );
 	}
 
@@ -302,12 +302,12 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( FileResponse::serve( false, new WP_REST_Response() ) );
 	}
 
-	public function test_backup_usage_and_purge_all_are_admin_only(): void {
+	public function test_copy_usage_and_purge_all_are_admin_only(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 
-		$this->assertSame( 403, $this->as( 'editor', 'GET', '/backups/usage' )->get_status() );
-		$usage = $this->as( 'administrator', 'GET', '/backups/usage' )->get_data();
+		$this->assertSame( 403, $this->as( 'editor', 'GET', '/originals/usage' )->get_status() );
+		$usage = $this->as( 'administrator', 'GET', '/originals/usage' )->get_data();
 		$this->assertGreaterThan( 0, $usage['bytes'] );
 		$this->assertArrayNotHasKey( 'exposure', $usage );
 
@@ -320,23 +320,23 @@ class MediaControllerTest extends WP_UnitTestCase {
 				'cookies'  => array(),
 			)
 		);
-		$checked = $this->as( 'administrator', 'GET', '/backups/usage', array( 'check' => true ) )->get_data();
+		$checked = $this->as( 'administrator', 'GET', '/originals/usage', array( 'check' => true ) )->get_data();
 		$this->assertSame( 'protected', $checked['exposure'] );
 
-		$this->assertSame( 403, $this->as( 'editor', 'DELETE', '/backups' )->get_status() );
-		$this->assertSame( 1, $this->as( 'administrator', 'DELETE', '/backups' )->get_data()['purged'] );
-		$this->assertSame( 0, BackupStore::usage() );
+		$this->assertSame( 403, $this->as( 'editor', 'DELETE', '/originals' )->get_status() );
+		$this->assertSame( 1, $this->as( 'administrator', 'DELETE', '/originals' )->get_data()['purged'] );
+		$this->assertSame( 0, OriginalStore::usage() );
 	}
 
-	public function test_source_reports_a_missing_backup(): void {
+	public function test_source_reports_a_missing_copy(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 		$item = $this->leased( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data()['items'][0] );
-		wp_delete_file( BackupStore::path( $item['fileKey'] ) );
+		wp_delete_file( OriginalStore::path( $item['fileKey'] ) );
 
 		$response = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 404, $response->get_status() );
-		$this->assertSame( 'open_optimizer_backup_missing', $response->get_data()['code'] );
+		$this->assertSame( 'open_optimizer_original_missing', $response->get_data()['code'] );
 	}
 
 	public function test_an_upload_php_refused_is_skipped_as_too_large(): void {
@@ -372,13 +372,13 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( '1', $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', Lock::name( $id ) ) ) );
 		add_filter( 'open_optimizer_lock_timeout', '__return_zero' );
 		$restore = $this->as( 'author', 'POST', "/media/$id/restore" );
-		$purge   = $this->as( 'administrator', 'DELETE', "/media/$id/backups" );
+		$purge   = $this->as( 'administrator', 'DELETE', "/media/$id/originals" );
 		$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
 		$other->close();
 
 		$this->assertSame( 'open_optimizer_locked', $restore->get_data()['code'] );
 		$this->assertSame( 'open_optimizer_locked', $purge->get_data()['code'] );
-		$this->assertNotSame( array(), State::backups( $id ), 'Nothing was touched.' );
+		$this->assertNotSame( array(), State::originals( $id ), 'Nothing was touched.' );
 		$this->assertSame( 200, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status() );
 	}
 
@@ -387,24 +387,24 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 		$job = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 
-		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/backups' )->get_status() );
+		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
-		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/backups' )->get_status() );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
-	public function test_a_file_without_its_backup_is_not_optimized_again(): void {
+	public function test_a_file_without_its_copy_is_not_optimized_again(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 		$item = $this->leased( 'author', $job['items'][0] );
 		$path = (string) FileSet::path_for( $item['fileKey'] );
 		$opt  = $this->optimized_upload( $path );
-		// Backups disappear mid-job (e.g. removed outside the plugin).
-		delete_post_meta( $id, \OpenOptimizer\Media\State::BACKUPS_META );
+		// Copies disappear mid-job (e.g. removed outside the plugin).
+		delete_post_meta( $id, \OpenOptimizer\Media\State::ORIGINALS_META );
 
 		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
 		$this->assertSame( 'open_optimizer_ineligible', $source->get_data()['code'] );
-		$this->assertSame( 'no-backup', $source->get_data()['data']['reason'] );
+		$this->assertSame( 'no-original', $source->get_data()['data']['reason'] );
 
 		$sha1   = sha1_file( $path );
 		$result = $this->as(
@@ -417,7 +417,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 			),
 			$opt
 		);
-		$this->assertSame( 'no-backup', $result->get_data()['item']['reason'] );
+		$this->assertSame( 'no-original', $result->get_data()['item']['reason'] );
 		$this->assertSame( $sha1, sha1_file( $path ) );
 	}
 }

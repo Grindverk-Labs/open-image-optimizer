@@ -20,7 +20,7 @@ import {
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-import BackupStatus from './backup-status';
+import OriginalsStatus from './originals-status';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -41,10 +41,10 @@ const uninstallChoices = () => [
 		label: __( 'Remove the queue and bulk run history', 'open-optimizer' ),
 	},
 	{
-		name: 'backups',
-		label: __( 'Delete the backups of original files', 'open-optimizer' ),
+		name: 'originals',
+		label: __( 'Delete the original copies', 'open-optimizer' ),
 		help: __(
-			'Originals cannot be restored afterwards. Optimized images stay in the Media Library.',
+			"Original images can't be restored afterwards. Optimized images stay in the Media Library.",
 			'open-optimizer'
 		),
 	},
@@ -58,7 +58,10 @@ const uninstallChoices = () => [
 const accessRoles = () => [
 	{
 		name: 'manage',
-		label: __( 'Manage settings, backups and all jobs', 'open-optimizer' ),
+		label: __(
+			'Manage settings, original copies and all jobs',
+			'open-optimizer'
+		),
 	},
 	{
 		name: 'optimize',
@@ -116,7 +119,7 @@ export default function SetupScreen( {
 				method: 'POST',
 				data: {
 					automatic: settings.automatic,
-					backups: settings.backups,
+					keep_originals: settings.keep_originals,
 					quality: settings.quality,
 					metadata: {
 						mode: settings.metadata.mode,
@@ -195,23 +198,25 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Backups', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Original copies', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<ToggleControl
 							__nextHasNoMarginBottom
 							label={ __(
-								'Keep original files',
+								'Keep a copy of each original file',
 								'open-optimizer'
 							) }
 							help={ __(
-								'Stores byte-for-byte copies so you can restore originals and re-optimize from them. Without backups, an image can only be optimized once.',
+								"With copies, you can restore the original images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without copies, the originals can't be restored and each image is optimized only once. Copies take as much disk space as the original files.",
 								'open-optimizer'
 							) }
-							checked={ settings.backups }
-							onChange={ ( value ) => set( 'backups', value ) }
+							checked={ settings.keep_originals }
+							onChange={ ( value ) =>
+								set( 'keep_originals', value )
+							}
 						/>
-						<BackupStatus />
+						<OriginalsStatus />
 					</CardBody>
 				</Card>
 

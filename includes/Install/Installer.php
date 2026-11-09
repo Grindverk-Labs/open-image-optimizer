@@ -8,8 +8,9 @@
 namespace OpenOptimizer\Install;
 
 use OpenOptimizer\Log\Retention;
-
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -19,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 5;
+	public const SCHEMA_VERSION = 6;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -35,6 +36,9 @@ final class Installer {
 	 */
 	public static function register(): void {
 		add_action( 'admin_init', array( self::class, 'maybe_upgrade' ) );
+		// The runner's requests too: a tab left open across an update works
+		// through REST without loading an admin page.
+		add_action( 'rest_api_init', array( self::class, 'maybe_upgrade' ) );
 		add_action( 'wp_initialize_site', array( self::class, 'on_initialize_site' ), 200 );
 		add_filter( 'wpmu_drop_tables', array( self::class, 'drop_tables_for_site' ), 10, 2 );
 	}
@@ -114,6 +118,7 @@ final class Installer {
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
+		$from    = (int) get_option( self::SCHEMA_OPTION, 0 );
 		$charset = $wpdb->get_charset_collate();
 		$jobs    = $wpdb->prefix . 'oo_jobs';
 		$items   = $wpdb->prefix . 'oo_job_items';
@@ -220,8 +225,72 @@ final class Installer {
 			) {$charset};"
 		);
 
-		BackupStore::suffix(); // Settle the backup directory name before any request needs it.
+		if ( $from && $from < 6 ) {
+			self::rename_backups();
+		}
+		OriginalStore::suffix(); // Settle the originals folder name before any request needs it.
 		update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, false );
 		Retention::schedule();
+	}
+
+	/**
+	 * Schema 6: "backups" became "original copies". Moves the options, the
+	 * manifests, the settings and recorded reasons to the new names. The
+	 * folder keeps its old name, since server rules written for it (the
+	 * nginx deny rule Site Health suggests) name it. Safe to run again.
+	 */
+	private static function rename_backups(): void {
+		global $wpdb;
+
+		OriginalStore::suffix(); // Adopts the old folder name.
+		delete_option( OriginalStore::LEGACY_SUFFIX_OPTION );
+		$options = array(
+			'open_optimizer_backup_bytes'    => OriginalStore::USAGE_OPTION,
+			'open_optimizer_backup_exposure' => OriginalStore::EXPOSURE_OPTION,
+		);
+		foreach ( $options as $old => $new ) {
+			$value = get_option( $old );
+			if ( false !== $value ) {
+				update_option( $new, $value, false );
+				delete_option( $old );
+			}
+		}
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- One-time renames; the meta cache is cleared below.
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", '_open_optimizer_backups' ) );
+		$wpdb->update( $wpdb->postmeta, array( 'meta_key' => State::ORIGINALS_META ), array( 'meta_key' => '_open_optimizer_backups' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One-time rename.
+		foreach ( $ids as $id ) {
+			wp_cache_delete( (int) $id, 'post_meta' );
+		}
+
+		$reasons = array(
+			'backup-missing' => 'original-missing',
+			'backup-failed'  => 'original-failed',
+			'no-backup'      => 'no-original',
+		);
+		$log     = $wpdb->prefix . 'oo_log';
+		$items   = $wpdb->prefix . 'oo_job_items';
+		foreach ( $reasons as $old => $new ) {
+			$wpdb->update( $log, array( 'reason' => $new ), array( 'reason' => $old ) );
+			$wpdb->update( $wpdb->prefix . 'oo_bulk_items', array( 'reason' => $new ), array( 'reason' => $old ) );
+			// Per-file reasons inside the JSON columns.
+			$like = '%' . $wpdb->esc_like( '"' . $old . '"' ) . '%';
+			$wpdb->query( $wpdb->prepare( "UPDATE {$log} SET files = REPLACE(files, %s, %s) WHERE files LIKE %s", '"' . $old . '"', '"' . $new . '"', $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+			$wpdb->query( $wpdb->prepare( "UPDATE {$items} SET result = REPLACE(result, %s, %s) WHERE result LIKE %s", '"' . $old . '"', '"' . $new . '"', $like ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		}
+		// phpcs:enable
+
+		$settings = get_option( Settings::OPTION );
+		if ( is_array( $settings ) ) {
+			if ( array_key_exists( 'backups', $settings ) ) {
+				$settings['keep_originals'] = $settings['backups'];
+				unset( $settings['backups'] );
+			}
+			if ( isset( $settings['uninstall'] ) && is_array( $settings['uninstall'] ) && array_key_exists( 'backups', $settings['uninstall'] ) ) {
+				$settings['uninstall']['originals'] = $settings['uninstall']['backups'];
+				unset( $settings['uninstall']['backups'] );
+			}
+			update_option( Settings::OPTION, $settings );
+		}
 	}
 }

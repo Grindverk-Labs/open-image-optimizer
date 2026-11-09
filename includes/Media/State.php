@@ -14,15 +14,15 @@ defined( 'ABSPATH' ) || exit;
  *
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
  * optimized_bytes, settings_hash } }, last_job_id }`.
- * `_open_optimizer_backups`: the backup manifest, `{ key: { file, bytes,
- * sha1, created, stale? } }`, written by the backup store. A stale entry is
- * a backup that no longer matches its file but couldn't be deleted yet.
+ * `_open_optimizer_originals`: the manifest of original copies, `{ key: { file, bytes,
+ * sha1, created, stale? } }`, written by the originals store. A stale entry is
+ * a copy that no longer matches its file but couldn't be deleted yet.
  */
 final class State {
 
 	public const META = '_open_optimizer';
 
-	public const BACKUPS_META = '_open_optimizer_backups';
+	public const ORIGINALS_META = '_open_optimizer_originals';
 
 	/**
 	 * Optimization state of an attachment.
@@ -65,14 +65,14 @@ final class State {
 	}
 
 	/**
-	 * The backup manifest.
+	 * The manifest of original copies.
 	 *
 	 * @param int  $attachment_id Attachment ID.
-	 * @param bool $with_stale    Include stale entries (only the backup store needs them).
+	 * @param bool $with_stale    Include stale entries (only the originals store needs them).
 	 * @return array<string, array<string, mixed>>
 	 */
-	public static function backups( int $attachment_id, bool $with_stale = false ): array {
-		$manifest = get_post_meta( $attachment_id, self::BACKUPS_META, true );
+	public static function originals( int $attachment_id, bool $with_stale = false ): array {
+		$manifest = get_post_meta( $attachment_id, self::ORIGINALS_META, true );
 		$manifest = is_array( $manifest ) ? $manifest : array();
 		return $with_stale ? $manifest : array_filter( $manifest, static fn( $entry ): bool => empty( $entry['stale'] ) );
 	}

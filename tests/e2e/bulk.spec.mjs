@@ -186,7 +186,7 @@ test( 'missing sizes are generated, then optimized', async ( { page } ) => {
 
 	const medium = files( id ).find( ( f ) => f.key === lost );
 	expect( medium, 'The size was made again' ).toBeTruthy();
-	expect( medium.backup, 'and optimized' ).toBe( true );
+	expect( medium.original, 'and optimized' ).toBe( true );
 } );
 
 test( 'a run pauses, resumes, and carries on after its page closes', async ( {

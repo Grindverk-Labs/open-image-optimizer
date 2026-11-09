@@ -90,3 +90,26 @@ Done as Q1, with these differences:
   folder name is what keeps backups unguessable on servers that ignore `.htaccess`.
 - **The browser report** is a user option (per site on multisite). The user agent comes from the request header
   rather than the payload.
+
+### Feedback batch 1, G1 (`fix/s8-settings-copy`)
+
+Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-draft.md`.
+
+- **1.2 rename, the folder keeps its name.** The approved draft said the migration renames the default folder.
+  It doesn't: servers that ignore `.htaccess` are protected by a deny rule naming `open-optimizer-backups-` (the
+  rule Site Health suggested, and the dev site's own), and renaming the folder would silently expose the copies.
+  Sites that had the folder keep it (`open_optimizer_originals_legacy_folder`); new sites get
+  `open-optimizer-originals-<random>`. The suggested nginx rule names whichever prefix the folder has.
+- **The old suffix is adopted by `OriginalStore::suffix()` itself**, not only by the upgrade, and upgrades also run
+  on `rest_api_init`: a runner tab left open across the update works through REST without loading an admin page,
+  and would otherwise pick a new folder before the upgrade ran.
+- **The old filter is honored too** (`apply_filters_deprecated`, so WP_DEBUG shows a notice), for the same
+  reason as the old constant. Both work until 1.0.
+- **Reasons renamed with the rest**: `no-original`, `original-missing`, `original-failed`, in the log, bulk items
+  and per-file JSON. Error codes `open_optimizer_original_missing`, `open_optimizer_no_originals`.
+- **The old constant isn't covered by PHPUnit** (a constant defined in one test stays defined for the rest);
+  checked with `wp eval` on the dev site: the old constant alone is used and shows the notice, both defined uses
+  the new one.
+- **New string not in the draft**: the rename notice, "Open Image Optimizer: rename OPEN_OPTIMIZER_BACKUP_DIR in
+  wp-config.php to OPEN_OPTIMIZER_ORIGINALS_DIR. The old name works until version 1.0."
+

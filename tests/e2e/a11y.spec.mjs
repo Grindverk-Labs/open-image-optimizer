@@ -187,13 +187,13 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 	await expect( ask ).toBeFocused();
 } );
 
-test( 'deleting all backups: focus follows the confirmation', async ( {
+test( 'deleting all original copies: focus follows the confirmation', async ( {
 	page,
 } ) => {
 	await page.route(
 		( url ) =>
 			decodeURIComponent( url.toString() ).includes(
-				'/open-optimizer/v1/backups'
+				'/open-optimizer/v1/originals'
 			),
 		( route ) =>
 			route.request().method() === 'GET'
@@ -207,13 +207,15 @@ test( 'deleting all backups: focus follows the confirmation', async ( {
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( page.getByText( /^Backups use / ) ).toBeVisible();
-	const ask = page.getByRole( 'button', { name: 'Delete all backups…' } );
-	test.skip( ! ( await ask.count() ), 'There are no backups.' );
+	await expect( page.getByText( /^Original copies use / ) ).toBeVisible();
+	const ask = page.getByRole( 'button', {
+		name: 'Delete all original copies…',
+	} );
+	test.skip( ! ( await ask.count() ), 'There are no original copies.' );
 
 	await ask.focus();
 	await page.keyboard.press( 'Enter' );
-	const keep = page.getByRole( 'button', { name: 'Keep backups' } );
+	const keep = page.getByRole( 'button', { name: 'Keep original copies' } );
 	await expect( keep ).toBeFocused();
 	await page.keyboard.press( 'Enter' );
 	await expect( ask ).toBeFocused();
@@ -221,7 +223,10 @@ test( 'deleting all backups: focus follows the confirmation', async ( {
 	// Confirming (stubbed) removes the button: focus goes to the usage line.
 	await page.keyboard.press( 'Enter' );
 	await page
-		.getByRole( 'button', { name: 'Delete all backups', exact: true } )
+		.getByRole( 'button', {
+			name: 'Delete all original copies',
+			exact: true,
+		} )
 		.click();
-	await expect( page.getByText( /^Backups use / ) ).toBeFocused();
+	await expect( page.getByText( /^Original copies use / ) ).toBeFocused();
 } );

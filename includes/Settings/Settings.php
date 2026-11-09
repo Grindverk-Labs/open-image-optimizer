@@ -25,7 +25,7 @@ final class Settings {
 		return array(
 			'setup_complete' => false,
 			'automatic'      => true,
-			'backups'        => true,
+			'keep_originals' => true,
 			'quality'        => array(
 				'jpeg'      => 82,
 				'webp'      => 80,
@@ -77,10 +77,10 @@ final class Settings {
 				'view_all_logs' => 'manage_options',
 			),
 			'uninstall'      => array(
-				'settings' => false,
-				'logs'     => false,
-				'queue'    => false,
-				'backups'  => false,
+				'settings'  => false,
+				'logs'      => false,
+				'queue'     => false,
+				'originals' => false,
 			),
 		);
 	}
@@ -177,7 +177,7 @@ final class Settings {
 
 		$s['setup_complete'] = (bool) $s['setup_complete'];
 		$s['automatic']      = (bool) $s['automatic'];
-		$s['backups']        = (bool) $s['backups'];
+		$s['keep_originals'] = (bool) $s['keep_originals'];
 
 		foreach ( array( 'jpeg', 'webp', 'png_lossy' ) as $format ) {
 			$s['quality'][ $format ] = $quality( $s['quality'][ $format ] );

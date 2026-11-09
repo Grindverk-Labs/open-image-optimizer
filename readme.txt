@@ -23,10 +23,10 @@ Optimization needs a wp-admin page open in a browser. New uploads are queued aut
 == Installation ==
 
 1. Install and activate the plugin from Plugins › Add New, or upload the zip there.
-2. Settings › Image Optimizer opens. Review the backup, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
+2. Settings › Image Optimizer opens. Review the original copies, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
 3. Keep a wp-admin page open while images are optimized. Existing images can be optimized from Media › Bulk Optimize.
 
-On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and backups, and is set up from its own Settings › Image Optimizer.
+On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and original copies, and is set up from its own Settings › Image Optimizer.
 
 == Frequently Asked Questions ==
 
@@ -52,15 +52,15 @@ Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with 
 
 = Does it contact any server? =
 
-No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that backups can't be downloaded, which asks your own site for a test file.
+No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the original copies can't be downloaded, which asks your own site for a test file.
 
 = How do I report a problem? =
 
-Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, the backup location and its last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the backup folder's path is left out of the copy.
+Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the original copies are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
 
 = What happens when I delete the plugin? =
 
-By default everything is kept: settings, the log, queue history and the backups of your original files, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
+By default everything is kept: settings, the log, queue history and the copies of your original images, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 
@@ -81,6 +81,9 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.1 =
+* "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. Existing copies are kept where they are. `OPEN_OPTIMIZER_BACKUP_DIR` and `open_optimizer_backup_dir` still work until 1.0; administrators see a notice to rename the constant.
 
 = 0.9.0 =
 * First public release.

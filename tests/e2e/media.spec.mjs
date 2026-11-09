@@ -71,32 +71,36 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 		0
 	);
 
-	// Restore gives byte-identical originals and keeps the backups.
+	// Restore gives byte-identical originals and keeps the copies.
 	await page.goto( '/wp-admin/upload.php?mode=list' );
-	await panel.getByRole( 'button', { name: 'Restore original' } ).click();
+	await panel
+		.getByRole( 'button', { name: 'Restore original images' } )
+		.click();
 	await expect( panel ).toContainText( 'Not optimized.' );
 	const restored = files( id );
 	expect( restored.map( ( f ) => f.sha1 ) ).toEqual(
 		before.map( ( f ) => f.sha1 )
 	);
-	expect( restored.some( ( f ) => f.backup ) ).toBe( true );
+	expect( restored.some( ( f ) => f.original ) ).toBe( true );
 
-	// Optimize again (from the backups), then purge: optimized files stay.
+	// Optimize again (from the copies), then purge: optimized files stay.
 	await optimize( panel );
 	const optimizedAgain = files( id );
 	expect( optimizedAgain[ 0 ].sha1 ).toBe( after[ 0 ].sha1 );
-	await panel.getByRole( 'button', { name: 'Delete backups…' } ).click();
 	await panel
-		.getByRole( 'button', { name: 'Delete backups', exact: true } )
+		.getByRole( 'button', { name: 'Delete original copies…' } )
+		.click();
+	await panel
+		.getByRole( 'button', { name: 'Delete original copies', exact: true } )
 		.click();
 	await expect(
-		panel.getByRole( 'button', { name: 'Restore original' } )
+		panel.getByRole( 'button', { name: 'Restore original images' } )
 	).toHaveCount( 0 );
 	const purged = files( id );
 	expect( purged.map( ( f ) => f.sha1 ) ).toEqual(
 		optimizedAgain.map( ( f ) => f.sha1 )
 	);
-	expect( purged.every( ( f ) => ! f.backup ) ).toBe( true );
+	expect( purged.every( ( f ) => ! f.original ) ).toBe( true );
 } );
 
 test( 'a job carries on after the page is left', async ( { page } ) => {
@@ -141,7 +145,7 @@ test( 'a file deleted mid-job fails alone and the job finishes', async ( {
 	await panel.locator( 'summary' ).click();
 	await expect( panel ).toContainText( 'Not replaced: file is missing' );
 	await expect(
-		panel.getByRole( 'button', { name: 'Restore original' } )
+		panel.getByRole( 'button', { name: 'Restore original images' } )
 	).toBeEnabled();
 
 	const log = wpJson(
@@ -197,7 +201,9 @@ test.describe( 'block editor pipeline (https)', () => {
 			.analyze();
 		expect( axe.violations ).toEqual( [] );
 
-		await panel.getByRole( 'button', { name: 'Restore original' } ).click();
+		await panel
+			.getByRole( 'button', { name: 'Restore original images' } )
+			.click();
 		await expect( panel ).toContainText( 'Not optimized.' );
 		expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
 			before.map( ( f ) => f.sha1 )
@@ -221,27 +227,27 @@ test.describe( 'block editor pipeline (https)', () => {
 	} );
 } );
 
-test( 'setup screen warns when backups are downloadable', async ( {
+test( 'setup screen warns when original copies are downloadable', async ( {
 	page,
 } ) => {
 	const screen = page.locator( '#open-optimizer-setup' );
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( screen.getByText( /Backups use/ ) ).toBeVisible();
-	await expect( screen.getByText( /Backups can be downloaded/ ) ).toHaveCount(
-		0
-	);
+	await expect( screen.getByText( /Original copies use/ ) ).toBeVisible();
+	await expect(
+		screen.getByText( /Original copies can be downloaded/ )
+	).toHaveCount( 0 );
 
-	// A backup directory the nginx rule doesn't cover.
+	// A copy directory the nginx rule doesn't cover.
 	fs.writeFileSync(
 		EXPOSED_PLUGIN,
-		`<?php add_filter( 'open_optimizer_backup_dir', fn() => wp_get_upload_dir()['basedir'] . '/oo-e2e-exposed' );`
+		`<?php add_filter( 'open_optimizer_originals_dir', fn() => wp_get_upload_dir()['basedir'] . '/oo-e2e-exposed' );`
 	);
 	try {
 		await page.reload();
 		await expect(
-			screen.getByText( /Backups can be downloaded/ )
+			screen.getByText( /Original copies can be downloaded/ )
 		).toBeVisible();
 		await expect( screen.locator( 'pre code' ) ).toContainText(
 			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
@@ -250,7 +256,7 @@ test( 'setup screen warns when backups are downloadable', async ( {
 		await page.goto( '/wp-admin/site-health.php' );
 		await expect(
 			page.getByText(
-				'Image optimizer backups can be downloaded from the web'
+				"The image optimizer's original copies can be downloaded from the web"
 			)
 		).toBeVisible( { timeout: 60000 } );
 	} finally {

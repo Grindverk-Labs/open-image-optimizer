@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Admin;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobRepository;
@@ -59,7 +59,7 @@ final class Diagnostics {
 	}
 
 	/**
-	 * The section's fields: settings, backups, queue, bulk run, recent
+	 * The section's fields: settings, original copies, queue, bulk run, recent
 	 * outcomes and the current user's browser. The server's image editors
 	 * and PHP limits are in WordPress's own sections.
 	 *
@@ -75,18 +75,18 @@ final class Diagnostics {
 		$embedded = $s['metadata']['embedded'];
 		$default  = Settings::defaults()['metadata']['embedded'];
 		$fields   = array(
-			'version'         => array(
+			'version'            => array(
 				'label' => __( 'Version', 'open-optimizer' ),
 				'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . (int) get_option( Installer::SCHEMA_OPTION, 0 ) . ')',
 			),
-			'setup_complete'  => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
-			'automatic'       => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
-			'backups'         => array( 'label' => __( 'Keep backups', 'open-optimizer' ) ) + $yes_no( (bool) $s['backups'] ),
-			'quality'         => array(
+			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
+			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
+			'keep_originals'     => array( 'label' => __( 'Keep original copies', 'open-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),
+			'quality'            => array(
 				'label' => __( 'Quality', 'open-optimizer' ),
 				'value' => sprintf( 'JPEG %d, WebP %d, PNG lossy %d', $s['quality']['jpeg'], $s['quality']['webp'], $s['quality']['png_lossy'] ),
 			),
-			'metadata'        => array(
+			'metadata'           => array(
 				'label' => __( 'Metadata', 'open-optimizer' ),
 				'value' => sprintf(
 					'%s, ICC %s, %s, attachment meta: %s',
@@ -96,39 +96,39 @@ final class Diagnostics {
 					implode( ', ', $s['metadata']['attachment_meta'] )
 				),
 			),
-			'limits'          => array(
+			'limits'             => array(
 				'label' => __( 'Limits', 'open-optimizer' ),
 				'value' => sprintf( '%s, %d MP', size_format( $s['limits']['max_bytes'] ), $s['limits']['max_megapixels'] ),
 			),
-			'log_retention'   => array(
+			'log_retention'      => array(
 				'label' => __( 'Log retention', 'open-optimizer' ),
 				'value' => sprintf( '%d records, %d days', $s['log_retention']['max_records'], $s['log_retention']['max_days'] ),
 			),
-			'capabilities'    => array(
+			'capabilities'       => array(
 				'label' => __( 'Capabilities', 'open-optimizer' ),
 				'value' => self::pairs( $s['capabilities'] ),
 			),
-			'uninstall'       => array(
+			'uninstall'          => array(
 				'label' => __( 'Removed on uninstall', 'open-optimizer' ),
 				'value' => implode( ', ', array_keys( array_filter( $s['uninstall'] ) ) ),
 			),
-			'backup_location' => array(
-				'label' => __( 'Backup location', 'open-optimizer' ),
-				'value' => self::backup_source(),
+			'originals_location' => array(
+				'label' => __( 'Original copies location', 'open-optimizer' ),
+				'value' => self::originals_source(),
 			),
 			// The path holds the folder's random name: not for copying.
-			'backup_dir'      => array(
-				'label'   => __( 'Backup directory', 'open-optimizer' ),
-				'value'   => BackupStore::dir(),
+			'originals_dir'      => array(
+				'label'   => __( 'Original copies folder', 'open-optimizer' ),
+				'value'   => OriginalStore::dir(),
 				'private' => true,
 			),
-			'backup_usage'    => array(
-				'label' => __( 'Backups use', 'open-optimizer' ),
-				'value' => size_format( BackupStore::usage() ),
-				'debug' => BackupStore::usage(),
+			'originals_usage'    => array(
+				'label' => __( 'Original copies use', 'open-optimizer' ),
+				'value' => size_format( OriginalStore::usage() ),
+				'debug' => OriginalStore::usage(),
 			),
-			'backup_exposure' => array(
-				'label' => __( 'Last backup privacy check', 'open-optimizer' ),
+			'originals_exposure' => array(
+				'label' => __( 'Last privacy check of the original copies', 'open-optimizer' ),
 				'value' => self::exposure(),
 			),
 		);
@@ -190,24 +190,28 @@ final class Diagnostics {
 	}
 
 	/**
-	 * Where the backup directory comes from.
+	 * Where the originals folder comes from, naming the old names still in
+	 * use.
 	 */
-	private static function backup_source(): string {
+	private static function originals_source(): string {
+		if ( has_filter( 'open_optimizer_originals_dir' ) ) {
+			return 'open_optimizer_originals_dir filter';
+		}
 		if ( has_filter( 'open_optimizer_backup_dir' ) ) {
-			return 'open_optimizer_backup_dir filter';
+			return 'open_optimizer_backup_dir filter (old name)';
 		}
-		if ( defined( 'OPEN_OPTIMIZER_BACKUP_DIR' ) && OPEN_OPTIMIZER_BACKUP_DIR ) {
-			return 'OPEN_OPTIMIZER_BACKUP_DIR constant';
+		if ( '' !== OriginalStore::constant_dir() ) {
+			return OriginalStore::uses_legacy_constant() ? OriginalStore::LEGACY_CONSTANT . ' constant (old name)' : 'OPEN_OPTIMIZER_ORIGINALS_DIR constant';
 		}
-		return 'uploads (default)';
+		return get_option( OriginalStore::LEGACY_FOLDER_OPTION ) ? 'uploads (default, folder named before 0.9.1)' : 'uploads (default)';
 	}
 
 	/**
-	 * The last backup privacy check, which Site Health's status tests and
+	 * The last privacy check of the original copies, which Site Health's status tests and
 	 * the settings screen run; this section doesn't run one.
 	 */
 	private static function exposure(): string {
-		$last = BackupStore::last_exposure();
+		$last = OriginalStore::last_exposure();
 		if ( ! $last ) {
 			return 'not checked yet';
 		}

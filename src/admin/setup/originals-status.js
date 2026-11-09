@@ -1,5 +1,6 @@
 /**
- * Backup storage used, the exposure check (S11), and "delete all backups".
+ * Storage used by original copies, the exposure check (S11), and "delete
+ * all original copies".
  */
 import apiFetch from '@wordpress/api-fetch';
 import { Button, Notice } from '@wordpress/components';
@@ -9,9 +10,9 @@ import { __, sprintf } from '@wordpress/i18n';
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
 
-const USAGE = '/open-optimizer/v1/backups/usage';
+const USAGE = '/open-optimizer/v1/originals/usage';
 
-export default function BackupStatus() {
+export default function OriginalsStatus() {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
@@ -30,7 +31,7 @@ export default function BackupStatus() {
 		setError( null );
 		try {
 			const result = await apiFetch( {
-				path: '/open-optimizer/v1/backups',
+				path: '/open-optimizer/v1/originals',
 				method: 'DELETE',
 			} );
 			setUsage( ( current ) => ( { ...current, bytes: result.bytes } ) );
@@ -47,12 +48,12 @@ export default function BackupStatus() {
 	}
 
 	return (
-		<div className="open-optimizer-backup-status">
+		<div className="open-optimizer-originals-status">
 			{ usage.exposure === 'exposed' && (
 				<Notice status="error" isDismissible={ false }>
 					<p>
 						{ __(
-							'Backups can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_BACKUP_DIR in wp-config.php to keep backups outside the web root:',
+							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to keep them outside the web root:',
 							'open-optimizer'
 						) }
 					</p>
@@ -64,7 +65,7 @@ export default function BackupStatus() {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'Backups use %s.', 'open-optimizer' ),
+					__( 'Original copies use %s.', 'open-optimizer' ),
 					formatBytes( usage.bytes )
 				) }
 			</p>
@@ -80,21 +81,21 @@ export default function BackupStatus() {
 					isDestructive
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete all backups…', 'open-optimizer' ) }
+					{ __( 'Delete all original copies…', 'open-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
 				<div
 					role="group"
 					aria-label={ __(
-						'Confirm deleting all backups',
+						'Confirm deleting all original copies',
 						'open-optimizer'
 					) }
 					aria-describedby={ question }
 				>
 					<p id={ question }>
 						{ __(
-							'Delete every original kept by the optimizer? Optimized images stay, but they can no longer be restored or re-optimized.',
+							'Delete every original copy? Optimized images stay, but their originals can no longer be restored or optimized again.',
 							'open-optimizer'
 						) }
 					</p>
@@ -105,7 +106,7 @@ export default function BackupStatus() {
 						isBusy={ deleting }
 						disabled={ deleting }
 					>
-						{ __( 'Delete all backups', 'open-optimizer' ) }
+						{ __( 'Delete all original copies', 'open-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -113,7 +114,7 @@ export default function BackupStatus() {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep backups', 'open-optimizer' ) }
+						{ __( 'Keep original copies', 'open-optimizer' ) }
 					</Button>
 				</div>
 			) }

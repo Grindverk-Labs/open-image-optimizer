@@ -255,7 +255,7 @@ function StartForm( { supported, selected, busy, perform } ) {
 			/>
 			<p className="description">
 				{ __(
-					'Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their backups. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open.',
+					'Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their original copies. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open.',
 					'open-optimizer'
 				) }
 			</p>

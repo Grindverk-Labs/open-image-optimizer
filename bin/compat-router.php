@@ -3,7 +3,7 @@
  * Router for PHP's built-in server used by bin/compat: serves WordPress like
  * its standard rewrite rules, including a subdirectory multisite's
  * `/<site>/wp-...` paths, which map to the same core files, and denies the
- * backup directories as the dev site's server config does.
+ * originals folders as the dev site's server config does.
  *
  * @package OpenOptimizer
  */
@@ -19,8 +19,9 @@ if ( ! file_exists( $oo_root . $oo_path )
 	$oo_path = $oo_match[1];
 }
 
-// The deny rule a site needs for backups when its server ignores .htaccess.
-if ( false !== strpos( $oo_path, '/open-optimizer-backups-' ) ) {
+// The deny rule a site needs for original copies when its server ignores
+// .htaccess, for the folder's current name and its name before 0.9.1.
+if ( preg_match( '#/open-optimizer-(?:originals|backups)-#', $oo_path ) ) {
 	http_response_code( 403 );
 	exit;
 }

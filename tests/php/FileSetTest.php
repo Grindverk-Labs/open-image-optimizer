@@ -161,16 +161,16 @@ class FileSetTest extends WP_UnitTestCase {
 		$this->assertTrue( $files[1]['eligible'] );
 	}
 
-	public function test_optimized_without_backup_is_ineligible(): void {
+	public function test_optimized_without_copy_is_ineligible(): void {
 		$id  = $this->upload( 'photo.jpg' );
 		$key = array_key_first( FileSet::for_attachment( $id ) );
 		State::record_file( $id, $key, array( 'source_bytes' => 10 ) );
 
 		$file = FileSet::for_attachment( $id )[ $key ];
-		$this->assertSame( 'no-backup', $file['reason'] );
+		$this->assertSame( 'no-original', $file['reason'] );
 		$this->assertSame( 10, $file['optimized']['source_bytes'] );
 
-		update_post_meta( $id, State::BACKUPS_META, array( $key => array( 'bytes' => 10 ) ) );
+		update_post_meta( $id, State::ORIGINALS_META, array( $key => array( 'bytes' => 10 ) ) );
 		$this->assertTrue( FileSet::for_attachment( $id )[ $key ]['eligible'] );
 	}
 

@@ -41,12 +41,12 @@ terminology in 1.2 is decided first and the groups follow in order.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 1.1 | Processing: rewrite "Uploads finish normally ...", and explain enough to choose | draft | The current text is also inaccurate: an upload is optimized in the uploader's browser (any manager's when the uploader can't optimize it, as with uploads through WP-CLI), not "while an administrator has a page open" (`UploadHook::owner`). |
-| 1.2 | Rename "Backups" to "Original images" in all user-facing text | draft | Term and code rename in draft section A: "original copies", code `originals`, with a migration and a notice for the old constant. |
+| 1.2 | Rename "Backups" to "Original images" in all user-facing text | done | "Original copies", button "Restore original images"; code `originals`, schema 6 migration, old constant and filter honored until 1.0. The folder keeps its old name (stage-8 Outcome). |
 | 1.3 | Quality: higher means better quality and generally larger files | draft | |
 | 1.4 | Metadata: an introduction (what it is, where it comes from, why keep it) | draft | |
 | 1.5 | Logs: an introduction (why keep more or less, for longer or shorter) | draft | |
 | 1.6 | Access: the implications of each option | draft | |
-| 1.7 | Draft table of every changed string, for approval before code | draft | `testing_01-copy-draft.md`. |
+| 1.7 | Draft table of every changed string, for approval before code | approved | `testing_01-copy-draft.md`. |
 | 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | draft | Research R2 for the pattern; question 4. |
 | 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | draft | |
 | 2.3 | Menu placement (Media vs Tools) | done | R1: keep Media. Bulk and tool pages under Media are the common pattern (ShortPixel, EWWW, Kraken). |
@@ -111,4 +111,4 @@ terminology in 1.2 is decided first and the groups follow in order.
 | 2 | Clear the queue: cancel the current user's own unfinished jobs (recommended in draft D5 and D6). |
 | 3 | Log export: after 1.0. |
 | 4 | Plugin name in page headings only; menu labels stay short. |
-| 5 | Copy is approved before code: `testing_01-copy-draft.md`. |
+| 5 | Copy is approved before code: `testing_01-copy-draft.md`. Approved 2026-11-08, with the restore button reading "Restore original images". |

@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Admin\Diagnostics;
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Queue\JobRepository;
@@ -42,25 +42,25 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( Diagnostics::SECTION, $info );
 		$fields = $info[ Diagnostics::SECTION ]['fields'];
-		foreach ( array( 'version', 'setup_complete', 'automatic', 'quality', 'metadata', 'capabilities', 'backup_location', 'backup_usage', 'backup_exposure', 'queue', 'bulk', 'log_recent', 'browser' ) as $key ) {
+		foreach ( array( 'version', 'setup_complete', 'automatic', 'quality', 'metadata', 'capabilities', 'originals_location', 'originals_usage', 'originals_exposure', 'queue', 'bulk', 'log_recent', 'browser' ) as $key ) {
 			$this->assertArrayHasKey( $key, $fields, $key );
 		}
 		$this->assertStringStartsWith( OPEN_OPTIMIZER_VERSION . ' (schema ' . Installer::SCHEMA_VERSION . ')', $fields['version']['value'] );
 		$this->assertStringContainsString( 'default keep-list', $fields['metadata']['value'] );
 		$this->assertSame( 'manage: manage_options, optimize: upload_files, view_all_logs: manage_options', $fields['capabilities']['value'] );
-		$this->assertSame( 'uploads (default)', $fields['backup_location']['value'] );
-		$this->assertSame( 'not checked yet', $fields['backup_exposure']['value'] );
+		$this->assertSame( 'uploads (default)', $fields['originals_location']['value'] );
+		$this->assertSame( 'not checked yet', $fields['originals_exposure']['value'] );
 		$this->assertSame( 'none', $fields['queue']['debug'] );
 	}
 
-	public function test_the_backup_path_is_not_copied(): void {
+	public function test_the_originals_path_is_not_copied(): void {
 		$fields = Diagnostics::fields();
 
 		// Its random name keeps the folder's address unguessable.
-		$this->assertTrue( $fields['backup_dir']['private'] );
+		$this->assertTrue( $fields['originals_dir']['private'] );
 		foreach ( $fields as $key => $field ) {
-			if ( 'backup_dir' !== $key ) {
-				$this->assertStringNotContainsString( BackupStore::suffix(), (string) $field['value'], $key );
+			if ( 'originals_dir' !== $key ) {
+				$this->assertStringNotContainsString( OriginalStore::suffix(), (string) $field['value'], $key );
 			}
 		}
 	}
@@ -132,14 +132,14 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 	public function test_the_last_privacy_check_is_shown(): void {
 		update_option(
-			BackupStore::EXPOSURE_OPTION,
+			OriginalStore::EXPOSURE_OPTION,
 			array(
 				'status'     => 'exposed',
 				'checked_at' => gmmktime( 9, 30, 0, 11, 6, 2026 ),
 			)
 		);
 
-		$this->assertSame( 'exposed, 2026-11-06 09:30 UTC', Diagnostics::fields()['backup_exposure']['value'] );
+		$this->assertSame( 'exposed, 2026-11-06 09:30 UTC', Diagnostics::fields()['originals_exposure']['value'] );
 	}
 
 	public function test_the_runner_reports_the_browser_per_user(): void {
@@ -196,7 +196,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 			)
 		);
 		update_option(
-			BackupStore::EXPOSURE_OPTION,
+			OriginalStore::EXPOSURE_OPTION,
 			array(
 				'status'     => 'protected',
 				'checked_at' => time(),
@@ -205,11 +205,11 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 		Uninstaller::site();
 		$this->assertIsArray( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
-		$this->assertNotNull( BackupStore::last_exposure() );
+		$this->assertNotNull( OriginalStore::last_exposure() );
 
 		Settings::update( array( 'uninstall' => array( 'settings' => true ) ) );
 		Uninstaller::site();
 		$this->assertFalse( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
-		$this->assertNull( BackupStore::last_exposure() );
+		$this->assertNull( OriginalStore::last_exposure() );
 	}
 }

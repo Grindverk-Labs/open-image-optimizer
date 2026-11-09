@@ -10,16 +10,16 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Media\FileSet;
 
 /**
- * Creates real uploads from fixtures and cleans up uploads and backups.
+ * Creates real uploads from fixtures and cleans up uploads and copies.
  */
 trait UploadsFixtures {
 
 	/**
-	 * Backup directories that existed before the test (the dev site's own).
+	 * Originals folders that existed before the test (the dev site's own).
 	 *
 	 * @var string[]
 	 */
-	private array $existing_backup_dirs = array();
+	private array $existing_originals_dirs = array();
 
 	/**
 	 * Temporary files handed out by temp_path().
@@ -30,13 +30,13 @@ trait UploadsFixtures {
 
 	public function set_up(): void {
 		parent::set_up();
-		$this->existing_backup_dirs = $this->backup_dirs();
+		$this->existing_originals_dirs = $this->originals_dirs();
 	}
 
 	public function tear_down(): void {
 		$this->remove_added_uploads();
 		// Tests share the site's uploads directory; remove only what they created.
-		foreach ( array_diff( $this->backup_dirs(), $this->existing_backup_dirs ) as $dir ) {
+		foreach ( array_diff( $this->originals_dirs(), $this->existing_originals_dirs ) as $dir ) {
 			$this->delete_folders( $dir );
 		}
 		foreach ( $this->temp_files as $tmp ) {
@@ -47,12 +47,14 @@ trait UploadsFixtures {
 	}
 
 	/**
-	 * Backup directories in the uploads base directory.
+	 * Originals folders in the uploads base directory, by their current name
+	 * and their name before schema 6.
 	 *
 	 * @return string[]
 	 */
-	private function backup_dirs(): array {
-		return (array) glob( wp_get_upload_dir()['basedir'] . '/open-optimizer-backups-*', GLOB_ONLYDIR );
+	private function originals_dirs(): array {
+		$base = wp_get_upload_dir()['basedir'];
+		return array_merge( (array) glob( "$base/open-optimizer-originals-*", GLOB_ONLYDIR ), (array) glob( "$base/open-optimizer-backups-*", GLOB_ONLYDIR ) );
 	}
 
 	/**

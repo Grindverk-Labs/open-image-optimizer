@@ -30,7 +30,7 @@ final class JobService {
 	/** A held job with no live lease is cancelled after this long unchanged. */
 	public const HELD_SECONDS = 15 * MINUTE_IN_SECONDS;
 
-	private const FINAL_REASONS = array( 'missing', 'backup-missing', 'browser-unsupported', 'upload-too-large' );
+	private const FINAL_REASONS = array( 'missing', 'original-missing', 'browser-unsupported', 'upload-too-large' );
 
 	/**
 	 * Worker options from the current settings (the stage 2 worker contract).
