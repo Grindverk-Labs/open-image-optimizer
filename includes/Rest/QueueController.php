@@ -266,19 +266,36 @@ final class QueueController {
 	 * their bulk run.
 	 *
 	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error Error when something was busy and was
+	 *                                   left; the rest changed, and asking
+	 *                                   again finishes the job.
 	 */
-	public function queue_action( WP_REST_Request $request ): WP_REST_Response {
+	public function queue_action( WP_REST_Request $request ) {
 		$pause   = '/pause' === substr( $request->get_route(), -6 );
 		$user_id = get_current_user_id();
 		$manager = current_user_can( Capabilities::MANAGE );
 		$changed = 0;
+		$busy    = false;
 		$run     = BulkRepository::active_run();
-		if ( $run && $run['owner_id'] === $user_id && ( $pause ? 'running' : 'paused' ) === $run['status'] ) {
-			$changed += null === ( $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] ) ) ? 1 : 0;
+		// Pausing a paused run again pauses the jobs an earlier attempt missed.
+		if ( $run && $run['owner_id'] === $user_id && ( $pause || 'paused' === $run['status'] ) ) {
+			$error    = $pause ? BulkService::pause( $run['id'] ) : BulkService::resume( $run['id'] );
+			$changed += null === $error && ( $pause ? 'running' : 'paused' ) === $run['status'] ? 1 : 0;
+			// Jobs of the run it missed are retried below.
+			$busy = self::is_locked( $error );
 		}
 		$statuses = $pause ? JobRepository::JOB_CLAIMABLE : array( 'paused' );
 		foreach ( JobRepository::runnable_job_ids( $user_id, $manager, $statuses ) as $job_id ) {
-			$changed += null === ( $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id ) ) ? 1 : 0;
+			$error    = $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id );
+			$changed += null === $error ? 1 : 0;
+			$busy     = $busy || self::is_locked( $error );
+		}
+		if ( $busy ) {
+			return new WP_Error(
+				'open_optimizer_queue_incomplete',
+				$pause ? __( 'Some jobs were busy and were not paused. Try again.', 'open-optimizer' ) : __( 'Some jobs were busy and were not resumed. Try again.', 'open-optimizer' ),
+				array( 'status' => 503 )
+			);
 		}
 		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) );
 	}

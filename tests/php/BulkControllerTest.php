@@ -194,6 +194,49 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->as( 'author', 'POST', '/queue/pause' )->get_data()['changed'] );
 	}
 
+	public function test_queue_pause_and_resume_report_what_was_busy_and_can_be_repeated(): void {
+		wp_set_current_user( $this->users['administrator'] );
+		$own   = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'] )['id'];
+		$image = $this->upload( 'photo.webp' );
+		$run   = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $image ),
+			)
+		)->get_data();
+		BulkService::advance( $this->users['administrator'] );
+		$run_job = (int) JobRepository::active_job_for( $image )['id'];
+		$name    = Lock::name( $image );
+		$busy    = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "'{$name}'" ) ? 'SELECT 0' : $query;
+
+		add_filter( 'query', $busy );
+		$paused = $this->as( 'administrator', 'POST', '/queue/pause' );
+		remove_filter( 'query', $busy );
+		$this->assertSame( 503, $paused->get_status() );
+		$this->assertSame( 'open_optimizer_queue_incomplete', $paused->get_data()['code'] );
+		$this->assertSame( 'paused', JobRepository::job( $own )['status'], 'The rest is paused.' );
+		$this->assertSame( 'paused', BulkRepository::run( $run['id'] )['status'] );
+		$this->assertSame( 'queued', JobRepository::job( $run_job )['status'] );
+
+		// Pausing the paused run again catches the job it missed.
+		$this->assertSame( 200, $this->as( 'administrator', 'POST', '/queue/pause' )->get_status() );
+		$this->assertSame( 'paused', JobRepository::job( $run_job )['status'] );
+
+		add_filter( 'query', $busy );
+		$resumed = $this->as( 'administrator', 'POST', '/queue/resume' );
+		remove_filter( 'query', $busy );
+		$this->assertSame( 503, $resumed->get_status() );
+		$this->assertSame( 'queued', JobRepository::job( $own )['status'] );
+		$this->assertSame( 'running', BulkRepository::run( $run['id'] )['status'] );
+		$this->assertSame( 'paused', JobRepository::job( $run_job )['status'] );
+
+		$this->assertSame( 200, $this->as( 'administrator', 'POST', '/queue/resume' )->get_status() );
+		$this->assertSame( 'queued', JobRepository::job( $run_job )['status'] );
+	}
+
 	public function test_cancel_all_my_jobs_leaves_unowned_and_other_users_jobs(): void {
 		wp_set_current_user( $this->users['administrator'] );
 		$own     = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'] )['id'];
