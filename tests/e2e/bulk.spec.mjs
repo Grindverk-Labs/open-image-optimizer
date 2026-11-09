@@ -67,9 +67,13 @@ const lastRun = () =>
  */
 async function startRun( page, ids, { regenerate = false } = {} ) {
 	await page.goto( `${ BULK_PAGE }&ids=${ ids.join( ',' ) }` );
-	await expect(
-		page.getByRole( 'heading', { name: 'Bulk image operations' } )
-	).toBeVisible();
+	const card = page.getByRole( 'region', {
+		name: 'Bulk image operations',
+	} );
+	await expect( card ).toContainText(
+		'Optimize images already in your Media Library.'
+	);
+	await expect( card ).toContainText( 'so they’re never compressed twice' );
 	await expect(
 		page.getByLabel( new RegExp( `^The ${ ids.length } images? selected` ) )
 	).toBeChecked();

@@ -228,6 +228,12 @@ function StartForm( { supported, selected, busy, perform } ) {
 			<h2 id="open-optimizer-bulk-start">
 				{ __( 'Bulk image operations', 'open-optimizer' ) }
 			</h2>
+			<p>
+				{ __(
+					'Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time.',
+					'open-optimizer'
+				) }
+			</p>
 			<RadioControl
 				label={ __( 'Images', 'open-optimizer' ) }
 				selected={ scope }
@@ -241,7 +247,7 @@ function StartForm( { supported, selected, busy, perform } ) {
 					'open-optimizer'
 				) }
 				help={ __(
-					'Creates the sizes your theme and plugins register that an image doesn’t have yet, then optimizes them too. This writes new files and takes server time.',
+					'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or changing sizes in Settings › Media), then optimizes them too. This writes new files and uses server time.',
 					'open-optimizer'
 				) }
 				checked={ regenerate }
@@ -255,7 +261,7 @@ function StartForm( { supported, selected, busy, perform } ) {
 			/>
 			<p className="description">
 				{ __(
-					'Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their original copies. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open.',
+					'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their original copies, so they’re never compressed twice.',
 					'open-optimizer'
 				) }
 			</p>
