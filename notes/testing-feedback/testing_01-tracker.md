@@ -40,30 +40,30 @@ terminology in 1.2 is decided first and the groups follow in order.
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 1.1 | Processing: rewrite "Uploads finish normally ...", and explain enough to choose | draft | The current text is also inaccurate: an upload is optimized in the uploader's browser (any manager's when the uploader can't optimize it, as with uploads through WP-CLI), not "while an administrator has a page open" (`UploadHook::owner`). |
+| 1.1 | Processing: rewrite "Uploads finish normally ...", and explain enough to choose | done | The current text is also inaccurate: an upload is optimized in the uploader's browser (any manager's when the uploader can't optimize it, as with uploads through WP-CLI), not "while an administrator has a page open" (`UploadHook::owner`). |
 | 1.2 | Rename "Backups" to "Original images" in all user-facing text | done | "Original copies", button "Restore original images"; code `originals`, schema 6 migration, old constant and filter honored until 1.0. The folder keeps its old name (stage-8 Outcome). |
-| 1.3 | Quality: higher means better quality and generally larger files | draft | |
-| 1.4 | Metadata: an introduction (what it is, where it comes from, why keep it) | draft | |
-| 1.5 | Logs: an introduction (why keep more or less, for longer or shorter) | draft | |
-| 1.6 | Access: the implications of each option | draft | |
+| 1.3 | Quality: higher means better quality and generally larger files | done | |
+| 1.4 | Metadata: an introduction (what it is, where it comes from, why keep it) | done | |
+| 1.5 | Logs: an introduction (why keep more or less, for longer or shorter) | done | |
+| 1.6 | Access: the implications of each option | done | |
 | 1.7 | Draft table of every changed string, for approval before code | approved | `testing_01-copy-draft.md`. |
-| 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | draft | Research R2 for the pattern; question 4. |
-| 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | draft | |
+| 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | approved | Research R2 for the pattern; question 4. |
+| 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | approved | |
 | 2.3 | Menu placement (Media vs Tools) | done | R1: keep Media. Bulk and tool pages under Media are the common pattern (ShortPixel, EWWW, Kraken). |
-| 3.1 | Explain how the browser runs the queue, before the card: leaving the page, moving around wp-admin, closing the site, logging out | draft | |
-| 3.2 | Rename the "This browser" card so it says it's the runner in this browser | draft | |
-| 3.3 | "Session": the widget's "Files this session" (since this tab started running). Replace the term, or define it | draft | |
-| 3.4 | Clear or reset the queue | draft | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
-| 4.1 | Rewrite the bulk page's explanations | draft | |
-| 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | draft | Verify the behavior in code while drafting. |
-| 5.1 | Screen Options: results per page on the log | draft | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |
-| 5.2 | No age limit for logs (keep the count limit) | draft | Proposal: 0 days means no age limit. The count limit keeps the table bounded. |
+| 3.1 | Explain how the browser runs the queue, before the card: leaving the page, moving around wp-admin, closing the site, logging out | approved | |
+| 3.2 | Rename the "This browser" card so it says it's the runner in this browser | approved | |
+| 3.3 | "Session": the widget's "Files this session" (since this tab started running). Replace the term, or define it | approved | |
+| 3.4 | Clear or reset the queue | approved | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
+| 4.1 | Rewrite the bulk page's explanations | approved | |
+| 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | approved | Verify the behavior in code while drafting. |
+| 5.1 | Screen Options: results per page on the log | approved | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |
+| 5.2 | No age limit for logs (keep the count limit) | approved | Proposal: 0 days means no age limit. The count limit keeps the table bounded. |
 | 5.3 | Log export (CSV) | later | Decision 3: after 1.0. Recorded in `notes/implementation.md`. |
-| 6.1 | Choose where original copies are stored, in the UI | declined (proposed) | Decision: no location picker. The location line (draft B8) says where copies are and how to move them. |
-| 6.2 | More settings from `wp-config.php` constants | later (proposed) | R5: EWWW lets any setting be overridden by a constant of the same name. Useful for agencies; after 1.0, with the export. |
-| 7.1 | Link from Settings › Media to the plugin | draft | A line under Image sizes, linking to settings and to Bulk ("generate missing sizes"). R4 for the hook points. |
-| 7.2 | Explain what happens when image sizes change (Q-h) | draft | On the bulk page, and in the 7.1 line. |
-| 7.3 | Exempt specific image sizes from optimization | later (proposed) | R6: ShortPixel ("Exclude thumbnail sizes") and Smush ("Image sizes: Custom") offer it, mainly to save paid API credits. We have no credits, and sizes another tool already optimized come out "not smaller" and are skipped anyway. After 1.0 if asked. |
+| 6.1 | Choose where original copies are stored, in the UI | declined | Decision: no location picker. The location line (draft B8) says where copies are and how to move them; done in G1. |
+| 6.2 | More settings from `wp-config.php` constants | later | R5: EWWW lets any setting be overridden by a constant of the same name. Useful for agencies; after 1.0, with the export. |
+| 7.1 | Link from Settings › Media to the plugin | approved | A line under Image sizes, linking to settings and to Bulk ("generate missing sizes"). R4 for the hook points. |
+| 7.2 | Explain what happens when image sizes change (Q-h) | approved | On the bulk page, and in the 7.1 line. |
+| 7.3 | Exempt specific image sizes from optimization | later | R6: ShortPixel ("Exclude thumbnail sizes") and Smush ("Image sizes: Custom") offer it, mainly to save paid API credits. We have no credits, and sizes another tool already optimized come out "not smaller" and are skipped anyway. After 1.0 if asked. |
 | 8.1 | Review `docs/hooks.md` against the code; record differences, change no code | done | No differences in hook names, arguments or timing. One small gap: `open_optimizer_bulk_advance_seconds` has a floor of 1 second that the doc doesn't mention. The rename (1.2) changes `open_optimizer_backup_dir` and the constant; the doc follows with G1. |
 
 ## Research before implementing
