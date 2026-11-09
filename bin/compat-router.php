@@ -19,9 +19,8 @@ if ( ! file_exists( $oo_root . $oo_path )
 	$oo_path = $oo_match[1];
 }
 
-// The deny rule a site needs for original copies when its server ignores
-// .htaccess, for the folder's current name and its name before 0.9.1.
-if ( preg_match( '#/open-optimizer-(?:originals|backups)-#', $oo_path ) ) {
+// The deny rule a site needs for original copies when its server ignores .htaccess.
+if ( false !== strpos( $oo_path, '/open-optimizer-originals-' ) ) {
 	http_response_code( 403 );
 	exit;
 }

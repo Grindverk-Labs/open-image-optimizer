@@ -190,20 +190,16 @@ final class Diagnostics {
 	}
 
 	/**
-	 * Where the originals folder comes from, naming the old names still in
-	 * use.
+	 * Where the originals folder comes from.
 	 */
 	private static function originals_source(): string {
 		if ( has_filter( 'open_optimizer_originals_dir' ) ) {
 			return 'open_optimizer_originals_dir filter';
 		}
-		if ( has_filter( 'open_optimizer_backup_dir' ) ) {
-			return 'open_optimizer_backup_dir filter (old name)';
-		}
 		if ( '' !== OriginalStore::constant_dir() ) {
-			return OriginalStore::uses_legacy_constant() ? OriginalStore::LEGACY_CONSTANT . ' constant (old name)' : 'OPEN_OPTIMIZER_ORIGINALS_DIR constant';
+			return 'OPEN_OPTIMIZER_ORIGINALS_DIR constant';
 		}
-		return get_option( OriginalStore::LEGACY_FOLDER_OPTION ) ? 'uploads (default, folder named before 0.9.1)' : 'uploads (default)';
+		return 'uploads (default)';
 	}
 
 	/**

@@ -47,14 +47,13 @@ trait UploadsFixtures {
 	}
 
 	/**
-	 * Originals folders in the uploads base directory, by their current name
-	 * and their name before schema 6.
+	 * Originals folders in the uploads base directory.
 	 *
 	 * @return string[]
 	 */
 	private function originals_dirs(): array {
 		$base = wp_get_upload_dir()['basedir'];
-		return array_merge( (array) glob( "$base/open-optimizer-originals-*", GLOB_ONLYDIR ), (array) glob( "$base/open-optimizer-backups-*", GLOB_ONLYDIR ) );
+		return (array) glob( "$base/open-optimizer-originals-*", GLOB_ONLYDIR );
 	}
 
 	/**

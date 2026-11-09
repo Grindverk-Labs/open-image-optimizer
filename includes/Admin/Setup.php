@@ -9,7 +9,6 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Installer;
-use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -29,7 +28,6 @@ final class Setup {
 		add_action( 'admin_menu', array( self::class, 'add_page' ) );
 		add_action( 'admin_init', array( self::class, 'maybe_redirect' ) );
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
-		add_action( 'admin_notices', array( self::class, 'legacy_constant_notice' ) );
 	}
 
 	/**
@@ -84,24 +82,6 @@ final class Setup {
 			esc_html__( 'Open Image Optimizer will not optimize anything until its settings are confirmed.', 'open-optimizer' ),
 			esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ),
 			esc_html__( 'Review settings', 'open-optimizer' )
-		);
-	}
-
-	/**
-	 * Asks administrators to rename the old constant, which works until 1.0.
-	 */
-	public static function legacy_constant_notice(): void {
-		if ( ! OriginalStore::uses_legacy_constant() || ! current_user_can( Capabilities::MANAGE ) ) {
-			return;
-		}
-		printf(
-			'<div class="notice notice-warning"><p>%s</p></div>',
-			sprintf(
-				/* translators: 1: old PHP constant name, 2: new PHP constant name. */
-				esc_html__( 'Open Image Optimizer: rename %1$s in wp-config.php to %2$s. The old name works until version 1.0.', 'open-optimizer' ),
-				'<code>' . esc_html( OriginalStore::LEGACY_CONSTANT ) . '</code>',
-				'<code>OPEN_OPTIMIZER_ORIGINALS_DIR</code>'
-			)
 		);
 	}
 

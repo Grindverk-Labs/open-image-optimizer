@@ -26,12 +26,6 @@ defined( 'ABSPATH' ) || exit;
  * its own directory. Apache and IIS are denied by guard files; nginx
  * ignores them, which the Site Health test detects (S11).
  *
- * Until 1.0 the old names still work: the `OPEN_OPTIMIZER_BACKUP_DIR`
- * constant (when the new one isn't defined), the `open_optimizer_backup_dir`
- * filter, and the `open-optimizer-backups-<random>` folder of sites that
- * had one before schema 6, which keeps its name because server rules
- * (nginx deny rules) name it.
- *
  * The manifest lives in the `_open_optimizer_originals` attachment meta.
  */
 final class OriginalStore {
@@ -43,20 +37,8 @@ final class OriginalStore {
 	/** Option holding the last exposure() result, for diagnostics. */
 	public const EXPOSURE_OPTION = 'open_optimizer_originals_exposure';
 
-	/** Set on sites whose folder kept its name from before schema 6. */
-	public const LEGACY_FOLDER_OPTION = 'open_optimizer_originals_legacy_folder';
-
 	/** The default folder's name, before the random part. */
 	public const FOLDER = 'open-optimizer-originals-';
-
-	/** Where the random part was stored before schema 6. */
-	public const LEGACY_SUFFIX_OPTION = 'open_optimizer_backup_suffix';
-
-	/** The folder's name before schema 6. */
-	public const LEGACY_FOLDER = 'open-optimizer-backups-';
-
-	/** The constant's name before schema 6, honored until 1.0. */
-	public const LEGACY_CONSTANT = 'OPEN_OPTIMIZER_BACKUP_DIR';
 
 	private const GUARDS = array(
 		'.htaccess'  => "# Open Image Optimizer original copies are not public.\n<IfModule mod_authz_core.c>\n\tRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n\tOrder deny,allow\n\tDeny from all\n</IfModule>\n",
@@ -84,36 +66,20 @@ final class OriginalStore {
 	 * The originals folder for the current site (no trailing slash).
 	 */
 	public static function dir(): string {
-		$dir = apply_filters_deprecated( 'open_optimizer_backup_dir', array( self::unfiltered_dir() ), '0.9.1', 'open_optimizer_originals_dir' );
-
 		/**
 		 * Filters the originals folder. Prefer a location outside the web
 		 * root when the server ignores .htaccess (nginx).
 		 *
 		 * @param string $dir Absolute path, no trailing slash.
 		 */
-		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_originals_dir', (string) $dir ) ) );
+		return untrailingslashit( wp_normalize_path( (string) apply_filters( 'open_optimizer_originals_dir', self::unfiltered_dir() ) ) );
 	}
 
 	/**
-	 * The path set in wp-config.php: OPEN_OPTIMIZER_ORIGINALS_DIR, or the
-	 * old constant when only that one is defined. '' when neither is.
+	 * The path set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php, or ''.
 	 */
 	public static function constant_dir(): string {
-		foreach ( array( 'OPEN_OPTIMIZER_ORIGINALS_DIR', self::LEGACY_CONSTANT ) as $name ) {
-			if ( defined( $name ) ) {
-				return (string) constant( $name );
-			}
-		}
-		return '';
-	}
-
-	/**
-	 * Whether the folder comes from the old constant, which administrators
-	 * are asked to rename.
-	 */
-	public static function uses_legacy_constant(): bool {
-		return ! defined( 'OPEN_OPTIMIZER_ORIGINALS_DIR' ) && defined( self::LEGACY_CONSTANT );
+		return defined( 'OPEN_OPTIMIZER_ORIGINALS_DIR' ) ? (string) OPEN_OPTIMIZER_ORIGINALS_DIR : '';
 	}
 
 	/**
@@ -122,7 +88,7 @@ final class OriginalStore {
 	 * @return string filter, constant or default.
 	 */
 	public static function location(): string {
-		if ( has_filter( 'open_optimizer_originals_dir' ) || has_filter( 'open_optimizer_backup_dir' ) ) {
+		if ( has_filter( 'open_optimizer_originals_dir' ) ) {
 			return 'filter';
 		}
 		return '' === self::constant_dir() ? 'default' : 'constant';
@@ -140,8 +106,7 @@ final class OriginalStore {
 			}
 			return $dir;
 		}
-		$suffix = self::suffix();
-		return self::uploads_dir() . '/' . ( get_option( self::LEGACY_FOLDER_OPTION ) ? self::LEGACY_FOLDER : self::FOLDER ) . $suffix;
+		return self::uploads_dir() . '/' . self::FOLDER . self::suffix();
 	}
 
 	/**
@@ -269,10 +234,6 @@ final class OriginalStore {
 	 * The random part of the default directory name, created once per site.
 	 * Concurrent first requests must agree on it, so it is inserted only if
 	 * absent and then read back: whichever insert landed first wins.
-	 *
-	 * A site with a folder from before schema 6 keeps its random part and,
-	 * when the folder exists, its old name. This happens here, not only in
-	 * the upgrade, so no request before the upgrade picks a new folder.
 	 */
 	public static function suffix(): string {
 		global $wpdb;
@@ -281,11 +242,7 @@ final class OriginalStore {
 		if ( $valid( $suffix ) ) {
 			return $suffix;
 		}
-		$legacy    = get_option( self::LEGACY_SUFFIX_OPTION );
-		$candidate = $valid( $legacy ) ? $legacy : strtolower( wp_generate_password( 24, false ) );
-		if ( $valid( $legacy ) && is_dir( self::uploads_dir() . '/' . self::LEGACY_FOLDER . $legacy ) ) {
-			update_option( self::LEGACY_FOLDER_OPTION, 1, false );
-		}
+		$candidate = strtolower( wp_generate_password( 24, false ) );
 		// add_option() overwrites on a duplicate key; INSERT IGNORE keeps the first value.
 		$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off')", self::SUFFIX_OPTION, $candidate ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Atomic first write; caches are cleared below.
 		wp_cache_delete( self::SUFFIX_OPTION, 'options' );
@@ -751,14 +708,8 @@ final class OriginalStore {
 	 * gets a rule for its own URL path.
 	 */
 	public static function nginx_rule(): string {
-		$url  = self::url();
-		$name = wp_basename( self::dir() );
-		foreach ( array( self::LEGACY_FOLDER, self::FOLDER ) as $prefix ) {
-			if ( 0 === strpos( $name, $prefix ) ) {
-				return "location ~ /{$prefix} {\n\tdeny all;\n}";
-			}
-		}
-		if ( null === $url ) {
+		$url = self::url();
+		if ( null === $url || 0 === strpos( wp_basename( self::dir() ), self::FOLDER ) ) {
 			return 'location ~ /' . self::FOLDER . " {\n\tdeny all;\n}";
 		}
 		$path = (string) wp_parse_url( $url, PHP_URL_PATH );

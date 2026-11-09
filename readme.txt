@@ -83,7 +83,7 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 == Changelog ==
 
 = 0.9.1 =
-* "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. Existing copies are kept where they are. `OPEN_OPTIMIZER_BACKUP_DIR` and `open_optimizer_backup_dir` still work until 1.0; administrators see a notice to rename the constant.
+* "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. The old names are gone and 0.9.0 data is not carried over: delete 0.9.0 and its data before installing.
 
 = 0.9.0 =
 * First public release.

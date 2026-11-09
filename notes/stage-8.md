@@ -95,21 +95,14 @@ Done as Q1, with these differences:
 
 Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-draft.md`.
 
-- **1.2 rename, the folder keeps its name.** The approved draft said the migration renames the default folder.
-  It doesn't: servers that ignore `.htaccess` are protected by a deny rule naming `open-optimizer-backups-` (the
-  rule Site Health suggested, and the dev site's own), and renaming the folder would silently expose the copies.
-  Sites that had the folder keep it (`open_optimizer_originals_legacy_folder`); new sites get
-  `open-optimizer-originals-<random>`. The suggested nginx rule names whichever prefix the folder has.
-- **The old suffix is adopted by `OriginalStore::suffix()` itself**, not only by the upgrade, and upgrades also run
-  on `rest_api_init`: a runner tab left open across the update works through REST without loading an admin page,
-  and would otherwise pick a new folder before the upgrade ran.
-- **The old filter is honored too** (`apply_filters_deprecated`, so WP_DEBUG shows a notice), for the same
-  reason as the old constant. Both work until 1.0.
-- **Reasons renamed with the rest**: `no-original`, `original-missing`, `original-failed`, in the log, bulk items
-  and per-file JSON. Error codes `open_optimizer_original_missing`, `open_optimizer_no_originals`.
-- **The old constant isn't covered by PHPUnit** (a constant defined in one test stays defined for the rest);
-  checked with `wp eval` on the dev site: the old constant alone is used and shows the notice, both defined uses
-  the new one.
-- **New string not in the draft**: the rename notice, "Open Image Optimizer: rename OPEN_OPTIMIZER_BACKUP_DIR in
-  wp-config.php to OPEN_OPTIMIZER_ORIGINALS_DIR. The old name works until version 1.0."
+- **1.2 rename without a migration.** The approved draft said an upgrade moves the old data and the old constant
+  keeps working. A first version did that (schema 6, the old constant and filter honored until 1.0, the old
+  folder name kept for its nginx rule); it was removed after review, since no install exists besides the dev site,
+  which was reset. Names changed outright: folder `open-optimizer-originals-<random>`, constant
+  `OPEN_OPTIMIZER_ORIGINALS_DIR`, filter `open_optimizer_originals_dir`. The schema stays 5. 0.9.0 data is not
+  carried over (changelog).
+- **Upgrades also run on `rest_api_init`**: a runner tab left open across an update works through REST without
+  loading an admin page.
+- **Reasons renamed with the rest**: `no-original`, `original-missing`, `original-failed`. Error codes
+  `open_optimizer_original_missing`, `open_optimizer_no_originals`.
 

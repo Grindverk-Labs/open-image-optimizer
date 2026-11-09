@@ -41,7 +41,7 @@ terminology in 1.2 is decided first and the groups follow in order.
 | # | Item | Status | Notes |
 |---|---|---|---|
 | 1.1 | Processing: rewrite "Uploads finish normally ...", and explain enough to choose | done | The current text is also inaccurate: an upload is optimized in the uploader's browser (any manager's when the uploader can't optimize it, as with uploads through WP-CLI), not "while an administrator has a page open" (`UploadHook::owner`). |
-| 1.2 | Rename "Backups" to "Original images" in all user-facing text | done | "Original copies", button "Restore original images"; code `originals`, schema 6 migration, old constant and filter honored until 1.0. The folder keeps its old name (stage-8 Outcome). |
+| 1.2 | Rename "Backups" to "Original images" in all user-facing text | done | "Original copies", button "Restore original images"; code `originals`, no migration (only the dev site exists; it was reset). See the stage-8 Outcome. |
 | 1.3 | Quality: higher means better quality and generally larger files | done | |
 | 1.4 | Metadata: an introduction (what it is, where it comes from, why keep it) | done | |
 | 1.5 | Logs: an introduction (why keep more or less, for longer or shorter) | done | |

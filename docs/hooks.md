@@ -9,7 +9,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_settings` | `array $settings` | Settings after merging over defaults. |
 | `open_optimizer_capability_map` | `array $map` | Plugin capability → native capability (`manage`, `optimize`, `view_all_logs`). |
 | `open_optimizer_supported_mime_types` | `string[] $types` | MIME types to optimize. Only `image/jpeg`, `image/png` and `image/webp` are honored. |
-| `open_optimizer_originals_dir` | `string $dir` | Absolute folder for the original copies, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_ORIGINALS_DIR` constant does the same (one subfolder per site on multisite). Before 0.9.1 these were `open_optimizer_backup_dir` and `OPEN_OPTIMIZER_BACKUP_DIR`; the old names work until 1.0 (the filter with a deprecation notice, the constant when the new one isn't defined, with an admin notice). |
+| `open_optimizer_originals_dir` | `string $dir` | Absolute folder for the original copies, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_ORIGINALS_DIR` constant does the same (one subfolder per site on multisite). |
 | `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
 | `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
 | `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting original copies). Default 10; the waiting request gets a 409 when it runs out. |
@@ -78,8 +78,7 @@ the manage capability to one the saving user doesn't have.
 ## Diagnostics
 
 Tools › Site Health › Info has an "Image Optimizer" section (`debug_information`, key `open-optimizer`): settings
-after the filter, where the originals folder comes from (default, constant or filter, and whether an old name is
-in use), the space the copies use, their last privacy check (stored in `open_optimizer_originals_exposure` whenever
+after the filter, where the originals folder comes from (default, constant or filter), the space the copies use, their last privacy check (stored in `open_optimizer_originals_exposure` whenever
 the check runs), unfinished jobs, the bulk run, log outcomes of the last 30 days, and the current user's browser.
 The folder's path is marked private, so
 "Copy site info to clipboard" leaves it out.

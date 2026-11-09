@@ -106,7 +106,6 @@ final class Uninstaller {
 			return false;
 		}
 		delete_option( OriginalStore::SUFFIX_OPTION );
-		delete_option( OriginalStore::LEGACY_FOLDER_OPTION );
 		return true;
 	}
 }
