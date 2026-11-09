@@ -276,6 +276,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest.',
+									'open-optimizer'
+								) }
+							</p>
 							<RadioControl
 								label={ __(
 									'Embedded metadata',
