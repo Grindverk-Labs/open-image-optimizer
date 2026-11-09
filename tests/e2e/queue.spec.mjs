@@ -285,6 +285,9 @@ test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
 	await expect(
 		page.locator( '.open-optimizer-queue > :first-child' )
 	).toContainText( 'not by the server' );
+	await expect(
+		page.getByRole( 'region', { name: 'Optimizing in this browser' } )
+	).toContainText( 'One admin tab in this browser does the work' );
 	const active = page.getByRole( 'table', {
 		name: 'Active optimization jobs',
 	} );

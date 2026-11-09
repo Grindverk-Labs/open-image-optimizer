@@ -198,8 +198,14 @@ export default function QueuePage( { config } ) {
 				aria-labelledby="open-optimizer-queue-runner"
 			>
 				<h2 id="open-optimizer-queue-runner">
-					{ __( 'This browser', 'open-optimizer' ) }
+					{ __( 'Optimizing in this browser', 'open-optimizer' ) }
 				</h2>
+				<p>
+					{ __(
+						'One admin tab in this browser does the work, and the others show its progress. The counts start again when that tab opens another page.',
+						'open-optimizer'
+					) }
+				</p>
 				{ runner ? (
 					<Stats runner={ runner } />
 				) : (
