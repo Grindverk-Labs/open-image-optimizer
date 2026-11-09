@@ -261,8 +261,8 @@ class BulkControllerTest extends WP_UnitTestCase {
 
 		// Another request holds the lock of the run's image, on the run's
 		// attempt and on the retry of its job.
-		$name = Lock::name( $image );
-		$busy = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "'{$name}'" ) ? 'SELECT 0' : $query;
+		$name     = Lock::name( $image );
+		$busy     = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "'{$name}'" ) ? 'SELECT 0' : $query;
 		add_filter( 'query', $busy );
 		$response = $this->as( 'administrator', 'POST', '/queue/cancel' );
 		remove_filter( 'query', $busy );
@@ -288,7 +288,7 @@ class BulkControllerTest extends WP_UnitTestCase {
 			)
 		)->get_data();
 
-		$busy = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "_run-{$started['id']}'" ) ? 'SELECT 0' : $query;
+		$busy     = static fn( $query ) => false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, "_run-{$started['id']}'" ) ? 'SELECT 0' : $query;
 		add_filter( 'query', $busy );
 		$response = $this->as( 'administrator', 'POST', '/queue/cancel' );
 		remove_filter( 'query', $busy );
