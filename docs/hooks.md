@@ -53,7 +53,7 @@ optimized before, so such an upload is logged too. A bulk image deleted while it
 (`deleted`) with its run.
 
 The WP-Cron event `open_optimizer_prune_logs` runs daily on each site: it deletes records older than
-`log_retention.max_days`, then all but the newest `log_retention.max_records`. It is scheduled on activation and
+`log_retention.max_days` (0 for no age limit), then all but the newest `log_retention.max_records`. It is scheduled on activation and
 by any admin page that finds it missing, and removed on deactivation and uninstall.
 
 ## Metadata keep-lists and capabilities in code

@@ -72,4 +72,18 @@ class RetentionTest extends WP_UnitTestCase {
 		do_action( 'open_optimizer_prune_logs' );
 		$this->assertSame( 100, LogRepository::query( 1, true, array(), 1, 1 )['total'] );
 	}
+
+	public function test_an_age_of_0_leaves_only_the_count_limit(): void {
+		global $wpdb;
+		$table = JobRepository::table( 'oo_log' );
+		$rows  = array();
+		foreach ( array( 400, 3, 0 ) as $days ) {
+			$rows[] = $wpdb->prepare( "(%s, 1, 1, 'optimized', '{}', '[]')", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) );
+		}
+		$wpdb->query( "INSERT INTO {$table} (created_at, attachment_id, user_id, outcome, settings, files) VALUES " . implode( ',', $rows ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- Rows prepared above.
+
+		$this->assertSame( 0, LogRepository::prune( 0, 100 ) );
+		$this->assertSame( 3, LogRepository::query( 1, true, array(), 1, 1 )['total'] );
+		$this->assertSame( 2, LogRepository::prune( 0, 1 ), 'The count limit still applies.' );
+	}
 }

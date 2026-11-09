@@ -191,7 +191,7 @@ final class Settings {
 		$s['limits']['max_bytes']          = max( MB_IN_BYTES, (int) $s['limits']['max_bytes'] );
 		$s['limits']['max_megapixels']     = max( 1, (int) $s['limits']['max_megapixels'] );
 		$s['log_retention']['max_records'] = max( 100, (int) $s['log_retention']['max_records'] );
-		$s['log_retention']['max_days']    = max( 1, (int) $s['log_retention']['max_days'] );
+		$s['log_retention']['max_days']    = max( 0, (int) $s['log_retention']['max_days'] );
 
 		foreach ( $s['capabilities'] as $name => $cap ) {
 			$s['capabilities'][ $name ] = sanitize_key( (string) $cap );

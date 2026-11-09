@@ -92,12 +92,12 @@ class SettingsTest extends WP_UnitTestCase {
 			array(
 				'log_retention' => array(
 					'max_records' => 5,
-					'max_days'    => 0,
+					'max_days'    => -5,
 				),
 			)
 		);
 		$this->assertSame( 100, $s['log_retention']['max_records'] );
-		$this->assertSame( 1, $s['log_retention']['max_days'] );
+		$this->assertSame( 0, $s['log_retention']['max_days'], '0 means no age limit.' );
 	}
 
 	public function test_settings_filter_applies(): void {

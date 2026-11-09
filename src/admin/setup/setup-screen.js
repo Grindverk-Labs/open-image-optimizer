@@ -406,9 +406,9 @@ export default function SetupScreen( {
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
 								type="number"
-								min={ 1 }
+								min={ 0 }
 								label={ __(
-									'Delete log records older than (days)',
+									'Delete log records older than (days, 0 for no limit)',
 									'open-optimizer'
 								) }
 								value={ String(
@@ -423,7 +423,7 @@ export default function SetupScreen( {
 							/>
 							<p className="description">
 								{ __(
-									'Both limits apply: once a day, records older than the age limit are deleted, then the oldest beyond the count limit. At least 100 records and 1 day are kept.',
+									'Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept.',
 									'open-optimizer'
 								) }
 							</p>

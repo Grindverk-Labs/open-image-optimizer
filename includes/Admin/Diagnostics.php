@@ -102,7 +102,9 @@ final class Diagnostics {
 			),
 			'log_retention'      => array(
 				'label' => __( 'Log retention', 'open-optimizer' ),
-				'value' => sprintf( '%d records, %d days', $s['log_retention']['max_records'], $s['log_retention']['max_days'] ),
+				'value' => $s['log_retention']['max_days']
+					? sprintf( '%d records, %d days', $s['log_retention']['max_records'], $s['log_retention']['max_days'] )
+					: sprintf( '%d records, no age limit', $s['log_retention']['max_records'] ),
 			),
 			'capabilities'       => array(
 				'label' => __( 'Capabilities', 'open-optimizer' ),
