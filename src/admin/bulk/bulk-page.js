@@ -31,7 +31,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -141,6 +141,7 @@ export default function BulkPage( { config } ) {
 				<StartForm
 					supported={ data.supported }
 					selected={ config.selected ?? [] }
+					keepOriginals={ config.keepOriginals ?? true }
 					busy={ busy }
 					perform={ perform }
 				/>
@@ -160,12 +161,13 @@ export default function BulkPage( { config } ) {
  * The form that starts a run.
  *
  * @param {Object}                                                        props
- * @param {number}                                                        props.supported Supported images in the library.
- * @param {number[]}                                                      props.selected  Images chosen in the Media list.
+ * @param {number}                                                        props.supported     Supported images in the library.
+ * @param {number[]}                                                      props.selected      Images chosen in the Media list.
+ * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  */
-function StartForm( { supported, selected, busy, perform } ) {
+function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 	const [ scope, setScope ] = useState(
 		selected.length ? 'selected' : 'all'
 	);
@@ -265,6 +267,15 @@ function StartForm( { supported, selected, busy, perform } ) {
 					'open-optimizer'
 				) }
 			</p>
+			{ ! keepOriginals && (
+				// A standing remark, not news: shown, not announced.
+				<Notice status="info" isDismissible={ false } spokenMessage="">
+					{ __(
+						'Original copies are off (Settings › Image Optimizer). Images that are already optimized are skipped, since they can only be optimized once, and the originals of what this run optimizes can’t be restored.',
+						'open-optimizer'
+					) }
+				</Notice>
+			) }
 			<div className="open-optimizer-bulk__actions">
 				<Button
 					variant="primary"

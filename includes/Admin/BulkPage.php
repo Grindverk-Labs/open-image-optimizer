@@ -9,6 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -104,9 +105,10 @@ final class BulkPage {
 			$handle,
 			'window.openOptimizerBulk = ' . wp_json_encode(
 				array(
-					'selected' => self::selection(),
-					'queueUrl' => QueuePage::url(),
-					'logsUrl'  => LogsPage::url(),
+					'selected'      => self::selection(),
+					'queueUrl'      => QueuePage::url(),
+					'logsUrl'       => LogsPage::url(),
+					'keepOriginals' => (bool) Settings::get()['keep_originals'],
 				)
 			) . ';',
 			'before'

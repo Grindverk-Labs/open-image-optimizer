@@ -292,3 +292,29 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	expect( activeRun() ).toBeNull();
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
 } );
+
+test( 'without original copies, the page says what a run can’t do', async ( {
+	page,
+} ) => {
+	const notice = page.getByText( /^Original copies are off/ );
+	const keep = ( on ) =>
+		wp(
+			'eval',
+			`$s = get_option( 'open_optimizer_settings' ); $s['keep_originals'] = ${
+				on ? 'true' : 'false'
+			}; update_option( 'open_optimizer_settings', $s );`
+		);
+	await page.goto( BULK_PAGE );
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+	await expect( notice ).toHaveCount( 0 );
+
+	keep( false );
+	try {
+		await page.reload();
+		await expect( notice ).toContainText(
+			'the originals of what this run optimizes can’t be restored'
+		);
+	} finally {
+		keep( true );
+	}
+} );
