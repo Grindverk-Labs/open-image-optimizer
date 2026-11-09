@@ -1,6 +1,6 @@
 <?php
 /**
- * Backup store tests.
+ * Original copies store tests.
  *
  * @package OpenOptimizer
  */
@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Admin\SiteHealth;
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use WP_UnitTestCase;
@@ -16,59 +16,59 @@ use WP_UnitTestCase;
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixtures on local disk.
 
 /**
- * @covers \OpenOptimizer\Backup\BackupStore
+ * @covers \OpenOptimizer\Originals\OriginalStore
  * @covers \OpenOptimizer\Admin\SiteHealth
  * @covers \OpenOptimizer\Media\Disk
  */
-class BackupStoreTest extends WP_UnitTestCase {
+class OriginalStoreTest extends WP_UnitTestCase {
 
 	use UploadsFixtures;
 
 	public function test_directory_has_a_stable_random_name_and_guards(): void {
-		$dir = BackupStore::dir();
-		$this->assertMatchesRegularExpression( '#/open-optimizer-backups-[a-z0-9]{24}$#', $dir );
+		$dir = OriginalStore::dir();
+		$this->assertMatchesRegularExpression( '#/open-optimizer-originals-[a-z0-9]{24}$#', $dir );
 		$this->assertStringStartsWith( wp_normalize_path( wp_get_upload_dir()['basedir'] ), $dir );
-		$this->assertSame( $dir, BackupStore::dir() );
+		$this->assertSame( $dir, OriginalStore::dir() );
 
-		$this->assertTrue( BackupStore::ensure_dir() );
+		$this->assertTrue( OriginalStore::ensure_dir() );
 		$this->assertStringContainsString( 'Require all denied', (string) file_get_contents( "$dir/.htaccess" ) );
 		$this->assertStringContainsString( 'accessType="Deny"', (string) file_get_contents( "$dir/web.config" ) );
 		$this->assertFileExists( "$dir/index.php" );
 
-		add_filter( 'open_optimizer_backup_dir', static fn() => '/srv/private/backups/' );
-		$this->assertSame( '/srv/private/backups', BackupStore::dir() );
+		add_filter( 'open_optimizer_originals_dir', static fn() => '/srv/private/copies/' );
+		$this->assertSame( '/srv/private/copies', OriginalStore::dir() );
 	}
 
-	public function test_backup_is_byte_identical_and_never_overwritten(): void {
+	public function test_copy_is_byte_identical_and_never_overwritten(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
 		$sha1 = sha1_file( $file['path'] );
 
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
-		$backup = BackupStore::path( $file['key'] );
-		$this->assertSame( $sha1, sha1_file( $backup ) );
-		$this->assertSame( BackupStore::dir() . '/' . $file['key'], $backup );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$copy = OriginalStore::path( $file['key'] );
+		$this->assertSame( $sha1, sha1_file( $copy ) );
+		$this->assertSame( OriginalStore::dir() . '/' . $file['key'], $copy );
 
-		$entry = State::backups( $id )[ $file['key'] ];
+		$entry = State::originals( $id )[ $file['key'] ];
 		$this->assertSame( $sha1, $entry['sha1'] );
-		$this->assertSame( filesize( $backup ), $entry['bytes'] );
-		$this->assertSame( $entry['bytes'], BackupStore::usage() );
+		$this->assertSame( filesize( $copy ), $entry['bytes'] );
+		$this->assertSame( $entry['bytes'], OriginalStore::usage() );
 
 		file_put_contents( $file['path'], 'changed' );
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
-		$this->assertSame( $sha1, sha1_file( $backup ), 'An existing backup is kept.' );
-		$this->assertSame( $entry['bytes'], BackupStore::usage() );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$this->assertSame( $sha1, sha1_file( $copy ), 'An existing copy is kept.' );
+		$this->assertSame( $entry['bytes'], OriginalStore::usage() );
 
 		$file = $this->first_file( $id );
-		$this->assertSame( $backup, BackupStore::source_for( $file ) );
+		$this->assertSame( $copy, OriginalStore::source_for( $file ) );
 	}
 
-	public function test_restore_puts_originals_back_and_keeps_backups(): void {
+	public function test_restore_puts_originals_back_and_keeps_copies(): void {
 		$id       = $this->upload( 'photo.jpg' );
 		$original = array();
 		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
 			$original[ $key ] = sha1_file( $file['path'] );
-			BackupStore::backup( $id, $file );
+			OriginalStore::keep( $id, $file );
 			file_put_contents( $file['path'], 'optimized ' . $key );
 			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
 		}
@@ -82,14 +82,14 @@ class BackupStoreTest extends WP_UnitTestCase {
 			2
 		);
 
-		$result = BackupStore::restore( $id );
+		$result = OriginalStore::restore( $id );
 
 		$this->assertEqualsCanonicalizing( array_keys( $original ), $result['restored'] );
 		$this->assertSame( array(), $result['failed'] );
 		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
 			$this->assertSame( $original[ $key ], sha1_file( $file['path'] ), $key );
 			$this->assertNull( $file['optimized'] );
-			$this->assertNotNull( $file['backup'], 'Backups are kept after restore (S8).' );
+			$this->assertNotNull( $file['original'], 'Copies are kept after restore (S8).' );
 		}
 		$meta = wp_get_attachment_metadata( $id );
 		$this->assertSame( filesize( get_attached_file( $id ) ), $meta['filesize'] );
@@ -99,8 +99,8 @@ class BackupStoreTest extends WP_UnitTestCase {
 
 	public function test_restore_refuses_keys_outside_uploads(): void {
 		$id = $this->upload( 'photo.jpg' );
-		update_post_meta( $id, State::BACKUPS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
-		$this->assertSame( array( '../../escape.jpg' ), BackupStore::restore( $id )['failed'] );
+		update_post_meta( $id, State::ORIGINALS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
+		$this->assertSame( array( '../../escape.jpg' ), OriginalStore::restore( $id )['failed'] );
 	}
 
 	public function test_purge_keeps_files_and_frees_usage(): void {
@@ -108,41 +108,41 @@ class BackupStoreTest extends WP_UnitTestCase {
 		$b = $this->upload( 'photo.png' );
 		foreach ( array( $a, $b ) as $id ) {
 			foreach ( FileSet::for_attachment( $id ) as $file ) {
-				BackupStore::backup( $id, $file );
+				OriginalStore::keep( $id, $file );
 			}
 		}
 		$file  = $this->first_file( $a );
-		$total = BackupStore::usage();
+		$total = OriginalStore::usage();
 
-		$freed = BackupStore::purge( $a )['freed'];
+		$freed = OriginalStore::purge( $a )['freed'];
 		$this->assertGreaterThan( 0, $freed );
-		$this->assertSame( $total - $freed, BackupStore::usage() );
-		$this->assertFileDoesNotExist( BackupStore::path( $file['key'] ) );
+		$this->assertSame( $total - $freed, OriginalStore::usage() );
+		$this->assertFileDoesNotExist( OriginalStore::path( $file['key'] ) );
 		$this->assertFileExists( $file['path'] );
-		$this->assertSame( array(), State::backups( $a ) );
+		$this->assertSame( array(), State::originals( $a ) );
 
-		$this->assertSame( 1, BackupStore::purge_all() );
-		$this->assertSame( 0, BackupStore::usage() );
-		$this->assertSame( array(), State::backups( $b ) );
+		$this->assertSame( 1, OriginalStore::purge_all() );
+		$this->assertSame( 0, OriginalStore::usage() );
+		$this->assertSame( array(), State::originals( $b ) );
 	}
 
-	public function test_deleting_the_attachment_removes_its_backups(): void {
+	public function test_deleting_the_attachment_removes_its_copies(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
-		BackupStore::backup( $id, $file );
+		OriginalStore::keep( $id, $file );
 
 		wp_delete_attachment( $id, true );
-		$this->assertFileDoesNotExist( BackupStore::path( $file['key'] ) );
-		$this->assertSame( 0, BackupStore::usage() );
+		$this->assertFileDoesNotExist( OriginalStore::path( $file['key'] ) );
+		$this->assertSame( 0, OriginalStore::usage() );
 	}
 
 	public function test_each_site_has_its_own_directory(): void {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
-		$main = BackupStore::dir();
+		$main = OriginalStore::dir();
 		switch_to_blog( self::factory()->blog->create() );
-		$other = BackupStore::dir();
+		$other = OriginalStore::dir();
 		restore_current_blog();
 		$this->assertNotSame( dirname( $main ), dirname( $other ) );
 		$this->assertNotSame( wp_basename( $main ), wp_basename( $other ) );
@@ -151,13 +151,13 @@ class BackupStoreTest extends WP_UnitTestCase {
 	/**
 	 * Answers loopback requests as a server that serves (or refuses) files.
 	 *
-	 * @param bool $serves Whether files in the backup directory are served.
+	 * @param bool $serves Whether files in the copy directory are served.
 	 */
 	private function fake_server( bool $serves ): void {
 		add_filter(
 			'pre_http_request',
 			static function ( $pre, $args, $url ) use ( $serves ) {
-				$path = BackupStore::dir() . '/' . wp_basename( $url );
+				$path = OriginalStore::dir() . '/' . wp_basename( $url );
 				return array(
 					'headers'  => array(),
 					'body'     => $serves ? (string) file_get_contents( $path ) : 'Forbidden',
@@ -170,21 +170,21 @@ class BackupStoreTest extends WP_UnitTestCase {
 		);
 	}
 
-	public function test_site_health_flags_exposed_backups(): void {
+	public function test_site_health_flags_exposed_copies(): void {
 		$this->fake_server( true );
 		$result = SiteHealth::run();
 		// Kept for Site Health › Info, which doesn't run the check itself.
-		$this->assertSame( 'exposed', BackupStore::last_exposure()['status'] );
+		$this->assertSame( 'exposed', OriginalStore::last_exposure()['status'] );
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
-		$this->assertStringContainsString( 'OPEN_OPTIMIZER_BACKUP_DIR', $result['description'] );
+		$this->assertStringContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
 		$this->assertSame( array( '.htaccess', 'index.php', 'web.config' ), $this->listing(), 'The probe is removed.' );
 	}
 
 	public function test_site_health_passes_when_refused(): void {
 		$this->fake_server( false );
 		$this->assertSame( 'good', SiteHealth::run()['status'] );
-		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-backups-', (string) BackupStore::exposure()['url'] );
+		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-originals-', (string) OriginalStore::exposure()['url'] );
 	}
 
 	/**
@@ -204,30 +204,30 @@ class BackupStoreTest extends WP_UnitTestCase {
 	}
 
 	public function test_outside_every_served_directory_is_protected(): void {
-		add_filter( 'open_optimizer_backup_dir', static fn() => get_temp_dir() . 'oo-private' );
-		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', BackupStore::exposure()['status'] ) );
-		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', BackupStore::exposure()['status'], 'Without a document root it cannot be known.' ) );
+		add_filter( 'open_optimizer_originals_dir', static fn() => get_temp_dir() . 'oo-private' );
+		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', OriginalStore::exposure()['status'] ) );
+		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', OriginalStore::exposure()['status'], 'Without a document root it cannot be known.' ) );
 	}
 
 	public function test_a_directory_under_the_document_root_is_probed(): void {
 		$root = realpath( get_temp_dir() );
-		add_filter( 'open_optimizer_backup_dir', static fn() => $root . '/oo-private-' . getmypid() );
+		add_filter( 'open_optimizer_originals_dir', static fn() => $root . '/oo-private-' . getmypid() );
 		$this->fake_server( true );
 		try {
 			$this->with_document_root(
 				(string) $root,
 				function () {
-					$exposure = BackupStore::exposure();
+					$exposure = OriginalStore::exposure();
 					$this->assertSame( 'exposed', $exposure['status'] );
 					$this->assertStringStartsWith( home_url( '/oo-private-' ), (string) $exposure['url'] );
 				}
 			);
 		} finally {
 			// The guard files, then the directory.
-			foreach ( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) as $file ) {
-				wp_delete_file( BackupStore::dir() . '/' . $file );
+			foreach ( array_diff( (array) scandir( OriginalStore::dir() ), array( '.', '..' ) ) as $file ) {
+				wp_delete_file( OriginalStore::dir() . '/' . $file );
 			}
-			rmdir( BackupStore::dir() );
+			rmdir( OriginalStore::dir() );
 		}
 	}
 
@@ -249,39 +249,39 @@ class BackupStoreTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		BackupStore::exposure();
+		OriginalStore::exposure();
 		$this->assertCount( 1, $urls );
 		$this->assertStringStartsWith( site_url( '/' ), $urls[0], 'The probe goes to the site itself.' );
 	}
 
 	/**
-	 * Files in the backup directory.
+	 * Files in the copy directory.
 	 *
 	 * @return string[]
 	 */
 	private function listing(): array {
-		$names = array_values( array_diff( (array) scandir( BackupStore::dir() ), array( '.', '..' ) ) );
+		$names = array_values( array_diff( (array) scandir( OriginalStore::dir() ), array( '.', '..' ) ) );
 		sort( $names );
 		return $names;
 	}
 
-	public function test_an_unrecorded_backup_file_is_adopted_not_overwritten(): void {
+	public function test_an_unrecorded_copy_file_is_adopted_not_overwritten(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$file   = $this->first_file( $id );
-		$target = BackupStore::path( $file['key'] );
+		$target = OriginalStore::path( $file['key'] );
 		wp_mkdir_p( dirname( $target ) );
 		file_put_contents( $target, 'earlier copy' );
 
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
 		$this->assertSame( 'earlier copy', file_get_contents( $target ) );
-		$this->assertSame( sha1( 'earlier copy' ), State::backups( $id )[ $file['key'] ]['sha1'] );
+		$this->assertSame( sha1( 'earlier copy' ), State::originals( $id )[ $file['key'] ]['sha1'] );
 	}
 
 	public function test_restore_leaves_files_changed_since_optimization(): void {
 		$id    = $this->upload( 'photo.jpg' );
 		$files = FileSet::for_attachment( $id );
 		foreach ( $files as $key => $file ) {
-			BackupStore::backup( $id, $file );
+			OriginalStore::keep( $id, $file );
 			file_put_contents( $file['path'], 'optimized' );
 			State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'optimized' ) ) );
 		}
@@ -290,83 +290,83 @@ class BackupStoreTest extends WP_UnitTestCase {
 		$regenerated = $files[ $keys[1] ]['path'];
 		file_put_contents( $regenerated, 'regenerated thumbnail' );
 
-		$result = BackupStore::restore( $id );
+		$result = OriginalStore::restore( $id );
 
 		$this->assertSame( array( $keys[1] ), $result['skipped'] );
 		$this->assertSame( 'regenerated thumbnail', file_get_contents( $regenerated ) );
 		$this->assertSame( $files[ $keys[0] ]['fingerprint'], sha1_file( $files[ $keys[0] ]['path'] ) );
-		$this->assertSame( array(), BackupStore::restore( $id )['restored'], 'Restored files are not rewritten.' );
+		$this->assertSame( array(), OriginalStore::restore( $id )['restored'], 'Restored files are not rewritten.' );
 	}
 
-	public function test_purge_counts_backups_whose_file_is_gone(): void {
+	public function test_purge_counts_copies_whose_file_is_gone(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
-		BackupStore::backup( $id, $file );
-		wp_delete_file( BackupStore::path( $file['key'] ) );
+		OriginalStore::keep( $id, $file );
+		wp_delete_file( OriginalStore::path( $file['key'] ) );
 
-		BackupStore::purge( $id );
-		$this->assertSame( 0, BackupStore::usage() );
+		OriginalStore::purge( $id );
+		$this->assertSame( 0, OriginalStore::usage() );
 	}
 
 	public function test_concurrent_first_requests_agree_on_the_directory_name(): void {
 		global $wpdb;
-		delete_option( BackupStore::SUFFIX_OPTION );
-		$this->assertFalse( get_option( BackupStore::SUFFIX_OPTION ) ); // Cached as missing.
+		delete_option( OriginalStore::SUFFIX_OPTION );
+		$this->assertFalse( get_option( OriginalStore::SUFFIX_OPTION ) ); // Cached as missing.
 
 		// Another request saved its name after this one looked.
 		$winner = str_repeat( 'a', 24 );
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates another request.
 			$wpdb->options,
 			array(
-				'option_name'  => BackupStore::SUFFIX_OPTION,
+				'option_name'  => OriginalStore::SUFFIX_OPTION,
 				'option_value' => $winner,
 				'autoload'     => 'off',
 			)
 		);
 
-		$this->assertSame( $winner, BackupStore::suffix() );
-		$this->assertStringEndsWith( '-' . $winner, BackupStore::dir() );
+		$this->assertSame( $winner, OriginalStore::suffix() );
+		$this->assertStringEndsWith( '-' . $winner, OriginalStore::dir() );
 	}
 
 	public function test_restore_leaves_a_same_size_edit_alone(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
-		BackupStore::backup( $id, $file );
+		OriginalStore::keep( $id, $file );
 		file_put_contents( $file['path'], 'optimized-A' );
 		State::record_file( $id, $file['key'], array( 'optimized_sha1' => sha1( 'optimized-A' ) ) );
 		file_put_contents( $file['path'], 'optimized-B' ); // Edited later, same size.
 
-		$this->assertSame( array( $file['key'] ), BackupStore::restore( $id )['skipped'] );
+		$this->assertSame( array( $file['key'] ), OriginalStore::restore( $id )['skipped'] );
 		$this->assertSame( 'optimized-B', file_get_contents( $file['path'] ) );
 	}
 
-	public function test_a_damaged_or_missing_backup_blocks_replacement(): void {
+	public function test_a_damaged_or_missing_copy_blocks_replacement(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
 
-		file_put_contents( BackupStore::path( $file['key'] ), 'damaged' );
-		$this->assertFalse( BackupStore::backup( $id, $file ) );
-		wp_delete_file( BackupStore::path( $file['key'] ) );
-		$this->assertFalse( BackupStore::backup( $id, $file ) );
+		file_put_contents( OriginalStore::path( $file['key'] ), 'damaged' );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		wp_delete_file( OriginalStore::path( $file['key'] ) );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
 	}
 
-	public function test_backups_that_cannot_be_deleted_stay_tracked(): void {
+	public function test_copies_that_cannot_be_deleted_stay_tracked(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
-		BackupStore::backup( $id, $file );
-		$dir   = dirname( BackupStore::path( $file['key'] ) );
-		$usage = BackupStore::usage();
+		OriginalStore::keep( $id, $file );
+		$dir   = dirname( OriginalStore::path( $file['key'] ) );
+		$usage = OriginalStore::usage();
 		chmod( $dir, 0555 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Simulates a file that can't be deleted.
 		try {
-			$result = BackupStore::purge( $id );
+			$result = OriginalStore::purge( $id );
 			$this->assertSame( array( $file['key'] ), $result['kept'] );
 			$this->assertSame( 0, $result['freed'] );
-			$this->assertArrayHasKey( $file['key'], State::backups( $id ) );
-			$this->assertSame( $usage, BackupStore::usage() );
+			$this->assertArrayHasKey( $file['key'], State::originals( $id ) );
+			$this->assertSame( $usage, OriginalStore::usage() );
 
-			$this->assertSame( 1, BackupStore::purge_all(), 'Each attachment is visited once.' );
-			$this->assertSame( $usage, BackupStore::usage(), 'Usage is recalculated from what remains.' );
+			$this->assertSame( 1, OriginalStore::purge_all(), 'Each attachment is visited once.' );
+			$this->assertSame( $usage, OriginalStore::usage(), 'Usage is recalculated from what remains.' );
 		} finally {
 			chmod( $dir, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Restore permissions.
 		}
@@ -412,17 +412,17 @@ class BackupStoreTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		$this->assertSame( $status, BackupStore::exposure()['status'] );
+		$this->assertSame( $status, OriginalStore::exposure()['status'] );
 		foreach ( $urls as $url ) {
 			$this->assertStringStartsWith( home_url( '/' ), $url, 'Only this site is requested.' );
 		}
 	}
 
 	public function test_nginx_rule_matches_the_configured_directory(): void {
-		$this->assertStringContainsString( 'location ~ /open-optimizer-backups- {', BackupStore::nginx_rule() );
+		$this->assertStringContainsString( 'location ~ /open-optimizer-originals- {', OriginalStore::nginx_rule() );
 
-		add_filter( 'open_optimizer_backup_dir', static fn() => wp_get_upload_dir()['basedir'] . '/private-originals' );
+		add_filter( 'open_optimizer_originals_dir', static fn() => wp_get_upload_dir()['basedir'] . '/private-originals' );
 		$path = (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH );
-		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", BackupStore::nginx_rule() );
+		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", OriginalStore::nginx_rule() );
 	}
 }

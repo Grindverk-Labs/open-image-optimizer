@@ -90,3 +90,19 @@ Done as Q1, with these differences:
   folder name is what keeps backups unguessable on servers that ignore `.htaccess`.
 - **The browser report** is a user option (per site on multisite). The user agent comes from the request header
   rather than the payload.
+
+### Feedback batch 1, G1 (`fix/s8-settings-copy`)
+
+Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-draft.md`.
+
+- **1.2 rename without a migration.** The approved draft said an upgrade moves the old data and the old constant
+  keeps working. A first version did that (schema 6, the old constant and filter honored until 1.0, the old
+  folder name kept for its nginx rule); it was removed after review, since no install exists besides the dev site,
+  which was reset. Names changed outright: folder `open-optimizer-originals-<random>`, constant
+  `OPEN_OPTIMIZER_ORIGINALS_DIR`, filter `open_optimizer_originals_dir`. The schema stays 5. 0.9.0 data is not
+  carried over (changelog).
+- **Upgrades also run on `rest_api_init`**: a runner tab left open across an update works through REST without
+  loading an admin page.
+- **Reasons renamed with the rest**: `no-original`, `original-missing`, `original-failed`. Error codes
+  `open_optimizer_original_missing`, `open_optimizer_no_originals`.
+

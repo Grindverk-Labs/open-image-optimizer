@@ -140,7 +140,7 @@ export async function runItem(
 					signal
 				);
 			} catch ( error ) {
-				// 404: the file or its backup is gone; record that and go on.
+				// 404: the file or its original copy is gone; record that and go on.
 				// 409: the item was closed elsewhere. Anything else (signed
 				// out, network down) stops the run, which stays resumable.
 				if ( isClosed( error ) || signal?.aborted ) {
@@ -150,8 +150,8 @@ export async function runItem(
 					throw error;
 				}
 				const reasons = {
-					open_optimizer_backup_missing: 'backup-missing',
-					// No longer allowed, e.g. backups deleted mid-job.
+					open_optimizer_original_missing: 'original-missing',
+					// No longer allowed, e.g. original copies deleted mid-job.
 					open_optimizer_ineligible: error.data?.reason,
 				};
 				report = {

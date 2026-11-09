@@ -30,15 +30,15 @@ export const maxId = () =>
 	);
 
 /**
- * Every file of an attachment as stored on disk, plus its backup URL.
+ * Every file of an attachment as stored on disk, plus its copy URL.
  *
  * @param {number} id Attachment ID.
- * @return {Object[]} { key, sha1, bytes, width, height, url, backupUrl }.
+ * @return {Object[]} { key, sha1, bytes, width, height, url, originalUrl }.
  */
 export const files = ( id ) =>
 	wpJson( `
 		$base = wp_get_upload_dir();
-		$dir  = wp_basename( OpenOptimizer\\Backup\\BackupStore::dir() );
+		$dir  = wp_basename( OpenOptimizer\\Originals\\OriginalStore::dir() );
 		echo wp_json_encode( array_map(
 			fn( $f ) => array(
 				'key'       => $f['key'],
@@ -47,8 +47,8 @@ export const files = ( id ) =>
 				'width'     => $f['width'],
 				'height'    => $f['height'],
 				'url'       => $base['baseurl'] . '/' . $f['key'],
-				'backup'    => (bool) $f['backup'],
-				'backupUrl' => $base['baseurl'] . '/' . $dir . '/' . $f['key'],
+				'original'  => (bool) $f['original'],
+				'originalUrl' => $base['baseurl'] . '/' . $dir . '/' . $f['key'],
 			),
 			array_values( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) )
 		) );
@@ -164,7 +164,7 @@ export async function optimize( panel ) {
 
 /**
  * Checks files after optimization: same keys, URLs and dimensions, the
- * main file smaller, nothing larger, backups present and not downloadable.
+ * main file smaller, nothing larger, copies present and not downloadable.
  *
  * @param {import('@playwright/test').APIRequestContext} request
  * @param {Object[]}                                     before
@@ -189,9 +189,9 @@ export async function expectOptimized( request, before, after ) {
 	const replaced = after.filter( ( f, n ) => f.sha1 !== before[ n ].sha1 );
 	expect( replaced.length ).toBeGreaterThan( 0 );
 	for ( const f of replaced ) {
-		expect( f.backup, f.key ).toBe( true );
-		const response = await request.get( f.backupUrl );
-		expect( response.status(), f.backupUrl ).toBe( 403 );
+		expect( f.original, f.key ).toBe( true );
+		const response = await request.get( f.originalUrl );
+		expect( response.status(), f.originalUrl ).toBe( 403 );
 	}
 }
 

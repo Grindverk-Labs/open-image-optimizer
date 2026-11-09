@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Capabilities {
 
-	/** Configure settings, purge backups, manage all jobs. */
+	/** Configure settings, delete original copies, manage all jobs. */
 	public const MANAGE = 'open_optimizer_manage';
 
 	/** Optimize media; with a post ID, also requires edit_post on it. */

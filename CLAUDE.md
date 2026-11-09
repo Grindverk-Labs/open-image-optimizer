@@ -47,5 +47,5 @@
   create (see tests/php/UploadsFixtures.php). Plugin tables are temporary per test:
   call Installer::install() in set_up.
 - E2E creates real attachments; clean up with cleanUpAfterAll() (tests/e2e/media-helpers.mjs).
-- The dev site is served by nginx, so .htaccess guards don't apply; backup protection relies
-  on a deny rule in the server config.
+- The dev site is served by nginx, so .htaccess guards don't apply; the original copies are protected
+  by a deny rule in the server config (for `open-optimizer-originals-`).

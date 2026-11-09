@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Install;
 
 use OpenOptimizer\Admin\Diagnostics;
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Settings\Settings;
@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Removes what each site's administrator chose in Settings › Image Optimizer
- * (`uninstall`: settings, logs, queue, backups); everything is kept by
+ * (`uninstall`: settings, logs, queue, originals); everything is kept by
  * default. The cron event and cache notices always go. The optimization
  * records go only with everything else, so a reinstall that kept anything
  * still knows which files are optimized.
@@ -68,44 +68,44 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
-		$backups_gone = empty( $remove['backups'] ) ? false : self::remove_backups();
+		$originals_gone = empty( $remove['originals'] ) ? false : self::remove_originals();
 
 		if ( ! empty( $remove['settings'] ) ) {
 			delete_option( Settings::OPTION );
 			delete_option( Installer::REDIRECT_OPTION );
-			delete_option( BackupStore::EXPOSURE_OPTION );
+			delete_option( OriginalStore::EXPOSURE_OPTION );
 			Diagnostics::delete_browser_reports();
 		}
 		if ( ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
-		if ( $backups_gone && ! empty( $remove['settings'] ) && ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
+		if ( $originals_gone && ! empty( $remove['settings'] ) && ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
 			delete_post_meta_by_key( State::META );
 		}
 	}
 
 	/**
-	 * Deletes every backup and what the store left on disk.
+	 * Deletes every original copy and what the store left on disk.
 	 *
 	 * @return bool Whether all are gone; a file that can't be deleted keeps
 	 *              its manifest entry, the directory and the options, and a
 	 *              file no manifest lists keeps the directory, its guards
 	 *              and the folder name.
 	 */
-	private static function remove_backups(): bool {
+	private static function remove_originals(): bool {
 		global $wpdb;
-		BackupStore::purge_all();
-		$left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", State::BACKUPS_META ) );
+		OriginalStore::purge_all();
+		$left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) );
 		if ( $left ) {
 			return false;
 		}
-		delete_option( BackupStore::USAGE_OPTION );
-		if ( ! BackupStore::remove_empty_dirs() ) {
+		delete_option( OriginalStore::USAGE_OPTION );
+		if ( ! OriginalStore::remove_empty_dirs() ) {
 			// Files no manifest lists are left: keep the name, so the folder
 			// can still be found.
 			return false;
 		}
-		delete_option( BackupStore::SUFFIX_OPTION );
+		delete_option( OriginalStore::SUFFIX_OPTION );
 		return true;
 	}
 }

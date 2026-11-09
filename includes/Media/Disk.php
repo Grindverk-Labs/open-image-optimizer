@@ -1,6 +1,6 @@
 <?php
 /**
- * File writes shared by the replacer and the backup store.
+ * File writes shared by the replacer and the originals store.
  *
  * @package OpenOptimizer
  */

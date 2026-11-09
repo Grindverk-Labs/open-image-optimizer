@@ -51,13 +51,13 @@ export function reasonText( reason ) {
 			'image is over the pixel limit',
 			'open-optimizer'
 		),
-		'no-backup': __(
-			'already optimized and no original was kept',
+		'no-original': __(
+			'already optimized, and no original copy was kept',
 			'open-optimizer'
 		),
 		missing: __( 'file is missing', 'open-optimizer' ),
-		'backup-missing': __(
-			'the backup of this file is missing',
+		'original-missing': __(
+			'the original copy of this file is missing',
 			'open-optimizer'
 		),
 		'upload-too-large': __(
@@ -74,8 +74,8 @@ export function reasonText( reason ) {
 			'result had the wrong size',
 			'open-optimizer'
 		),
-		'backup-failed': __(
-			'the original could not be backed up',
+		'original-failed': __(
+			'the original copy could not be saved',
 			'open-optimizer'
 		),
 		'write-failed': __( 'the file could not be written', 'open-optimizer' ),

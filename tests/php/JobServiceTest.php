@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
@@ -160,9 +160,9 @@ class JobServiceTest extends WP_UnitTestCase {
 		foreach ( $before as $key => $file ) {
 			$this->assertLessThan( $file['bytes'], $after[ $key ]['bytes'], $key );
 			$this->assertSame( array( $file['width'], $file['height'] ), array( $after[ $key ]['width'], $after[ $key ]['height'] ) );
-			$this->assertSame( $file['fingerprint'], sha1_file( BackupStore::path( $key ) ), 'Backup holds the original.' );
+			$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $key ) ), 'Copy holds the original.' );
 			$this->assertSame( $after[ $key ]['bytes'], $after[ $key ]['optimized']['optimized_bytes'] );
-			$this->assertTrue( $after[ $key ]['eligible'], 'Re-optimization from the backup is allowed.' );
+			$this->assertTrue( $after[ $key ]['eligible'], 'Re-optimization from the copy is allowed.' );
 		}
 		$this->assertSame( $url, wp_get_attachment_url( $id ) );
 		$this->assertSame( filesize( get_attached_file( $id ) ), wp_get_attachment_metadata( $id )['filesize'] );
@@ -282,7 +282,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( $status, $result['status'] );
 		$this->assertSame( $reason, $result['reason'] );
 		$this->assertSame( $sha1, sha1_file( $path ) );
-		$this->assertSame( array(), State::backups( $id ), 'No backup without a replacement.' );
+		$this->assertSame( array(), State::originals( $id ), 'No copy without a replacement.' );
 	}
 
 	public function test_changed_file_is_skipped_as_stale(): void {
@@ -326,17 +326,17 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( $sha1, sha1_file( $path ) );
 	}
 
-	public function test_without_backups_a_file_is_optimized_once(): void {
-		Settings::update( array( 'backups' => false ) );
+	public function test_without_original_copies_a_file_is_optimized_once(): void {
+		Settings::update( array( 'keep_originals' => false ) );
 		$id  = $this->upload( 'photo.jpg' );
 		$job = $this->start( $id );
 		foreach ( $job['items'] as $item ) {
 			$this->submit( $item['id'] );
 		}
 
-		$this->assertSame( array(), State::backups( $id ) );
+		$this->assertSame( array(), State::originals( $id ) );
 		foreach ( FileSet::for_attachment( $id ) as $file ) {
-			$this->assertSame( 'no-backup', $file['reason'] );
+			$this->assertSame( 'no-original', $file['reason'] );
 		}
 		$this->assertSame( 'open_optimizer_nothing_to_do', JobService::start( $id, $this->author )->get_error_code() );
 	}

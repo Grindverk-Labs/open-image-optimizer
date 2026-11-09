@@ -8,8 +8,7 @@
 namespace OpenOptimizer\Install;
 
 use OpenOptimizer\Log\Retention;
-
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -35,6 +34,9 @@ final class Installer {
 	 */
 	public static function register(): void {
 		add_action( 'admin_init', array( self::class, 'maybe_upgrade' ) );
+		// The runner's requests too: a tab left open across an update works
+		// through REST without loading an admin page.
+		add_action( 'rest_api_init', array( self::class, 'maybe_upgrade' ) );
 		add_action( 'wp_initialize_site', array( self::class, 'on_initialize_site' ), 200 );
 		add_filter( 'wpmu_drop_tables', array( self::class, 'drop_tables_for_site' ), 10, 2 );
 	}
@@ -220,7 +222,7 @@ final class Installer {
 			) {$charset};"
 		);
 
-		BackupStore::suffix(); // Settle the backup directory name before any request needs it.
+		OriginalStore::suffix(); // Settle the originals folder name before any request needs it.
 		update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, false );
 		Retention::schedule();
 	}

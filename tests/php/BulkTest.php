@@ -7,8 +7,8 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Backup\BackupStore;
-use OpenOptimizer\Backup\StaleGuard;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Bulk\Regenerator;
@@ -25,7 +25,7 @@ use WP_UnitTestCase;
  * @covers \OpenOptimizer\Bulk\BulkService
  * @covers \OpenOptimizer\Bulk\BulkRepository
  * @covers \OpenOptimizer\Bulk\Regenerator
- * @covers \OpenOptimizer\Backup\StaleGuard
+ * @covers \OpenOptimizer\Originals\StaleGuard
  */
 class BulkTest extends WP_UnitTestCase {
 
@@ -182,7 +182,7 @@ class BulkTest extends WP_UnitTestCase {
 			$other => 'older-settings',
 		) as $id => $settings ) {
 			foreach ( FileSet::for_attachment( $id ) as $file ) {
-				$this->assertTrue( BackupStore::backup( $id, $file ) );
+				$this->assertTrue( OriginalStore::keep( $id, $file ) );
 				State::record_file(
 					$id,
 					$file['key'],
@@ -201,7 +201,7 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $counts['skipped'] );
 		$this->assertSame( 1, $counts['queued'] );
 		$this->assertNull( JobRepository::active_job_for( $done ) );
-		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from backups.' );
+		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from copies.' );
 	}
 
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {
@@ -308,13 +308,13 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 'generation-failed', $failed[0]['result']['reason'] );
 	}
 
-	public function test_a_rewritten_size_loses_its_backup_and_record(): void {
+	public function test_a_rewritten_size_loses_its_copy_and_record(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$meta = wp_get_attachment_metadata( $id );
 		$name = (string) array_key_first( $meta['sizes'] );
 		$key  = (string) FileSet::key_for( dirname( get_attached_file( $id ) ) . '/' . $meta['sizes'][ $name ]['file'] );
 		$file = FileSet::file( $id, $key );
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
 		State::record_file(
 			$id,
 			$key,
@@ -324,7 +324,7 @@ class BulkTest extends WP_UnitTestCase {
 				'settings_hash'   => 'x',
 			)
 		);
-		$usage = BackupStore::usage();
+		$usage = OriginalStore::usage();
 
 		// WordPress makes the size again at the same path, in a later request
 		// than the upload (nothing remembered from it).
@@ -333,10 +333,10 @@ class BulkTest extends WP_UnitTestCase {
 		StaleGuard::clear( null );
 		Regenerator::fill_missing( $id );
 
-		$this->assertArrayNotHasKey( $key, State::backups( $id ) );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
-		$this->assertFileDoesNotExist( BackupStore::path( $key ) );
-		$this->assertSame( $usage - (int) $file['bytes'], BackupStore::usage() );
+		$this->assertFileDoesNotExist( OriginalStore::path( $key ) );
+		$this->assertSame( $usage - (int) $file['bytes'], OriginalStore::usage() );
 	}
 
 	/**
@@ -349,7 +349,7 @@ class BulkTest extends WP_UnitTestCase {
 		$meta = wp_get_attachment_metadata( $id );
 		$name = (string) array_key_first( $meta['sizes'] );
 		$key  = (string) FileSet::key_for( dirname( get_attached_file( $id ) ) . '/' . $meta['sizes'][ $name ]['file'] );
-		$this->assertTrue( BackupStore::backup( $id, FileSet::file( $id, $key ) ) );
+		$this->assertTrue( OriginalStore::keep( $id, FileSet::file( $id, $key ) ) );
 		State::record_file(
 			$id,
 			$key,
@@ -371,30 +371,30 @@ class BulkTest extends WP_UnitTestCase {
 
 		// Core's own retry path, which doesn't fire intermediate_image_sizes_advanced.
 		wp_update_image_subsizes( $id );
-		$this->assertArrayNotHasKey( $key, State::backups( $id, true ) );
+		$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
 	}
 
-	public function test_a_backup_that_cannot_be_deleted_is_kept_stale_and_never_used(): void {
+	public function test_a_copy_that_cannot_be_deleted_is_kept_stale_and_never_used(): void {
 		list( $id, , $key ) = $this->optimized_size();
-		$usage              = BackupStore::usage();
+		$usage              = OriginalStore::usage();
 		add_filter( 'wp_delete_file', '__return_empty_string' );
-		$this->assertTrue( BackupStore::forget_file( $id, $key ) );
+		$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
 		remove_filter( 'wp_delete_file', '__return_empty_string' );
 
-		$this->assertFileExists( BackupStore::path( $key ) );
-		$this->assertTrue( State::backups( $id, true )[ $key ]['stale'] );
-		$this->assertArrayNotHasKey( $key, State::backups( $id ), 'Not offered for restore.' );
+		$this->assertFileExists( OriginalStore::path( $key ) );
+		$this->assertTrue( State::originals( $id, true )[ $key ]['stale'] );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ), 'Not offered for restore.' );
 		$file = FileSet::file( $id, $key );
-		$this->assertNull( $file['backup'] );
-		$this->assertSame( $file['path'], BackupStore::source_for( $file ), 'Optimized from the current file.' );
-		$this->assertSame( $usage, BackupStore::usage(), 'Still counted while on disk.' );
+		$this->assertNull( $file['original'] );
+		$this->assertSame( $file['path'], OriginalStore::source_for( $file ), 'Optimized from the current file.' );
+		$this->assertSame( $usage, OriginalStore::usage(), 'Still counted while on disk.' );
 
-		// The next backup deletes it and copies the current file.
-		file_put_contents( BackupStore::path( $key ), 'older' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$this->assertTrue( BackupStore::backup( $id, $file ) );
-		$this->assertFileEquals( $file['path'], BackupStore::path( $key ) );
-		$this->assertArrayNotHasKey( 'stale', State::backups( $id )[ $key ] );
+		// The next copy deletes it and copies the current file.
+		file_put_contents( OriginalStore::path( $key ), 'older' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$this->assertFileEquals( $file['path'], OriginalStore::path( $key ) );
+		$this->assertArrayNotHasKey( 'stale', State::originals( $id )[ $key ] );
 	}
 
 	public function test_a_run_whose_images_cannot_be_listed_is_not_started(): void {

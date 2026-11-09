@@ -54,7 +54,9 @@ test.describe( 'setup screen', () => {
 			} )
 		).toBeChecked();
 		await expect(
-			page.getByRole( 'checkbox', { name: 'Keep original files' } )
+			page.getByRole( 'checkbox', {
+				name: 'Keep a copy of each original file',
+			} )
 		).toBeChecked();
 		await expect(
 			page.getByRole( 'spinbutton', { name: 'JPEG quality' } )
@@ -142,7 +144,7 @@ test.describe( 'setup screen', () => {
 		);
 
 		await page
-			.getByRole( 'combobox', { name: 'Optimize images they can edit' } )
+			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect(
@@ -182,7 +184,7 @@ test.describe( 'setup screen', () => {
 			await expect( box ).not.toBeChecked();
 		}
 		await expect( card ).toContainText(
-			'Originals cannot be restored afterwards.'
+			"Original images can't be restored afterwards."
 		);
 
 		await card
@@ -190,7 +192,7 @@ test.describe( 'setup screen', () => {
 			.check();
 		await card
 			.getByRole( 'checkbox', {
-				name: 'Delete the backups of original files',
+				name: 'Delete the original copies',
 			} )
 			.check();
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
@@ -203,7 +205,7 @@ test.describe( 'setup screen', () => {
 			settings: false,
 			logs: true,
 			queue: false,
-			backups: true,
+			originals: true,
 		} );
 	} );
 

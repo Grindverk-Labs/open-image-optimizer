@@ -1,13 +1,13 @@
 <?php
 /**
- * Media, job, item and backup REST endpoints.
+ * Media, job, item and original-copy REST endpoints.
  *
  * @package OpenOptimizer
  */
 
 namespace OpenOptimizer\Rest;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -76,7 +76,7 @@ final class MediaController {
 		);
 		register_rest_route(
 			$ns,
-			'/media/' . self::ID . '/backups',
+			'/media/' . self::ID . '/originals',
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( $this, 'purge' ),
@@ -128,7 +128,7 @@ final class MediaController {
 		);
 		register_rest_route(
 			$ns,
-			'/backups',
+			'/originals',
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( $this, 'purge_all' ),
@@ -137,7 +137,7 @@ final class MediaController {
 		);
 		register_rest_route(
 			$ns,
-			'/backups/usage',
+			'/originals/usage',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'usage' ),
@@ -219,7 +219,7 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /items/{id}/source: the bytes to optimize (the backup if there is one).
+	 * GET /items/{id}/source: the bytes to optimize (the original copy if there is one).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return FileResponse|WP_Error
@@ -230,7 +230,7 @@ final class MediaController {
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
-		// Re-checked here: backups may have been deleted since the job started.
+		// Re-checked here: original copies may have been deleted since the job started.
 		if ( ! $file['eligible'] ) {
 			return new WP_Error(
 				'open_optimizer_ineligible',
@@ -242,9 +242,9 @@ final class MediaController {
 			);
 		}
 		// Never fall back to the current file: it may already be optimized.
-		$path = BackupStore::source_for( $file );
+		$path = OriginalStore::source_for( $file );
 		if ( ! is_readable( $path ) ) {
-			return new WP_Error( 'open_optimizer_backup_missing', __( 'The backup of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_original_missing', __( 'The original copy of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $file['mime'] );
 	}
@@ -323,24 +323,24 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				if ( ! State::backups( $id ) ) {
-					return new WP_Error( 'open_optimizer_no_backup', __( 'This image has no backups to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
+				if ( ! State::originals( $id ) ) {
+					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no original copies to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
-				$result = BackupStore::restore( $id );
+				$result = OriginalStore::restore( $id );
 				return new WP_REST_Response( $result + array( 'media' => self::status( $id ) ) );
 			}
 		);
 	}
 
 	/**
-	 * DELETE /media/{id}/backups.
+	 * DELETE /media/{id}/originals.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function purge( WP_REST_Request $request ) {
 		$id = (int) $request['id'];
-		// Held throughout, so no job can start and back up meanwhile.
+		// Held throughout, so no job can start and copy an original meanwhile.
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
@@ -348,7 +348,7 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				$purged = BackupStore::purge( $id );
+				$purged = OriginalStore::purge( $id );
 				return new WP_REST_Response(
 					array(
 						'freedBytes' => $purged['freed'],
@@ -361,34 +361,38 @@ final class MediaController {
 	}
 
 	/**
-	 * DELETE /backups.
+	 * DELETE /originals.
 	 *
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function purge_all() {
 		if ( JobRepository::has_active_jobs() ) {
-			// A running job may be about to read a backup as its source.
+			// A running job may be about to read an original copy as its source.
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		return new WP_REST_Response(
 			array(
-				'purged' => BackupStore::purge_all(),
-				'bytes'  => BackupStore::usage(),
+				'purged' => OriginalStore::purge_all(),
+				'bytes'  => OriginalStore::usage(),
 			)
 		);
 	}
 
 	/**
-	 * GET /backups/usage[?check=1]. With `check`, also tests whether backups
-	 * can be downloaded (a loopback request).
+	 * GET /originals/usage[?check=1]: bytes used and where the folder is set.
+	 * With `check`, also tests whether
+	 * original copies can be downloaded (a loopback request).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function usage( WP_REST_Request $request ): WP_REST_Response {
-		$data = array( 'bytes' => BackupStore::usage() );
+		$data = array(
+			'bytes'    => OriginalStore::usage(),
+			'location' => OriginalStore::location(),
+		);
 		if ( $request['check'] ) {
-			$data['exposure']  = BackupStore::exposure()['status'];
-			$data['nginxRule'] = BackupStore::nginx_rule();
+			$data['exposure']  = OriginalStore::exposure()['status'];
+			$data['nginxRule'] = OriginalStore::nginx_rule();
 		}
 		return new WP_REST_Response( $data );
 	}
@@ -408,8 +412,8 @@ final class MediaController {
 			'optimized'      => 0,
 			'sourceBytes'    => 0,
 			'optimizedBytes' => 0,
-			'backupBytes'    => 0,
-			'backups'        => 0,
+			'originalBytes'  => 0,
+			'originals'      => 0,
 		);
 		$list      = array();
 		foreach ( $files as $file ) {
@@ -419,21 +423,21 @@ final class MediaController {
 				$totals['sourceBytes']    += (int) $file['optimized']['source_bytes'];
 				$totals['optimizedBytes'] += (int) $file['optimized']['optimized_bytes'];
 			}
-			if ( $file['backup'] ) {
-				++$totals['backups'];
-				$totals['backupBytes'] += (int) $file['backup']['bytes'];
+			if ( $file['original'] ) {
+				++$totals['originals'];
+				$totals['originalBytes'] += (int) $file['original']['bytes'];
 			}
 			$list[] = array(
-				'key'       => $file['key'],
-				'sizeNames' => $file['size_names'],
-				'mime'      => $file['mime'],
-				'bytes'     => $file['bytes'],
-				'width'     => $file['width'],
-				'height'    => $file['height'],
-				'eligible'  => $file['eligible'],
-				'reason'    => $file['reason'],
-				'optimized' => $file['optimized'],
-				'hasBackup' => (bool) $file['backup'],
+				'key'         => $file['key'],
+				'sizeNames'   => $file['size_names'],
+				'mime'        => $file['mime'],
+				'bytes'       => $file['bytes'],
+				'width'       => $file['width'],
+				'height'      => $file['height'],
+				'eligible'    => $file['eligible'],
+				'reason'      => $file['reason'],
+				'optimized'   => $file['optimized'],
+				'hasOriginal' => (bool) $file['original'],
 			);
 		}
 

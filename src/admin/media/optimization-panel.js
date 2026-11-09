@@ -346,14 +346,14 @@ export default function OptimizationPanel( {
 					)
 				);
 			} else if ( result.restored.length ) {
-				speak( __( 'Original files restored.', 'open-optimizer' ) );
+				speak( __( 'Original images restored.', 'open-optimizer' ) );
 			}
 		} );
 
 	const purge = () =>
 		perform( 'purge', async () => {
 			const result = await apiFetch( {
-				path: `${ BASE }/media/${ attachmentId }/backups`,
+				path: `${ BASE }/media/${ attachmentId }/originals`,
 				method: 'DELETE',
 			} );
 			setStatus( result.media );
@@ -363,8 +363,8 @@ export default function OptimizationPanel( {
 					sprintf(
 						/* translators: %d: number of files. */
 						_n(
-							'%d backup could not be deleted.',
-							'%d backups could not be deleted.',
+							'%d original copy could not be deleted.',
+							'%d original copies could not be deleted.',
 							result.failed.length,
 							'open-optimizer'
 						),
@@ -372,7 +372,7 @@ export default function OptimizationPanel( {
 					)
 				);
 			} else {
-				speak( __( 'Backups deleted.', 'open-optimizer' ) );
+				speak( __( 'Original copies deleted.', 'open-optimizer' ) );
 			}
 		} );
 
@@ -563,7 +563,7 @@ export default function OptimizationPanel( {
 								{ __( 'Preview…', 'open-optimizer' ) }
 							</Button>
 						) }
-						{ totals.backups > 0 && totals.optimized > 0 && (
+						{ totals.originals > 0 && totals.optimized > 0 && (
 							<Button
 								variant="secondary"
 								size={ size }
@@ -571,11 +571,14 @@ export default function OptimizationPanel( {
 								disabled={ disabled }
 								isBusy={ action === 'restore' }
 							>
-								{ __( 'Restore original', 'open-optimizer' ) }
+								{ __(
+									'Restore original images',
+									'open-optimizer'
+								) }
 							</Button>
 						) }
 						{ status.canManage &&
-							totals.backups > 0 &&
+							totals.originals > 0 &&
 							! confirmPurge && (
 								<Button
 									ref={ purgeFocus.trigger }
@@ -586,7 +589,7 @@ export default function OptimizationPanel( {
 									disabled={ disabled }
 								>
 									{ __(
-										'Delete backups…',
+										'Delete original copies…',
 										'open-optimizer'
 									) }
 								</Button>
@@ -597,14 +600,14 @@ export default function OptimizationPanel( {
 							className="open-optimizer-panel__confirm"
 							role="group"
 							aria-label={ __(
-								'Confirm deleting backups',
+								'Confirm deleting original copies',
 								'open-optimizer'
 							) }
 							aria-describedby={ purgeQuestion }
 						>
 							<p id={ purgeQuestion }>
 								{ __(
-									'Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image.',
+									"Delete this image's original copies? The optimized files stay, but this image can no longer be restored or optimized again.",
 									'open-optimizer'
 								) }
 							</p>
@@ -617,7 +620,10 @@ export default function OptimizationPanel( {
 									disabled={ disabled }
 									isBusy={ action === 'purge' }
 								>
-									{ __( 'Delete backups', 'open-optimizer' ) }
+									{ __(
+										'Delete original copies',
+										'open-optimizer'
+									) }
 								</Button>
 								<Button
 									ref={ purgeFocus.safe }
@@ -626,7 +632,10 @@ export default function OptimizationPanel( {
 									onClick={ () => setConfirmPurge( false ) }
 									disabled={ disabled }
 								>
-									{ __( 'Keep backups', 'open-optimizer' ) }
+									{ __(
+										'Keep original copies',
+										'open-optimizer'
+									) }
 								</Button>
 							</div>
 						</div>

@@ -55,10 +55,10 @@ const importAs = ( user, name ) =>
 	);
 
 /**
- * The attachment's latest job and log outcome, and its files with backups.
+ * The attachment's latest job and log outcome, and its files with copies.
  *
  * @param {number} id Attachment ID.
- * @return {Object} { job, outcome, files: [{ key, bytes, backupBytes }] }.
+ * @return {Object} { job, outcome, files: [{ key, bytes, originalBytes }] }.
  */
 const queueState = ( id ) =>
 	wpJson( `
@@ -70,7 +70,7 @@ const queueState = ( id ) =>
 			'items'   => $job ? array_column( OpenOptimizer\\Queue\\JobRepository::items( (int) $job['id'] ), 'status' ) : array(),
 			'outcome' => $log ? $log[0]['outcome'] : null,
 			'files'   => array_values( array_map(
-				fn( $f ) => array( 'key' => $f['key'], 'bytes' => $f['bytes'], 'backupBytes' => $f['backup'] ? $f['backup']['bytes'] : null ),
+				fn( $f ) => array( 'key' => $f['key'], 'bytes' => $f['bytes'], 'originalBytes' => $f['original'] ? $f['original']['bytes'] : null ),
 				OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false )
 			) ),
 		) );
@@ -90,8 +90,8 @@ async function expectAutoOptimized( id ) {
 	expect( state.job.type ).toBe( 'upload' );
 	expect( state.job.status ).toBe( 'done' );
 	const main = state.files[ 0 ];
-	expect( main.backupBytes ).not.toBeNull();
-	expect( main.bytes ).toBeLessThan( main.backupBytes );
+	expect( main.originalBytes ).not.toBeNull();
+	expect( main.bytes ).toBeLessThan( main.originalBytes );
 	return state;
 }
 
