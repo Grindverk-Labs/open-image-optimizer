@@ -47,8 +47,8 @@ terminology in 1.2 is decided first and the groups follow in order.
 | 1.5 | Logs: an introduction (why keep more or less, for longer or shorter) | done | |
 | 1.6 | Access: the implications of each option | done | |
 | 1.7 | Draft table of every changed string, for approval before code | approved | `testing_01-copy-draft.md`. |
-| 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | approved | Research R2 for the pattern; question 4. |
-| 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | approved | |
+| 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | done | Page title (heading and browser tab) only; menu labels unchanged (decision 4). |
+| 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | done | |
 | 2.3 | Menu placement (Media vs Tools) | done | R1: keep Media. Bulk and tool pages under Media are the common pattern (ShortPixel, EWWW, Kraken). |
 | 3.1 | Explain how the browser runs the queue, before the card: leaving the page, moving around wp-admin, closing the site, logging out | approved | |
 | 3.2 | Rename the "This browser" card so it says it's the runner in this browser | approved | |
