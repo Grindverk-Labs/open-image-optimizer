@@ -304,6 +304,12 @@ test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
 		.click();
 	await expectAutoOptimized( resumed );
 	expect( queueState( cancelled ).job.status ).toBe( 'paused' );
+	// This tab's counts, without a "session" to define.
+	await expect(
+		page
+			.getByRole( 'region', { name: 'Optimizing in this browser' } )
+			.locator( 'dt', { hasText: /^Files$/ } )
+	).toBeVisible();
 
 	await rowFor( active, cancelled )
 		.getByRole( 'button', { name: /^Cancel:/ } )

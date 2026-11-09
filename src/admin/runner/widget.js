@@ -297,7 +297,7 @@ export function Stats( { runner, summary } ) {
 			),
 		],
 		[
-			__( 'Files this session', 'open-optimizer' ),
+			__( 'Files', 'open-optimizer' ),
 			sprintf(
 				/* translators: 1: optimized, 2: skipped, 3: failed. */
 				__(
