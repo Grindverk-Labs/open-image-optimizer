@@ -187,7 +187,7 @@ export default function SetupScreen( {
 								'open-optimizer'
 							) }
 							help={ __(
-								'Uploads finish normally, then are optimized in the background while an administrator has a wp-admin page open.',
+								'When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize.',
 								'open-optimizer'
 							) }
 							checked={ settings.automatic }
