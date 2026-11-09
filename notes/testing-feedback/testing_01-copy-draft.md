@@ -13,7 +13,7 @@ including that one. Calling ours "Original images" puts two different "originals
 | Term | Proposal | Alternative |
 |---|---|---|
 | What we keep | **original copies** ("Keep a copy of each original file", "Original copies use 12 MB") | "original images" as you wrote it, accepting the clash |
-| Putting them back | **Undo optimization** (button), "Optimization undone. The original files are back." | "Restore original copies" |
+| Putting them back | **Restore original images** (button), "Original images restored." (decided 2026-11-08) | Was proposed: "Undo optimization" |
 | Settings section | **Original copies** | |
 | Code names | `originals`: `OPEN_OPTIMIZER_ORIGINALS_DIR`, filter `open_optimizer_originals_dir`, setting `keep_originals`, REST `/originals`, `BackupStore` becomes `OriginalStore`, folder `open-optimizer-originals-<random>` | |
 
@@ -31,10 +31,10 @@ the web root would silently stop being found. The alias goes away at 1.0.
 | B3 | Section heading | Backups | Original copies |
 | B4 | Section intro (new) | | Before the plugin replaces an image file with a smaller one, it can keep a copy of the file exactly as it was. Copies are stored on your server, outside the Media Library, and never appear on your site. |
 | B5 | Toggle | Keep original files | Keep a copy of each original file |
-| B6 | Toggle help | Stores byte-for-byte copies so you can restore originals and re-optimize from them. Without backups, an image can only be optimized once. | With copies, you can undo an optimization, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without copies, optimization can't be undone and each image is optimized only once. Copies take as much disk space as the original files. |
+| B6 | Toggle help | Stores byte-for-byte copies so you can restore originals and re-optimize from them. Without backups, an image can only be optimized once. | With copies, you can restore the original images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without copies, the originals can't be restored and each image is optimized only once. Copies take as much disk space as the original files. |
 | B7 | Usage | Backups use %s. | Original copies use %s. |
 | B8 | Location (new, 6.1) | | Default: "Stored in a folder with a random name in the uploads folder." Constant: "Stored in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php." Filter: "Stored in the folder set by the open_optimizer_originals_dir filter." Then, for all: "To keep them outside the web root, define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php. Move the existing copies there first: copies left in the old folder are no longer found." |
-| B9 | Delete all | Delete all backups… / Confirm deleting all backups / Delete every original kept by the optimizer? Optimized images stay, but they can no longer be restored or re-optimized. / Delete all backups / Keep backups | Delete all original copies… / Confirm deleting all original copies / Delete every original copy? Optimized images stay, but their optimization can no longer be undone or redone. / Delete all original copies / Keep original copies |
+| B9 | Delete all | Delete all backups… / Confirm deleting all backups / Delete every original kept by the optimizer? Optimized images stay, but they can no longer be restored or re-optimized. / Delete all backups / Keep backups | Delete all original copies… / Confirm deleting all original copies / Delete every original copy? Optimized images stay, but their originals can no longer be restored or optimized again. / Delete all original copies / Keep original copies |
 | B10 | Exposed notice | Backups can be downloaded from the web. ... define OPEN_OPTIMIZER_BACKUP_DIR in wp-config.php to keep backups outside the web root: | Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to keep them outside the web root: |
 | B11 | Quality intro (new) | | Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces. |
 | B12 | Metadata intro (new) | | Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest. |
@@ -43,10 +43,10 @@ the web root would silently stop being found. The alias goes away at 1.0.
 | B15 | Logs help (5.2) | Both limits apply: once a day, records older than the age limit are deleted, then the oldest beyond the count limit. At least 100 records and 1 day are kept. | Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept. |
 | B16 | Access intro | Who can use each part of the plugin, by the WordPress capability they need. Optimizing an image also needs permission to edit it. | Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin. |
 | B17 | Access: manage | Manage settings, backups and all jobs | Label: Manage the plugin. Help (new): Change these settings, run Bulk Optimize, delete original copies, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out. |
-| B18 | Access: optimize | Optimize images they can edit | Label: Optimize images. Help (new): Optimize and undo the optimization of images they're allowed to edit. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators). |
+| B18 | Access: optimize | Optimize images they can edit | Label: Optimize images. Help (new): Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators). |
 | B19 | Access: view all logs | View everyone's log records | Label: See everyone's log records. Help (new): Without it, users see only the records of their own jobs. Default manage_options (administrators). |
 | B20 | Uninstall: copies | Delete the backups of original files | Delete the original copies |
-| B21 | Uninstall: copies help | Originals cannot be restored afterwards. Optimized images stay in the Media Library. | Optimizations can't be undone afterwards. Optimized images stay in the Media Library. |
+| B21 | Uninstall: copies help | Originals cannot be restored afterwards. Optimized images stay in the Media Library. | Original images can't be restored afterwards. Optimized images stay in the Media Library. |
 
 ## C. Titles and headings (G2)
 
@@ -83,7 +83,7 @@ administrators included, and never cancels other people's jobs: those have per-j
 |---|---|---|---|
 | E1 | Intro (replaces the paragraph under the options) | Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their backups. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open. | Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time. |
 | E2 | What gets redone (new) | | Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their original copies, so they're never compressed twice. |
-| E3 | Without copies (new; shown when copies are off) | | Original copies are off (Settings › Image Optimizer). Images that are already optimized are skipped, since they can only be optimized once, and nothing this run optimizes can be undone. |
+| E3 | Without copies (new; shown when copies are off) | | Original copies are off (Settings › Image Optimizer). Images that are already optimized are skipped, since they can only be optimized once, and the originals of what this run optimizes can't be restored. |
 | E4 | Generate sizes help | Creates the sizes your theme and plugins register that an image doesn't have yet, then optimizes them too. This writes new files and takes server time. | Creates the image sizes your theme and plugins register that an image doesn't have yet (for example after switching themes or changing sizes in Settings › Media), then optimizes them too. This writes new files and uses server time. |
 | E5 | bulk.js:258 | "...optimized again from their backups..." | Replaced by E1 and E2 |
 
@@ -111,14 +111,14 @@ administrators included, and never cancels other people's jobs: those have per-j
 | H6 | Site Health | This server ignores the .htaccess and web.config files that protect the backup directory (nginx does). Anyone who knows a backup's address can download the original image, including any location data it contains. | This server ignores the .htaccess and web.config files that protect the folder of original copies (nginx does). Anyone who knows a copy's address can download the original image, including any location data it contains. |
 | H7 | Site Health | Or move backups outside the web root by defining %s in wp-config.php. | Or move the original copies outside the web root by defining %s in wp-config.php. |
 | H8 | REST error | The backup of this file is missing. | The original copy of this file is missing. |
-| H9 | REST error | This image has no backups to restore. | This image has no original copies, so its optimization can't be undone. |
+| H9 | REST error | This image has no backups to restore. | This image has no original copies to restore. |
 | H10 | Log reason | the backup of this file is missing | the original copy of this file is missing |
 | H11 | Log reason | the original could not be backed up | the original copy could not be saved |
 | H12 | Log reason | already optimized and no original was kept | already optimized, and no original copy was kept |
-| H13 | Media panel | Restore original | Undo optimization |
-| H14 | Media panel | Original files restored. / %d file could not be restored. | Optimization undone. The original files are back. / %d file could not be put back. |
+| H13 | Media panel | Restore original | Restore original images |
+| H14 | Media panel | Original files restored. / %d file could not be restored. | Original images restored. / %d file could not be restored. |
 | H15 | Media panel | Delete backups… / Confirm deleting backups / Delete backups / Keep backups | Delete original copies… / Confirm deleting original copies / Delete original copies / Keep original copies |
-| H16 | Media panel | Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image. | Delete this image's original copies? The optimized files stay, but this optimization can no longer be undone or redone. |
+| H16 | Media panel | Delete the original files? The optimized files stay, but you will no longer be able to restore or re-optimize this image. | Delete this image's original copies? The optimized files stay, but this image can no longer be restored or optimized again. |
 | H17 | Media panel | Backups deleted. / %d backup could not be deleted. | Original copies deleted. / %d original copy could not be deleted. |
 | H18 | readme.txt and docs | "backup" throughout | "original copies", and the new constant and filter names |
 
