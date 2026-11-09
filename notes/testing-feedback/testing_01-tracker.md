@@ -54,15 +54,15 @@ terminology in 1.2 is decided first and the groups follow in order.
 | 3.2 | Rename the "This browser" card so it says it's the runner in this browser | done | |
 | 3.3 | "Session": the widget's "Files this session" (since this tab started running). Replace the term, or define it | done | |
 | 3.4 | Clear or reset the queue | done | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
-| 4.1 | Rewrite the bulk page's explanations | approved | |
-| 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | approved | Verify the behavior in code while drafting. |
+| 4.1 | Rewrite the bulk page's explanations | done | |
+| 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | done | Verified: `FileSet::ineligible_reason` skips an optimized file without a copy (`no-original`) whatever its settings, and with copies off `Replacer` keeps none. Shown only when copies are off. |
 | 5.1 | Screen Options: results per page on the log | approved | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |
 | 5.2 | No age limit for logs (keep the count limit) | approved | Proposal: 0 days means no age limit. The count limit keeps the table bounded. |
 | 5.3 | Log export (CSV) | later | Decision 3: after 1.0. Recorded in `notes/implementation.md`. |
 | 6.1 | Choose where original copies are stored, in the UI | declined | Decision: no location picker. The location line (draft B8) says where copies are and how to move them; done in G1. |
 | 6.2 | More settings from `wp-config.php` constants | later | R5: EWWW lets any setting be overridden by a constant of the same name. Useful for agencies; after 1.0, with the export. |
 | 7.1 | Link from Settings › Media to the plugin | approved | A line under Image sizes, linking to settings and to Bulk ("generate missing sizes"). R4 for the hook points. |
-| 7.2 | Explain what happens when image sizes change (Q-h) | approved | On the bulk page, and in the 7.1 line. |
+| 7.2 | Explain what happens when image sizes change (Q-h) | approved | On the bulk page (E4, done in G4), and in the 7.1 line. |
 | 7.3 | Exempt specific image sizes from optimization | later | R6: ShortPixel ("Exclude thumbnail sizes") and Smush ("Image sizes: Custom") offer it, mainly to save paid API credits. We have no credits, and sizes another tool already optimized come out "not smaller" and are skipped anyway. After 1.0 if asked. |
 | 8.1 | Review `docs/hooks.md` against the code; record differences, change no code | done | No differences in hook names, arguments or timing. One small gap: `open_optimizer_bulk_advance_seconds` has a floor of 1 second that the doc doesn't mention. The rename (1.2) changes `open_optimizer_backup_dir` and the constant; the doc follows with G1. |
 

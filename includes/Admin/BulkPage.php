@@ -9,6 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -33,9 +34,20 @@ final class BulkPage {
 	}
 
 	/**
-	 * Adds the page under Media.
+	 * Whether the current user can run bulk work: a manager whose browser
+	 * also runs the queue, since only the runner processes a run.
+	 */
+	public static function allowed(): bool {
+		return current_user_can( Capabilities::MANAGE ) && current_user_can( Capabilities::OPTIMIZE );
+	}
+
+	/**
+	 * Adds the page under Media, for users who can run bulk work.
 	 */
 	public static function add_page(): void {
+		if ( ! self::allowed() ) {
+			return;
+		}
 		$hook = add_media_page(
 			__( 'Open Image Optimizer: Bulk Optimize', 'open-optimizer' ),
 			__( 'Bulk Optimize', 'open-optimizer' ),
@@ -62,7 +74,7 @@ final class BulkPage {
 	 * @return array<string, string>
 	 */
 	public static function add_bulk_action( array $actions ): array {
-		if ( current_user_can( Capabilities::MANAGE ) ) {
+		if ( self::allowed() ) {
 			$actions[ self::ACTION ] = __( 'Optimize', 'open-optimizer' );
 		}
 		return $actions;
@@ -77,7 +89,7 @@ final class BulkPage {
 	 * @param int[]  $ids      Selected attachments.
 	 */
 	public static function handle_bulk_action( string $redirect, string $action, array $ids ): string {
-		if ( self::ACTION !== $action || ! current_user_can( Capabilities::MANAGE ) ) {
+		if ( self::ACTION !== $action || ! self::allowed() ) {
 			return $redirect;
 		}
 		return add_query_arg( 'ids', implode( ',', array_map( 'intval', $ids ) ), self::url() );
@@ -104,9 +116,10 @@ final class BulkPage {
 			$handle,
 			'window.openOptimizerBulk = ' . wp_json_encode(
 				array(
-					'selected' => self::selection(),
-					'queueUrl' => QueuePage::url(),
-					'logsUrl'  => LogsPage::url(),
+					'selected'      => self::selection(),
+					'queueUrl'      => QueuePage::url(),
+					'logsUrl'       => LogsPage::url(),
+					'keepOriginals' => (bool) Settings::get()['keep_originals'],
 				)
 			) . ';',
 			'before'

@@ -67,9 +67,13 @@ const lastRun = () =>
  */
 async function startRun( page, ids, { regenerate = false } = {} ) {
 	await page.goto( `${ BULK_PAGE }&ids=${ ids.join( ',' ) }` );
-	await expect(
-		page.getByRole( 'heading', { name: 'Bulk image operations' } )
-	).toBeVisible();
+	const card = page.getByRole( 'region', {
+		name: 'Bulk image operations',
+	} );
+	await expect( card ).toContainText(
+		'Optimize images already in your Media Library.'
+	);
+	await expect( card ).toContainText( 'so they’re never compressed twice' );
 	await expect(
 		page.getByLabel( new RegExp( `^The ${ ids.length } images? selected` ) )
 	).toBeChecked();
@@ -287,4 +291,30 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	expect( run.status ).toBe( 'cancelled' );
 	expect( activeRun() ).toBeNull();
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );
+
+test( 'without original copies, the page says what a run can’t do', async ( {
+	page,
+} ) => {
+	const notice = page.getByText( /^Original copies are off/ );
+	const keep = ( on ) =>
+		wp(
+			'eval',
+			`$s = get_option( 'open_optimizer_settings' ); $s['keep_originals'] = ${
+				on ? 'true' : 'false'
+			}; update_option( 'open_optimizer_settings', $s );`
+		);
+	await page.goto( BULK_PAGE );
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+	await expect( notice ).toHaveCount( 0 );
+
+	keep( false );
+	try {
+		await page.reload();
+		await expect( notice ).toContainText(
+			'Images it optimizes for the first time can’t be restored'
+		);
+	} finally {
+		keep( true );
+	}
 } );

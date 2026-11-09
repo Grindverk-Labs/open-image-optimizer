@@ -119,3 +119,16 @@ Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-
 - **E2E stubs the cancel request**: it would reach every job of the dev site's administrator. The server side is
   covered by PHPUnit.
 
+
+### Feedback batch 1, G4 (`fix/s8-bulk-page`)
+
+- 4.2's notice (not in the draft, approved during the PR #11 review): "Original copies are off
+  (Settings › Image Optimizer), so this run keeps no new ones. Images it optimizes for the first time
+  can't be restored, and optimized images without an original copy are skipped, since they can only be
+  optimized once." Turning copies off keeps the existing ones, which still restore and still feed
+  re-optimization.
+- E4's example changed to "adding a thumbnail size": WordPress finds missing sizes by name only, so
+  changing the dimensions of a size an image already has creates nothing.
+- PR #11 review: the Bulk page, the Media list action and the bulk REST routes now require the optimize
+  capability as well as manage (`BulkPage::allowed()`). Only the runner processes a run, and it loads only
+  for users who can optimize.
