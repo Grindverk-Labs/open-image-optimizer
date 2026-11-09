@@ -201,6 +201,12 @@ export default function SetupScreen( {
 						<h2>{ __( 'Original copies', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
+						<p>
+							{ __(
+								'Before the plugin replaces an image file with a smaller one, it can keep a copy of the file exactly as it was. Copies are stored on your server, outside the Media Library, and never appear on your site.',
+								'open-optimizer'
+							) }
+						</p>
 						<ToggleControl
 							__nextHasNoMarginBottom
 							label={ __(

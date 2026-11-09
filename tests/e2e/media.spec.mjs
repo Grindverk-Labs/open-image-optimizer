@@ -236,6 +236,9 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 	);
 	await expect( screen.getByText( /Original copies use/ ) ).toBeVisible();
 	await expect(
+		screen.getByText( /^Stored in a folder with a random name/ )
+	).toBeVisible();
+	await expect(
 		screen.getByText( /Original copies can be downloaded/ )
 	).toHaveCount( 0 );
 
@@ -252,6 +255,11 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 		await expect( screen.locator( 'pre code' ) ).toContainText(
 			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
 		);
+		await expect(
+			screen.getByText(
+				/^Stored in the folder set by the open_optimizer_originals_dir filter/
+			)
+		).toBeVisible();
 
 		await page.goto( '/wp-admin/site-health.php' );
 		await expect(

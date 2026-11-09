@@ -379,13 +379,17 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /originals/usage[?check=1]. With `check`, also tests whether
+	 * GET /originals/usage[?check=1]: bytes used and where the folder is set.
+	 * With `check`, also tests whether
 	 * original copies can be downloaded (a loopback request).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function usage( WP_REST_Request $request ): WP_REST_Response {
-		$data = array( 'bytes' => OriginalStore::usage() );
+		$data = array(
+			'bytes'    => OriginalStore::usage(),
+			'location' => OriginalStore::location(),
+		);
 		if ( $request['check'] ) {
 			$data['exposure']  = OriginalStore::exposure()['status'];
 			$data['nginxRule'] = OriginalStore::nginx_rule();

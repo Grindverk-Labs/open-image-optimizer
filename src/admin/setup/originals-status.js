@@ -12,6 +12,28 @@ import { formatBytes } from '../media/format';
 
 const USAGE = '/open-optimizer/v1/originals/usage';
 
+/**
+ * Where the copies are, by where the folder is set.
+ *
+ * @param {string} location default, constant or filter.
+ * @return {string} Text.
+ */
+const locationText = ( location ) =>
+	( {
+		constant: __(
+			'Stored in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php.',
+			'open-optimizer'
+		),
+		filter: __(
+			'Stored in the folder set by the open_optimizer_originals_dir filter.',
+			'open-optimizer'
+		),
+	} )[ location ] ??
+	__(
+		'Stored in a folder with a random name in the uploads folder.',
+		'open-optimizer'
+	);
+
 export default function OriginalsStatus() {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
@@ -67,6 +89,13 @@ export default function OriginalsStatus() {
 					/* translators: %s: storage size, e.g. "12 MB". */
 					__( 'Original copies use %s.', 'open-optimizer' ),
 					formatBytes( usage.bytes )
+				) }
+			</p>
+			<p className="description">
+				{ locationText( usage.location ) }{ ' ' }
+				{ __(
+					'To keep them outside the web root, define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php. Move the existing copies there first: copies left in the old folder are no longer found.',
+					'open-optimizer'
 				) }
 			</p>
 			{ error && (

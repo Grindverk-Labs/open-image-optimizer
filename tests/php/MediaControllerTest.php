@@ -309,6 +309,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->as( 'editor', 'GET', '/originals/usage' )->get_status() );
 		$usage = $this->as( 'administrator', 'GET', '/originals/usage' )->get_data();
 		$this->assertGreaterThan( 0, $usage['bytes'] );
+		$this->assertSame( 'default', $usage['location'] );
 		$this->assertArrayNotHasKey( 'exposure', $usage );
 
 		add_filter(

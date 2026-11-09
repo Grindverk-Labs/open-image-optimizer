@@ -141,6 +141,7 @@ class OriginalsRenameTest extends WP_UnitTestCase {
 		$this->setExpectedDeprecated( 'open_optimizer_backup_dir' );
 
 		$this->assertSame( '/srv/private/old', OriginalStore::dir() );
+		$this->assertSame( 'filter', OriginalStore::location() );
 
 		add_filter( 'open_optimizer_originals_dir', static fn(): string => '/srv/private/new' );
 		$this->assertSame( '/srv/private/new', OriginalStore::dir(), 'The new filter wins.' );

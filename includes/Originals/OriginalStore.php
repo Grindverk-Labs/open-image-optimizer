@@ -117,6 +117,18 @@ final class OriginalStore {
 	}
 
 	/**
+	 * Where the folder is set: by a filter, a constant, or the default.
+	 *
+	 * @return string filter, constant or default.
+	 */
+	public static function location(): string {
+		if ( has_filter( 'open_optimizer_originals_dir' ) || has_filter( 'open_optimizer_backup_dir' ) ) {
+			return 'filter';
+		}
+		return '' === self::constant_dir() ? 'default' : 'constant';
+	}
+
+	/**
 	 * The directory before the filter: the per-site folder under the
 	 * constant's path, or the default one in uploads.
 	 */
