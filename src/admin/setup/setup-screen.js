@@ -368,6 +368,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image.',
+									'open-optimizer'
+								) }
+							</p>
 							<TextControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
