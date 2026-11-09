@@ -156,9 +156,10 @@ export const restApi = {
 	},
 
 	/**
-	 * Pauses or resumes everything the user's runner works on.
+	 * Pauses or resumes everything the user's runner works on, or cancels
+	 * the user's own unfinished jobs and bulk run.
 	 *
-	 * @param {'pause'|'resume'} action
+	 * @param {'pause'|'resume'|'cancel'} action
 	 * @return {Promise<{ changed: number, claimable: number, active: number, paused: number, bulkWaiting: number }>} What changed, and the new summary.
 	 */
 	queueAction( action ) {

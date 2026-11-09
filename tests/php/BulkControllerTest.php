@@ -1,6 +1,7 @@
 <?php
 /**
- * Bulk REST endpoints, queue pagination, and queue-wide pause and resume.
+ * Bulk REST endpoints, queue pagination, queue-wide pause and resume, and
+ * cancelling all of a user's jobs.
  *
  * @package OpenOptimizer
  */
@@ -189,5 +190,54 @@ class BulkControllerTest extends WP_UnitTestCase {
 
 		// An author pauses only their own.
 		$this->assertSame( 0, $this->as( 'author', 'POST', '/queue/pause' )->get_data()['changed'] );
+	}
+
+	public function test_cancel_all_my_jobs_leaves_unowned_and_other_users_jobs(): void {
+		wp_set_current_user( $this->users['administrator'] );
+		$own     = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'] )['id'];
+		$held    = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'], false, 'manual', 'held' )['id'];
+		$paused  = (int) JobService::start( $this->upload( 'photo.png' ), $this->users['administrator'] )['id'];
+		$nobody  = (int) JobService::start( $this->upload( 'photo.jpg' ), 0 )['id'];
+		$theirs  = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['admin2'] )['id'];
+		$started = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $this->upload( 'photo.webp' ) ),
+			)
+		)->get_data();
+		JobService::pause( $paused );
+
+		$mine = $this->as( 'administrator', 'GET', '/queue', array( 'scope' => 'all' ) )->get_data()['mine'];
+		$this->assertSame(
+			array(
+				'jobs' => 3,
+				'run'  => true,
+			),
+			$mine,
+			'Own jobs outside the run, and the run.'
+		);
+		$this->assertFalse( $this->as( 'admin2', 'GET', '/queue' )->get_data()['mine']['run'], 'Not their run.' );
+
+		$cancelled = $this->as( 'administrator', 'POST', '/queue/cancel' )->get_data();
+		$this->assertSame( 4, $cancelled['changed'], 'Three jobs and the run.' );
+		foreach ( array( $own, $held, $paused ) as $job_id ) {
+			$this->assertSame( 'cancelled', JobRepository::job( $job_id )['status'] );
+		}
+		$this->assertSame( 'cancelled', BulkRepository::run( $started['id'] )['status'] );
+		$this->assertSame( 'queued', JobRepository::job( $nobody )['status'], 'Unowned jobs are left to any administrator.' );
+		$this->assertSame( 'queued', JobRepository::job( $theirs )['status'] );
+		$this->assertSame(
+			array(
+				'jobs' => 0,
+				'run'  => false,
+			),
+			$cancelled['mine']
+		);
+
+		// An author without jobs changes nothing.
+		$this->assertSame( 0, $this->as( 'author', 'POST', '/queue/cancel' )->get_data()['changed'] );
 	}
 }

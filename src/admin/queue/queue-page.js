@@ -1,6 +1,7 @@
 /**
  * The queue screen: active jobs with Pause, Resume, Cancel and Take over,
- * jobs finished in the last day, and this browser's runner numbers.
+ * "Cancel all my jobs", jobs finished in the last day, and this browser's
+ * runner numbers.
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
@@ -58,6 +59,7 @@ export default function QueuePage( { config } ) {
 	const activeHeading = useRef( null );
 	const [ confirming, setConfirming ] = useState( null );
 	const pending = useRef( null );
+	const allFocus = useConfirmFocus( confirming === 'all', activeHeading );
 
 	const load = useCallback( async () => {
 		const fresh = await restApi.queue( {
@@ -162,6 +164,24 @@ export default function QueuePage( { config } ) {
 		refocusIfLost( activeHeading.current );
 	};
 
+	/**
+	 * Cancels the user's own unfinished jobs and bulk run, then reloads.
+	 */
+	const cancelMine = async () => {
+		setBusy( 'all:cancel' );
+		setError( null );
+		try {
+			await restApi.queueAction( 'cancel' );
+			setConfirming( null );
+			speak( __( 'Your jobs were cancelled.', 'open-optimizer' ) );
+			await load();
+		} catch ( e ) {
+			setError( e.message );
+		}
+		setBusy( null );
+		refocusIfLost( activeHeading.current );
+	};
+
 	if ( ! data ) {
 		return error ? (
 			<Notice status="error" isDismissible={ false }>
@@ -221,6 +241,17 @@ export default function QueuePage( { config } ) {
 			<h2 ref={ activeHeading } tabIndex={ -1 }>
 				{ __( 'Active', 'open-optimizer' ) }
 			</h2>
+			{ ( data.mine?.jobs > 0 || data.mine?.run ) && (
+				<CancelMine
+					mine={ data.mine }
+					confirming={ confirming === 'all' }
+					busy={ busy }
+					focus={ allFocus }
+					onAsk={ () => setConfirming( 'all' ) }
+					onKeep={ () => setConfirming( null ) }
+					onCancel={ cancelMine }
+				/>
+			) }
 			{ activeRuns.length > 0 && (
 				<RunTable
 					runs={ activeRuns }
@@ -578,6 +609,101 @@ function Actions( { job, busy, confirming, onConfirm, onCancelConfirm, act } ) {
 					{ __( 'Take over…', 'open-optimizer' ) }
 				</Button>
 			) }
+		</div>
+	);
+}
+
+/**
+ * "Cancel all my jobs", and its confirmation in its place.
+ *
+ * @param {Object}      props
+ * @param {Object}      props.mine       { jobs, run }: the user's unfinished jobs outside bulk runs, and whether they have the bulk run.
+ * @param {boolean}     props.confirming
+ * @param {string|null} props.busy       Action in progress.
+ * @param {Object}      props.focus      Refs from useConfirmFocus().
+ * @param {() => void}  props.onAsk
+ * @param {() => void}  props.onKeep
+ * @param {() => void}  props.onCancel
+ */
+function CancelMine( {
+	mine,
+	confirming,
+	busy,
+	focus,
+	onAsk,
+	onKeep,
+	onCancel,
+} ) {
+	const question = useId();
+	if ( ! confirming ) {
+		return (
+			<p>
+				<Button
+					ref={ focus.trigger }
+					variant="secondary"
+					isDestructive
+					disabled={ busy !== null }
+					onClick={ onAsk }
+				>
+					{ __( 'Cancel all my jobs…', 'open-optimizer' ) }
+				</Button>
+			</p>
+		);
+	}
+	let text;
+	if ( ! mine.jobs ) {
+		text = __(
+			'Cancel your bulk optimization? Files already optimized stay optimized.',
+			'open-optimizer'
+		);
+	} else if ( mine.run ) {
+		text = sprintf(
+			/* translators: %d: number of jobs. */
+			_n(
+				'Cancel your %d unfinished job and your bulk optimization? Files already optimized stay optimized.',
+				'Cancel your %d unfinished jobs and your bulk optimization? Files already optimized stay optimized.',
+				mine.jobs,
+				'open-optimizer'
+			),
+			mine.jobs
+		);
+	} else {
+		text = sprintf(
+			/* translators: %d: number of jobs. */
+			_n(
+				'Cancel your %d unfinished job? Files already optimized stay optimized.',
+				'Cancel your %d unfinished jobs? Files already optimized stay optimized.',
+				mine.jobs,
+				'open-optimizer'
+			),
+			mine.jobs
+		);
+	}
+	return (
+		<div
+			className="open-optimizer-queue__confirm"
+			role="group"
+			aria-label={ __( 'Confirm cancelling', 'open-optimizer' ) }
+			aria-describedby={ question }
+		>
+			<p id={ question }>{ text }</p>
+			<Button
+				variant="primary"
+				isDestructive
+				isBusy={ busy === 'all:cancel' }
+				disabled={ busy !== null }
+				onClick={ onCancel }
+			>
+				{ __( 'Cancel all my jobs', 'open-optimizer' ) }
+			</Button>
+			<Button
+				ref={ focus.safe }
+				variant="tertiary"
+				disabled={ busy !== null }
+				onClick={ onKeep }
+			>
+				{ __( 'Keep them', 'open-optimizer' ) }
+			</Button>
 		</div>
 	);
 }

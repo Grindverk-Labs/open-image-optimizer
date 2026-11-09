@@ -50,10 +50,10 @@ terminology in 1.2 is decided first and the groups follow in order.
 | 2.1 | The plugin's name in page titles: Settings, Queue, Bulk, Logs | done | Page title (heading and browser tab) only; menu labels unchanged (decision 4). |
 | 2.2 | Bulk page heading "Optimize many images" to "Bulk image operations" | done | |
 | 2.3 | Menu placement (Media vs Tools) | done | R1: keep Media. Bulk and tool pages under Media are the common pattern (ShortPixel, EWWW, Kraken). |
-| 3.1 | Explain how the browser runs the queue, before the card: leaving the page, moving around wp-admin, closing the site, logging out | approved | |
-| 3.2 | Rename the "This browser" card so it says it's the runner in this browser | approved | |
-| 3.3 | "Session": the widget's "Files this session" (since this tab started running). Replace the term, or define it | approved | |
-| 3.4 | Clear or reset the queue | approved | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
+| 3.1 | Explain how the browser runs the queue, before the card: leaving the page, moving around wp-admin, closing the site, logging out | done | |
+| 3.2 | Rename the "This browser" card so it says it's the runner in this browser | done | |
+| 3.3 | "Session": the widget's "Files this session" (since this tab started running). Replace the term, or define it | done | |
+| 3.4 | Clear or reset the queue | done | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
 | 4.1 | Rewrite the bulk page's explanations | approved | |
 | 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | approved | Verify the behavior in code while drafting. |
 | 5.1 | Screen Options: results per page on the log | approved | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |

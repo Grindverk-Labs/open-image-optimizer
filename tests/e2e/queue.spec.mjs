@@ -322,6 +322,64 @@ test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
 	expect( queueState( cancelled ).outcome ).toBe( 'cancelled' );
 } );
 
+test( 'cancel all my jobs asks first, naming how many', async ( { page } ) => {
+	// Cancelling reaches every job of the dev site's administrator, so the
+	// request is answered by a stub; the server side is in PHPUnit.
+	let sent = 0;
+	await page.route(
+		( url ) =>
+			decodeURIComponent( url.toString() ).includes(
+				'/open-optimizer/v1/queue/cancel'
+			),
+		( route ) => {
+			sent++;
+			return route.fulfill( {
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify( {
+					changed: 0,
+					claimable: 0,
+					active: 0,
+					paused: 0,
+					bulkWaiting: 0,
+					mine: { jobs: 0, run: false },
+				} ),
+			} );
+		}
+	);
+	const id = importAsAdmin( 'photo.jpg' );
+	const job = queueState( id ).job.id;
+	wp( 'eval', `OpenOptimizer\\Queue\\JobService::pause( ${ job } );` );
+	try {
+		await page.goto( QUEUE_PAGE );
+		const ask = page.getByRole( 'button', {
+			name: 'Cancel all my jobs…',
+		} );
+		await ask.click();
+		await expect(
+			page.getByRole( 'group', { name: 'Confirm cancelling' } )
+		).toHaveAccessibleDescription(
+			/^Cancel your \d+ unfinished jobs?\? Files already optimized stay optimized\.$/
+		);
+		const keep = page.getByRole( 'button', { name: 'Keep them' } );
+		await expect( keep ).toBeFocused();
+		await keep.click();
+		await expect( ask ).toBeFocused();
+		expect( sent ).toBe( 0 );
+
+		await ask.click();
+		await page
+			.getByRole( 'button', { name: 'Cancel all my jobs', exact: true } )
+			.click();
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
+			'Your jobs were cancelled.'
+		);
+		expect( sent ).toBe( 1 );
+	} finally {
+		wp( 'eval', `OpenOptimizer\\Queue\\JobService::cancel( ${ job } );` );
+	}
+} );
+
 test( 'moving the takeover confirmation to another row moves focus with it', async ( {
 	page,
 } ) => {

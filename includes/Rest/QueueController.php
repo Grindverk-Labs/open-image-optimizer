@@ -92,6 +92,15 @@ final class QueueController {
 		}
 		register_rest_route(
 			$ns,
+			'/queue/cancel',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'cancel_mine' ),
+				'permission_callback' => array( $this, 'can_run' ),
+			)
+		);
+		register_rest_route(
+			$ns,
 			'/queue/claim',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -219,6 +228,7 @@ final class QueueController {
 			'pages'     => max( 1, (int) ceil( $total / $per_page ) ),
 			'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
 			'runs'      => self::runs( $owner, (bool) $request['finished'] ),
+			'mine'      => self::mine( get_current_user_id() ),
 		);
 		if ( $request['finished'] ) {
 			$data['finished'] = array_map(
@@ -271,6 +281,40 @@ final class QueueController {
 			$changed += null === ( $pause ? JobService::pause( $job_id ) : JobService::resume( $job_id ) ) ? 1 : 0;
 		}
 		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) );
+	}
+
+	/**
+	 * The user's own unfinished work, which "Cancel all my jobs" cancels:
+	 * jobs outside bulk runs, and whether they have the active bulk run.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array{jobs: int, run: bool}
+	 */
+	private static function mine( int $user_id ): array {
+		$run = BulkRepository::active_run();
+		return array(
+			'jobs' => JobRepository::count_jobs( $user_id, JobRepository::JOB_ACTIVE, false ),
+			'run'  => $run && $run['owner_id'] === $user_id,
+		);
+	}
+
+	/**
+	 * POST /queue/cancel: the user's own unfinished jobs and their bulk run.
+	 * Unowned jobs and other users' jobs are left alone; finished files stay
+	 * optimized.
+	 */
+	public function cancel_mine(): WP_REST_Response {
+		$user_id = get_current_user_id();
+		$changed = 0;
+		$run     = BulkRepository::active_run();
+		if ( $run && $run['owner_id'] === $user_id ) {
+			$changed += null === BulkService::cancel( $run['id'] ) ? 1 : 0;
+		}
+		// Jobs of the run were cancelled with it; the rest one by one.
+		foreach ( JobRepository::runnable_job_ids( $user_id, false, JobRepository::JOB_ACTIVE ) as $job_id ) {
+			$changed += null === JobService::cancel( $job_id ) ? 1 : 0;
+		}
+		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) + array( 'mine' => self::mine( $user_id ) ) );
 	}
 
 	/**
