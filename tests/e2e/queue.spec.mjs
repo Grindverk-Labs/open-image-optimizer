@@ -281,6 +281,10 @@ test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
 	}
 
 	await page.goto( QUEUE_PAGE );
+	// How the browser runs the queue comes first, before this browser's card.
+	await expect(
+		page.locator( '.open-optimizer-queue > :first-child' )
+	).toContainText( 'not by the server' );
 	const active = page.getByRole( 'table', {
 		name: 'Active optimization jobs',
 	} );

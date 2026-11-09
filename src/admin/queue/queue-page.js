@@ -186,6 +186,13 @@ export default function QueuePage( { config } ) {
 				</Notice>
 			) }
 
+			<p className="open-optimizer-queue__intro">
+				{ __(
+					'Images are optimized by the browser of the person who queued them, not by the server. It works on any admin page they have open: they can move around wp-admin and keep working, and leaving this page doesn’t stop it. If they close every admin tab or log out, optimization stops and nothing is lost: files in progress go back to the queue (within two minutes if the browser closed suddenly) and continue the next time they open an admin page. Large queues finish faster with an admin tab left open.',
+					'open-optimizer'
+				) }
+			</p>
+
 			<section
 				className="open-optimizer-queue__runner"
 				aria-labelledby="open-optimizer-queue-runner"
@@ -203,12 +210,6 @@ export default function QueuePage( { config } ) {
 						) }
 					</p>
 				) }
-				<p className="description">
-					{ __(
-						'Images are optimized in the browser of the person who queued them, on any admin page they have open. Large queues finish faster with an admin tab left open.',
-						'open-optimizer'
-					) }
-				</p>
 			</section>
 
 			<h2 ref={ activeHeading } tabIndex={ -1 }>
