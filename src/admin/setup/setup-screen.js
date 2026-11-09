@@ -232,6 +232,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									"Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces.",
+									'open-optimizer'
+								) }
+							</p>
 							<RangeControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
