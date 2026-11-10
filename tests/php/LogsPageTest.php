@@ -38,4 +38,14 @@ class LogsPageTest extends WP_UnitTestCase {
 		$this->assertSame( 100, LogsPage::per_page(), 'The filter is limited to what the log serves.' );
 		remove_filter( LogsPage::PER_PAGE, $filter );
 	}
+
+	public function test_the_screen_options_field_shows_the_same_bounded_value(): void {
+		LogsPage::register();
+		// What WP_Screen::render_per_page_options() applies to fill the field.
+		$filter = static fn() => 1000;
+		add_filter( LogsPage::PER_PAGE, $filter, 99 );
+		$this->assertSame( 100, apply_filters( 'open_optimizer_logs_per_page', 50 ) );
+		remove_filter( LogsPage::PER_PAGE, $filter, 99 );
+		$this->assertSame( 1, apply_filters( 'open_optimizer_logs_per_page', 0 ) );
+	}
 }
