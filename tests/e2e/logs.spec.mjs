@@ -1,7 +1,7 @@
 /**
  * The optimization log (stage 6): records of optimized and skipped uploads,
- * the per-file details, own-only visibility for authors, filters and paging,
- * and deleting all records.
+ * the per-file details, own-only visibility for authors, filters, paging and
+ * the page size in Screen Options, and deleting all records.
  *
  * The dev site's log holds real records, so tests look only at records of
  * images they import, and "Delete all" is answered by a stub.
@@ -155,6 +155,24 @@ test( 'an author sees only their records, filters and pages them', async ( {
 			'animated images are not optimized'
 		);
 		await expect( pager ).toHaveCount( 0 );
+
+		// Screen Options sets the page size per user, up to 100.
+		await page.getByRole( 'button', { name: 'Screen Options' } ).click();
+		const perPage = page.getByLabel( 'Number of items per page:' );
+		await expect( perPage ).toHaveValue( '50' );
+		await perPage.fill( '20' );
+		await page.getByRole( 'button', { name: 'Apply' } ).click();
+		await expect( pager ).toContainText( 'Page 1 of 3' );
+		await expect( records( page ).locator( 'tbody > tr' ) ).toHaveCount(
+			20
+		);
+		await page.getByRole( 'button', { name: 'Screen Options' } ).click();
+		await perPage.fill( '500' );
+		await page.getByRole( 'button', { name: 'Apply' } ).click();
+		await expect( page.getByText( '52 records' ) ).toBeVisible();
+		await expect( pager ).toHaveCount( 0 );
+		await page.getByRole( 'button', { name: 'Screen Options' } ).click();
+		await expect( perPage ).toHaveValue( '100' );
 	} finally {
 		await context.close();
 		wp(

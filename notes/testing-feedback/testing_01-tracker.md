@@ -14,7 +14,7 @@ Status: `open` (not started), `research`, `draft` (copy or design awaiting appro
 | Q-a | What is `wp-admin/includes/file.php`? | A WordPress core file, not ours: file system helpers (uploads, `WP_Filesystem`, `get_home_path`, ...). The plugin doesn't modify it. |
 | Q-b | Is `my-hacks.php` real? | Core's list of file descriptions for the theme and plugin file editors still names it; it was a pre-2.0 way to add custom code, kept for old sites. Not ours. |
 | Q-c | Can originals be stored somewhere the user picks? | Not in the UI. Only the `OPEN_OPTIMIZER_BACKUP_DIR` constant and the `open_optimizer_backup_dir` filter. See G6. |
-| Q-d | Unlimited log age? | No: at least 1 day, and at least 100 records. See G5. |
+| Q-d | Unlimited log age? | Yes since G5: 0 days means no age limit; the count limit (at least 100) still applies. |
 | Q-e | Is log export still planned? | Deferred in the stage 8 plan (Q9): "only if testers ask". This counts as asking. See G5. |
 | Q-f | Several "This browser" cards when several users run queues? | No. The card shows only the queue runner in the viewer's browser. Other users' jobs show in the job list with their owner, and a bulk run shows "Running in NAME's browser". See G3. |
 | Q-g | Settings in `wp-config.php`? | Only the backup location (`OPEN_OPTIMIZER_BACKUP_DIR`). Everything else goes through the `open_optimizer_settings` filter. See G6. |
@@ -56,8 +56,8 @@ terminology in 1.2 is decided first and the groups follow in order.
 | 3.4 | Clear or reset the queue | done | Draft D5, D6: cancels the current user's unfinished jobs and their bulk run, nobody else's. |
 | 4.1 | Rewrite the bulk page's explanations | done | |
 | 4.2 | Explain what happens without original copies (each image is optimized once, there's no restore, and files done with other settings aren't redone) | done | Verified: `FileSet::ineligible_reason` skips an optimized file without a copy (`no-original`) whatever its settings, and with copies off `Replacer` keeps none. Shown only when copies are off. |
-| 5.1 | Screen Options: results per page on the log | approved | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |
-| 5.2 | No age limit for logs (keep the count limit) | approved | Proposal: 0 days means no age limit. The count limit keeps the table bounded. |
+| 5.1 | Screen Options: results per page on the log | done | R3: `add_screen_option( 'per_page' )` on the page's load hook, saved through `set_screen_option_open_optimizer_logs_per_page`, passed to the app. 1 to 100 (the REST limit). |
+| 5.2 | No age limit for logs (keep the count limit) | done | Proposal: 0 days means no age limit. The count limit keeps the table bounded. |
 | 5.3 | Log export (CSV) | later | Decision 3: after 1.0. Recorded in `notes/implementation.md`. |
 | 6.1 | Choose where original copies are stored, in the UI | declined | Decision: no location picker. The location line (draft B8) says where copies are and how to move them; done in G1. |
 | 6.2 | More settings from `wp-config.php` constants | later | R5: EWWW lets any setting be overridden by a constant of the same name. Useful for agencies; after 1.0, with the export. |

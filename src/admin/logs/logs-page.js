@@ -70,7 +70,7 @@ const outcomeText = ( row ) =>
 
 /**
  * @param {Object} props
- * @param {Object} props.config { canViewAll, canManage, users, filters: { attachment, run } }.
+ * @param {Object} props.config { canViewAll, canManage, users, filters: { attachment, run }, perPage }.
  */
 export default function LogsPage( { config } ) {
 	const [ filters, setFilters ] = useState( {
@@ -93,7 +93,10 @@ export default function LogsPage( { config } ) {
 	// may finish later and would show other filters or another page.
 	const load = useCallback( async () => {
 		const request = ++latest.current;
-		const query = new URLSearchParams( { page: String( page ) } );
+		const query = new URLSearchParams( {
+			page: String( page ),
+			per_page: String( config.perPage ?? 50 ),
+		} );
 		for ( const [ key, value ] of Object.entries( filters ) ) {
 			if ( value ) {
 				query.set( key, String( value ) );
@@ -112,7 +115,7 @@ export default function LogsPage( { config } ) {
 				setError( e.message );
 			}
 		}
-	}, [ filters, page ] );
+	}, [ filters, page, config.perPage ] );
 
 	useEffect( () => {
 		load();

@@ -20,11 +20,20 @@ final class LogsPage {
 
 	public const PAGE = 'open-optimizer-logs';
 
+	/** User option for Screen Options' records per page. */
+	public const PER_PAGE = 'open_optimizer_logs_per_page';
+
+	/** The REST endpoint's page size limit. */
+	private const MAX_PER_PAGE = 100;
+
 	/**
 	 * Hooks the page.
 	 */
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_page' ) );
+		add_filter( 'set_screen_option_' . self::PER_PAGE, array( self::class, 'save_per_page' ), 10, 3 );
+		// Last, so the Screen Options field and the app see the same bounded value.
+		add_filter( 'open_optimizer_logs_per_page', array( self::class, 'bound_per_page' ), PHP_INT_MAX );
 	}
 
 	/**
@@ -40,6 +49,7 @@ final class LogsPage {
 		);
 		if ( $hook ) {
 			add_action( "load-{$hook}", array( self::class, 'enqueue' ) );
+			add_action( "load-{$hook}", array( self::class, 'add_screen_options' ) );
 		}
 	}
 
@@ -48,6 +58,51 @@ final class LogsPage {
 	 */
 	public static function url(): string {
 		return admin_url( 'upload.php?page=' . self::PAGE );
+	}
+
+	/**
+	 * Adds WordPress's "Number of items per page" field to Screen Options.
+	 */
+	public static function add_screen_options(): void {
+		add_screen_option(
+			'per_page',
+			array(
+				'default' => 50,
+				'option'  => self::PER_PAGE,
+			)
+		);
+	}
+
+	/**
+	 * Saves the field's value, limited to what the REST endpoint serves.
+	 *
+	 * @param mixed  $keep   False, or a value another filter accepted.
+	 * @param string $option Option name.
+	 * @param mixed  $value  Submitted value.
+	 * @return int|false
+	 */
+	public static function save_per_page( $keep, string $option, $value ) {
+		$value = (int) $value;
+		return $value < 1 ? false : min( self::MAX_PER_PAGE, $value );
+	}
+
+	/**
+	 * Keeps a page size within what the REST endpoint serves.
+	 *
+	 * @param mixed $value Page size.
+	 */
+	public static function bound_per_page( $value ): int {
+		return max( 1, min( self::MAX_PER_PAGE, (int) $value ) );
+	}
+
+	/**
+	 * The current user's records per page. Like a list table, it applies
+	 * the filter named after the option, which Screen Options applies too.
+	 */
+	public static function per_page(): int {
+		$value = (int) get_user_option( self::PER_PAGE );
+		/** This filter is documented in docs/hooks.md. */
+		return self::bound_per_page( apply_filters( 'open_optimizer_logs_per_page', $value < 1 ? 50 : $value ) );
 	}
 
 	/**
@@ -65,6 +120,7 @@ final class LogsPage {
 					'canManage'  => current_user_can( Capabilities::MANAGE ),
 					'users'      => $all ? self::users() : array(),
 					'filters'    => self::filters(),
+					'perPage'    => self::per_page(),
 				)
 			) . ';',
 			'before'

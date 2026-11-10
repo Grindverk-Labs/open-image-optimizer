@@ -91,19 +91,20 @@ test.describe( 'setup screen', () => {
 			name: 'Keep at most this many log records',
 		} );
 		const days = page.getByRole( 'spinbutton', {
-			name: 'Delete log records older than (days)',
+			name: 'Delete log records older than (days, 0 for no limit)',
 		} );
 		await expect( records ).toHaveValue( '10000' );
 		await expect( days ).toHaveValue( '90' );
 
 		// Below the minimum: the browser refuses to submit.
-		await days.fill( '0' );
+		await days.fill( '-1' );
 		expect( await days.evaluate( ( input ) => input.validity.valid ) ).toBe(
 			false
 		);
 
+		// 0 days: no age limit, only the count limit.
 		await records.fill( '500' );
-		await days.fill( '30' );
+		await days.fill( '0' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect(
 			page
@@ -112,7 +113,7 @@ test.describe( 'setup screen', () => {
 		).toBeVisible();
 		expect( read().log_retention ).toEqual( {
 			max_records: 500,
-			max_days: 30,
+			max_days: 0,
 		} );
 	} );
 

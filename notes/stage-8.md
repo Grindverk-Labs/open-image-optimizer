@@ -132,3 +132,11 @@ Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-
 - PR #11 review: the Bulk page, the Media list action and the bulk REST routes now require the optimize
   capability as well as manage (`BulkPage::allowed()`). Only the runner processes a run, and it loads only
   for users who can optimize.
+
+### Feedback batch 1, G5 (`fix/s8-logs`)
+
+- 5.1: core applies a filter named after the per-page user option when it renders Screen Options, so
+  `open_optimizer_logs_per_page` is now a documented hook. `LogsPage::per_page()` applies it too, so the
+  field and the app agree, and keeps the result within 1 to 100. Values over 100 are saved as 100 rather
+  than refused (core's field allows up to 999).
+- 5.2: Diagnostics shows "N records, no age limit" for an age of 0.
