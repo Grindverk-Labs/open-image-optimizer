@@ -8,8 +8,8 @@
 #   bin/check phpstan vitest  single checks (names below)
 #   bin/check --fail-fast     stop at the first failure
 #
-# Checks: phpunit phpunit-ms phpcs phpstan outbound vitest eslint build
-# playwright. outbound lists code that could reach another server.
+# Checks: phpunit phpunit-ms phpcs phpstan outbound vitest eslint stylelint
+# build playwright. outbound lists code that could reach another server.
 # Full logs go to .check-logs/<check>.log. OO_SAMPLE_IMAGES is passed through
 # to Vitest and Playwright. OO_CHECK_LINES caps each excerpt (default 60).
 
@@ -23,7 +23,7 @@ LINES=${OO_CHECK_LINES:-60}
 FAIL_FAST=0
 
 php_group="phpunit phpunit-ms phpcs phpstan outbound"
-js_group="vitest eslint"
+js_group="vitest eslint stylelint"
 e2e_group="build playwright"
 all="$php_group $js_group $e2e_group"
 
@@ -38,7 +38,7 @@ for arg in "$@"; do
 		php) selected="$selected $php_group" ;;
 		js) selected="$selected $js_group" ;;
 		e2e) selected="$selected $e2e_group" ;;
-		phpunit | phpunit-ms | phpcs | phpstan | outbound | vitest | eslint | build | playwright)
+		phpunit | phpunit-ms | phpcs | phpstan | outbound | vitest | eslint | stylelint | build | playwright)
 			selected="$selected $arg"
 			;;
 		*)
@@ -93,6 +93,7 @@ run() {
 		outbound) tests/build/outbound.sh ;;
 		vitest) npx vitest run ;;
 		eslint) npx wp-scripts lint-js src tests ;;
+		stylelint) npx wp-scripts lint-style 'src/**/*.scss' ;;
 		build) npm run build && node tests/build/script-handles.mjs ;;
 		playwright) npx playwright test --reporter=line ;;
 	esac
@@ -110,7 +111,7 @@ summary() {
 		phpunit | phpunit-ms)
 			grep -E '^(OK|Tests:|OK, but)' "$log" | tail -1
 			;;
-		eslint)
+		eslint | stylelint)
 			if [ "$3" -eq 0 ]; then
 				echo clean
 			else
@@ -149,7 +150,7 @@ excerpt() {
 		phpcs | phpstan | outbound)
 			grep -E ':[0-9]+:' "$log" | relative
 			;;
-		eslint)
+		eslint | stylelint)
 			grep -vE '^$|^> ' "$log" | relative
 			;;
 		vitest)
