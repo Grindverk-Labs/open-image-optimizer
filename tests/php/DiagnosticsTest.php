@@ -81,6 +81,28 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertSame( 'logs', $fields['uninstall']['value'] );
 	}
 
+	public function test_log_retention_names_an_age_of_0_as_no_limit(): void {
+		Settings::update(
+			array(
+				'log_retention' => array(
+					'max_records' => 500,
+					'max_days'    => 30,
+				),
+			)
+		);
+		$this->assertSame( '500 records, 30 days', Diagnostics::fields()['log_retention']['value'] );
+
+		Settings::update(
+			array(
+				'log_retention' => array(
+					'max_records' => 500,
+					'max_days'    => 0,
+				),
+			)
+		);
+		$this->assertSame( '500 records, no age limit', Diagnostics::fields()['log_retention']['value'] );
+	}
+
 	public function test_queue_and_recent_outcomes_are_counted(): void {
 		global $wpdb;
 		$owner = self::factory()->user->create();
