@@ -13,13 +13,24 @@ and what we do about it: fix it, document it, detect it in Site Health, or decli
 editions are installed on our own test sites, so every finding can be reproduced.
 
 ## Plugins to focus on
+These plugins can modify how images are stored, processed, or organized. They may integrate with other image optimizers. This is not an exaustive list but representative of the plugins I and my clients use.
+Feel free to find additional popular (more than 20,000 installs) plugins.
 
-To be filled in by the user: which plugins, and why (beta testers use them, popular in a category, known to touch the
-same hooks).
 
-| Plugin | Category | Why | Edition |
-|---|---|---|---|
-| | | | |
+| Plugin | Source | Installations |
+|---|---|---|
+| Modern Image Formats | https://wordpress.org/plugins/webp-uploads/ | 100,000+ |
+| WP Offload Media Lite for Amazon S3, DigitalOcean Spaces, and Google Cloud Storage | https://wordpress.org/plugins/amazon-s3-and-cloudfront/ | 30,000+ |
+| Auto Image Attributes From Filename With Bulk Updater | https://wordpress.org/plugins/auto-image-attributes-from-filename-with-bulk-updater/ | 100,000+ |
+| Super Page Cache  | https://wordpress.org/plugins/wp-cloudflare-page-cache/ | 70,000+ |
+| Simple Image Sizes | https://wordpress.org/plugins/simple-image-sizes/ | 60,000+ |
+| Image Regenerate & Select Crop | https://wordpress.org/plugins/image-regenerate-select-crop/ | 7,000+ |
+| Enable Media Replace | https://wordpress.org/plugins/enable-media-replace/ | 600,000+ |
+| Phoenix Media Rename | https://wordpress.org/plugins/phoenix-media-rename/| 50,000+ |
+| Media Sync | https://wordpress.org/plugins/media-sync/ | 50,000+ |
+| Filebird | https://wordpress.org/plugins/filebird/ | 200,000+ |
+| Real Media Library | https://wordpress.org/plugins/real-media-library-lite/ | 100,000+ |
+| Media Cleaner | https://wordpress.org/plugins/media-cleaner/ | 90,000+ |
 
 ## Where we touch other plugins
 
