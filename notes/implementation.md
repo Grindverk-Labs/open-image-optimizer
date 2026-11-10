@@ -120,14 +120,18 @@ Actions: `open_optimizer_job_created|paused|resumed|cancelled|completed`, `open_
    nothing itself); rounds of 0.9.x zips with a task script, across Apache and nginx shared hosts, a CDN or page
    cache, a library of 5,000+ images, Safari and Firefox, a low-memory device, and editor and author roles;
    triage and fixes each round, and UX tuning of first-run setup, wording, and the queue, bulk and log screens.
-9. **1.0 release.** WordPress.org banner, icon and screenshots; plugin submission (started during the last beta
+9. **Plugin compatibility.** How the plugin behaves next to the plugins a typical site runs (other optimizers,
+   format converters, offload and CDN, caches, regenerators, security, backup, multilingual): read each one's code at
+   our contact points, reproduce likely conflicts on the test sites, then fix, document, detect or decline
+   (`notes/stage-9.md`). Inserted 2026-11-10; the milestones after it moved down one.
+10. **1.0 release.** WordPress.org banner, icon and screenshots; plugin submission (started during the last beta
    round, as review can take weeks); an SVN deploy script; support and FAQ pass; version 1.0.0.
-10. **Server-side optimization (investigate, then build), after 1.0.** An optional fallback for items no browser
+11. **Server-side optimization (investigate, then build), after 1.0.** An optional fallback for items no browser
    will process (REST/WP-CLI/app uploads), e.g. Imagick/GD recompression or local `cwebp`/`jpegtran` binaries
    when present, behind a setting and limited to what the host provides. Beta feedback decides whether it is
    needed and for which hosts.
 
-11. **After 1.0, from beta feedback.** Log export (CSV of the current filter). Settings as wp-config constants
+12. **After 1.0, from beta feedback.** Log export (CSV of the current filter). Settings as wp-config constants
    overriding the saved values. Excluding chosen image sizes from optimization, if users ask
    (`notes/testing-feedback/testing_01-tracker.md`).
 
