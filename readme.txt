@@ -15,7 +15,7 @@ Optimize JPEG, PNG, and WebP images in your browser with bundled WebAssembly cod
 Open Image Optimizer reduces the size of Media Library images without sending them anywhere. Compression runs in your browser, in Web Workers, using WebAssembly codecs bundled with the plugin. It works on hosts that lack server-side image tools.
 
 * JPEG, PNG, and WebP, always kept in their original format.
-* Original files are backed up and can be restored.
+* Original copies are kept by default, so optimized images can be restored.
 * No accounts, licenses, telemetry, or outbound requests.
 
 Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media list and choosing Optimize.
