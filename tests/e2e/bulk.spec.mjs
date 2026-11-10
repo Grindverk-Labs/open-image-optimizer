@@ -318,3 +318,24 @@ test( 'without original copies, the page says what a run can’t do', async ( {
 		keep( true );
 	}
 } );
+
+test( 'Settings › Media explains new image sizes and links to Bulk Optimize', async ( {
+	page,
+} ) => {
+	await page.goto( '/wp-admin/options-media.php' );
+	const row = page.locator( 'tr.open-optimizer-image-sizes' );
+	await expect( row.locator( 'th' ) ).toHaveText( 'Image optimization' );
+	await expect( row ).toContainText(
+		'Changing the dimensions of a size above applies only to new uploads.'
+	);
+	await expect(
+		row.getByRole( 'link', { name: 'Settings › Image Optimizer' } )
+	).toHaveAttribute( 'href', /page=open-optimizer-setup$/ );
+	await row.getByRole( 'link', { name: 'Bulk Optimize' } ).click();
+	await expect(
+		page.getByRole( 'heading', {
+			level: 1,
+			name: 'Open Image Optimizer: Bulk Optimize',
+		} )
+	).toBeVisible();
+} );

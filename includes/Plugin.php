@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\BulkPage;
 use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Admin\LogsPage;
 use OpenOptimizer\Admin\MediaIntegration;
+use OpenOptimizer\Admin\MediaSettings;
 use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
@@ -76,6 +77,7 @@ final class Plugin {
 			BulkPage::register();
 			LogsPage::register();
 			MediaIntegration::register();
+			MediaSettings::register();
 		}
 	}
 }
