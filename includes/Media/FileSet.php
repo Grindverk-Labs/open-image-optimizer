@@ -174,6 +174,7 @@ final class FileSet {
 			'width'       => 0,
 			'height'      => 0,
 			'fingerprint' => '',
+			'changed'     => false,
 			'optimized'   => $optimized,
 			'original'    => $original,
 			'eligible'    => false,
@@ -191,9 +192,26 @@ final class FileSet {
 		$file['width']       = (int) ( $size[0] ?? 0 );
 		$file['height']      = (int) ( $size[1] ?? 0 );
 		$file['fingerprint'] = $hash ? (string) sha1_file( $path ) : '';
+		$file['changed']     = $hash && self::is_changed( $file );
 		$file['reason']      = self::ineligible_reason( $file );
 		$file['eligible']    = null === $file['reason'];
 		return $file;
+	}
+
+	/**
+	 * Whether something other than this plugin rewrote the file since its
+	 * record or original copy was made (another plugin replaced, cropped or
+	 * regenerated it under the same name). Its record and copy then describe
+	 * an older picture.
+	 *
+	 * @param array<string, mixed> $file File record, with its fingerprint.
+	 */
+	private static function is_changed( array $file ): bool {
+		if ( $file['optimized'] ) {
+			return ( $file['optimized']['optimized_sha1'] ?? null ) !== $file['fingerprint'];
+		}
+		// Restored, or not replaced: the copy holds the current file.
+		return $file['original'] && $file['original']['sha1'] !== $file['fingerprint'];
 	}
 
 	/**

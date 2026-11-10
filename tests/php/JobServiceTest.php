@@ -304,6 +304,75 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( 'skipped', Logger::for_attachment( $id )[0]['outcome'] );
 	}
 
+	/**
+	 * Rewrites a file with a different picture of the same type and size,
+	 * the way a plugin that replaces or crops files itself does: no size
+	 * hooks name the attachment, so StaleGuard can't see it.
+	 *
+	 * @param string $path File.
+	 */
+	private function rewrite( string $path ): void {
+		$editor = wp_get_image_editor( $path );
+		$this->assertNotWPError( $editor );
+		$editor->flip( true, false );
+		$this->assertIsArray( $editor->save( $path, (string) wp_get_image_mime( $path ) ) );
+		clearstatcache();
+	}
+
+	/**
+	 * Optimizes every file of an attachment.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function optimize_all( int $id ): void {
+		foreach ( $this->start( $id )['items'] as $item ) {
+			$this->assertSame( 'done', $this->submit( $item['id'] )['status'] );
+		}
+	}
+
+	public function test_a_file_rewritten_since_it_was_optimized_starts_over(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$copies = State::originals( $id );
+		$key    = (string) array_key_first( $copies );
+		$path   = (string) FileSet::path_for( $key );
+
+		$this->rewrite( $path );
+		$new = sha1_file( $path );
+		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
+		$this->assertFalse( FileSet::file( $id, $key, false )['changed'], 'Only known with a fingerprint.' );
+
+		$job = $this->start( $id );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'], 'Its record described the old picture.' );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertSame( $new, sha1_file( OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) ), 'Starts from the new picture.' );
+
+		$item = current( array_filter( $job['items'], static fn( $i ): bool => $i['fileKey'] === $key ) );
+		$this->assertSame( 'done', $this->submit( $item['id'] )['status'] );
+		$this->assertSame( $new, State::originals( $id )[ $key ]['sha1'], 'The copy holds the new picture.' );
+		$this->assertSame( sha1_file( $path ), State::get( $id )['files'][ $key ]['optimized_sha1'] );
+		foreach ( array_diff_key( $copies, array( $key => true ) ) as $other => $entry ) {
+			$this->assertSame( $entry['sha1'], State::originals( $id )[ $other ]['sha1'], 'Unchanged files keep their copies.' );
+		}
+	}
+
+	public function test_a_restored_file_rewritten_since_is_copied_again(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		OriginalStore::restore( $id );
+		$copies = State::originals( $id );
+		$key    = (string) array_key_first( $copies );
+		$path   = (string) FileSet::path_for( $key );
+
+		$this->rewrite( $path );
+		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
+
+		$this->start( $id );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ), 'The kept copy was of the old picture.' );
+		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) );
+		$this->assertCount( count( $copies ) - 1, State::originals( $id ), 'Unchanged files keep their copies.' );
+	}
+
 	public function test_animated_upload_is_rejected(): void {
 		$id   = $this->upload( 'gen/animated.webp' );
 		$file = $this->first_file( $id );
