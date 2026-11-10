@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.0
+Stable tag: 0.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -84,6 +84,13 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 = 0.9.1 =
 * "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. The old names are gone and 0.9.0 data is not carried over: delete 0.9.0 and its data before installing.
+* Clearer explanations on every screen: settings, the queue, Bulk Optimize and the log. Page titles name the plugin.
+* Site Health Info has an Open Image Optimizer section with the settings, queue, recent results and each user's browser, for support requests.
+* Queue page: "Cancel all my jobs" cancels your unfinished jobs and your bulk run after asking. Pause, resume and cancel report jobs that were busy, so you can try again.
+* Bulk Optimize says what a run can't do when original copies are off. Starting bulk work now needs both the manage and optimize capabilities.
+* Optimization Log: records per page in Screen Options (1 to 100, default 50), and a log age of 0 days means no age limit.
+* Settings › Media explains what happens to existing images when image sizes change, and links to Bulk Optimize.
+* New filter: `open_optimizer_logs_per_page`.
 
 = 0.9.0 =
 * First public release.
