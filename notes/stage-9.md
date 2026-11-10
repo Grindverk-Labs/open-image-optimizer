@@ -174,7 +174,10 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   first one's copy, and deleting either purges the copies the other relies on. Since G1, the first attachment's next
   job also sees its file as changed and deletes the shared copy. Treating attachments that share a file as one owner
   (or checking for other owners before purging or forgetting) would cover it; Polylang does the same for WP Offload
-  Media (`integrations/wp-offload-media/as3cf.php:26-28`).
+  Media (`integrations/wp-offload-media/as3cf.php:26-28`). **Fixed in PR #21** (fix/s9-shared-files): the oldest
+  attachment with the same `_wp_attached_file` owns the files, the others are refused (`open_optimizer_shared`) and
+  skipped by bulk, and deleting the owner hands its records and copies to the next one. The media list still shows a
+  non-owner as "Not optimized" (the lookup is an unindexed meta scan, too slow per row).
 
 #### Per plugin
 
