@@ -155,9 +155,16 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   dropping `-scaled`) Restore recreates old-name orphan files and restores none of the current ones. Old keys' records
   and copies linger until the attachment is deleted. Regenerate Thumbnails' "delete old sizes" (off by default) and
   SIRSC's cleanups delete size files the same way, and Restore brings them back outside the metadata.
+  **Fixed in PR #22** (fix/s9-renamed-files): Restore only writes the attachment's current files, and a job start or
+  restore first drops records and copies under names whose files are gone. Names whose files still exist are kept
+  (the copy may be their only original) and purged with the attachment. Deviation: no separate `gone` list in
+  Restore's result, since after reconcile no such name is the attachment's or shown anywhere.
 - **G4. Renamed files are optimized a second time.** The renamed main file has no record, so the next job stores the
   already-optimized bytes as its "original" and re-encodes them (a second lossy generation). Matching a new file's
   sha1 against the old keys' `optimized_sha1` would let us re-key the record and copy instead.
+  **Fixed in PR #22**: the same reconcile step moves a gone name's record and copy to a current file with no record
+  that holds the bytes last known under it (what we wrote, or the original after a restore). A copy that can't move
+  keeps its old name. Sizes regenerated from the optimized main file are still new files, encoded from it.
 - **G5. Deletion without `delete_attachment`.** Media Cleaner's trash changes `post_type` to `wmpc-trash`; Empty
   Trash then calls `wp_delete_post()`, which never fires `delete_attachment`. Our copies and job rows are orphaned.
   `before_delete_post` for any post carrying `_open_optimizer_originals` would cover it. LiteSpeed's DB optimizer
