@@ -409,10 +409,15 @@ final class OriginalStore {
 	 * Runs before a job starts and before a restore, under the attachment's
 	 * lock.
 	 *
-	 * A name whose file is gone is forgotten (record and copy). A name whose
-	 * file still exists is left alone: the file is no longer this
-	 * attachment's, but the copy may be its only original. Either way it is
-	 * never restored, and its copy is deleted with the attachment.
+	 * A name whose file is gone moves to the current file that holds the
+	 * bytes last known under it, when nothing is recorded for that file yet:
+	 * the file was renamed, so its record and copy follow it. It isn't
+	 * optimized a second time, and Restore still brings back the true
+	 * original. Otherwise the name is forgotten (record and copy).
+	 *
+	 * A name whose file still exists is left alone: the file is no longer
+	 * this attachment's, but the copy may be its only original. Either way
+	 * it is never restored, and its copy is deleted with the attachment.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
@@ -420,8 +425,14 @@ final class OriginalStore {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
-		$old      = array_diff( array_map( 'strval', array_keys( $state['files'] + $manifest ) ), $current );
-		$gone     = array();
+		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest ) );
+		$old      = array_diff( $known, $current );
+		if ( ! $old ) {
+			return;
+		}
+		// Where a renamed file can have gone: current files nothing is recorded for. Hashed on demand.
+		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
+		$gone      = array();
 		foreach ( $old as $key ) {
 			if ( 0 !== validate_file( $key ) ) {
 				continue; // Not a name this plugin wrote; its copy path could leave the folder.
@@ -430,10 +441,80 @@ final class OriginalStore {
 			if ( null !== $path && file_exists( $path ) ) {
 				continue;
 			}
+			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
+			if ( null !== $to ) {
+				unset( $unclaimed[ $to ] );
+				if ( self::move( $attachment_id, $key, $to ) ) {
+					$gone[] = $key;
+				}
+				continue; // A copy that can't be moved keeps its old name.
+			}
 			self::forget_file( $attachment_id, $key );
 			$gone[] = $key;
 		}
 		self::remove_empty_parents( $gone );
+	}
+
+	/**
+	 * The current file a gone name was renamed to: one nothing is recorded
+	 * for that holds the bytes last known under the old name (what this
+	 * plugin wrote, or the original after a restore).
+	 *
+	 * @param string                              $key       Old file key.
+	 * @param array<string, mixed>                $state     Optimization state.
+	 * @param array<string, array<string, mixed>> $manifest  Copies, with stale ones.
+	 * @param array<string, string|null>          $unclaimed Candidate key => SHA-1, null until hashed.
+	 * @return string|null Its key, or null.
+	 */
+	private static function renamed_to( string $key, array $state, array $manifest, array &$unclaimed ): ?string {
+		$entry = $manifest[ $key ] ?? null;
+		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
+		if ( ! $sha1 ) {
+			return null;
+		}
+		foreach ( $unclaimed as $candidate => $hash ) {
+			$candidate = (string) $candidate;
+			if ( null === $hash ) {
+				$path                    = FileSet::path_for( $candidate );
+				$hash                    = null !== $path && is_file( $path ) ? (string) sha1_file( $path ) : '';
+				$unclaimed[ $candidate ] = $hash;
+			}
+			if ( $hash === $sha1 ) {
+				return $candidate;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Moves a file's record and copy to the name it was renamed to.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $from          Old file key.
+	 * @param string $to            New file key.
+	 * @return bool Whether it moved. A copy that can't be moved stays under its old name, with its record.
+	 */
+	private static function move( int $attachment_id, string $from, string $to ): bool {
+		$manifest = State::originals( $attachment_id, true );
+		$entry    = $manifest[ $from ] ?? null;
+		if ( $entry && empty( $entry['stale'] ) ) {
+			$target = self::path( $to );
+			if ( file_exists( $target ) || ! wp_mkdir_p( dirname( $target ) ) || ! @rename( self::path( $from ), $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+				return false;
+			}
+			unset( $manifest[ $from ] );
+			$manifest[ $to ] = array( 'file' => $to ) + $entry;
+			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
+		}
+		$state = State::get( $attachment_id );
+		if ( isset( $state['files'][ $from ] ) ) {
+			$state['files'][ $to ] = $state['files'][ $from ];
+			unset( $state['files'][ $from ] );
+			update_post_meta( $attachment_id, State::META, $state );
+		}
+		// An outdated (stale) copy left under the old name goes.
+		self::forget_file( $attachment_id, $from );
+		return true;
 	}
 
 	/**

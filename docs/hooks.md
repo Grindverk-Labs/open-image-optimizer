@@ -50,8 +50,10 @@ neither matches the new file. The next optimization starts from the new file.
 Restore only writes the attachment's current files (its attached file, sizes and `original_image` in the metadata).
 When another plugin renamed or deleted a file the plugin optimized, its copy is never written back under the old
 name. Before a job starts or a restore runs, records and copies kept under names the attachment no longer uses are
-dropped when the file at that name is gone. When it still exists, they stay (the copy may be the file's only
-original) until the attachment is deleted.
+settled when the file at that name is gone: if one of the attachment's current files holds the same bytes and has
+no record of its own, the file was renamed, and its record and copy move to the new name (it isn't optimized a
+second time, and Restore still brings back the original). Otherwise they are dropped. When the file at the old name
+still exists, they stay (the copy may be the file's only original) until the attachment is deleted.
 
 ## Logs and retention
 

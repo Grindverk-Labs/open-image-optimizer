@@ -211,4 +211,70 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( 'open_optimizer_no_originals', $response->as_error()->get_error_code() );
 		$this->assertSame( array(), State::originals( $id, true ) );
 	}
+
+	public function test_a_renamed_file_takes_its_record_and_copy_along(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$record = State::get( $id )['files'][ $old ];
+		$new    = $this->rename( $id );
+
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+
+		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
+		$entry = State::originals( $id )[ $new ];
+		$this->assertSame( $new, $entry['file'] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $new ) ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::source_for( (array) FileSet::file( $id, $new ) ) ), 'Optimized again from the true original, not a second time.' );
+		foreach ( array_keys( $before ) as $key ) {
+			$this->assertArrayNotHasKey( $key, State::get( $id )['files'], 'Regenerated sizes are new files.' );
+			$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
+		}
+
+		$this->assertContains( $new, OriginalStore::restore( $id )['restored'] );
+		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+	}
+
+	public function test_a_renamed_file_without_a_copy_is_not_optimized_again(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$old = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$this->optimize( $id );
+		OriginalStore::purge( $id );
+		$new = $this->rename( $id );
+
+		OriginalStore::reconcile( $id );
+
+		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
+		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
+	}
+
+	public function test_a_renamed_restored_file_takes_its_copy_along(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		OriginalStore::restore( $id );
+		$new = $this->rename( $id );
+
+		OriginalStore::reconcile( $id );
+
+		$this->assertSame( $before[ $old ], State::originals( $id )[ $new ]['sha1'] );
+		$this->assertArrayNotHasKey( $new, State::get( $id )['files'] );
+		$this->assertSame( $before[ $old ], FileSet::file( $id, $new )['fingerprint'] );
+	}
+
+	public function test_a_copy_that_cannot_move_keeps_its_old_name(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$record = State::get( $id )['files'][ $old ];
+		$new    = $this->rename( $id );
+		file_put_contents( OriginalStore::path( $new ), 'in the way' );
+
+		OriginalStore::reconcile( $id );
+
+		$this->assertSame( $record, State::get( $id )['files'][ $old ] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ), 'The only original is kept.' );
+		$this->assertArrayNotHasKey( $new, State::get( $id )['files'] );
+	}
 }
