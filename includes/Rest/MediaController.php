@@ -323,7 +323,8 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				if ( ! State::originals( $id ) ) {
+				OriginalStore::reconcile( $id );
+				if ( ! array_filter( FileSet::for_attachment( $id, false ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no original copies to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
 				$result = OriginalStore::restore( $id );

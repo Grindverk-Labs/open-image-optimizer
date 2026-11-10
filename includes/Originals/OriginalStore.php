@@ -348,6 +348,10 @@ final class OriginalStore {
 	 * (same checksum as recorded). Anything else, such as a size WordPress
 	 * regenerated since, is left alone and reported as skipped.
 	 *
+	 * Only the attachment's current files are restored: a copy kept under a
+	 * name it no longer uses (renamed or deleted by another plugin) is never
+	 * written back, so no file appears that nothing references.
+	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
 	 */
@@ -358,13 +362,13 @@ final class OriginalStore {
 			'skipped'  => array(),
 		);
 		$state  = State::get( $attachment_id );
-		foreach ( State::originals( $attachment_id ) as $key => $entry ) {
-			$key  = (string) $key;
-			$dest = FileSet::path_for( $key );
-			if ( null === $dest ) {
-				$result['failed'][] = $key;
+		foreach ( FileSet::for_attachment( $attachment_id, false ) as $key => $file ) {
+			if ( ! $file['original'] ) {
 				continue;
 			}
+			$key   = (string) $key;
+			$entry = $file['original'];
+			$dest  = $file['path'];
 			if ( is_file( $dest ) ) {
 				clearstatcache( true, $dest );
 				if ( sha1_file( $dest ) === $entry['sha1'] ) {
@@ -397,6 +401,39 @@ final class OriginalStore {
 		 */
 		do_action( 'open_optimizer_restored', $attachment_id, $result );
 		return $result;
+	}
+
+	/**
+	 * Settles records and copies kept under names that are no longer the
+	 * attachment's files, after another plugin renamed or deleted them.
+	 * Runs before a job starts and before a restore, under the attachment's
+	 * lock.
+	 *
+	 * A name whose file is gone is forgotten (record and copy). A name whose
+	 * file still exists is left alone: the file is no longer this
+	 * attachment's, but the copy may be its only original. Either way it is
+	 * never restored, and its copy is deleted with the attachment.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function reconcile( int $attachment_id ): void {
+		$state    = State::get( $attachment_id );
+		$manifest = State::originals( $attachment_id, true );
+		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
+		$old      = array_diff( array_map( 'strval', array_keys( $state['files'] + $manifest ) ), $current );
+		$gone     = array();
+		foreach ( $old as $key ) {
+			if ( 0 !== validate_file( $key ) ) {
+				continue; // Not a name this plugin wrote; its copy path could leave the folder.
+			}
+			$path = FileSet::path_for( $key );
+			if ( null !== $path && file_exists( $path ) ) {
+				continue;
+			}
+			self::forget_file( $attachment_id, $key );
+			$gone[] = $key;
+		}
+		self::remove_empty_parents( $gone );
 	}
 
 	/**

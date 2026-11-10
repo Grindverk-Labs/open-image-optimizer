@@ -1,0 +1,214 @@
+<?php
+/**
+ * Files another plugin renamed or deleted after they were optimized.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Test files on local disk.
+
+/**
+ * @covers \OpenOptimizer\Originals\OriginalStore
+ * @covers \OpenOptimizer\Queue\JobService
+ * @covers \OpenOptimizer\Rest\MediaController
+ */
+class RenamedFilesTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	/**
+	 * Optimizes every file of an attachment, with a recompressed copy
+	 * standing in for the browser's output.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return array<string, string> File key => SHA-1 before optimization.
+	 */
+	private function optimize( int $id ): array {
+		$before = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$before[ $key ] = $file['fingerprint'];
+		}
+		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertIsArray( $job );
+		foreach ( $job['items'] as $item ) {
+			$item = (array) JobRepository::item( $item['id'] );
+			$this->assertIsArray( JobService::claim_item( $item ) );
+			$item   = (array) JobRepository::item( $item['id'] );
+			$result = JobService::record(
+				$item,
+				array(
+					'outcome'   => 'optimized',
+					'elapsedMs' => 5,
+				),
+				$this->recompressed( (string) FileSet::path_for( $item['file_key'] ) )
+			);
+			$this->assertSame( 'done', $result['status'] );
+		}
+		return $before;
+	}
+
+	/**
+	 * A recompressed temp copy of a file: same format and dimensions, fewer bytes.
+	 *
+	 * @param string $path File.
+	 */
+	private function recompressed( string $path ): string {
+		$editor = wp_get_image_editor( $path );
+		$this->assertNotWPError( $editor );
+		$editor->set_quality( 30 );
+		$saved = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' );
+		$this->assertIsArray( $saved );
+		return $saved['path'];
+	}
+
+	/**
+	 * Renames the attached file and regenerates its sizes under the new
+	 * name, the way Phoenix Media Rename does: the main file is moved as it
+	 * is, the old sizes are deleted.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return string The new main file's key.
+	 */
+	private function rename( int $id ): string {
+		$old  = (string) get_attached_file( $id );
+		$dir  = dirname( $old );
+		$meta = (array) wp_get_attachment_metadata( $id );
+		$new  = $dir . '/' . wp_unique_filename( $dir, 'renamed-' . wp_basename( $old ) );
+		$this->assertTrue( rename( $old, $new ) );
+		foreach ( $meta['sizes'] ?? array() as $size ) {
+			wp_delete_file( $dir . '/' . $size['file'] );
+		}
+		update_attached_file( $id, $new );
+		wp_update_attachment_metadata( $id, array() );
+		wp_create_image_subsizes( $new, $id );
+		clearstatcache();
+		return (string) FileSet::key_for( $new );
+	}
+
+	/**
+	 * Deletes one size and drops it from the metadata, the way Regenerate
+	 * Thumbnails' "delete old sizes" does.
+	 *
+	 * @param int  $id          Attachment ID.
+	 * @param bool $delete_file Delete the file too.
+	 * @return string The size file's key.
+	 */
+	private function drop_size( int $id, bool $delete_file = true ): string {
+		$meta = (array) wp_get_attachment_metadata( $id );
+		$name = (string) array_key_first( $meta['sizes'] );
+		$path = dirname( (string) get_attached_file( $id ) ) . '/' . $meta['sizes'][ $name ]['file'];
+		$key  = (string) FileSet::key_for( $path );
+		unset( $meta['sizes'][ $name ] );
+		wp_update_attachment_metadata( $id, $meta );
+		if ( $delete_file ) {
+			wp_delete_file( $path );
+		}
+		return $key;
+	}
+
+	public function test_restore_writes_nothing_under_names_the_attachment_no_longer_uses(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$old = array_keys( $this->optimize( $id ) );
+		$this->rename( $id );
+		$current = FileSet::size_names( $id );
+
+		$result = OriginalStore::restore( $id );
+
+		foreach ( $old as $key ) {
+			$this->assertFileDoesNotExist( (string) FileSet::path_for( $key ), "$key is not recreated." );
+			$this->assertNotContains( $key, $result['restored'] );
+		}
+		$this->assertSame( array(), array_diff( $result['restored'], array_keys( $current ) ) );
+	}
+
+	public function test_a_deleted_size_is_not_restored_and_the_others_are(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$before = $this->optimize( $id );
+		$key    = $this->drop_size( $id );
+
+		$result = OriginalStore::restore( $id );
+
+		$this->assertFileDoesNotExist( (string) FileSet::path_for( $key ) );
+		$this->assertEqualsCanonicalizing( array_diff( array_keys( $before ), array( $key ) ), $result['restored'] );
+		foreach ( FileSet::for_attachment( $id ) as $current => $file ) {
+			$this->assertSame( $before[ $current ], $file['fingerprint'], $current );
+		}
+	}
+
+	public function test_a_job_forgets_names_whose_files_are_gone(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize( $id );
+		$key   = $this->drop_size( $id );
+		$copy  = OriginalStore::path( $key );
+		$bytes = State::originals( $id )[ $key ]['bytes'];
+		$usage = OriginalStore::usage();
+
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+		$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
+		$this->assertFileDoesNotExist( $copy );
+		$this->assertSame( $usage - $bytes, OriginalStore::usage() );
+		$this->assertCount( count( FileSet::size_names( $id ) ), State::originals( $id ), 'The current files keep their copies.' );
+	}
+
+	public function test_a_name_whose_file_still_exists_is_kept_but_never_restored(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize( $id );
+		$key    = $this->drop_size( $id, false );
+		$path   = (string) FileSet::path_for( $key );
+		$sha1   = sha1_file( $path );
+		$record = State::get( $id )['files'][ $key ];
+
+		OriginalStore::reconcile( $id );
+		OriginalStore::restore( $id );
+
+		$this->assertSame( $record, State::get( $id )['files'][ $key ], 'The copy may be the only original of a file still on disk.' );
+		$this->assertFileExists( OriginalStore::path( $key ) );
+		$this->assertSame( $sha1, sha1_file( $path ), 'It is no longer the attachment\'s file.' );
+	}
+
+	public function test_names_outside_uploads_are_left_alone(): void {
+		$id = $this->upload( 'photo.jpg' );
+		update_post_meta( $id, State::ORIGINALS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
+
+		OriginalStore::reconcile( $id );
+
+		$this->assertArrayHasKey( '../../escape.jpg', State::originals( $id ) );
+		$this->assertSame( array(), OriginalStore::restore( $id )['restored'] );
+	}
+
+	public function test_restore_has_nothing_to_do_when_every_copy_was_of_a_deleted_file(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize( $id );
+		$key = $this->drop_size( $id );
+		foreach ( array_keys( FileSet::size_names( $id ) ) as $current ) {
+			OriginalStore::forget_file( $id, (string) $current );
+		}
+		$this->assertSame( array( $key ), array_keys( State::originals( $id ) ) );
+
+		$response = rest_do_request( new WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" ) );
+
+		$this->assertSame( 'open_optimizer_no_originals', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), State::originals( $id, true ) );
+	}
+}

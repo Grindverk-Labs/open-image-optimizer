@@ -13,6 +13,7 @@ use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Replace\Replacer;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
@@ -132,6 +133,9 @@ final class JobService {
 				)
 			);
 		}
+
+		// Records and copies under names another plugin renamed or deleted.
+		OriginalStore::reconcile( $attachment_id );
 
 		$options = self::worker_options( $png_lossy );
 		$hash    = self::settings_hash( $options );
