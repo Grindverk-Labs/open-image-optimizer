@@ -9,6 +9,7 @@ namespace OpenOptimizer\Originals;
 
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use WP_Error;
 
@@ -54,12 +55,48 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Removes a deleted attachment's original copies.
+	 * Attachments being deleted in this request.
+	 *
+	 * @var int[]
+	 */
+	private static array $deleting = array();
+
+	/**
+	 * Removes a deleted attachment's original copies, unless another
+	 * attachment keeps using its files: that one takes over its records and
+	 * copies.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function on_delete_attachment( int $attachment_id ): void {
+		// Real Media Library deletes a source's shortcuts while the source is being deleted.
+		self::$deleting[] = $attachment_id;
+		$heir             = SharedFiles::heir( $attachment_id, self::$deleting );
+		if ( $heir ) {
+			self::hand_over( $attachment_id, $heir );
+			return;
+		}
 		self::purge( $attachment_id );
+	}
+
+	/**
+	 * Gives an attachment's records and original copies to another attachment
+	 * with the same files. The giver's entries win: only an owner has any.
+	 *
+	 * @param int $from Attachment being deleted.
+	 * @param int $to   Attachment that keeps the files.
+	 */
+	private static function hand_over( int $from, int $to ): void {
+		$records  = State::get( $from )['files'];
+		$manifest = State::originals( $from, true );
+		if ( $records ) {
+			$state          = State::get( $to );
+			$state['files'] = $records + $state['files'];
+			update_post_meta( $to, State::META, $state );
+		}
+		if ( $manifest ) {
+			update_post_meta( $to, State::ORIGINALS_META, $manifest + State::originals( $to, true ) );
+		}
 	}
 
 	/**

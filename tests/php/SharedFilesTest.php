@@ -1,0 +1,191 @@
+<?php
+/**
+ * Attachments that share their files.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Bulk\BulkService;
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\SharedFiles;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Queue\JobService;
+use WP_UnitTestCase;
+
+/**
+ * @covers \OpenOptimizer\Media\SharedFiles
+ * @covers \OpenOptimizer\Originals\OriginalStore
+ * @covers \OpenOptimizer\Queue\JobService
+ * @covers \OpenOptimizer\Bulk\BulkService
+ */
+class SharedFilesTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	/**
+	 * Administrator.
+	 *
+	 * @var int
+	 */
+	private int $admin;
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install();
+		$this->admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $this->admin );
+	}
+
+	/**
+	 * Uploads an image and gives it a second attachment with the same files,
+	 * as Polylang's media translation does.
+	 *
+	 * @return int[] Original and copy.
+	 */
+	private function shared_pair(): array {
+		$original = $this->upload( 'photo.jpg' );
+		$copy     = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Translation',
+				'post_status'    => 'inherit',
+			),
+			(string) get_attached_file( $original )
+		);
+		wp_update_attachment_metadata( $copy, wp_get_attachment_metadata( $original ) );
+		return array( $original, $copy );
+	}
+
+	/**
+	 * Records every file of an attachment as optimized, with its copy kept.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function optimize( int $id ): void {
+		foreach ( FileSet::for_attachment( $id ) as $file ) {
+			$this->assertTrue( OriginalStore::keep( $id, $file ) );
+			State::record_file( $id, $file['key'], array( 'optimized_sha1' => $file['fingerprint'] ) );
+		}
+	}
+
+	/**
+	 * Deletes an attachment, keeping files another attachment still uses (as
+	 * Polylang does) but not original copies.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function delete_keeping_shared_files( int $id ): void {
+		$keep = static fn( $file ) => false === strpos( (string) $file, '/' . OriginalStore::FOLDER ) ? '' : $file;
+		add_filter( 'wp_delete_file', $keep );
+		wp_delete_attachment( $id, true );
+		remove_filter( 'wp_delete_file', $keep );
+	}
+
+	public function test_the_oldest_attachment_owns_shared_files(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$alone                   = $this->upload( 'photo.jpg' );
+
+		$this->assertSame( $original, SharedFiles::owner( $original ) );
+		$this->assertSame( $original, SharedFiles::owner( $copy ) );
+		$this->assertSame( $alone, SharedFiles::owner( $alone ) );
+	}
+
+	public function test_only_the_owner_starts_jobs(): void {
+		list( $original, $copy ) = $this->shared_pair();
+
+		$error = JobService::start( $copy, $this->admin );
+		$this->assertWPError( $error );
+		$this->assertSame( 'open_optimizer_shared', $error->get_error_code() );
+		$this->assertSame( $original, $error->get_error_data()['owner'] );
+		$this->assertIsArray( JobService::start( $original, $this->admin ) );
+	}
+
+	public function test_bulk_skips_the_copy_before_making_sizes(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$meta                    = wp_get_attachment_metadata( $copy );
+		$meta['sizes']           = array();
+		wp_update_attachment_metadata( $copy, $meta );
+
+		$run = BulkService::start( $this->admin, 'selected', array( $copy ), array( 'regenerate' => true ) );
+		$this->assertIsArray( $run );
+		BulkService::advance( $this->admin );
+
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+		$this->assertSame( array(), wp_get_attachment_metadata( $copy )['sizes'], 'No sizes were made for it.' );
+	}
+
+	public function test_deleting_the_owner_hands_its_copies_to_the_other(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$this->optimize( $original );
+		$records  = State::get( $original )['files'];
+		$manifest = State::originals( $original );
+		$usage    = OriginalStore::usage();
+
+		$this->delete_keeping_shared_files( $original );
+
+		$this->assertSame( $copy, SharedFiles::owner( $copy ) );
+		$this->assertSame( $records, State::get( $copy )['files'] );
+		$this->assertSame( $manifest, State::originals( $copy ) );
+		foreach ( array_keys( $manifest ) as $key ) {
+			$this->assertFileExists( OriginalStore::path( (string) $key ) );
+		}
+		$this->assertSame( $usage, OriginalStore::usage() );
+	}
+
+	public function test_deleting_the_other_keeps_the_owners_copies(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$this->optimize( $original );
+		$manifest = State::originals( $original );
+
+		$this->delete_keeping_shared_files( $copy );
+
+		$this->assertSame( $manifest, State::originals( $original ) );
+		foreach ( array_keys( $manifest ) as $key ) {
+			$this->assertFileExists( OriginalStore::path( (string) $key ) );
+		}
+	}
+
+	/**
+	 * Priorities for deleting the copy, before and after our handler.
+	 *
+	 * @return array<string, int[]>
+	 */
+	public function cascade_priorities(): array {
+		return array(
+			'after'  => array( 20 ),
+			'before' => array( 5 ),
+		);
+	}
+
+	/**
+	 * @dataProvider cascade_priorities
+	 *
+	 * @param int $priority When the copy is deleted.
+	 */
+	public function test_deleting_both_at_once_removes_the_copies( int $priority ): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$this->optimize( $original );
+		$keys = array_keys( State::originals( $original ) );
+
+		// A plugin that deletes the copy while the owner is being deleted (Real Media Library's shortcuts).
+		$cascade = static function ( $id ) use ( $original, $copy ): void {
+			if ( $original === $id ) {
+				wp_delete_attachment( $copy, true );
+			}
+		};
+		add_action( 'delete_attachment', $cascade, $priority );
+		wp_delete_attachment( $original, true );
+		remove_action( 'delete_attachment', $cascade, $priority );
+
+		foreach ( $keys as $key ) {
+			$this->assertFileDoesNotExist( OriginalStore::path( (string) $key ) );
+		}
+	}
+}
