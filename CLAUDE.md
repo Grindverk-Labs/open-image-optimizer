@@ -19,7 +19,7 @@
   failure excerpt and the path to the full log in `.check-logs/`. It sources Local's .envrc
   and runs `nvm use` itself. Use it instead of calling the tools directly.
 - Narrow while fixing: `bin/check php`, `bin/check js`, `bin/check e2e`, or single checks
-  (`phpunit phpunit-ms phpcs phpstan vitest eslint build playwright`). `--fail-fast` stops early.
+  (`phpunit phpunit-ms phpcs phpstan vitest eslint stylelint build playwright`). `--fail-fast` stops early.
 - Read the full log only when the excerpt isn't enough. Opt-in: set `OO_SAMPLE_IMAGES` to run
   the real-photo suites.
 - Oldest WordPress and multisite: `bin/compat setup <dir>` (outside the repo) makes throwaway
