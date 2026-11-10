@@ -31,11 +31,11 @@ final class FileSet {
 	 * @return array<string, array<string, mixed>> File key => file record (see describe()).
 	 */
 	public static function for_attachment( int $attachment_id, bool $fingerprints = true ): array {
-		$state   = State::get( $attachment_id );
-		$backups = State::backups( $attachment_id );
-		$files   = array();
+		$state     = State::get( $attachment_id );
+		$originals = State::originals( $attachment_id );
+		$files     = array();
 		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
-			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $backups[ $key ] ?? null, $fingerprints );
+			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints );
 			$files[ $key ]['size_names'] = $names;
 		}
 		return $files;
@@ -55,7 +55,7 @@ final class FileSet {
 			return null;
 		}
 		list( $names, $path ) = $paths[ $key ];
-		$file                 = self::describe( $key, $names[0], $path, State::get( $attachment_id )['files'][ $key ] ?? null, State::backups( $attachment_id )[ $key ] ?? null, $fingerprint );
+		$file                 = self::describe( $key, $names[0], $path, State::get( $attachment_id )['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint );
 		$file['size_names']   = $names;
 		return $file;
 	}
@@ -160,11 +160,11 @@ final class FileSet {
 	 * @param string                    $name      First size name.
 	 * @param string                    $path      Absolute path.
 	 * @param array<string, mixed>|null $optimized Record from State, if optimized.
-	 * @param array<string, mixed>|null $backup    Backup manifest entry, if any.
+	 * @param array<string, mixed>|null $original  Manifest entry of its original copy, if any.
 	 * @param bool                      $hash      Compute the fingerprint.
 	 * @return array<string, mixed>
 	 */
-	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $backup, bool $hash ): array {
+	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $original, bool $hash ): array {
 		$file = array(
 			'key'         => $key,
 			'size_names'  => array( $name ),
@@ -175,7 +175,7 @@ final class FileSet {
 			'height'      => 0,
 			'fingerprint' => '',
 			'optimized'   => $optimized,
-			'backup'      => $backup,
+			'original'    => $original,
 			'eligible'    => false,
 			'reason'      => null,
 		);
@@ -208,14 +208,14 @@ final class FileSet {
 		if ( Support::is_animated( $file['path'], $file['mime'] ) ) {
 			return 'animated';
 		}
-		// Re-optimization starts from the backup, so the limits apply to it.
-		$bytes = $file['backup'] ? (int) $file['backup']['bytes'] : $file['bytes'];
+		// Re-optimization starts from the original copy, so the limits apply to it.
+		$bytes = $file['original'] ? (int) $file['original']['bytes'] : $file['bytes'];
 		$limit = Support::limit_reason( $bytes, $file['width'], $file['height'] );
 		if ( $limit ) {
 			return $limit;
 		}
-		if ( $file['optimized'] && ! $file['backup'] ) {
-			return 'no-backup'; // S7: already optimized and no original kept.
+		if ( $file['optimized'] && ! $file['original'] ) {
+			return 'no-original'; // S7: already optimized and no original kept.
 		}
 		return null;
 	}

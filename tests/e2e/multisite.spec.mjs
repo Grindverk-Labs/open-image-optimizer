@@ -1,6 +1,6 @@
 /**
  * Multisite (stage 7): each site has its own settings, queue, log and
- * backups, and the network admin has no runner. Runs only against a network,
+ * copies, and the network admin has no runner. Runs only against a network,
  * such as the bin/compat multisite with its site at /second/.
  */
 import { expect, test } from './test.mjs';
@@ -159,9 +159,12 @@ test( "a site's upload is optimized and logged on that site only", async ( {
 	expect( logCount( wp ), 'Nothing is logged on the main site.' ).toBe(
 		mainRecords
 	);
-	// The site's own backups, in its own uploads.
+	// The site's own copies, in its own uploads.
 	expect(
-		onSecond( 'eval', 'echo OpenOptimizer\\Backup\\BackupStore::dir();' )
+		onSecond(
+			'eval',
+			'echo OpenOptimizer\\Originals\\OriginalStore::dir();'
+		)
 	).toContain( '/uploads/sites/' );
 } );
 

@@ -14,6 +14,7 @@ import { createRoot } from '@wordpress/element';
 import { releaseOnUnload } from '../../runner/api';
 import { electLeader } from '../../runner/leader';
 import { createQueueRunner } from '../../runner/queue-runner';
+import { reportBrowser } from '../../runner/report';
 import { createWorkerClient } from '../../runner/worker-client';
 import { createStore } from './store';
 import Widget from './widget';
@@ -180,3 +181,5 @@ if ( mount ) {
 }
 
 elect();
+// For Site Health › Info: what this browser can do.
+reportBrowser( `${ config.channel }-browser-reported` );

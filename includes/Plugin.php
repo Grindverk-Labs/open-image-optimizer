@@ -8,20 +8,23 @@
 namespace OpenOptimizer;
 
 use OpenOptimizer\Admin\BulkPage;
+use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Admin\LogsPage;
 use OpenOptimizer\Admin\MediaIntegration;
+use OpenOptimizer\Admin\MediaSettings;
 use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
-use OpenOptimizer\Backup\BackupStore;
-use OpenOptimizer\Backup\StaleGuard;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
 use OpenOptimizer\Rest\BulkController;
+use OpenOptimizer\Rest\DiagnosticsController;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Rest\LogsController;
 use OpenOptimizer\Rest\MediaController;
@@ -42,12 +45,13 @@ final class Plugin {
 		Installer::register();
 		Retention::register();
 		Capabilities::register();
-		BackupStore::register();
+		OriginalStore::register();
 		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );
 		BulkService::register();
 		StaleGuard::register();
 		UploadHook::register();
 		SiteHealth::register();
+		Diagnostics::register();
 
 		add_action(
 			'rest_api_init',
@@ -57,6 +61,7 @@ final class Plugin {
 				( new QueueController() )->register_routes();
 				( new BulkController() )->register_routes();
 				( new LogsController() )->register_routes();
+				( new DiagnosticsController() )->register_routes();
 			}
 		);
 		FileResponse::register();
@@ -72,6 +77,7 @@ final class Plugin {
 			BulkPage::register();
 			LogsPage::register();
 			MediaIntegration::register();
+			MediaSettings::register();
 		}
 	}
 }

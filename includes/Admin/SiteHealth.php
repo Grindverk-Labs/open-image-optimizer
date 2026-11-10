@@ -7,16 +7,16 @@
 
 namespace OpenOptimizer\Admin;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Reports whether backups can be downloaded over HTTP (S11).
+ * Reports whether original copies can be downloaded over HTTP (S11).
  */
 final class SiteHealth {
 
-	public const TEST = 'open_optimizer_backups';
+	public const TEST = 'open_optimizer_originals';
 
 	/**
 	 * Registers the test.
@@ -33,7 +33,7 @@ final class SiteHealth {
 	 */
 	public static function add_test( array $tests ): array {
 		$tests['direct'][ self::TEST ] = array(
-			'label' => __( 'Image optimizer backups are private', 'open-optimizer' ),
+			'label' => __( 'The image optimizer\'s original copies are private', 'open-optimizer' ),
 			'test'  => array( self::class, 'run' ),
 		);
 		return $tests;
@@ -45,15 +45,15 @@ final class SiteHealth {
 	 * @return array<string, mixed> Site Health result.
 	 */
 	public static function run(): array {
-		$exposure = BackupStore::exposure();
+		$exposure = OriginalStore::exposure();
 		$result   = array(
-			'label'       => __( 'Image optimizer backups are private', 'open-optimizer' ),
+			'label'       => __( 'The image optimizer\'s original copies are private', 'open-optimizer' ),
 			'status'      => 'good',
 			'badge'       => array(
 				'label' => __( 'Security', 'open-optimizer' ),
 				'color' => 'blue',
 			),
-			'description' => '<p>' . esc_html__( 'Original images kept as backups cannot be downloaded from the web.', 'open-optimizer' ) . '</p>',
+			'description' => '<p>' . esc_html__( 'Copies of original images kept by the optimizer can\'t be downloaded from the web.', 'open-optimizer' ) . '</p>',
 			'actions'     => '',
 			'test'        => self::TEST,
 		);
@@ -61,27 +61,27 @@ final class SiteHealth {
 		if ( 'exposed' === $exposure['status'] ) {
 			$result['status']         = 'critical';
 			$result['badge']['color'] = 'red';
-			$result['label']          = __( 'Image optimizer backups can be downloaded from the web', 'open-optimizer' );
+			$result['label']          = __( 'The image optimizer\'s original copies can be downloaded from the web', 'open-optimizer' );
 			$result['description']    = self::exposed_description();
 		} elseif ( 'unknown' === $exposure['status'] ) {
 			$result['status']      = 'recommended';
-			$result['label']       = __( 'Could not check whether image optimizer backups are private', 'open-optimizer' );
-			$result['description'] = '<p>' . esc_html__( 'The site could not request a test file from its own backup directory. Make sure the directory is not reachable from the web.', 'open-optimizer' ) . '</p>';
+			$result['label']       = __( 'Could not check whether the image optimizer\'s original copies are private', 'open-optimizer' );
+			$result['description'] = '<p>' . esc_html__( 'The site could not request a test file from the folder of original copies. Make sure that folder isn\'t reachable from the web.', 'open-optimizer' ) . '</p>';
 		}
 		return $result;
 	}
 
 	/**
-	 * Explains how to protect an exposed backup directory.
+	 * Explains how to protect an exposed originals folder.
 	 */
 	public static function exposed_description(): string {
-		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the backup directory (nginx does). Anyone who knows a backup\'s address can download the original image, including any location data it contains.', 'open-optimizer' ) . '</p>'
+		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the folder of original copies (nginx does). Anyone who knows a copy\'s address can download the original image, including any location data it contains.', 'open-optimizer' ) . '</p>'
 			. '<p>' . esc_html__( 'Add this rule to the site\'s nginx configuration:', 'open-optimizer' ) . '</p>'
-			. '<pre><code>' . esc_html( BackupStore::nginx_rule() ) . '</code></pre>'
+			. '<pre><code>' . esc_html( OriginalStore::nginx_rule() ) . '</code></pre>'
 			. '<p>' . sprintf(
 				/* translators: %s: PHP constant name. */
-				esc_html__( 'Or move backups outside the web root by defining %s in wp-config.php.', 'open-optimizer' ),
-				'<code>OPEN_OPTIMIZER_BACKUP_DIR</code>'
+				esc_html__( 'Or move the original copies outside the web root by defining %s in wp-config.php.', 'open-optimizer' ),
+				'<code>OPEN_OPTIMIZER_ORIGINALS_DIR</code>'
 			) . '</p>';
 	}
 }

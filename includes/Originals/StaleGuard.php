@@ -1,11 +1,11 @@
 <?php
 /**
- * Drops backups that no longer match their file.
+ * Drops original copies that no longer match their file.
  *
  * @package OpenOptimizer
  */
 
-namespace OpenOptimizer\Backup;
+namespace OpenOptimizer\Originals;
 
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Queue\Lock;
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * When WordPress writes a size file (a bulk run generating sizes, WP-CLI
  * `media regenerate`, another plugin) over one the plugin optimized, the
- * backup is the original of a file that no longer exists, and the record
+ * copy is the original of a file that no longer exists, and the record
  * describes the wrong file. Both are dropped for that file.
  *
  * WordPress names the attachment before making its sizes, in
@@ -90,8 +90,8 @@ final class StaleGuard {
 	/**
 	 * Forgets the optimization of a file WordPress just wrote, under the
 	 * attachment's lock so a result saved meanwhile isn't lost. If the lock
-	 * times out it is forgotten anyway: keeping a backup of an older file
-	 * is worse than losing another file's manifest entry, whose backup is
+	 * times out it is forgotten anyway: keeping a copy of an older file
+	 * is worse than losing another file's manifest entry, whose copy is
 	 * adopted again on its next optimization.
 	 *
 	 * @param mixed $filename Path of the new size file.
@@ -102,7 +102,7 @@ final class StaleGuard {
 		if ( $attachment_id && is_string( $filename ) ) {
 			$key = FileSet::key_for( $filename );
 			if ( null !== $key ) {
-				$forget = static fn(): bool => BackupStore::forget_file( $attachment_id, $key );
+				$forget = static fn(): bool => OriginalStore::forget_file( $attachment_id, $key );
 				if ( Lock::with( $attachment_id, $forget ) instanceof \WP_Error ) {
 					$forget();
 				}

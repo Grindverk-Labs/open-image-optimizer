@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Rest;
 
+use OpenOptimizer\Admin\BulkPage;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
@@ -37,12 +38,12 @@ final class BulkController {
 				array(
 					'methods'             => WP_REST_Server::READABLE,
 					'callback'            => array( $this, 'get_bulk' ),
-					'permission_callback' => array( $this, 'can_manage' ),
+					'permission_callback' => array( $this, 'can_run_bulk' ),
 				),
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'start' ),
-					'permission_callback' => array( $this, 'can_manage' ),
+					'permission_callback' => array( $this, 'can_run_bulk' ),
 					'args'                => array(
 						'scope'      => array(
 							'type'    => 'string',
@@ -72,7 +73,7 @@ final class BulkController {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'advance' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_run_bulk' ),
 			)
 		);
 		foreach ( array( 'pause', 'resume', 'cancel', 'takeover' ) as $action ) {
@@ -82,17 +83,18 @@ final class BulkController {
 				array(
 					'methods'             => WP_REST_Server::CREATABLE,
 					'callback'            => array( $this, 'run_action' ),
-					'permission_callback' => array( $this, 'can_manage' ),
+					'permission_callback' => array( $this, 'can_run_bulk' ),
 				)
 			);
 		}
 	}
 
 	/**
-	 * Permission: bulk runs are for managers (the definition's administrators).
+	 * Permission: bulk runs are for managers (the definition's administrators)
+	 * whose browser runs the queue.
 	 */
-	public function can_manage(): bool {
-		return current_user_can( Capabilities::MANAGE );
+	public function can_run_bulk(): bool {
+		return BulkPage::allowed();
 	}
 
 	/**

@@ -9,12 +9,13 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_settings` | `array $settings` | Settings after merging over defaults. |
 | `open_optimizer_capability_map` | `array $map` | Plugin capability → native capability (`manage`, `optimize`, `view_all_logs`). |
 | `open_optimizer_supported_mime_types` | `string[] $types` | MIME types to optimize. Only `image/jpeg`, `image/png` and `image/webp` are honored. |
-| `open_optimizer_backup_dir` | `string $dir` | Absolute backup directory, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_BACKUP_DIR` constant does the same (one subfolder per site on multisite). |
+| `open_optimizer_originals_dir` | `string $dir` | Absolute folder for the original copies, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_ORIGINALS_DIR` constant does the same (one subfolder per site on multisite). |
 | `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
 | `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
-| `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting backups). Default 10; the waiting request gets a 409 when it runs out. |
+| `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting original copies). Default 10; the waiting request gets a 409 when it runs out. |
 | `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
-| `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8; at most 25 images per request either way. |
+| `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
+| `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 
 ## Actions
@@ -41,7 +42,7 @@ File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-
 ## Regenerated files
 
 When WordPress writes a size file over one the plugin optimized (a bulk run generating missing sizes, WP-CLI
-`media regenerate`, another plugin), that file's backup is deleted and its optimization record dropped, since
+`media regenerate`, another plugin), that file's original copy is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
 
 ## Logs and retention
@@ -52,7 +53,7 @@ optimized before, so such an upload is logged too. A bulk image deleted while it
 (`deleted`) with its run.
 
 The WP-Cron event `open_optimizer_prune_logs` runs daily on each site: it deletes records older than
-`log_retention.max_days`, then all but the newest `log_retention.max_records`. It is scheduled on activation and
+`log_retention.max_days` (0 for no age limit), then all but the newest `log_retention.max_records`. It is scheduled on activation and
 by any admin page that finds it missing, and removed on deactivation and uninstall.
 
 ## Metadata keep-lists and capabilities in code
@@ -74,3 +75,15 @@ add_filter( 'open_optimizer_settings', function ( array $settings ): array {
 
 `open_optimizer_capability_map` overrides the mapping after the settings. Saving refuses a change of
 the manage capability to one the saving user doesn't have.
+
+## Diagnostics
+
+Tools › Site Health › Info has an "Image Optimizer" section (`debug_information`, key `open-optimizer`): settings
+after the filter, where the originals folder comes from (default, constant or filter), the space the copies use, their last privacy check (stored in `open_optimizer_originals_exposure` whenever
+the check runs), unfinished jobs, the bulk run, log outcomes of the last 30 days, and the current user's browser.
+The folder's path is marked private, so
+"Copy site info to clipboard" leaves it out.
+
+The runner sends its capability check once per browser session to `POST open-optimizer/v1/diagnostics/browser`
+(`supported`, `missing`, `cores`; the user agent comes from the request). The last report per user and site is
+kept in the user option `open_optimizer_browser`, and removed on uninstall with the settings.

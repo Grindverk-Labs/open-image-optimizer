@@ -31,7 +31,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -141,6 +141,7 @@ export default function BulkPage( { config } ) {
 				<StartForm
 					supported={ data.supported }
 					selected={ config.selected ?? [] }
+					keepOriginals={ config.keepOriginals ?? true }
 					busy={ busy }
 					perform={ perform }
 				/>
@@ -160,12 +161,13 @@ export default function BulkPage( { config } ) {
  * The form that starts a run.
  *
  * @param {Object}                                                        props
- * @param {number}                                                        props.supported Supported images in the library.
- * @param {number[]}                                                      props.selected  Images chosen in the Media list.
+ * @param {number}                                                        props.supported     Supported images in the library.
+ * @param {number[]}                                                      props.selected      Images chosen in the Media list.
+ * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  */
-function StartForm( { supported, selected, busy, perform } ) {
+function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 	const [ scope, setScope ] = useState(
 		selected.length ? 'selected' : 'all'
 	);
@@ -226,8 +228,14 @@ function StartForm( { supported, selected, busy, perform } ) {
 			aria-labelledby="open-optimizer-bulk-start"
 		>
 			<h2 id="open-optimizer-bulk-start">
-				{ __( 'Optimize many images', 'open-optimizer' ) }
+				{ __( 'Bulk image operations', 'open-optimizer' ) }
 			</h2>
+			<p>
+				{ __(
+					'Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time.',
+					'open-optimizer'
+				) }
+			</p>
 			<RadioControl
 				label={ __( 'Images', 'open-optimizer' ) }
 				selected={ scope }
@@ -241,7 +249,7 @@ function StartForm( { supported, selected, busy, perform } ) {
 					'open-optimizer'
 				) }
 				help={ __(
-					'Creates the sizes your theme and plugins register that an image doesn’t have yet, then optimizes them too. This writes new files and takes server time.',
+					'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time.',
 					'open-optimizer'
 				) }
 				checked={ regenerate }
@@ -255,10 +263,19 @@ function StartForm( { supported, selected, busy, perform } ) {
 			/>
 			<p className="description">
 				{ __(
-					'Files already optimized with the current settings are left alone; files optimized with other settings are optimized again from their backups. Images are optimized in this browser, after new uploads and single images, on any admin page you keep open.',
+					'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their original copies, so they’re never compressed twice.',
 					'open-optimizer'
 				) }
 			</p>
+			{ ! keepOriginals && (
+				// A standing remark, not news: shown, not announced.
+				<Notice status="info" isDismissible={ false } spokenMessage="">
+					{ __(
+						'Original copies are off (Settings › Image Optimizer), so this run keeps no new ones. Images it optimizes for the first time can’t be restored, and optimized images without an original copy are skipped, since they can only be optimized once.',
+						'open-optimizer'
+					) }
+				</Notice>
+			) }
 			<div className="open-optimizer-bulk__actions">
 				<Button
 					variant="primary"

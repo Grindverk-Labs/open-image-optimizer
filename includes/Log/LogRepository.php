@@ -73,18 +73,21 @@ final class LogRepository {
 	}
 
 	/**
-	 * Removes records older than `$max_days`, then all but the newest
-	 * `$max_records`.
+	 * Removes records older than `$max_days` (0 for no age limit), then all
+	 * but the newest `$max_records`.
 	 *
-	 * @param int $max_days    Age limit in days.
+	 * @param int $max_days    Age limit in days; 0 for none.
 	 * @param int $max_records Count limit.
 	 * @return int Rows deleted.
 	 */
 	public static function prune( int $max_days, int $max_records ): int {
 		global $wpdb;
 		$table   = self::table();
-		$cutoff  = gmdate( 'Y-m-d H:i:s', time() - max( 1, $max_days ) * DAY_IN_SECONDS );
-		$deleted = self::in_batches( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s ORDER BY id LIMIT %d", $cutoff, self::BATCH ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$deleted = 0;
+		if ( $max_days > 0 ) {
+			$cutoff  = gmdate( 'Y-m-d H:i:s', time() - $max_days * DAY_IN_SECONDS );
+			$deleted = self::in_batches( $wpdb->prepare( "DELETE FROM {$table} WHERE created_at < %s ORDER BY id LIMIT %d", $cutoff, self::BATCH ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		}
 
 		// The newest record beyond the limit; it and everything older go.
 		$last = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} ORDER BY id DESC LIMIT 1 OFFSET %d", max( 0, $max_records ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.

@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Replace;
 
-use OpenOptimizer\Backup\BackupStore;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -40,12 +40,12 @@ final class Replacer {
 		if ( ! $file || $file['fingerprint'] !== $item['fingerprint'] ) {
 			return self::outcome( 'skipped', 'stale' );
 		}
-		// Still allowed? Backups may have been deleted since the job started.
+		// Still allowed? Original copies may have been deleted since the job started.
 		if ( ! $file['eligible'] ) {
 			return self::outcome( 'skipped', (string) $file['reason'] );
 		}
 
-		$source_bytes = $file['backup'] ? (int) $file['backup']['bytes'] : (int) $file['bytes'];
+		$source_bytes = $file['original'] ? (int) $file['original']['bytes'] : (int) $file['bytes'];
 		$bytes        = (int) filesize( $upload );
 		$mime         = (string) wp_get_image_mime( $upload );
 		$size         = '' === $mime ? false : wp_getimagesize( $upload );
@@ -80,8 +80,8 @@ final class Replacer {
 			return self::outcome( 'skipped', 'vetoed' );
 		}
 
-		if ( Settings::get()['backups'] && ! BackupStore::backup( $attachment_id, $file ) ) {
-			return self::outcome( 'failed', 'backup-failed' );
+		if ( Settings::get()['keep_originals'] && ! OriginalStore::keep( $attachment_id, $file ) ) {
+			return self::outcome( 'failed', 'original-failed' );
 		}
 		$sha1 = (string) sha1_file( $upload );
 		if ( ! Disk::replace( $upload, $file['path'], $sha1 ) ) {

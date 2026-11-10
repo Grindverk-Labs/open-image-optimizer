@@ -20,7 +20,7 @@ import {
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-import BackupStatus from './backup-status';
+import OriginalsStatus from './originals-status';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -41,10 +41,10 @@ const uninstallChoices = () => [
 		label: __( 'Remove the queue and bulk run history', 'open-optimizer' ),
 	},
 	{
-		name: 'backups',
-		label: __( 'Delete the backups of original files', 'open-optimizer' ),
+		name: 'originals',
+		label: __( 'Delete the original copies', 'open-optimizer' ),
 		help: __(
-			'Originals cannot be restored afterwards. Optimized images stay in the Media Library.',
+			"Original images can't be restored afterwards. Optimized images stay in the Media Library.",
 			'open-optimizer'
 		),
 	},
@@ -53,20 +53,32 @@ const uninstallChoices = () => [
 /**
  * The plugin capabilities that can be mapped, in the order shown.
  *
- * @return {Array<{name: string, label: string}>} Capabilities.
+ * @return {Array<{name: string, label: string, help: string}>} Capabilities.
  */
 const accessRoles = () => [
 	{
 		name: 'manage',
-		label: __( 'Manage settings, backups and all jobs', 'open-optimizer' ),
+		label: __( 'Manage the plugin', 'open-optimizer' ),
+		help: __(
+			"Change these settings, run Bulk Optimize, delete original copies, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out.",
+			'open-optimizer'
+		),
 	},
 	{
 		name: 'optimize',
-		label: __( 'Optimize images they can edit', 'open-optimizer' ),
+		label: __( 'Optimize images', 'open-optimizer' ),
+		help: __(
+			"Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators).",
+			'open-optimizer'
+		),
 	},
 	{
 		name: 'view_all_logs',
-		label: __( "View everyone's log records", 'open-optimizer' ),
+		label: __( "See everyone's log records", 'open-optimizer' ),
+		help: __(
+			'Without it, users see only the records of their own jobs. Default manage_options (administrators).',
+			'open-optimizer'
+		),
 	},
 ];
 
@@ -116,7 +128,7 @@ export default function SetupScreen( {
 				method: 'POST',
 				data: {
 					automatic: settings.automatic,
-					backups: settings.backups,
+					keep_originals: settings.keep_originals,
 					quality: settings.quality,
 					metadata: {
 						mode: settings.metadata.mode,
@@ -184,7 +196,7 @@ export default function SetupScreen( {
 								'open-optimizer'
 							) }
 							help={ __(
-								'Uploads finish normally, then are optimized in the background while an administrator has a wp-admin page open.',
+								'When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize.',
 								'open-optimizer'
 							) }
 							checked={ settings.automatic }
@@ -195,23 +207,31 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Backups', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Original copies', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
+						<p>
+							{ __(
+								'Before the plugin replaces an image file with a smaller one, it can keep a copy of the file exactly as it was. Copies are stored on your server, outside the Media Library, and never appear on your site.',
+								'open-optimizer'
+							) }
+						</p>
 						<ToggleControl
 							__nextHasNoMarginBottom
 							label={ __(
-								'Keep original files',
+								'Keep a copy of each original file',
 								'open-optimizer'
 							) }
 							help={ __(
-								'Stores byte-for-byte copies so you can restore originals and re-optimize from them. Without backups, an image can only be optimized once.',
+								"With copies, you can restore the original images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without copies, the originals can't be restored and each image is optimized only once. Copies take as much disk space as the original files.",
 								'open-optimizer'
 							) }
-							checked={ settings.backups }
-							onChange={ ( value ) => set( 'backups', value ) }
+							checked={ settings.keep_originals }
+							onChange={ ( value ) =>
+								set( 'keep_originals', value )
+							}
 						/>
-						<BackupStatus />
+						<OriginalsStatus />
 					</CardBody>
 				</Card>
 
@@ -221,6 +241,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									"Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces.",
+									'open-optimizer'
+								) }
+							</p>
 							<RangeControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
@@ -259,6 +285,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest.',
+									'open-optimizer'
+								) }
+							</p>
 							<RadioControl
 								label={ __(
 									'Embedded metadata',
@@ -345,6 +377,12 @@ export default function SetupScreen( {
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image.',
+									'open-optimizer'
+								) }
+							</p>
 							<TextControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
@@ -368,9 +406,9 @@ export default function SetupScreen( {
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
 								type="number"
-								min={ 1 }
+								min={ 0 }
 								label={ __(
-									'Delete log records older than (days)',
+									'Delete log records older than (days, 0 for no limit)',
 									'open-optimizer'
 								) }
 								value={ String(
@@ -385,7 +423,7 @@ export default function SetupScreen( {
 							/>
 							<p className="description">
 								{ __(
-									'Both limits apply: once a day, records older than the age limit are deleted, then the oldest beyond the count limit. At least 100 records and 1 day are kept.',
+									'Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept.',
 									'open-optimizer'
 								) }
 							</p>
@@ -401,7 +439,7 @@ export default function SetupScreen( {
 						<Flex direction="column" gap={ 4 }>
 							<p className="description">
 								{ __(
-									'Who can use each part of the plugin, by the WordPress capability they need. Optimizing an image also needs permission to edit it.',
+									'Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin.',
 									'open-optimizer'
 								) }
 							</p>
@@ -411,6 +449,7 @@ export default function SetupScreen( {
 									__nextHasNoMarginBottom
 									__next40pxDefaultSize
 									label={ role.label }
+									help={ role.help }
 									value={ settings.capabilities[ role.name ] }
 									options={ withCurrent(
 										capabilities,

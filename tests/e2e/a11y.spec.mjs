@@ -50,6 +50,11 @@ const SCREENS = {
 		'/wp-admin/upload.php?page=open-optimizer-bulk',
 		'#open-optimizer-bulk',
 	],
+	// The plugin's row; the rest of the screen is WordPress's.
+	'Settings › Media': [
+		'/wp-admin/options-media.php',
+		'tr.open-optimizer-image-sizes',
+	],
 	// The plugin's column; the rest of the list is WordPress's.
 	'Media list': [
 		'/wp-admin/upload.php?mode=list',
@@ -145,6 +150,24 @@ for ( const [ name, [ url, root ] ] of Object.entries( SCREENS ) ) {
 	} );
 }
 
+test( 'each page names the plugin in its heading and tab title', async ( {
+	page,
+} ) => {
+	const headings = {
+		Settings: 'Open Image Optimizer Settings',
+		'Optimization Log': 'Open Image Optimizer: Log',
+		'Optimization Queue': 'Open Image Optimizer: Queue',
+		'Bulk Optimize': 'Open Image Optimizer: Bulk Optimize',
+	};
+	for ( const [ name, heading ] of Object.entries( headings ) ) {
+		await page.goto( SCREENS[ name ][ 0 ] );
+		await expect(
+			page.getByRole( 'heading', { level: 1, name: heading } )
+		).toBeVisible();
+		await expect( page ).toHaveTitle( new RegExp( `^${ heading } ` ) );
+	}
+} );
+
 test( 'the widget toggle and panel are large enough', async ( { page } ) => {
 	await page.goto( '/wp-admin/index.php' );
 	const node = page.locator( '#wp-admin-bar-open-optimizer-queue' );
@@ -187,13 +210,13 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 	await expect( ask ).toBeFocused();
 } );
 
-test( 'deleting all backups: focus follows the confirmation', async ( {
+test( 'deleting all original copies: focus follows the confirmation', async ( {
 	page,
 } ) => {
 	await page.route(
 		( url ) =>
 			decodeURIComponent( url.toString() ).includes(
-				'/open-optimizer/v1/backups'
+				'/open-optimizer/v1/originals'
 			),
 		( route ) =>
 			route.request().method() === 'GET'
@@ -207,13 +230,15 @@ test( 'deleting all backups: focus follows the confirmation', async ( {
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( page.getByText( /^Backups use / ) ).toBeVisible();
-	const ask = page.getByRole( 'button', { name: 'Delete all backups…' } );
-	test.skip( ! ( await ask.count() ), 'There are no backups.' );
+	await expect( page.getByText( /^Original copies use / ) ).toBeVisible();
+	const ask = page.getByRole( 'button', {
+		name: 'Delete all original copies…',
+	} );
+	test.skip( ! ( await ask.count() ), 'There are no original copies.' );
 
 	await ask.focus();
 	await page.keyboard.press( 'Enter' );
-	const keep = page.getByRole( 'button', { name: 'Keep backups' } );
+	const keep = page.getByRole( 'button', { name: 'Keep original copies' } );
 	await expect( keep ).toBeFocused();
 	await page.keyboard.press( 'Enter' );
 	await expect( ask ).toBeFocused();
@@ -221,7 +246,10 @@ test( 'deleting all backups: focus follows the confirmation', async ( {
 	// Confirming (stubbed) removes the button: focus goes to the usage line.
 	await page.keyboard.press( 'Enter' );
 	await page
-		.getByRole( 'button', { name: 'Delete all backups', exact: true } )
+		.getByRole( 'button', {
+			name: 'Delete all original copies',
+			exact: true,
+		} )
 		.click();
-	await expect( page.getByText( /^Backups use / ) ).toBeFocused();
+	await expect( page.getByText( /^Original copies use / ) ).toBeFocused();
 } );

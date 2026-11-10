@@ -67,6 +67,13 @@ const lastRun = () =>
  */
 async function startRun( page, ids, { regenerate = false } = {} ) {
 	await page.goto( `${ BULK_PAGE }&ids=${ ids.join( ',' ) }` );
+	const card = page.getByRole( 'region', {
+		name: 'Bulk image operations',
+	} );
+	await expect( card ).toContainText(
+		'Optimize images already in your Media Library.'
+	);
+	await expect( card ).toContainText( 'so they’re never compressed twice' );
 	await expect(
 		page.getByLabel( new RegExp( `^The ${ ids.length } images? selected` ) )
 	).toBeChecked();
@@ -186,7 +193,7 @@ test( 'missing sizes are generated, then optimized', async ( { page } ) => {
 
 	const medium = files( id ).find( ( f ) => f.key === lost );
 	expect( medium, 'The size was made again' ).toBeTruthy();
-	expect( medium.backup, 'and optimized' ).toBe( true );
+	expect( medium.original, 'and optimized' ).toBe( true );
 } );
 
 test( 'a run pauses, resumes, and carries on after its page closes', async ( {
@@ -284,4 +291,51 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	expect( run.status ).toBe( 'cancelled' );
 	expect( activeRun() ).toBeNull();
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );
+
+test( 'without original copies, the page says what a run can’t do', async ( {
+	page,
+} ) => {
+	const notice = page.getByText( /^Original copies are off/ );
+	const keep = ( on ) =>
+		wp(
+			'eval',
+			`$s = get_option( 'open_optimizer_settings' ); $s['keep_originals'] = ${
+				on ? 'true' : 'false'
+			}; update_option( 'open_optimizer_settings', $s );`
+		);
+	await page.goto( BULK_PAGE );
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+	await expect( notice ).toHaveCount( 0 );
+
+	keep( false );
+	try {
+		await page.reload();
+		await expect( notice ).toContainText(
+			'Images it optimizes for the first time can’t be restored'
+		);
+	} finally {
+		keep( true );
+	}
+} );
+
+test( 'Settings › Media explains new image sizes and links to Bulk Optimize', async ( {
+	page,
+} ) => {
+	await page.goto( '/wp-admin/options-media.php' );
+	const row = page.locator( 'tr.open-optimizer-image-sizes' );
+	await expect( row.locator( 'th' ) ).toHaveText( 'Image optimization' );
+	await expect( row ).toContainText(
+		'Changing the dimensions of a size above applies only to new uploads.'
+	);
+	await expect(
+		row.getByRole( 'link', { name: 'Settings › Image Optimizer' } )
+	).toHaveAttribute( 'href', /page=open-optimizer-setup$/ );
+	await row.getByRole( 'link', { name: 'Bulk Optimize' } ).click();
+	await expect(
+		page.getByRole( 'heading', {
+			level: 1,
+			name: 'Open Image Optimizer: Bulk Optimize',
+		} )
+	).toBeVisible();
 } );
