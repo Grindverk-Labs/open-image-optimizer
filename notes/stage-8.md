@@ -140,3 +140,11 @@ Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-
   field and the app agree, and keeps the result within 1 to 100. Values over 100 are saved as 100 rather
   than refused (core's field allows up to 999).
 - 5.2: Diagnostics shows "N records, no age limit" for an age of 0.
+
+### Feedback batch 1, G7 (`fix/s8-media-settings`)
+
+- G1's text was rewritten before implementing (approved): the draft promised that Bulk Optimize creates
+  changed sizes, but WordPress finds missing sizes by name only, so changed dimensions apply only to new
+  uploads. The row now says so.
+- The row is shown to users who can run bulk work (`BulkPage::allowed()`), not every manager, so its
+  Bulk Optimize link always opens. `Setup::url()` was added for its settings link.

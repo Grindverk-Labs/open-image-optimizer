@@ -61,9 +61,16 @@ final class Setup {
 			return;
 		}
 		if ( current_user_can( Capabilities::MANAGE ) ) {
-			wp_safe_redirect( admin_url( 'options-general.php?page=' . self::PAGE ) );
+			wp_safe_redirect( self::url() );
 			exit;
 		}
+	}
+
+	/**
+	 * The settings page's URL.
+	 */
+	public static function url(): string {
+		return admin_url( 'options-general.php?page=' . self::PAGE );
 	}
 
 	/**
@@ -80,7 +87,7 @@ final class Setup {
 		printf(
 			'<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
 			esc_html__( 'Open Image Optimizer will not optimize anything until its settings are confirmed.', 'open-optimizer' ),
-			esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ),
+			esc_url( self::url() ),
 			esc_html__( 'Review settings', 'open-optimizer' )
 		);
 	}

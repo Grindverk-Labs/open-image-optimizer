@@ -50,6 +50,11 @@ const SCREENS = {
 		'/wp-admin/upload.php?page=open-optimizer-bulk',
 		'#open-optimizer-bulk',
 	],
+	// The plugin's row; the rest of the screen is WordPress's.
+	'Settings › Media': [
+		'/wp-admin/options-media.php',
+		'tr.open-optimizer-image-sizes',
+	],
 	// The plugin's column; the rest of the list is WordPress's.
 	'Media list': [
 		'/wp-admin/upload.php?mode=list',

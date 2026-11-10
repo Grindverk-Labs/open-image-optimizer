@@ -97,7 +97,7 @@ administrators included, and never cancels other people's jobs: those have per-j
 
 | # | Where | Proposed |
 |---|---|---|
-| G1 | New row under Image sizes, label "Image optimization" (users who manage the plugin) | WordPress doesn't create new or changed sizes for images already uploaded. To create them and optimize them, run [Bulk Optimize] with "Generate missing image sizes first". Optimization settings are in [Settings › Image Optimizer]. |
+| G1 | New row under Image sizes, label "Image optimization" (users who can run Bulk Optimize) | WordPress doesn’t create image sizes for existing images when a new size is added, for example by a new theme or plugin. Changing the dimensions of a size above applies only to new uploads. To generate the missing sizes and optimize them, run [Bulk Optimize] with “Generate missing image sizes first”. Optimization settings are in [Settings › Image Optimizer]. |
 
 ## H. Other renamed strings (vocabulary A)
 
