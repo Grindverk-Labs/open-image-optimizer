@@ -52,7 +52,8 @@ When another plugin renamed or deleted a file the plugin optimized, its copy is 
 name. Before a job starts or a restore runs, records and copies kept under names the attachment no longer uses are
 settled when the file at that name is gone: if one of the attachment's current files holds the same bytes and has
 no record of its own, the file was renamed, and its record and copy move to the new name (it isn't optimized a
-second time, and Restore still brings back the original). Otherwise they are dropped. When the file at the old name
+second time, and Restore still brings back the original; if something already holds the copy's new place, the
+copy is dropped and the file stays optimized without one). Otherwise they are dropped. When the file at the old name
 still exists, they stay (the copy may be the file's only original) until the attachment is deleted.
 
 ## Logs and retention

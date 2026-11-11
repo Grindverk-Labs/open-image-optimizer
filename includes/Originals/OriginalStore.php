@@ -444,12 +444,10 @@ final class OriginalStore {
 			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
 			if ( null !== $to ) {
 				unset( $unclaimed[ $to ] );
-				if ( self::move( $attachment_id, $key, $to ) ) {
-					$gone[] = $key;
-				}
-				continue; // A copy that can't be moved keeps its old name.
+				self::move( $attachment_id, $key, $to );
+			} else {
+				self::forget_file( $attachment_id, $key );
 			}
-			self::forget_file( $attachment_id, $key );
 			$gone[] = $key;
 		}
 		self::remove_empty_parents( $gone );
@@ -489,19 +487,21 @@ final class OriginalStore {
 	/**
 	 * Moves a file's record and copy to the name it was renamed to.
 	 *
+	 * The record always moves, so the renamed file is never optimized a
+	 * second time. A copy that can't move (something already holds its new
+	 * place) is dropped: the file is then optimized with no original, as
+	 * with copies turned off, and isn't optimized again.
+	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
-	 * @return bool Whether it moved. A copy that can't be moved stays under its old name, with its record.
 	 */
-	private static function move( int $attachment_id, string $from, string $to ): bool {
+	private static function move( int $attachment_id, string $from, string $to ): void {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
-		if ( $entry && empty( $entry['stale'] ) ) {
-			$target = self::path( $to );
-			if ( file_exists( $target ) || ! wp_mkdir_p( dirname( $target ) ) || ! @rename( self::path( $from ), $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
-				return false;
-			}
+		$target   = self::path( $to );
+		if ( $entry && empty( $entry['stale'] ) && ! file_exists( $target ) && wp_mkdir_p( dirname( $target ) )
+			&& @rename( self::path( $from ), $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled below.
 			unset( $manifest[ $from ] );
 			$manifest[ $to ] = array( 'file' => $to ) + $entry;
 			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
@@ -512,9 +512,8 @@ final class OriginalStore {
 			unset( $state['files'][ $from ] );
 			update_post_meta( $attachment_id, State::META, $state );
 		}
-		// An outdated (stale) copy left under the old name goes.
+		// A copy left under the old name (stale, or unable to move) goes.
 		self::forget_file( $attachment_id, $from );
-		return true;
 	}
 
 	/**

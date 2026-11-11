@@ -263,7 +263,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $before[ $old ], FileSet::file( $id, $new )['fingerprint'] );
 	}
 
-	public function test_a_copy_that_cannot_move_keeps_its_old_name(): void {
+	public function test_a_copy_that_cannot_move_leaves_the_file_optimized_without_one(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
@@ -271,10 +271,16 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$new    = $this->rename( $id );
 		file_put_contents( OriginalStore::path( $new ), 'in the way' );
 
-		OriginalStore::reconcile( $id );
+		$job = JobService::start( $id, get_current_user_id() );
 
-		$this->assertSame( $record, State::get( $id )['files'][ $old ] );
-		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ), 'The only original is kept.' );
-		$this->assertArrayNotHasKey( $new, State::get( $id )['files'] );
+		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
+		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
+		$this->assertArrayNotHasKey( $old, State::originals( $id, true ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
+		$this->assertArrayNotHasKey( $new, State::originals( $id, true ), 'The file in the way is not adopted.' );
+		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
+		$this->assertIsArray( $job );
+		$this->assertNotContains( $new, array_column( $job['items'], 'fileKey' ), 'Not optimized a second time.' );
+		$this->assertNotSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
 	}
 }
