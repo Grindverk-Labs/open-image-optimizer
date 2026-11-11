@@ -189,6 +189,7 @@ class BulkTest extends WP_UnitTestCase {
 					array(
 						'source_bytes'    => $file['bytes'],
 						'optimized_bytes' => $file['bytes'],
+						'optimized_sha1'  => $file['fingerprint'],
 						'settings_hash'   => $settings,
 					)
 				);

@@ -188,13 +188,15 @@ class LogTest extends WP_UnitTestCase {
 				return $settings;
 			}
 		);
-		$keys = array_keys( FileSet::for_attachment( $id ) );
+		$files = FileSet::for_attachment( $id );
+		$keys  = array_keys( $files );
 		State::record_file(
 			$id,
 			$keys[0],
 			array(
 				'source_bytes'    => 1,
 				'optimized_bytes' => 1,
+				'optimized_sha1'  => $files[ $keys[0] ]['fingerprint'],
 				'settings_hash'   => 'x',
 			)
 		);

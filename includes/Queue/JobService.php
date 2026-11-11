@@ -13,6 +13,7 @@ use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Replace\Replacer;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
@@ -136,7 +137,16 @@ final class JobService {
 		$options = self::worker_options( $png_lossy );
 		$hash    = self::settings_hash( $options );
 		$all     = FileSet::for_attachment( $attachment_id );
-		$files   = array_values(
+		// A file rewritten behind our back is a new file: starting from its
+		// old original copy would put the old picture back.
+		$changed = array_keys( array_filter( $all, static fn( $f ): bool => $f['changed'] ) );
+		foreach ( $changed as $key ) {
+			OriginalStore::forget_file( $attachment_id, (string) $key );
+		}
+		if ( $changed ) {
+			$all = FileSet::for_attachment( $attachment_id );
+		}
+		$files = array_values(
 			array_filter(
 				$all,
 				// Bulk leaves files already optimized with these settings alone.
