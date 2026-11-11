@@ -80,18 +80,23 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Gives an attachment's records and original copies to another attachment
-	 * with the same files. The giver's entries win: only an owner has any.
+	 * Gives an attachment's records, last job and original copies to another
+	 * attachment with the same files. The giver's entries win: only an owner
+	 * has any. The last job's per-file outcomes are keyed by file, so they
+	 * still describe the shared files.
 	 *
 	 * @param int $from Attachment being deleted.
 	 * @param int $to   Attachment that keeps the files.
 	 */
 	private static function hand_over( int $from, int $to ): void {
-		$records  = State::get( $from )['files'];
+		$giver    = State::get( $from );
 		$manifest = State::originals( $from, true );
-		if ( $records ) {
-			$state          = State::get( $to );
-			$state['files'] = $records + $state['files'];
+		$before   = State::get( $to );
+		$state    = array(
+			'files'       => $giver['files'] + $before['files'],
+			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
+		);
+		if ( $state !== $before ) {
 			update_post_meta( $to, State::META, $state );
 		}
 		if ( $manifest ) {

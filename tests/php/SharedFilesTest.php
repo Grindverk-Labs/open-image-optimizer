@@ -88,6 +88,16 @@ class SharedFilesTest extends WP_UnitTestCase {
 		remove_filter( 'wp_delete_file', $keep );
 	}
 
+	/**
+	 * An attachment's stored `_wp_attached_file`, bypassing filters.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function raw_file( int $id ): ?string {
+		global $wpdb;
+		return $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_wp_attached_file'", $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The raw row is what is under test.
+	}
+
 	public function test_the_oldest_attachment_owns_shared_files(): void {
 		list( $original, $copy ) = $this->shared_pair();
 		$alone                   = $this->upload( 'photo.jpg' );
@@ -137,6 +147,57 @@ class SharedFilesTest extends WP_UnitTestCase {
 			$this->assertFileExists( OriginalStore::path( (string) $key ) );
 		}
 		$this->assertSame( $usage, OriginalStore::usage() );
+	}
+
+	public function test_deleting_the_owner_hands_over_its_last_job(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		State::set_last_job( $original, 42 );
+
+		$this->delete_keeping_shared_files( $original );
+
+		$this->assertSame( 42, State::get( $copy )['last_job_id'], 'Its per-file outcomes describe the same files.' );
+		$this->assertSame( array(), State::get( $copy )['files'] );
+	}
+
+	public function test_a_shortcut_that_only_reports_its_sources_file_is_deleted_with_it(): void {
+		$source   = $this->upload( 'photo.jpg' );
+		$shortcut = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Shortcut',
+				'post_status'    => 'inherit',
+			)
+		);
+		// Real Media Library: a shortcut has no file meta of its own and reads its source's.
+		$alias = static function ( $check, $object_id, $meta_key, $single ) use ( $shortcut, $source ) {
+			if ( $shortcut === $object_id && in_array( $meta_key, array( '_wp_attached_file', '_wp_attachment_metadata' ), true ) ) {
+				$meta = get_post_meta( $source, $meta_key, $single );
+				return $single ? array( $meta ) : $meta;
+			}
+			return $check;
+		};
+		add_filter( 'get_post_metadata', $alias, 10, 4 );
+		$this->optimize( $source );
+		$keys = array_keys( State::originals( $source ) );
+
+		$this->assertNull( $this->raw_file( $shortcut ), 'No row of its own.' );
+		$this->assertSame( $source, SharedFiles::owner( $shortcut ) );
+		$this->assertSame( 0, SharedFiles::heir( $source ), 'Not found from the source: safe, because the shortcut goes with it.' );
+
+		// RML deletes the shortcuts with their source, hiding the source's files meanwhile.
+		$cascade = static function ( $id ) use ( $source, $shortcut, $alias ): void {
+			if ( $source === $id ) {
+				remove_filter( 'get_post_metadata', $alias, 10 );
+				wp_delete_attachment( $shortcut, true );
+			}
+		};
+		add_action( 'delete_attachment', $cascade, 5 );
+		wp_delete_attachment( $source, true );
+		remove_action( 'delete_attachment', $cascade, 5 );
+
+		foreach ( $keys as $key ) {
+			$this->assertFileDoesNotExist( OriginalStore::path( (string) $key ) );
+		}
 	}
 
 	public function test_deleting_the_other_keeps_the_owners_copies(): void {

@@ -54,6 +54,9 @@ final class SharedFiles {
 	private static function others( int $attachment_id ): array {
 		global $wpdb;
 		// Read through filters: Real Media Library reports its source's file for a shortcut.
+		// The candidates are raw rows, so a shortcut (which has no row of its own) finds its
+		// source but not the reverse. That is safe: RML deletes a source's shortcuts with it,
+		// so a shortcut never needs to inherit.
 		$file = (string) get_post_meta( $attachment_id, '_wp_attached_file', true );
 		if ( '' === $file ) {
 			return array();
