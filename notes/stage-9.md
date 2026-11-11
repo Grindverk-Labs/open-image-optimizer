@@ -163,8 +163,9 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   already-optimized bytes as its "original" and re-encodes them (a second lossy generation). Matching a new file's
   sha1 against the old keys' `optimized_sha1` would let us re-key the record and copy instead.
   **Fixed in PR #22**: the same reconcile step moves a gone name's record and copy to a current file with no record
-  that holds the bytes last known under it (what we wrote, or the original after a restore). A copy that can't move
-  keeps its old name. Sizes regenerated from the optimized main file are still new files, encoded from it.
+  that holds the bytes last known under it (what we wrote, or the original after a restore). When the copy can't move
+  (its new place is taken), the record still moves and the copy is dropped, so the file stays optimized without
+  an original rather than being re-encoded (PR #22 review). Sizes regenerated from the optimized main file are still new files, encoded from it.
 - **G5. Deletion without `delete_attachment`.** Media Cleaner's trash changes `post_type` to `wmpc-trash`; Empty
   Trash then calls `wp_delete_post()`, which never fires `delete_attachment`. Our copies and job rows are orphaned.
   `before_delete_post` for any post carrying `_open_optimizer_originals` would cover it. LiteSpeed's DB optimizer
@@ -184,7 +185,8 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   Media (`integrations/wp-offload-media/as3cf.php:26-28`). **Fixed in PR #21** (fix/s9-shared-files): the oldest
   attachment with the same `_wp_attached_file` owns the files, the others are refused (`open_optimizer_shared`) and
   skipped by bulk, and deleting the owner hands its records and copies to the next one. The media list still shows a
-  non-owner as "Not optimized" (the lookup is an unindexed meta scan, too slow per row).
+  non-owner as "Not optimized" (the lookup is an unindexed meta scan, too slow per row). Review: the hand-over also
+  carries the owner's `last_job_id`.
 
 #### Per plugin
 
@@ -284,29 +286,38 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
 
 #### Candidates for step 2
 
-Likely conflicts to reproduce first, by expected impact: Enable Media Replace and Simple Image Sizes (G1, visible
-damage), SIRSC, Media Cleaner (G5), Media Sync (G6), Phoenix (G3, G4), Offload Media (bucket needed: MinIO or a test
-bucket), Modern Image Formats on an AVIF-capable server, Real Media Library shortcuts. The cache check for Super
-Page Cache needs a Cloudflare zone; its Heartbeat check doesn't.
+Likely conflicts to reproduce first, by expected impact: Enable Media Replace and Simple Image Sizes (G1), SIRSC,
+Media Cleaner (G5), Media Sync (G6), Phoenix (G3, G4), Offload Media (bucket needed: MinIO or a test bucket), Modern
+Image Formats on an AVIF-capable server, Real Media Library shortcuts. The cache check for Super Page Cache needs a
+Cloudflare zone; its Heartbeat check doesn't.
+
+Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22) are run as checks that the fix holds; the expected
+results below are the fixed behavior. The rest (G2, G5, G6) still describe the failure to reproduce.
 
 - EMR: optimize a JPEG (under and over 2560 px, keep originals on), "Just replace" with a different picture of the
-  same dimensions, let the runner run: the full and `-scaled` files show the old picture. Then "replace and
-  search" and Restore: old-name files reappear.
-- SIS and SIRSC: optimize, change a cropped size's position (same dimensions), regenerate: look at that size's
-  pixels after our job (SIS) or after Restore and re-optimize (SIRSC), and our records for it.
+  same dimensions, let the runner run: the full and `-scaled` files keep the new picture and get new copies of it
+  (G1). Then "replace and search" and Restore: no old-name files appear, and the new names are restored or reported
+  as never optimized (G3).
+- SIS and SIRSC: optimize, change a cropped size's position (same dimensions), regenerate: after our next job (SIS),
+  or after Restore and re-optimize (SIRSC), that size shows the new crop and its record and copy describe it (G1).
 - Media Cleaner: optimize an unused image, scan, trash, restore (state intact?), trash, Empty Trash: copies and job
-  rows left behind.
-- Media Sync: scan with originals kept, import one copy, delete that attachment, try Restore on the real image.
-- Phoenix: rename an optimized image (with and without `-scaled`): old keys remain, the new "original" copy's sha1
-  equals the old optimized bytes, Restore writes old names.
+  rows left behind (G5, open).
+- Media Sync: scan with originals kept, import one copy, delete that attachment, try Restore on the real image (G6,
+  open).
+- Phoenix: rename an optimized image (with and without `-scaled`), then start a job: the renamed main (and
+  `-scaled`) files keep their records and copies under the new names, the copy's sha1 is the true original, the old
+  size keys are gone, and Restore writes no old names (G3, G4).
 - Offload Media: upload with removal off and on, optimize, compare bucket objects; register a new size, then
   optimize an old image (no re-upload expected).
 - Modern Image Formats: default settings on an AVIF-capable server, then WebP without fallback, then with fallback
   and `<picture>`.
-- Real Media Library: optimize, make a shortcut, run bulk: is the source re-encoded?
-- Regenerate Thumbnails: optimize a large JPEG, regenerate with skip on and off; then "delete old sizes" after
-  unregistering a size, and Restore.
+- Real Media Library: optimize, make a shortcut, run bulk: the shortcut is skipped as `shared` and the source isn't
+  re-encoded; delete the source: its shortcuts and copies go (G7).
+- Regenerate Thumbnails: optimize a large JPEG, regenerate with skip on and off (sizes rewritten unseen are caught
+  at the next job, G1/G2); then "delete old sizes" after unregistering a size, and Restore: the deleted size doesn't
+  reappear and its copy is dropped (G3).
 - LiteSpeed Cache: "auto rescale original" on, optimize an older `-scaled` attachment and inspect `file`,
   `original_image`, `_wp_attached_file`. With a QUIC.cloud account: optimize, then request and pull (and the reverse).
-- Polylang: EN and FR with media translation; optimize in EN, translate, run bulk, re-optimize EN, Restore FR,
-  delete EN.
+- Polylang: EN and FR with media translation; optimize in EN, translate, run bulk (FR skipped as `shared`),
+  re-optimize EN (the shared copies are kept), Restore FR (refused or nothing to do), delete EN (FR inherits the
+  records and copies) (G7).
