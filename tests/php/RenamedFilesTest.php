@@ -197,6 +197,22 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), OriginalStore::restore( $id )['restored'] );
 	}
 
+	public function test_purge_never_deletes_outside_the_originals_folder(): void {
+		$id      = $this->upload( 'photo.jpg' );
+		$name    = 'oo-outside-' . wp_generate_password( 8, false ) . '.txt';
+		$outside = wp_get_upload_dir()['basedir'] . '/' . $name;
+		file_put_contents( $outside, 'not ours' );
+		$key = '../' . $name; // Resolves from the originals folder to the uploads folder.
+		update_post_meta( $id, State::ORIGINALS_META, array( $key => array( 'bytes' => 8 ) ) );
+
+		$kept   = OriginalStore::purge( $id )['kept'];
+		$exists = file_exists( $outside );
+		wp_delete_file( $outside );
+
+		$this->assertTrue( $exists );
+		$this->assertSame( array( $key ), $kept, 'Its entry stays tracked.' );
+	}
+
 	public function test_restore_has_nothing_to_do_when_every_copy_was_of_a_deleted_file(): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize( $id );

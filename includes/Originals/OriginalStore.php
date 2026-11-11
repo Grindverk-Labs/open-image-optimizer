@@ -585,12 +585,16 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Deletes one original copy.
+	 * Deletes one original copy. A key that could leave the originals folder
+	 * (`..`, `./`) is refused, so its entry stays tracked.
 	 *
 	 * @param string $key File key.
 	 * @return bool Whether it is gone (deleted now, or already missing).
 	 */
 	private static function delete_copy( string $key ): bool {
+		if ( 0 !== validate_file( $key ) ) {
+			return false;
+		}
 		$path = self::path( $key );
 		wp_delete_file( $path );
 		clearstatcache( true, $path );
