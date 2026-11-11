@@ -61,10 +61,11 @@ final class SharedFiles {
 		if ( '' === $file ) {
 			return array();
 		}
+		// BINARY: the default collations ignore case, but Photo.jpg and photo.jpg are different files on most servers.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Changes with every upload; read when work starts.
 		$ids = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = '_wp_attached_file' AND m.meta_value = %s AND p.post_type = 'attachment' AND p.ID <> %d",
+				"SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = '_wp_attached_file' AND m.meta_value = BINARY %s AND p.post_type = 'attachment' AND p.ID <> %d",
 				$file,
 				$attachment_id
 			)

@@ -107,6 +107,23 @@ class SharedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $alone, SharedFiles::owner( $alone ) );
 	}
 
+	public function test_paths_that_differ_only_in_case_are_different_files(): void {
+		$ids = array();
+		foreach ( array( '2026/11/oo-case-Photo.jpg', '2026/11/oo-case-photo.jpg' ) as $file ) {
+			$ids[] = wp_insert_attachment(
+				array(
+					'post_mime_type' => 'image/jpeg',
+					'post_status'    => 'inherit',
+				),
+				$file
+			);
+		}
+
+		$this->assertSame( $ids[0], SharedFiles::owner( $ids[0] ) );
+		$this->assertSame( $ids[1], SharedFiles::owner( $ids[1] ) );
+		$this->assertSame( 0, SharedFiles::heir( $ids[0] ) );
+	}
+
 	public function test_only_the_owner_starts_jobs(): void {
 		list( $original, $copy ) = $this->shared_pair();
 
