@@ -30,6 +30,7 @@ use OpenOptimizer\Rest\LogsController;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\QueueController;
 use OpenOptimizer\Rest\SettingsController;
+use WP_Post;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -48,6 +49,7 @@ final class Plugin {
 		OriginalStore::register();
 		add_action( 'delete_attachment', array( JobService::class, 'on_delete_attachment' ) );
 		BulkService::register();
+		add_action( 'before_delete_post', array( self::class, 'on_delete_post' ), 10, 2 );
 		StaleGuard::register();
 		UploadHook::register();
 		SiteHealth::register();
@@ -79,5 +81,24 @@ final class Plugin {
 			MediaIntegration::register();
 			MediaSettings::register();
 		}
+	}
+
+	/**
+	 * Runs the attachment deletion handlers for an attachment that was
+	 * turned into another post type before it was deleted, such as Media
+	 * Cleaner's trash (`wmpc-trash`): WordPress then deletes it as a post,
+	 * which fires before_delete_post but never delete_attachment. Its meta,
+	 * the only record of its original copies, is still there.
+	 *
+	 * @param int     $post_id Post ID.
+	 * @param WP_Post $post    Post being deleted.
+	 */
+	public static function on_delete_post( int $post_id, WP_Post $post ): void {
+		if ( 'attachment' === $post->post_type || '' === (string) get_post_meta( $post_id, '_wp_attached_file', true ) ) {
+			return;
+		}
+		OriginalStore::on_delete_attachment( $post_id );
+		JobService::on_delete_attachment( $post_id );
+		BulkService::on_delete_attachment( $post_id );
 	}
 }

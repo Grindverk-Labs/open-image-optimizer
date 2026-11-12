@@ -56,6 +56,15 @@ second time, and Restore still brings back the original; if something already ho
 copy is dropped and the file stays optimized without one). Otherwise they are dropped. When the file at the old name
 still exists, they stay (the copy may be the file's only original) until the attachment is deleted.
 
+## Deleted attachments
+
+Deleting an attachment deletes its original copies (or hands them to another attachment with the same file), and
+settles its queued files and waiting bulk images as skipped (`deleted`). This runs on `delete_attachment`, and on
+`before_delete_post` for a post with an attached file that is no longer of type `attachment`: some plugins move
+images to their own trash by changing the post type (Media Cleaner's `wmpc-trash`), and WordPress then deletes them
+as posts, without `delete_attachment`. While such an image is only in a trash, everything is kept, so restoring it
+from there needs nothing from this plugin.
+
 ## Logs and retention
 
 Each finished job writes one log record per image, with its files. Upload and bulk jobs also record files that
