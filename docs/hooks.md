@@ -13,7 +13,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
 | `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
 | `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting original copies). Default 10; the waiting request gets a 409 when it runs out. |
-| `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
+| `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments outside the originals folder, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
 | `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
 | `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
@@ -73,7 +73,8 @@ inside uploads, the plugin keeps it out of their scans with their own filters: M
 `media_sync_filter_is_scan_object_ignored`. They are added when the plugin file loads, since Media Cleaner reads its
 list in a `plugins_loaded` callback that can run first.
 An image whose file is inside the originals folder (imported before the folder was left out, or by another
-scanner) is never optimized: doing so would replace the original copy it was made from.
+scanner) is never optimized: doing so would replace the original copy it was made from. Bulk runs over the whole
+library leave it out, and missing sizes are never generated for it.
 
 ## Logs and retention
 

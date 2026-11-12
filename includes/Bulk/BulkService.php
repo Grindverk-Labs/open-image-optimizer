@@ -226,6 +226,10 @@ final class BulkService {
 				if ( $active ) {
 					return new WP_Error( 'open_optimizer_busy', '', array( 'job_id' => $active['id'] ) );
 				}
+				// Before sizes are made: an image made from an original copy would get them in the originals folder.
+				if ( ! Support::is_supported( $attachment_id ) ) {
+					return new WP_Error( 'open_optimizer_unsupported', '' );
+				}
 				// Before sizes are made: they would be written for the owner's files.
 				$owner = SharedFiles::owner( $attachment_id );
 				if ( $owner !== $attachment_id ) {

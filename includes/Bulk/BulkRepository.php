@@ -7,8 +7,11 @@
 
 namespace OpenOptimizer\Bulk;
 
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
+use WP_Query;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,18 +42,66 @@ final class BulkRepository {
 	 * @return int[] Attachment IDs.
 	 */
 	public static function all_supported_ids(): array {
-		global $wpdb;
-		$mimes = "'" . implode( "','", array_map( 'esc_sql', Support::mime_types() ) ) . "'";
-		return array_map( 'intval', $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN ({$mimes}) ORDER BY ID" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Escaped mime list.
+		$query = self::supported_query(
+			array(
+				'posts_per_page' => -1,
+				'no_found_rows'  => true,
+			)
+		);
+		return $query ? array_map( 'intval', $query->posts ) : array();
 	}
 
 	/**
 	 * How many supported images the library has (the "all" estimate).
 	 */
 	public static function supported_count(): int {
-		global $wpdb;
-		$mimes = "'" . implode( "','", array_map( 'esc_sql', Support::mime_types() ) ) . "'";
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_mime_type IN ({$mimes})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Escaped mime list.
+		$query = self::supported_query( array( 'posts_per_page' => 1 ) );
+		return $query ? (int) $query->found_posts : 0;
+	}
+
+	/**
+	 * Queries attachments in a supported format, leaving out those made from
+	 * an original copy (Support::is_supported refuses them).
+	 *
+	 * @param array<string, mixed> $args Paging arguments.
+	 * @return WP_Query|null Null when no format is supported.
+	 */
+	private static function supported_query( array $args ): ?WP_Query {
+		$mimes = Support::mime_types();
+		if ( ! $mimes ) {
+			// An empty list would match every type.
+			return null;
+		}
+		$args  += array(
+			'post_type'              => 'attachment',
+			// Every status: 'any' would leave out trashed images.
+			'post_status'            => array_keys( get_post_stati() ),
+			'post_mime_type'         => $mimes,
+			'fields'                 => 'ids',
+			'orderby'                => 'ID',
+			'order'                  => 'ASC',
+			'suppress_filters'       => true,
+			'cache_results'          => false,
+			'update_post_meta_cache' => false,
+			'update_post_term_cache' => false,
+		);
+		$folder = FileSet::key_for( OriginalStore::dir() );
+		if ( null !== $folder ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only the run's start and the estimate.
+			$args['meta_query'] = array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_wp_attached_file',
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => '_wp_attached_file',
+					'value'   => $folder . '/',
+					'compare' => 'NOT LIKE',
+				),
+			);
+		}
+		return new WP_Query( $args );
 	}
 
 	/**

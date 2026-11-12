@@ -185,7 +185,10 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   the folder is unsupported (never optimized). Media Cleaner Pro 7.3.7 (bought for this) confirmed the risk: its
   filesystem scan reported every copy and the guard files as `ORPHAN_FILE`. Deviation: the filters are registered
   when the plugin file loads, since Pro reads `wpmc_excluded_dirs` in a `plugins_loaded` callback that runs before
-  ours (plugins load alphabetically). Not covered: an image imported from the folder before the fix still lists a
+  ours (plugins load alphabetically). Review: bulk runs over the whole library listed such an image (the query
+  checked the format only) and, with missing sizes on, generated its sizes inside the folder before it was
+  refused; the list and the estimate now leave it out (WP_Query on `_wp_attached_file`), and a bulk image is
+  checked before its sizes are made. Not covered: an image imported from the folder before the fix still lists a
   copy as its file, and deleting it deletes that copy.
 - **G7. Attachments sharing one file.** State is per attachment but original copies are per file key, so two
   attachments with the same `_wp_attached_file` share copies. Polylang media translations (and Real Media Library

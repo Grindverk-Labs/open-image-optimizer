@@ -412,6 +412,51 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertIsArray( $this->start( 'selected', array( $id ) ), 'Nothing is left blocking a new run.' );
 	}
 
+	public function test_images_made_from_original_copies_are_left_out_and_get_no_sizes(): void {
+		$dir = wp_get_upload_dir()['basedir'] . '/open-optimizer-originals-' . strtolower( wp_generate_password( 8, false ) );
+		add_filter( 'open_optimizer_originals_dir', static fn(): string => $dir );
+		$regular = $this->upload( 'photo.jpg' );
+		// An uploads scanner imported a copy as an image of its own.
+		$copy = OriginalStore::path( '2026/11/imported.jpg' );
+		wp_mkdir_p( dirname( $copy ) );
+		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', $copy );
+		$imported = (int) wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Imported',
+				'post_status'    => 'inherit',
+			),
+			$copy
+		);
+		$size     = (array) getimagesize( $copy );
+		wp_update_attachment_metadata(
+			$imported,
+			array(
+				'width'  => $size[0],
+				'height' => $size[1],
+				'file'   => FileSet::key_for( $copy ),
+				'sizes'  => array(),
+			)
+		);
+
+		$run = $this->start();
+		$ids = wp_list_pluck( BulkRepository::items_with_status( $run['id'], 'waiting', 1000 ), 'attachment_id' );
+		$this->assertContains( $regular, $ids );
+		$this->assertNotContains( $imported, $ids );
+		$this->assertSame( BulkRepository::supported_count(), $run['total'], 'The estimate matches the run.' );
+		BulkService::cancel( $run['id'] );
+
+		// Added by the filter: refused before sizes are made, which would land in the originals folder.
+		$only = static fn(): array => array( $imported );
+		add_filter( 'open_optimizer_bulk_attachment_ids', $only );
+		$run  = $this->start( 'all', array(), array( 'regenerate' => true ) );
+		remove_filter( 'open_optimizer_bulk_attachment_ids', $only );
+		BulkService::advance( $this->admin );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+		$this->assertSame( array( $copy ), glob( dirname( $copy ) . '/*' ) );
+		$this->assertNull( JobRepository::active_job_for( $imported ) );
+	}
+
 	public function test_filtered_ids_are_deduplicated(): void {
 		$id  = $this->upload( 'photo.jpg' );
 		$add = static fn( $ids ) => array_merge( $ids, array( $id, (string) $id, 0 ) );
