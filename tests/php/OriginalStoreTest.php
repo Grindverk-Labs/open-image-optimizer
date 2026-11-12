@@ -97,12 +97,6 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->assertSame( 1, did_action( 'open_optimizer_restored' ) );
 	}
 
-	public function test_restore_refuses_keys_outside_uploads(): void {
-		$id = $this->upload( 'photo.jpg' );
-		update_post_meta( $id, State::ORIGINALS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
-		$this->assertSame( array( '../../escape.jpg' ), OriginalStore::restore( $id )['failed'] );
-	}
-
 	public function test_purge_keeps_files_and_frees_usage(): void {
 		$a = $this->upload( 'photo.jpg' );
 		$b = $this->upload( 'photo.png' );

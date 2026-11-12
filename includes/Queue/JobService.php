@@ -159,6 +159,9 @@ final class JobService {
 			);
 		}
 
+		// Records and copies under names another plugin renamed or deleted.
+		OriginalStore::reconcile( $attachment_id );
+
 		$options = self::worker_options( $png_lossy );
 		$hash    = self::settings_hash( $options );
 		$all     = FileSet::for_attachment( $attachment_id );

@@ -45,6 +45,17 @@ When WordPress writes a size file over one the plugin optimized (a bulk run gene
 `media regenerate`, another plugin), that file's original copy is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
 
+## Renamed and deleted files
+
+Restore only writes the attachment's current files (its attached file, sizes and `original_image` in the metadata).
+When another plugin renamed or deleted a file the plugin optimized, its copy is never written back under the old
+name. Before a job starts or a restore runs, records and copies kept under names the attachment no longer uses are
+settled when the file at that name is gone: if one of the attachment's current files holds the same bytes and has
+no record of its own, the file was renamed, and its record and copy move to the new name (it isn't optimized a
+second time, and Restore still brings back the original; if something already holds the copy's new place, the
+copy is dropped and the file stays optimized without one). Otherwise they are dropped. When the file at the old name
+still exists, they stay (the copy may be the file's only original) until the attachment is deleted.
+
 ## Logs and retention
 
 Each finished job writes one log record per image, with its files. Upload and bulk jobs also record files that
