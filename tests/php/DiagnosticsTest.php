@@ -269,4 +269,36 @@ class DiagnosticsTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	public function test_an_unreadable_originals_folder_is_reported_as_unknown(): void {
+		$root = get_temp_dir() . 'oo-unreadable-' . wp_generate_password( 8, false );
+		wp_mkdir_p( "$root/2026/11" );
+		file_put_contents( "$root/2026/11/photo.jpg", 'x' );
+		$filter = static fn(): string => $root;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			// A subfolder, then the folder itself.
+			foreach ( array( "$root/2026", $root ) as $locked ) {
+				chmod( $locked, 0 );
+				$this->assertNull( OriginalStore::unreferenced(), $locked );
+				$this->assertSame( 'unknown (unreadable)', Diagnostics::fields()['originals_unlisted']['debug'] );
+				chmod( $locked, 0755 );
+			}
+			$this->assertSame(
+				array(
+					'files' => 1,
+					'bytes' => 1,
+				),
+				OriginalStore::unreferenced()
+			);
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			chmod( $root, 0755 );
+			chmod( "$root/2026", 0755 );
+			wp_delete_file( "$root/2026/11/photo.jpg" );
+			rmdir( "$root/2026/11" );
+			rmdir( "$root/2026" );
+			rmdir( $root );
+		}
+	}
 }

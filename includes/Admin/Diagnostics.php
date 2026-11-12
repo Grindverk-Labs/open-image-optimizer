@@ -213,6 +213,13 @@ final class Diagnostics {
 	 */
 	private static function unlisted(): array {
 		$found = OriginalStore::unreferenced();
+		if ( null === $found ) {
+			return array(
+				'label' => __( 'Original copies no image refers to', 'open-optimizer' ),
+				'value' => __( 'Unknown: the folder can\'t be read', 'open-optimizer' ),
+				'debug' => 'unknown (unreadable)',
+			);
+		}
 		return array(
 			'label' => __( 'Original copies no image refers to', 'open-optimizer' ),
 			'value' => $found['files']

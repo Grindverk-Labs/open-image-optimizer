@@ -700,9 +700,9 @@ final class OriginalStore {
 	 * Only counted, never deleted: a missing manifest doesn't prove a copy
 	 * is unwanted (a database restored from a backup lists it again).
 	 *
-	 * @return array{files: int, bytes: int}
+	 * @return array{files: int, bytes: int}|null Null when part of the folder can't be read.
 	 */
-	public static function unreferenced(): array {
+	public static function unreferenced(): ?array {
 		global $wpdb;
 		$found = array(
 			'files' => 0,
@@ -719,21 +719,23 @@ final class OriginalStore {
 				$listed[ (string) $key ] = true;
 			}
 		}
-		$files = new \RecursiveIteratorIterator(
-			new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
-			\RecursiveIteratorIterator::LEAVES_ONLY,
-			\RecursiveIteratorIterator::CATCH_GET_CHILD
-		);
-		foreach ( $files as $file ) {
-			if ( ! $file->isFile() || $file->isLink() ) {
-				continue;
+		// A folder that can't be opened throws, at the top or deeper: the
+		// count is then unknown rather than too low.
+		try {
+			$files = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ) );
+			foreach ( $files as $file ) {
+				if ( ! $file->isFile() || $file->isLink() ) {
+					continue;
+				}
+				$key = substr( wp_normalize_path( $file->getPathname() ), strlen( $dir ) + 1 );
+				if ( isset( $listed[ $key ] ) || isset( self::GUARDS[ $key ] ) ) {
+					continue;
+				}
+				++$found['files'];
+				$found['bytes'] += (int) $file->getSize();
 			}
-			$key = substr( wp_normalize_path( $file->getPathname() ), strlen( $dir ) + 1 );
-			if ( isset( $listed[ $key ] ) || isset( self::GUARDS[ $key ] ) ) {
-				continue;
-			}
-			++$found['files'];
-			$found['bytes'] += (int) $file->getSize();
+		} catch ( \UnexpectedValueException $e ) {
+			return null;
 		}
 		return $found;
 	}
