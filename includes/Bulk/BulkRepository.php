@@ -48,7 +48,7 @@ final class BulkRepository {
 				'no_found_rows'  => true,
 			)
 		);
-		return $query ? array_map( 'intval', $query->posts ) : array();
+		return $query ? array_values( array_diff( array_map( 'intval', $query->posts ), self::made_from_copies() ) ) : array();
 	}
 
 	/**
@@ -56,14 +56,46 @@ final class BulkRepository {
 	 */
 	public static function supported_count(): int {
 		$query = self::supported_query( array( 'posts_per_page' => 1 ) );
-		return $query ? (int) $query->found_posts : 0;
+		return $query ? max( 0, (int) $query->found_posts - count( self::made_from_copies() ) ) : 0;
 	}
 
 	/**
-	 * Queries attachments in a supported format, leaving out those made from
-	 * an original copy (Support::is_supported refuses them).
+	 * Images in a supported format that Support::is_supported refuses: made
+	 * from an original copy (an uploads scanner imported it). Only images
+	 * whose file path names the originals folder are checked; the database
+	 * match ignores case and position, so is_supported decides.
 	 *
-	 * @param array<string, mixed> $args Paging arguments.
+	 * @return int[] Attachment IDs.
+	 */
+	private static function made_from_copies(): array {
+		$folder = FileSet::key_for( OriginalStore::dir() );
+		if ( null === $folder ) {
+			return array();
+		}
+		$query = self::supported_query(
+			array(
+				'posts_per_page' => -1,
+				'no_found_rows'  => true,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only the run's start and the estimate.
+				'meta_query'     => array(
+					array(
+						'key'     => '_wp_attached_file',
+						'value'   => $folder . '/',
+						'compare' => 'LIKE',
+					),
+				),
+			)
+		);
+		if ( ! $query ) {
+			return array();
+		}
+		return array_values( array_filter( array_map( 'intval', $query->posts ), static fn( int $id ): bool => ! Support::is_supported( $id ) ) );
+	}
+
+	/**
+	 * Queries attachments in a supported format, oldest first.
+	 *
+	 * @param array<string, mixed> $args Paging and extra arguments.
 	 * @return WP_Query|null Null when no format is supported.
 	 */
 	private static function supported_query( array $args ): ?WP_Query {
@@ -72,36 +104,21 @@ final class BulkRepository {
 			// An empty list would match every type.
 			return null;
 		}
-		$args  += array(
-			'post_type'              => 'attachment',
-			// Every status: 'any' would leave out trashed images.
-			'post_status'            => array_keys( get_post_stati() ),
-			'post_mime_type'         => $mimes,
-			'fields'                 => 'ids',
-			'orderby'                => 'ID',
-			'order'                  => 'ASC',
-			'suppress_filters'       => true,
-			'cache_results'          => false,
-			'update_post_meta_cache' => false,
-			'update_post_term_cache' => false,
+		return new WP_Query(
+			$args + array(
+				'post_type'              => 'attachment',
+				// Every status: 'any' would leave out trashed images.
+				'post_status'            => array_keys( get_post_stati() ),
+				'post_mime_type'         => $mimes,
+				'fields'                 => 'ids',
+				'orderby'                => 'ID',
+				'order'                  => 'ASC',
+				'suppress_filters'       => true,
+				'cache_results'          => false,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
 		);
-		$folder = FileSet::key_for( OriginalStore::dir() );
-		if ( null !== $folder ) {
-			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Only the run's start and the estimate.
-			$args['meta_query'] = array(
-				'relation' => 'OR',
-				array(
-					'key'     => '_wp_attached_file',
-					'compare' => 'NOT EXISTS',
-				),
-				array(
-					'key'     => '_wp_attached_file',
-					'value'   => $folder . '/',
-					'compare' => 'NOT LIKE',
-				),
-			);
-		}
-		return new WP_Query( $args );
 	}
 
 	/**

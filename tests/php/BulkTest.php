@@ -439,9 +439,25 @@ class BulkTest extends WP_UnitTestCase {
 			)
 		);
 
+		// A folder of the same name elsewhere in uploads, in either case, isn't the originals folder.
+		$namesake = array();
+		foreach ( array( wp_basename( $dir ), strtoupper( wp_basename( $dir ) ) ) as $name ) {
+			$namesake[] = (int) wp_insert_attachment(
+				array(
+					'post_mime_type' => 'image/jpeg',
+					'post_title'     => 'Namesake',
+					'post_status'    => 'inherit',
+				),
+				wp_get_upload_dir()['basedir'] . "/2026/11/$name/photo.jpg"
+			);
+		}
+
 		$run = $this->start();
 		$ids = wp_list_pluck( BulkRepository::items_with_status( $run['id'], 'waiting', 1000 ), 'attachment_id' );
 		$this->assertContains( $regular, $ids );
+		foreach ( $namesake as $id ) {
+			$this->assertContains( $id, $ids );
+		}
 		$this->assertNotContains( $imported, $ids );
 		$this->assertSame( BulkRepository::supported_count(), $run['total'], 'The estimate matches the run.' );
 		BulkService::cancel( $run['id'] );
