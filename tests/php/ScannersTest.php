@@ -7,13 +7,16 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Scanners;
+use OpenOptimizer\Queue\JobService;
 use WP_UnitTestCase;
 
 /**
  * @covers \OpenOptimizer\Originals\Scanners
  * @covers \OpenOptimizer\Originals\OriginalStore::contains
+ * @covers \OpenOptimizer\Media\Support::is_supported
  */
 class ScannersTest extends WP_UnitTestCase {
 
@@ -66,5 +69,23 @@ class ScannersTest extends WP_UnitTestCase {
 		$this->assertTrue( OriginalStore::contains( "$dir/no/such/folder/photo.jpg" ) );
 		$this->assertFalse( OriginalStore::contains( "$dir/../photo.jpg" ) );
 		$this->assertFalse( OriginalStore::contains( dirname( $dir ) ) );
+	}
+
+	public function test_an_image_imported_from_the_originals_folder_is_not_optimized(): void {
+		$attach   = static fn( string $file ): int => (int) wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Imported',
+				'post_status'    => 'inherit',
+			),
+			$file
+		);
+		$imported = $attach( OriginalStore::path( '2026/11/photo.jpg' ) );
+		$regular  = $attach( wp_get_upload_dir()['basedir'] . '/2026/11/photo.jpg' );
+
+		// Optimizing it would replace the original copy it was made from.
+		$this->assertFalse( Support::is_supported( $imported ) );
+		$this->assertSame( 'open_optimizer_unsupported', JobService::start( $imported, 1 )->get_error_code() );
+		$this->assertTrue( Support::is_supported( $regular ) );
 	}
 }

@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Media;
 
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -46,15 +47,19 @@ final class Support {
 
 	/**
 	 * Whether an attachment is an image in a supported format. Controls are
-	 * shown only for these.
+	 * shown only for these. An attachment made from one of the original
+	 * copies (an uploads scanner imported it) isn't: optimizing it would
+	 * replace the copy.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function is_supported( int $attachment_id ): bool {
 		$post = get_post( $attachment_id );
-		return $post instanceof \WP_Post
-			&& 'attachment' === $post->post_type
-			&& self::is_supported_mime( (string) $post->post_mime_type );
+		if ( ! $post instanceof \WP_Post || 'attachment' !== $post->post_type || ! self::is_supported_mime( (string) $post->post_mime_type ) ) {
+			return false;
+		}
+		$file = get_attached_file( $attachment_id, true );
+		return ! $file || ! OriginalStore::contains( $file );
 	}
 
 	/**

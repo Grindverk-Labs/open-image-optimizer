@@ -72,6 +72,8 @@ inside uploads, the plugin keeps it out of their scans with their own filters: M
 (which skips a name at any depth, so a folder outside uploads isn't added) and Media Sync's
 `media_sync_filter_is_scan_object_ignored`. They are added when the plugin file loads, since Media Cleaner reads its
 list in a `plugins_loaded` callback that can run first.
+An image whose file is inside the originals folder (imported before the folder was left out, or by another
+scanner) is never optimized: doing so would replace the original copy it was made from.
 
 ## Logs and retention
 
