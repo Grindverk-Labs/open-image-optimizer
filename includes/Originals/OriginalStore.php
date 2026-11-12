@@ -695,6 +695,50 @@ final class OriginalStore {
 	}
 
 	/**
+	 * Files in the originals folder that no attachment's manifest lists, such
+	 * as the copies of an attachment deleted with raw SQL (no hook runs).
+	 * Only counted, never deleted: a missing manifest doesn't prove a copy
+	 * is unwanted (a database restored from a backup lists it again).
+	 *
+	 * @return array{files: int, bytes: int}
+	 */
+	public static function unreferenced(): array {
+		global $wpdb;
+		$found = array(
+			'files' => 0,
+			'bytes' => 0,
+		);
+		$dir   = self::dir();
+		if ( ! is_dir( $dir ) ) {
+			return $found;
+		}
+		$listed = array();
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) ) as $value ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Diagnostics, on demand.
+			$manifest = maybe_unserialize( $value );
+			foreach ( is_array( $manifest ) ? $manifest : array() as $key => $entry ) {
+				$listed[ (string) $key ] = true;
+			}
+		}
+		$files = new \RecursiveIteratorIterator(
+			new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
+			\RecursiveIteratorIterator::LEAVES_ONLY,
+			\RecursiveIteratorIterator::CATCH_GET_CHILD
+		);
+		foreach ( $files as $file ) {
+			if ( ! $file->isFile() || $file->isLink() ) {
+				continue;
+			}
+			$key = substr( wp_normalize_path( $file->getPathname() ), strlen( $dir ) + 1 );
+			if ( isset( $listed[ $key ] ) || isset( self::GUARDS[ $key ] ) ) {
+				continue;
+			}
+			++$found['files'];
+			$found['bytes'] += (int) $file->getSize();
+		}
+		return $found;
+	}
+
+	/**
 	 * Total bytes held in original copies.
 	 */
 	public static function usage(): int {

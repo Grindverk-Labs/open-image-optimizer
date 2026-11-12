@@ -129,6 +129,7 @@ final class Diagnostics {
 				'value' => size_format( OriginalStore::usage() ),
 				'debug' => OriginalStore::usage(),
 			),
+			'originals_unlisted' => self::unlisted(),
 			'originals_exposure' => array(
 				'label' => __( 'Last privacy check of the original copies', 'open-optimizer' ),
 				'value' => self::exposure(),
@@ -202,6 +203,24 @@ final class Diagnostics {
 			return 'OPEN_OPTIMIZER_ORIGINALS_DIR constant';
 		}
 		return 'uploads (default)';
+	}
+
+	/**
+	 * Files in the originals folder that no image refers to. Counted for
+	 * the user to look into; the plugin doesn't delete them.
+	 *
+	 * @return array<string, mixed>
+	 */
+	private static function unlisted(): array {
+		$found = OriginalStore::unreferenced();
+		return array(
+			'label' => __( 'Original copies no image refers to', 'open-optimizer' ),
+			'value' => $found['files']
+				/* translators: 1: number of files, 2: size such as "2 MB". */
+				? sprintf( _n( '%1$d file, %2$s', '%1$d files, %2$s', $found['files'], 'open-optimizer' ), $found['files'], size_format( $found['bytes'] ) )
+				: __( 'None', 'open-optimizer' ),
+			'debug' => $found['files'] ? sprintf( '%d files, %d bytes', $found['files'], $found['bytes'] ) : 'none',
+		);
 	}
 
 	/**

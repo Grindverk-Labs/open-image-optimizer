@@ -99,10 +99,14 @@ the manage capability to one the saving user doesn't have.
 ## Diagnostics
 
 Tools › Site Health › Info has an "Image Optimizer" section (`debug_information`, key `open-optimizer`): settings
-after the filter, where the originals folder comes from (default, constant or filter), the space the copies use, their last privacy check (stored in `open_optimizer_originals_exposure` whenever
-the check runs), unfinished jobs, the bulk run, log outcomes of the last 30 days, and the current user's browser.
-The folder's path is marked private, so
-"Copy site info to clipboard" leaves it out.
+after the filter, where the originals folder comes from (default, constant or filter), the space the copies use,
+their last privacy check (stored in `open_optimizer_originals_exposure` whenever the check runs), files in the
+folder that no image's records list, unfinished jobs, the bulk run, log outcomes of the last 30 days, and the
+current user's browser. The folder's path is marked private, so "Copy site info to clipboard" leaves it out.
+
+Files no image's records list are counted, never deleted. They are usually the copies of an image deleted with raw
+SQL, which no hook sees (a database cleanup removing trashed attachments, for example), but a missing record doesn't
+prove a copy is unwanted: a database restored from a backup lists it again.
 
 The runner sends its capability check once per browser session to `POST open-optimizer/v1/diagnostics/browser`
 (`supported`, `missing`, `cores`; the user agent comes from the request). The last report per user and site is
