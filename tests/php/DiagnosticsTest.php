@@ -11,12 +11,14 @@ use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Test rows in the plugin's tables.
+// phpcs:disable WordPress.WP.AlternativeFunctions -- A test file in the originals folder.
 
 /**
  * @covers \OpenOptimizer\Admin\Diagnostics
@@ -233,5 +235,70 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		Uninstaller::site();
 		$this->assertFalse( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
 		$this->assertNull( OriginalStore::last_exposure() );
+	}
+
+	public function test_copies_no_image_refers_to_are_counted_not_deleted(): void {
+		$existed = is_dir( OriginalStore::dir() );
+		$before  = OriginalStore::unreferenced();
+		$this->assertTrue( OriginalStore::ensure_dir() );
+		$key  = 'oo-unlisted-' . wp_generate_password( 8, false ) . '/photo.jpg';
+		$path = OriginalStore::path( $key );
+		try {
+			wp_mkdir_p( dirname( $path ) );
+			file_put_contents( $path, str_repeat( 'x', 10 ) );
+
+			$this->assertSame(
+				array(
+					'files' => $before['files'] + 1,
+					'bytes' => $before['bytes'] + 10,
+				),
+				OriginalStore::unreferenced()
+			);
+			$this->assertSame( sprintf( '%d files, %d bytes', $before['files'] + 1, $before['bytes'] + 10 ), Diagnostics::fields()['originals_unlisted']['debug'] );
+			$this->assertFileExists( $path );
+
+			// Listed in an attachment's manifest: it is someone's copy.
+			$id = self::factory()->attachment->create();
+			update_post_meta( $id, State::ORIGINALS_META, array( $key => array( 'bytes' => 10 ) ) );
+			$this->assertSame( $before, OriginalStore::unreferenced() );
+		} finally {
+			wp_delete_file( $path );
+			rmdir( dirname( $path ) );
+			if ( ! $existed ) {
+				OriginalStore::remove_empty_dirs();
+			}
+		}
+	}
+
+	public function test_an_unreadable_originals_folder_is_reported_as_unknown(): void {
+		$root = get_temp_dir() . 'oo-unreadable-' . wp_generate_password( 8, false );
+		wp_mkdir_p( "$root/2026/11" );
+		file_put_contents( "$root/2026/11/photo.jpg", 'x' );
+		$filter = static fn(): string => $root;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			// A subfolder, then the folder itself.
+			foreach ( array( "$root/2026", $root ) as $locked ) {
+				chmod( $locked, 0 );
+				$this->assertNull( OriginalStore::unreferenced(), $locked );
+				$this->assertSame( 'unknown (unreadable)', Diagnostics::fields()['originals_unlisted']['debug'] );
+				chmod( $locked, 0755 );
+			}
+			$this->assertSame(
+				array(
+					'files' => 1,
+					'bytes' => 1,
+				),
+				OriginalStore::unreferenced()
+			);
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			chmod( $root, 0755 );
+			chmod( "$root/2026", 0755 );
+			wp_delete_file( "$root/2026/11/photo.jpg" );
+			rmdir( "$root/2026/11" );
+			rmdir( "$root/2026" );
+			rmdir( $root );
+		}
 	}
 }
