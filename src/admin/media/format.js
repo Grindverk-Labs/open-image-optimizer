@@ -103,6 +103,10 @@ export function reasonText( reason ) {
 			'open-optimizer'
 		),
 		'nothing-to-do': __( 'nothing left to optimize', 'open-optimizer' ),
+		shared: __(
+			'its files are shared with another image, which optimizes them',
+			'open-optimizer'
+		),
 		'size-not-generated': __(
 			'WordPress could not generate this size',
 			'open-optimizer'

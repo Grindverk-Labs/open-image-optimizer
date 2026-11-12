@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Bulk;
 
 use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -34,6 +35,7 @@ final class BulkService {
 		'open_optimizer_busy'          => 'busy',
 		'open_optimizer_nothing_to_do' => 'nothing-to-do',
 		'open_optimizer_unsupported'   => 'unsupported-format',
+		'open_optimizer_shared'        => 'shared',
 	);
 
 	/**
@@ -223,6 +225,11 @@ final class BulkService {
 				$active = JobRepository::active_job_for( $attachment_id );
 				if ( $active ) {
 					return new WP_Error( 'open_optimizer_busy', '', array( 'job_id' => $active['id'] ) );
+				}
+				// Before sizes are made: they would be written for the owner's files.
+				$owner = SharedFiles::owner( $attachment_id );
+				if ( $owner !== $attachment_id ) {
+					return JobService::shared_error( $owner );
 				}
 				$skipped = array();
 				if ( $run['options']['regenerate'] ) {

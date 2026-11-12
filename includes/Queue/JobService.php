@@ -11,6 +11,7 @@ use OpenOptimizer\Capabilities;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
@@ -91,8 +92,32 @@ final class JobService {
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
+		$owner = SharedFiles::owner( $attachment_id );
+		if ( $owner !== $attachment_id ) {
+			return self::shared_error( $owner );
+		}
 		// The busy check and the insert must not interleave with another start.
 		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy, $type, $status, $run_id, $skipped ) );
+	}
+
+	/**
+	 * The error for an attachment whose files another attachment optimizes.
+	 *
+	 * @param int $owner The attachment that optimizes them.
+	 */
+	public static function shared_error( int $owner ): WP_Error {
+		return new WP_Error(
+			'open_optimizer_shared',
+			sprintf(
+				/* translators: %d: attachment ID. */
+				__( 'This image shares its files with image %d, which optimizes them.', 'open-optimizer' ),
+				$owner
+			),
+			array(
+				'status' => 400,
+				'owner'  => $owner,
+			)
+		);
 	}
 
 	/**
