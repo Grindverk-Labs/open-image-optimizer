@@ -181,6 +181,12 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   would likely trash it (Pro code not available; free only counts it). SIRSC's uploads inspector lists it (read-only).
   Exclusion filters exist: `media_sync_filter_is_scan_object_ignored`, `wpmc_excluded_dirs`. We should also refuse
   attachments whose file is inside `OriginalStore::dir()`.
+  **Fixed in PR #24**: both filters are used while the folder is inside uploads, and an image whose file is inside
+  the folder is unsupported (never optimized). Media Cleaner Pro 7.3.7 (bought for this) confirmed the risk: its
+  filesystem scan reported every copy and the guard files as `ORPHAN_FILE`. Deviation: the filters are registered
+  when the plugin file loads, since Pro reads `wpmc_excluded_dirs` in a `plugins_loaded` callback that runs before
+  ours (plugins load alphabetically). Not covered: an image imported from the folder before the fix still lists a
+  copy as its file, and deleting it deletes that copy.
 - **G7. Attachments sharing one file.** State is per attachment but original copies are per file key, so two
   attachments with the same `_wp_attached_file` share copies. Polylang media translations (and Real Media Library
   shortcuts) do this: the second attachment looks unoptimized and is re-encoded from optimized bytes, adopts the
@@ -296,8 +302,8 @@ Media Cleaner (G5), Media Sync (G6), Phoenix (G3, G4), Offload Media (bucket nee
 Image Formats on an AVIF-capable server, Real Media Library shortcuts. The cache check for Super Page Cache needs a
 Cloudflare zone; its Heartbeat check doesn't.
 
-Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22, G5 in #23) are run as checks that the fix holds; the
-expected results below are the fixed behavior. The rest (G2, G6) still describe the failure to reproduce.
+Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22, G5 in #23, G6 in #24) are run as checks that the fix
+holds; the expected results below are the fixed behavior. G2 still describes the failure to reproduce.
 
 - EMR: optimize a JPEG (under and over 2560 px, keep originals on), "Just replace" with a different picture of the
   same dimensions, let the runner run: the full and `-scaled` files keep the new picture and get new copies of it
@@ -308,8 +314,8 @@ expected results below are the fixed behavior. The rest (G2, G6) still describe 
 - Media Cleaner: optimize an unused image, scan, trash, restore: state and copies intact. Trash again (with a job
   queued for it), Empty Trash: its copies are deleted, usage drops, and the job finishes with the item skipped as
   `deleted` (G5). Site Health info shows no unlisted copies.
-- Media Sync: scan with originals kept, import one copy, delete that attachment, try Restore on the real image (G6,
-  open).
+- Media Sync: scan with originals kept: the originals folder isn't listed. Media Cleaner Pro: filesystem scan with
+  originals kept: nothing in the folder is reported. An image pointed at a copy shows no optimization controls (G6).
 - Phoenix: rename an optimized image (with and without `-scaled`), then start a job: the renamed main (and
   `-scaled`) files keep their records and copies under the new names, the copy's sha1 is the true original, the old
   size keys are gone, and Restore writes no old names (G3, G4).
