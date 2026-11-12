@@ -315,6 +315,36 @@ final class OriginalStore {
 	}
 
 	/**
+	 * Whether a path is the originals folder or inside it, after resolving
+	 * symlinks and `..` (a missing path by its nearest existing parent).
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function contains( string $path ): bool {
+		$resolve = static function ( string $path ): string {
+			// The missing part can't hold symlinks, so its dots are resolved as text.
+			$missing = array();
+			while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
+				array_unshift( $missing, wp_basename( $path ) );
+				$path = dirname( $path );
+			}
+			$real     = realpath( $path );
+			$resolved = false === $real ? $path : $real;
+			foreach ( $missing as $part ) {
+				if ( '..' === $part ) {
+					$resolved = dirname( $resolved );
+				} elseif ( '.' !== $part && '' !== $part ) {
+					$resolved .= '/' . $part;
+				}
+			}
+			return wp_normalize_path( $resolved );
+		};
+		$dir     = $resolve( self::dir() );
+		$path    = $resolve( $path );
+		return $path === $dir || 0 === strpos( $path, $dir . '/' );
+	}
+
+	/**
 	 * Absolute path of an original copy.
 	 *
 	 * @param string $key File key (path relative to uploads).

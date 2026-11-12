@@ -65,6 +65,14 @@ images to their own trash by changing the post type (Media Cleaner's `wmpc-trash
 as posts, without `delete_attachment`. While such an image is only in a trash, everything is kept, so restoring it
 from there needs nothing from this plugin.
 
+## Uploads scanners
+
+Plugins that walk the uploads folder see the original copies as files no image uses. While the originals folder is
+inside uploads, the plugin keeps it out of their scans with their own filters: Media Cleaner's `wpmc_excluded_dirs`
+(which skips a name at any depth, so a folder outside uploads isn't added) and Media Sync's
+`media_sync_filter_is_scan_object_ignored`. They are added when the plugin file loads, since Media Cleaner reads its
+list in a `plugins_loaded` callback that can run first.
+
 ## Logs and retention
 
 Each finished job writes one log record per image, with its files. Upload and bulk jobs also record files that
