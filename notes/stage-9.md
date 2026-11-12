@@ -171,6 +171,11 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   `before_delete_post` for any post carrying `_open_optimizer_originals` would cover it. LiteSpeed's DB optimizer
   "clean trashed posts" deletes trashed posts and their meta with raw SQL (attachments are trashed only with
   `MEDIA_TRASH`), which no hook sees: only a sweep for copies whose attachment is gone would catch that.
+  **Fixed in PR #23**: `before_delete_post` runs the `delete_attachment` handlers for a post with an attached file
+  that is no longer of type `attachment` (`_wp_attached_file` rather than our meta, so waiting bulk images and
+  queued jobs of never-optimized images are settled too). The raw SQL case isn't swept: Site Health info counts
+  files in the originals folder that no manifest lists, and nothing deletes them (a restored database backup would
+  list them again).
 - **G6. Scanners see the originals folder.** Media Sync lists it and imports copies as attachments (sizes are then
   generated inside it, we queue it, and deleting that attachment deletes our backup). Media Cleaner Pro's file scan
   would likely trash it (Pro code not available; free only counts it). SIRSC's uploads inspector lists it (read-only).
@@ -291,8 +296,8 @@ Media Cleaner (G5), Media Sync (G6), Phoenix (G3, G4), Offload Media (bucket nee
 Image Formats on an AVIF-capable server, Real Media Library shortcuts. The cache check for Super Page Cache needs a
 Cloudflare zone; its Heartbeat check doesn't.
 
-Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22) are run as checks that the fix holds; the expected
-results below are the fixed behavior. The rest (G2, G5, G6) still describe the failure to reproduce.
+Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22, G5 in #23) are run as checks that the fix holds; the
+expected results below are the fixed behavior. The rest (G2, G6) still describe the failure to reproduce.
 
 - EMR: optimize a JPEG (under and over 2560 px, keep originals on), "Just replace" with a different picture of the
   same dimensions, let the runner run: the full and `-scaled` files keep the new picture and get new copies of it
@@ -300,8 +305,9 @@ results below are the fixed behavior. The rest (G2, G5, G6) still describe the f
   as never optimized (G3).
 - SIS and SIRSC: optimize, change a cropped size's position (same dimensions), regenerate: after our next job (SIS),
   or after Restore and re-optimize (SIRSC), that size shows the new crop and its record and copy describe it (G1).
-- Media Cleaner: optimize an unused image, scan, trash, restore (state intact?), trash, Empty Trash: copies and job
-  rows left behind (G5, open).
+- Media Cleaner: optimize an unused image, scan, trash, restore: state and copies intact. Trash again (with a job
+  queued for it), Empty Trash: its copies are deleted, usage drops, and the job finishes with the item skipped as
+  `deleted` (G5). Site Health info shows no unlisted copies.
 - Media Sync: scan with originals kept, import one copy, delete that attachment, try Restore on the real image (G6,
   open).
 - Phoenix: rename an optimized image (with and without `-scaled`), then start a job: the renamed main (and
