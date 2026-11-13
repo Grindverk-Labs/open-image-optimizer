@@ -150,6 +150,11 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   `intermediate_image_sizes_advanced` fires, so every re-run of `wp_generate_attachment_metadata` (Regenerate
   Thumbnails, EMR, Phoenix) rewrites them unseen (`big_image_size_threshold` carries the ID earlier). G1's sha1 check
   covers all of these at the next job start without plugin-specific code; the record stays stale until then.
+  **Covered by G1, checked in PR #25** (fix/s9-unseen-writes): no code change. `JobServiceTest` regenerates a
+  `-scaled` file through core and writes a size the way Simple Image Sizes does (the size filter without the
+  attachment, then `image_make_intermediate_size()`): StaleGuard misses both, Restore leaves the new picture alone
+  (skipped), and the next job forgets the record and copy and starts from the new file. Until that job the
+  attachment still shows the file as optimized.
 - **G3. Restore writes to keys that are no longer the attachment's files.** `OriginalStore::restore()` writes a copy
   when the target is missing, so after a rename (Phoenix, EMR "replace and search", SIRSC SEO rename, SIS and SIRSC
   dropping `-scaled`) Restore recreates old-name orphan files and restores none of the current ones. Old keys' records
@@ -235,8 +240,8 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   (`Heartbeat_Control.php:63-71`): the runner still loads but its Heartbeat wake-up stops. REST is never cached.
 - **Simple Image Sizes.** Regenerates with its own copy of old core code (`Admin/Main.php:251-332`) from the
   filtered attached file, overwrites same-name size files through core's `image_make_intermediate_size()`, and
-  applies `wp_generate_attachment_metadata` with `create`, which queues our upload job. With G1 and G2 that job
-  writes the old crop back. On `-scaled` images it names sizes `name-scaled-WxH`, orphaning the old size files and
+  applies `wp_generate_attachment_metadata` with `create`, which queues our upload job. Before G1's fix that job
+  wrote the old crop back; it now starts from the new size file (G2). On `-scaled` images it names sizes `name-scaled-WxH`, orphaning the old size files and
   our records for them (G3).
 - **Image Regenerate & Select Crop.** On upload (priority 1, before us) it removes `-scaled` by default
   (`sirsc_keep_scaled` forced false, `inc/debug.php:17`) and deletes some size files. Regenerate and crop save through
@@ -306,8 +311,8 @@ Media Cleaner (G5), Media Sync (G6), Phoenix (G3, G4), Offload Media (bucket nee
 Image Formats on an AVIF-capable server, Real Media Library shortcuts. The cache check for Super Page Cache needs a
 Cloudflare zone; its Heartbeat check doesn't.
 
-Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22, G5 in #23, G6 in #24) are run as checks that the fix
-holds; the expected results below are the fixed behavior. G2 still describes the failure to reproduce.
+Gaps already fixed (G1 in #19, G7 in #21, G3 and G4 in #22, G5 in #23, G6 in #24, G2 covered by G1 in #25) are run
+as checks that the fix holds; the expected results below are the fixed behavior.
 
 - EMR: optimize a JPEG (under and over 2560 px, keep originals on), "Just replace" with a different picture of the
   same dimensions, let the runner run: the full and `-scaled` files keep the new picture and get new copies of it
