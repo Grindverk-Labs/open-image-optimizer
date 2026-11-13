@@ -34,7 +34,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_item_failed` | same | An item failed after its retry. |
 | `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
 | `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored`, `failed` and `skipped` file keys. |
-| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | Once per attachment after its files changed at the same URLs (optimize or restore). Purge page caches and CDNs here. |
+| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | Once per attachment after its files changed at the same URLs (optimize or restore). Purge page caches and CDNs here. The plugin itself passes the URLs to Super Page Cache (`swcfpc_purge_cache`, never with an empty list, which would purge the whole site); remove `OpenOptimizer\Media\Caches::super_page_cache` from this action to stop it. |
 | `open_optimizer_logs_pruned` | `int $deleted` | Log records were removed, by the daily retention run or by "Delete all log records". |
 
 File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.

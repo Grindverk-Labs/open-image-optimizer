@@ -54,6 +54,10 @@ Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with 
 
 No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the original copies can't be downloaded, which asks your own site for a test file.
 
+= Do page caches and CDNs serve the optimized files? =
+
+Optimized files keep their URLs, so a cache or CDN can keep serving the old files until they expire. With Super Page Cache, the changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing; developers can purge from the `open_optimizer_purge_cache` action.
+
 = How do I report a problem? =
 
 Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the original copies are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
