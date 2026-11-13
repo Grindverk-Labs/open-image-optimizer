@@ -373,6 +373,60 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertCount( count( $copies ) - 1, State::originals( $id ), 'Unchanged files keep their copies.' );
 	}
 
+	public function test_a_scaled_file_core_regenerates_is_left_alone_by_restore_and_starts_over(): void {
+		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$key  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$path = (string) FileSet::path_for( $key );
+		$this->assertStringContainsString( '-scaled.', $key );
+		$written = sha1_file( $path );
+
+		// Regenerate Thumbnails, Enable Media Replace and Phoenix run this again: core writes
+		// -scaled before any size filter names the attachment, so StaleGuard doesn't see it.
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, (string) wp_get_original_image_path( $id ) ) );
+		clearstatcache();
+		$new = sha1_file( $path );
+		$this->assertNotSame( $written, $new );
+		$this->assertArrayHasKey( $key, State::originals( $id ), 'The record is stale until the next job.' );
+		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
+
+		$this->assertContains( $key, OriginalStore::restore( $id )['skipped'], 'Restore leaves the new picture alone.' );
+		clearstatcache();
+		$this->assertSame( $new, sha1_file( $path ) );
+
+		$this->start( $id );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ), 'Starts from the new picture.' );
+	}
+
+	public function test_a_size_written_without_the_attachment_named_starts_over(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$file    = (string) get_attached_file( $id );
+		$key     = (string) FileSet::key_for( dirname( $file ) . '/' . wp_get_attachment_metadata( $id )['sizes']['medium']['file'] );
+		$path    = (string) FileSet::path_for( $key );
+		$written = sha1_file( $path );
+
+		// Simple Image Sizes: the size filter without the attachment, then core's resize under the same name.
+		$size = array(
+			'width'  => (int) get_option( 'medium_size_w' ),
+			'height' => (int) get_option( 'medium_size_h' ),
+			'crop'   => false,
+		);
+		apply_filters( 'intermediate_image_sizes_advanced', array( 'medium' => $size ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, applied as the plugin does.
+		$this->assertIsArray( image_make_intermediate_size( $file, $size['width'], $size['height'], $size['crop'] ) );
+		clearstatcache();
+		$this->assertNotSame( $written, sha1_file( $path ) );
+		$this->assertArrayHasKey( $key, State::originals( $id ), 'StaleGuard had no attachment to forget it for.' );
+		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
+
+		$this->start( $id );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) );
+	}
+
 	public function test_animated_upload_is_rejected(): void {
 		$id   = $this->upload( 'gen/animated.webp' );
 		$file = $this->first_file( $id );
