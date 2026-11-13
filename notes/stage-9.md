@@ -108,6 +108,11 @@ Each with what to look for. Candidates are only examples until the list above is
   bypassing its queue, so a job's last REST request waits for the Cloudflare call; an empty list purges the whole
   site, so it is never sent one. LiteSpeed's purge covers pages only. Other caches: the hook is documented in
   docs/hooks.md and the readme FAQ.
+  Checked against a real Cloudflare zone (2026-11-13; mc-test behind a Cloudflare Tunnel, Super Page Cache 5.3.10
+  connected with an API token): with all 8 files of a `-scaled` image cached at the edge (`HIT`), optimizing it sent
+  one `purge_cache` request with exactly those 8 URLs, and the next requests were `MISS` with the optimized bytes
+  (sha1 equal to the files on disk), then `HIT` again. Restore did the same with the original bytes. The token
+  needs the permissions Cloudflare reports as `#waf:read`/`#waf:edit` (Super Page Cache's "Transform Rules" step).
 
 ## Out of scope
 
