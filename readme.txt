@@ -56,7 +56,7 @@ No. The codecs are part of the plugin and run in your browser, which only talks 
 
 = Do page caches and CDNs serve the optimized files? =
 
-Optimized files keep their URLs, so a cache or CDN can keep serving the old files until they expire. With Super Page Cache, the changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing; developers can purge from the `open_optimizer_purge_cache` action.
+Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action.
 
 = How do I report a problem? =
 
