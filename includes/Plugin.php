@@ -20,6 +20,7 @@ use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
@@ -69,6 +70,7 @@ final class Plugin {
 		FileResponse::register();
 		// Jobs finish in REST requests; the notice shows on the next admin page.
 		add_action( 'open_optimizer_purge_cache', array( MediaIntegration::class, 'remember_cache_notice' ) );
+		Caches::register();
 
 		// Heartbeat runs through admin-ajax.php, which is_admin() covers too.
 		Runner::register();
