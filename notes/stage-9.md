@@ -342,3 +342,66 @@ as checks that the fix holds; the expected results below are the fixed behavior.
 - Polylang: EN and FR with media translation; optimize in EN, translate, run bulk (FR skipped as `shared`),
   re-optimize EN (the shared copies are kept), Restore FR (refused or nothing to do), delete EN (FR inherits the
   records and copies) (G7).
+
+### Step 2: reproduction (2026-11-12)
+
+On a separate Local site (mediacleaner-test.local, WordPress with our plugin from main at 0305709, keep originals on,
+automatic optimization on), one plugin active at a time. Our plugin's optimization ran in a real browser (the queue
+runner on an admin page, Playwright); the other plugins were driven through their own code paths (WP-CLI commands,
+their REST routes, or the controller their form calls). Files and copies were compared by sha1 before and after each
+step. Not run (need an account or server): Offload Media, Modern Image Formats on an AVIF server, LiteSpeed with
+QUIC.cloud, Super Page Cache with Cloudflare.
+
+Fixed gaps, all holding:
+
+- **Media Cleaner Pro 7.3.7** (G5): trash and recover keep records, copies and file bytes. Trash with a manual job
+  queued, then Empty Trash: copies deleted, usage drops by the image's share, the job is logged skipped (`deleted`),
+  no unlisted copies. Filesystem scan (G6): nothing from the originals folder is reported.
+- **Media Sync 1.5.3** (G6): its scan lists no file from the originals folder.
+- **Enable Media Replace** (G1, G3): "Just replace" with a different picture of the same size, on a 1600 px JPEG and a
+  3200 px one (`-scaled`): EMR's metadata pass queues our upload job, whose start drops every record and copy; after
+  the runner each copy is the new picture (main, `-scaled`, `original_image`, sizes). "Replace and search" to a new
+  name: Restore reports no copies, writes no old names, and the old copies are gone; once optimized, Restore brings
+  the renamed files back byte-identical.
+- **Simple Image Sizes 3.2.6** (G1): crop position changed on a 400x400 size, then its regenerate: its metadata pass
+  queues our upload job, which drops the regenerated sizes' records and copies; after the runner each copy is the new
+  crop.
+- **Image Regenerate & Select Crop 8.2.2** (G1, G2): on upload it removes `-scaled` before our job, so the full file
+  is optimized and nothing is orphaned. A re-crop rewrites the size unseen; the record shows it changed but the image
+  still counts as optimized until the next job (G2). Restore skips that size and restores the rest byte-identical; a
+  manual job then keeps the new crop as its copy.
+- **Phoenix Media Rename 3.13.6** (G3, G4), `do_rename()`: the main file (or `original_image`) keeps its record and
+  true original copy under the new name. Phoenix deletes the sizes and has core rebuild them, and for a `-scaled`
+  image it hands core the original, so `-scaled` is rebuilt too: those are new files and their old copies are dropped.
+  After the runner, Restore restores every current name and adds or removes none.
+- **Real Media Library Lite 4.23.7** (G7): a shortcut is an attachment with no meta rows of its own (RML's meta filter
+  returns the source's file); `SharedFiles` names the source as owner. Bulk skips the shortcut as `shared` and leaves
+  the source's files alone. Deleting the source deletes the shortcut (RML) and the copies.
+- **Regenerate Thumbnails 3.1.6** (G1, G2, G3): with "skip existing" on, core still rebuilds `-scaled` from the
+  original on every run; our upload job (queued by its metadata pass) drops its record and copy and re-optimizes it.
+  With skip off every size is rebuilt and handled the same way. An unregistered size deleted by "delete old sizes"
+  keeps our record and copy until the next Restore or job, which drops them; Restore doesn't recreate the file.
+- **Polylang 3.9.2** (G7): the FR media translation shares the EN file. Bulk skips FR as `shared`; re-optimizing EN
+  keeps the shared copies; Restore on FR answers that there are no copies; deleting EN leaves the files (Polylang) and
+  FR inherits the records and copies, after which Restore on FR works. Polylang redirects the first admin page after
+  activation to its wizard, where our runner doesn't load; harmless.
+
+New findings:
+
+- **N1. LiteSpeed "Auto rescale original images" and our metadata save (likely conflict confirmed, worse than
+  read).** `Disk::update_filesizes()` saves the metadata with `wp_update_attachment_metadata()` after each job, which
+  runs LiteSpeed's `rescale_ori` (priority 9, every context). For a `-scaled` image uploaded in an earlier month it
+  builds paths in the current month: the metadata `file` moves to the wrong month and `original_image` is dropped.
+  When the current month holds files of the same names (another attachment), it moves that attachment's `-scaled` over
+  its original and points `_wp_attached_file` at it: two attachments damaged (reproduced: an October `big-a` image
+  took over a November `big-a` image's files). In the current month it does what the option promises (the original
+  is replaced by `-scaled`), and our copy of the replaced original is dropped as for any rewritten file. Core's own
+  image editing and other plugins' metadata saves trigger the same code; ours makes it happen on every optimization.
+  To decide: a Site Health warning while the option is on, leaving LiteSpeed's filter out of our own metadata save,
+  documentation, or a combination.
+- **N2. Copies of rebuilt sizes are of derived bytes.** SIS, Regenerate Thumbnails and Phoenix rebuild sizes (and
+  `-scaled`) from the attached or original file, which is already optimized. We handle them correctly as new files,
+  but their copies are re-encodes of the optimized file, so Restore after such a rebuild brings back the true main
+  file and `original_image` while sizes and `-scaled` stay re-encodes. A quality loss in derived files, not loss of
+  the original. To decide: document, or have Restore regenerate the sizes from the restored original when they no
+  longer have true copies.
