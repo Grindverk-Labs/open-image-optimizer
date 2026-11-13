@@ -397,9 +397,17 @@ New findings:
   took over a November `big-a` image's files). In the current month it does what the option promises (the original
   is replaced by `-scaled`), and our copy of the replaced original is dropped as for any rewritten file. Core's own
   image editing and other plugins' metadata saves trigger the same code; ours makes it happen on every optimization.
-  Decided (2026-11-13): leave LiteSpeed's filter out of the plugin's own metadata saves (the file size update and
-  generating missing sizes), add a Site Health warning while the option is on, and start a known compatibility
-  issues section in readme.txt.
+  Decided (2026-11-13) and done in PR #27: `RescaleGuard::during()` removes LiteSpeed's `rescale_ori` callback
+  (matched by class and method, at whatever priority it is hooked) only around the plugin's two metadata saves,
+  `Disk::update_filesizes()` (after a job or restore) and `Regenerator::fill_missing()` (missing sizes in a bulk
+  run), and puts it back at the same priority in a `finally`, so also when the save throws. Every other metadata
+  save on the site still runs it. Tests (`RescaleGuardTest`, with a stand-in `LiteSpeed\Media`) check that both
+  saves skip it, that other filters on the hook still run, that a later unrelated save runs it with both arguments,
+  and that it is back after an exception. The older-month and same-name damage happens entirely inside that
+  callback, so not calling it covers both; the older-month case was also rerun on mc-test with LiteSpeed 7.9.3 and
+  the option on (optimize and restore of a September `-scaled` image keep its path and `original_image`, files
+  byte-identical). Site Health warns (`open_optimizer_rescale`) while the callback is hooked, since edits and
+  other plugins still trigger it, and readme.txt has a known compatibility issues section.
 - **N2. Copies of rebuilt sizes are of derived bytes.** SIS, Regenerate Thumbnails and Phoenix rebuild sizes (and
   `-scaled`) from the attached or original file, which is already optimized. We handle them correctly as new files,
   but their copies are re-encodes of the optimized file, so Restore after such a rebuild brings back the true main
