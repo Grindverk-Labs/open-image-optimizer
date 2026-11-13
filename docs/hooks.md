@@ -45,6 +45,17 @@ When WordPress writes a size file over one the plugin optimized (a bulk run gene
 `media regenerate`, another plugin), that file's original copy is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
 
+Sizes rebuilt from an image that is already optimized are made from optimized bytes, so the copies kept of them
+are too: Restore brings back the original attached file and `original_image`, but not those sizes' originals.
+Restoring before rebuilding sizes avoids this.
+
+## Other plugins' rescale filters
+
+LiteSpeed Cache's "Auto Rescale Original Images" filters `wp_update_attachment_metadata` and moves an image's
+`-scaled` file over its original, building both paths in the current month's folder. The plugin removes that filter
+while it saves metadata itself (file sizes after a job or restore, missing sizes in a bulk run) and puts it back at
+the same priority afterwards. Site Health has a warning (`open_optimizer_rescale`) while the filter is hooked.
+
 ## Renamed and deleted files
 
 Restore only writes the attachment's current files (its attached file, sizes and `original_image` in the metadata).

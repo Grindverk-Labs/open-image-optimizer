@@ -66,6 +66,16 @@ By default everything is kept: settings, the log, queue history and the copies o
 
 The plugin starts with one worker and adds more while that makes it faster, up to one less than the device's processor cores (at most four). It backs off when the browser slows down or a worker fails.
 
+== Known compatibility issues ==
+
+= LiteSpeed Cache: "Auto Rescale Original Images" =
+
+This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces an image's original with its scaled version whenever the image's data is saved, not only on upload. For an image uploaded in an earlier month it uses the current month's folder, so the image can end up pointing to the wrong file, and another image with the same file name can lose its original. Open Image Optimizer keeps the option out of its own changes, and Site Health shows a warning while it is on, but editing an image or other plugins' changes still trigger it. Turn it off.
+
+= Plugins that rebuild image sizes =
+
+Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and the copies kept of them are too. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
+
 == Bundled software and licenses ==
 
 The plugin's own code is GPLv2 or later. It bundles these compiled WebAssembly codecs, unmodified from their npm packages:
