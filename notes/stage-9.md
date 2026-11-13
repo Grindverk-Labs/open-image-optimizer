@@ -95,11 +95,19 @@ Each with what to look for. Candidates are only examples until the list above is
 
 ## Open questions
 
-- Q1. Which plugins? (The table above.)
-- Q2. Are paid plugins with a free tier in scope, and only their free features?
-- Q3. Does a known conflict we decline to fix get a Site Health warning, a notice, or only an FAQ entry?
+- Q1. Which plugins? (The table above.) Answered: the 15 in the table, read in step 1.
+- Q2. Are paid plugins with a free tier in scope, and only their free features? Answered (2026-11-13): free
+  features only. A paid plugin is run on a test site when we have it (Media Cleaner Pro in step 2), never
+  committed; paid-only features are out of scope.
+- Q3. Does a known conflict we decline to fix get a Site Health warning, a notice, or only an FAQ entry? Answered
+  (2026-11-13): every known conflict goes in readme.txt's "Known compatibility issues" section. A Site Health
+  warning is added when another plugin's setting can damage images and we can tell it is on (N1). No admin notices.
 - Q4. Do we add listeners for `open_optimizer_purge_cache` for popular caches ourselves, or document the hook for
-  their authors?
+  their authors? Answered (2026-11-13): our own listener only where a cache keeps image files and has a public
+  purge-by-URL API: Super Page Cache (`swcfpc_purge_cache`, `Media\Caches`). Its action purges synchronously,
+  bypassing its queue, so a job's last REST request waits for the Cloudflare call; an empty list purges the whole
+  site, so it is never sent one. LiteSpeed's purge covers pages only. Other caches: the hook is documented in
+  docs/hooks.md and the readme FAQ.
 
 ## Out of scope
 
