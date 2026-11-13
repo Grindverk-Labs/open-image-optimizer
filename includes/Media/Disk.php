@@ -49,7 +49,8 @@ final class Disk {
 	 * Updates the `filesize` values in attachment metadata for changed files:
 	 * the top-level one for the attached file and `sizes[*].filesize` for
 	 * every size stored in a changed file. Reads the stored metadata, not the
-	 * filtered view, and keeps listed keys (MetaGuard).
+	 * filtered view, and keeps listed keys (MetaGuard). Other plugins'
+	 * "replace the original" filters are left out (RescaleGuard).
 	 *
 	 * @param int      $attachment_id Attachment ID.
 	 * @param string[] $keys          Changed file keys.
@@ -73,7 +74,7 @@ final class Disk {
 						$meta['sizes'][ $name ]['filesize'] = (int) filesize( $path );
 					}
 				}
-				wp_update_attachment_metadata( $attachment_id, $meta );
+				RescaleGuard::during( static fn() => wp_update_attachment_metadata( $attachment_id, $meta ) );
 			}
 		);
 	}
