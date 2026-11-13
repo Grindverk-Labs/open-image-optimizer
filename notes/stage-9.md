@@ -397,11 +397,11 @@ New findings:
   took over a November `big-a` image's files). In the current month it does what the option promises (the original
   is replaced by `-scaled`), and our copy of the replaced original is dropped as for any rewritten file. Core's own
   image editing and other plugins' metadata saves trigger the same code; ours makes it happen on every optimization.
-  To decide: a Site Health warning while the option is on, leaving LiteSpeed's filter out of our own metadata save,
-  documentation, or a combination.
+  Decided (2026-11-13): leave LiteSpeed's filter out of the plugin's own metadata saves (the file size update and
+  generating missing sizes), add a Site Health warning while the option is on, and start a known compatibility
+  issues section in readme.txt.
 - **N2. Copies of rebuilt sizes are of derived bytes.** SIS, Regenerate Thumbnails and Phoenix rebuild sizes (and
   `-scaled`) from the attached or original file, which is already optimized. We handle them correctly as new files,
   but their copies are re-encodes of the optimized file, so Restore after such a rebuild brings back the true main
   file and `original_image` while sizes and `-scaled` stay re-encodes. A quality loss in derived files, not loss of
-  the original. To decide: document, or have Restore regenerate the sizes from the restored original when they no
-  longer have true copies.
+  the original. Decided (2026-11-13): document it in the known compatibility issues section.
