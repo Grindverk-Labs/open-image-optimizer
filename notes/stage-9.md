@@ -421,3 +421,24 @@ New findings:
   but their copies are re-encodes of the optimized file, so Restore after such a rebuild brings back the true main
   file and `original_image` while sizes and `-scaled` stay re-encodes. A quality loss in derived files, not loss of
   the original. Decided (2026-11-13): document it in the known compatibility issues section.
+
+WP Offload Media Lite 3.4.4 against a real bucket (2026-11-14; mc-test, copy to bucket on, delivery off, object
+versioning on):
+
+- With removal off, our job's metadata save re-uploads the optimized files to the same keys and Restore re-uploads
+  the originals; no original copies reach the bucket. Step 1 overstated the skip on a missing size: Offload only
+  waits when the missing sizes are among those being generated in that request, so our saves always upload.
+  Generating a missing size in a bulk run offloads it, then its optimized bytes.
+- **N3. "Remove local media" deletes a new upload's files before its job exists**: every item skipped `missing`,
+  the bucket keeps the originals. No damage, no optimization.
+- **N4. Objects keep their keys and `Cache-Control: max-age=31536000`** when optimized or restored, so browsers and
+  a CDN in front of the bucket keep old bytes up to a year; Lite has no invalidation.
+- **N5. Each replaced file re-uploads every file of the image**: `Replacer` saves file sizes once per file and each
+  save makes Offload upload all of them (up to 64 uploads for an 8-file job).
+
+  Decided (2026-11-14): N3 and N5 fixed together (`Media\Offload`): Offload skips metadata saves while the image has
+  an unfinished job; removal is held then, and for a supported image automatic optimization is about to queue
+  (never queued); the finished or cancelled job saves the metadata once. N4 documented. Checked on the bucket with
+  removal on: the upload keeps its 8 local files, the job uploads the optimized bytes in one pass, then Offload
+  removes them; Restore writes the originals, uploads them and they are removed again; a new job on the removed
+  files answers `nothing_to_do` and every copy stays.
