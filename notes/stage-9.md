@@ -461,3 +461,24 @@ Apache 2.4.43 (2026-11-14; a fresh Local site, PHP 8.5.12, WordPress 7.1.4, plug
   are unaffected: sources are read through REST (`no-store`) and the compare modal shows blobs.
 
   Decided (2026-11-16): document it. We never change URLs, so nothing on the server reaches a browser's copy.
+
+WordPress 6.6 and multisite (2026-11-16; `bin/compat` sites, plugin at main 899013d):
+
+- Baseline e2e passes on both (one 6.6 failure, an administrator taking over an author's job, passed three of three
+  on rerun: timing).
+- 6.6: Enable Media Replace, Regenerate Thumbnails, Phoenix Media Rename, LiteSpeed's rescale guard and Site Health
+  test, Real Media Library shortcuts and Media Cleaner's trash behave as on the current WordPress (Restore
+  byte-identical, no unlisted copies). LiteSpeed damages an older-month upload at upload time (N1); the original it
+  moves is then skipped as `missing` and the job ends partial. Polylang needs WordPress 6.8, so it wasn't run there.
+- Multisite, on the second site: the originals folder is per site and protected; Enable Media Replace, Restore,
+  LiteSpeed (network-activated, guard and Site Health test on the subsite), Polylang shared media (FR inherits
+  the copies when EN is deleted), Real Media Library and Media Cleaner's trash as on a single site. A new site gets
+  the plugin's tables; deleting it drops them and removes its originals folder.
+- **N7. Setting `OPEN_OPTIMIZER_ORIGINALS_DIR` after images were optimized loses every copy**: the records resolve
+  to the new folder, so each copy is missing until the old folder's contents are moved there (on multisite into
+  `<dir>/site-<ID>`), which brings them back. The setup screen says to move them first but not where on multisite;
+  Site Health's exposed-folder text says to "move the original copies outside the web root by defining" the
+  constant, which moves nothing.
+
+  Decided (2026-11-16): fix the wording. Both say to move the copies, naming the current folder and, on multisite,
+  the site's subfolder.
