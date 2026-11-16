@@ -63,7 +63,8 @@ the local files right after. The plugin uses two of its filters:
 
 - `as3cf_pre_update_attachment_metadata`: while an image has an unfinished job, Offload Media skips its metadata
   saves (the plugin saves file sizes once per replaced file, which would re-upload every file each time). When the
-  job finishes or is cancelled, the plugin saves the metadata once, so Offload Media uploads the result.
+  job finishes or is cancelled, the plugin saves the metadata once, so Offload Media uploads the result. A job
+  that finishes because its image is being deleted skips that save.
 - `as3cf_remove_local_files`: the local files are kept while the image has an unfinished job, or when automatic
   optimization is on and the image is supported but has never been queued (Offload Media removes files during the
   upload, before the plugin queues its job). If no job follows (`open_optimizer_enqueue_upload` returned false),

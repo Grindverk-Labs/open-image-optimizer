@@ -37,6 +37,26 @@ final class Offload {
 		add_filter( 'as3cf_pre_update_attachment_metadata', array( self::class, 'defer_upload' ), 10, 3 );
 		add_filter( 'as3cf_remove_local_files', array( self::class, 'hold_removal' ), 10, 3 );
 		add_action( 'open_optimizer_job_completed', array( self::class, 'upload_result' ) );
+		// Before JobService finishes the deleted image's jobs (priority 10).
+		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ), 5 );
+	}
+
+	/**
+	 * Attachments being deleted in this request.
+	 *
+	 * @var int[]
+	 */
+	private static array $deleting = array();
+
+	/**
+	 * Notes an attachment being deleted: its jobs finish during the deletion,
+	 * and uploading it then would only send files Offload Media is about to
+	 * remove.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function on_delete_attachment( int $attachment_id ): void {
+		self::$deleting[] = $attachment_id;
 	}
 
 	/**
@@ -81,9 +101,13 @@ final class Offload {
 			return;
 		}
 		$job = JobRepository::job( $job_id );
-		if ( $job && ! JobRepository::active_job_for( (int) $job['attachment_id'] ) ) {
+		if ( ! $job ) {
+			return;
+		}
+		$attachment_id = (int) $job['attachment_id'];
+		if ( ! in_array( $attachment_id, self::$deleting, true ) && ! JobRepository::active_job_for( $attachment_id ) ) {
 			// No files changed here: the save only hands the result to Offload Media.
-			Disk::update_filesizes( (int) $job['attachment_id'], array() );
+			Disk::update_filesizes( $attachment_id, array() );
 		}
 	}
 

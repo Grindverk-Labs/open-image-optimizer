@@ -119,6 +119,19 @@ class OffloadTest extends WP_UnitTestCase {
 		$this->assertSame( array( $id ), $this->uploads, 'Per-file saves are skipped; the finished job saves once.' );
 	}
 
+	public function test_deleting_an_image_with_a_job_does_not_upload_it(): void {
+		// Deleting the image finishes its job inside delete_attachment, before Offload Media removes its objects.
+		$this->automatic( false );
+		$id = $this->upload( 'photo.jpg' );
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$this->uploads = array();
+
+		wp_delete_attachment( $id, true );
+
+		$this->assertNull( JobRepository::active_job_for( $id ), 'The job finished.' );
+		$this->assertSame( array(), $this->uploads );
+	}
+
 	public function test_saves_outside_a_job_are_left_to_offload_media(): void {
 		$this->automatic( false );
 		$id            = $this->upload( 'photo.jpg' );
@@ -171,5 +184,6 @@ class OffloadTest extends WP_UnitTestCase {
 		$this->assertSame( 10, has_filter( 'as3cf_pre_update_attachment_metadata', array( Offload::class, 'defer_upload' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
 		$this->assertSame( 10, has_filter( 'as3cf_remove_local_files', array( Offload::class, 'hold_removal' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
 		$this->assertSame( 10, has_action( 'open_optimizer_job_completed', array( Offload::class, 'upload_result' ) ) );
+		$this->assertSame( 5, has_action( 'delete_attachment', array( Offload::class, 'on_delete_attachment' ) ), 'Before the jobs are finished (10).' );
 	}
 }
