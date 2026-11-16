@@ -34,6 +34,35 @@ const locationText = ( location ) =>
 		'open-optimizer'
 	);
 
+/**
+ * How to keep the copies outside the web root: setting the constant alone
+ * leaves them behind, where they are no longer found.
+ *
+ * @param {Object} usage           Usage response.
+ * @param {string} usage.folder    Current folder, relative to the WordPress root.
+ * @param {string} usage.subfolder The site's subfolder on multisite, or ''.
+ * @return {string} Text.
+ */
+const moveText = ( { folder, subfolder } ) =>
+	subfolder
+		? sprintf(
+				/* translators: 1: folder path, 2: subfolder name. */
+				__(
+					'To keep them outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Copies left in the old folder are no longer found.',
+					'open-optimizer'
+				),
+				folder,
+				subfolder
+			)
+		: sprintf(
+				/* translators: %s: folder path. */
+				__(
+					'To keep them outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Copies left in the old folder are no longer found.',
+					'open-optimizer'
+				),
+				folder
+			);
+
 export default function OriginalsStatus() {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
@@ -75,7 +104,7 @@ export default function OriginalsStatus() {
 				<Notice status="error" isDismissible={ false }>
 					<p>
 						{ __(
-							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to keep them outside the web root:',
+							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:',
 							'open-optimizer'
 						) }
 					</p>
@@ -93,10 +122,7 @@ export default function OriginalsStatus() {
 			</p>
 			<p className="description">
 				{ locationText( usage.location ) }{ ' ' }
-				{ __(
-					'To keep them outside the web root, define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php. Move the existing copies there first: copies left in the old folder are no longer found.',
-					'open-optimizer'
-				) }
+				{ usage.location === 'default' && moveText( usage ) }
 			</p>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>

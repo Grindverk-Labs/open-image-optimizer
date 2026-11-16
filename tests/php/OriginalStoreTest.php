@@ -172,6 +172,14 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
 		$this->assertStringContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
+		// Setting the constant alone leaves the copies behind: say what to move, and where on multisite.
+		$this->assertStringContainsString( 'move everything in <code>' . OriginalStore::display_dir() . '</code>', $result['description'] );
+		$this->assertStringStartsWith( 'wp-content/uploads/', OriginalStore::display_dir() );
+		if ( is_multisite() ) {
+			$this->assertStringContainsString( '<code>site-' . get_current_blog_id() . '</code>', $result['description'] );
+		} else {
+			$this->assertSame( '', OriginalStore::site_subfolder() );
+		}
 		$this->assertSame( array( '.htaccess', 'index.php', 'web.config' ), $this->listing(), 'The probe is removed.' );
 	}
 

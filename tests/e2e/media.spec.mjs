@@ -238,6 +238,12 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 	await expect(
 		screen.getByText( /^Stored in a folder with a random name/ )
 	).toBeVisible();
+	// Setting the constant alone leaves the copies behind.
+	await expect(
+		screen.getByText(
+			/move everything in wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+ to a folder/
+		)
+	).toBeVisible();
 	await expect(
 		screen.getByText( /Original copies can be downloaded/ )
 	).toHaveCount( 0 );

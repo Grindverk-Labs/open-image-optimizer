@@ -109,10 +109,31 @@ final class SiteHealth {
 		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the folder of original copies (nginx does). Anyone who knows a copy\'s address can download the original image, including any location data it contains.', 'open-optimizer' ) . '</p>'
 			. '<p>' . esc_html__( 'Add this rule to the site\'s nginx configuration:', 'open-optimizer' ) . '</p>'
 			. '<pre><code>' . esc_html( OriginalStore::nginx_rule() ) . '</code></pre>'
-			. '<p>' . sprintf(
-				/* translators: %s: PHP constant name. */
-				esc_html__( 'Or move the original copies outside the web root by defining %s in wp-config.php.', 'open-optimizer' ),
-				'<code>OPEN_OPTIMIZER_ORIGINALS_DIR</code>'
-			) . '</p>';
+			. '<p>' . self::move_text() . '</p>';
+	}
+
+	/**
+	 * How to keep the copies outside the web root: setting the constant
+	 * alone leaves them behind, where they are no longer found.
+	 */
+	private static function move_text(): string {
+		$from = '<code>' . esc_html( OriginalStore::display_dir() ) . '</code>';
+		$name = '<code>OPEN_OPTIMIZER_ORIGINALS_DIR</code>';
+		$sub  = OriginalStore::site_subfolder();
+		if ( '' === $sub ) {
+			return sprintf(
+				/* translators: 1: folder path, 2: PHP constant name. */
+				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then set %2$s in wp-config.php to that folder. Copies left in the old folder are no longer found.', 'open-optimizer' ),
+				$from,
+				$name
+			);
+		}
+		return sprintf(
+			/* translators: 1: folder path, 2: subfolder name, 3: PHP constant name. */
+			esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder named %2$s inside a folder outside it, then set %3$s in wp-config.php to that outer folder (each site of the network has its own subfolder there). Copies left in the old folder are no longer found.', 'open-optimizer' ),
+			$from,
+			'<code>' . esc_html( $sub ) . '</code>',
+			$name
+		);
 	}
 }
