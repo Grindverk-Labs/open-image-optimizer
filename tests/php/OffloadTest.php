@@ -132,6 +132,29 @@ class OffloadTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->uploads );
 	}
 
+	public function test_deleting_a_parked_image_with_a_job_does_not_upload_it(): void {
+		// Media Cleaner's trash changes the post type, so WordPress fires before_delete_post but not delete_attachment.
+		$this->automatic( false );
+		$id = $this->upload( 'photo.jpg' );
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$this->assertSame(
+			$id,
+			wp_update_post(
+				array(
+					'ID'        => $id,
+					'post_type' => 'wmpc-trash',
+				),
+				true
+			)
+		);
+		$this->uploads = array();
+
+		wp_delete_post( $id, true );
+
+		$this->assertNull( JobRepository::active_job_for( $id ), 'The job finished.' );
+		$this->assertSame( array(), $this->uploads );
+	}
+
 	public function test_saves_outside_a_job_are_left_to_offload_media(): void {
 		$this->automatic( false );
 		$id            = $this->upload( 'photo.jpg' );

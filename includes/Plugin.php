@@ -102,6 +102,7 @@ final class Plugin {
 			return;
 		}
 		OriginalStore::on_delete_attachment( $post_id );
+		Offload::on_delete_attachment( $post_id );
 		JobService::on_delete_attachment( $post_id );
 		BulkService::on_delete_attachment( $post_id );
 	}
