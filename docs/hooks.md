@@ -56,6 +56,24 @@ LiteSpeed Cache's "Auto Rescale Original Images" filters `wp_update_attachment_m
 while it saves metadata itself (file sizes after a job or restore, missing sizes in a bulk run) and puts it back at
 the same priority afterwards. Site Health has a warning (`open_optimizer_rescale`) while the filter is hooked.
 
+## WP Offload Media
+
+WP Offload Media uploads an image's files whenever its metadata is saved, and with "Remove local media" on deletes
+the local files right after. The plugin uses two of its filters:
+
+- `as3cf_pre_update_attachment_metadata`: while an image has an unfinished job, Offload Media skips its metadata
+  saves (the plugin saves file sizes once per replaced file, which would re-upload every file each time). When the
+  job finishes or is cancelled, the plugin saves the metadata once, so Offload Media uploads the result. A job
+  that finishes because its image is being deleted skips that save.
+- `as3cf_remove_local_files`: the local files are kept while the image has an unfinished job, or when automatic
+  optimization is on and the image is supported but has never been queued (Offload Media removes files during the
+  upload, before the plugin queues its job). If no job follows (`open_optimizer_enqueue_upload` returned false),
+  the files stay local.
+
+Restore writes the originals locally and saves once, so Offload Media uploads them and removes them again. An image
+whose local files were removed before it was optimized can't be optimized: the browser reads the files from the
+site.
+
 ## Renamed and deleted files
 
 Restore only writes the attachment's current files (its attached file, sizes and `original_image` in the metadata).

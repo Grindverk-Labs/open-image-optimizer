@@ -76,6 +76,10 @@ The plugin starts with one worker and adds more while that makes it faster, up t
 
 This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces an image's original with its scaled version whenever the image's data is saved, not only on upload. For an image uploaded in an earlier month it uses the current month's folder, so the image can end up pointing to the wrong file, and another image with the same file name can lose its original. Open Image Optimizer keeps the option out of its own changes, and Site Health shows a warning while it is on, but editing an image or other plugins' changes still trigger it. Turn it off.
 
+= WP Offload Media =
+
+Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
+
 = Plugins that rebuild image sizes =
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and the copies kept of them are too. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
