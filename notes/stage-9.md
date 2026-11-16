@@ -442,3 +442,22 @@ versioning on):
   removal on: the upload keeps its 8 local files, the job uploads the optimized bytes in one pass, then Offload
   removes them; Restore writes the originals, uploads them and they are removed again; a new job on the removed
   files answers `nothing_to_do` and every copy stays.
+  Review follow-up: deleting an image ends its job inside the deletion, and the end-of-job save uploaded it just
+  before Offload removed its objects; the save is now skipped for images being deleted, including those deleted
+  from Media Cleaner's trash (`before_delete_post`).
+
+Apache 2.4.43 (2026-11-14; a fresh Local site, PHP 8.5.12, WordPress 7.1.4, plugin from the `bin/package` zip):
+
+- The originals guard holds: the folder, a copy and each guard file answer 403 (`mod_authz_core`); with the
+  `.htaccess` removed the same copy answers 200. `exposure()` reports `protected`.
+- `.wasm` is served with no `Content-Type` (Local's `mime.types` has no wasm entry), so the codecs compile from
+  bytes. The media, upload, bulk and setup e2e suites pass there, apart from the block editor test pinned to
+  `https://oio.local`.
+- **N6. Super Page Cache's image header reaches browsers.** With its cache on (no Cloudflare needed), it writes
+  `Cache-Control: public, ..., immutable, max-age=31536000` for images to the root `.htaccess`, and to an
+  `nginx.conf` for nginx sites to include. It needs `mod_headers`, which Local's Apache doesn't load; with it
+  loaded, images carry the header. Our purge clears Cloudflare and Super Page Cache's caches but not browsers, so
+  a visitor who has an image keeps the old bytes up to a year after it is optimized or restored. Our own views
+  are unaffected: sources are read through REST (`no-store`) and the compare modal shows blobs.
+
+  Decided (2026-11-16): document it. We never change URLs, so nothing on the server reaches a browser's copy.

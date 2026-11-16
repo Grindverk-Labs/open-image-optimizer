@@ -56,7 +56,7 @@ No. The codecs are part of the plugin and run in your browser, which only talks 
 
 = Do page caches and CDNs serve the optimized files? =
 
-Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action.
+Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action. Browsers keep their own copies, which no purge reaches: see "Long image cache lifetimes" under Known compatibility issues.
 
 = How do I report a problem? =
 
@@ -79,6 +79,10 @@ This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces 
 = WP Offload Media =
 
 Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
+
+= Long image cache lifetimes (Super Page Cache) =
+
+Super Page Cache tells browsers to keep images for a year without checking for changes, and some hosts and other plugins set similar lifetimes. Optimized and restored files keep their URLs, so a visitor who already has an image keeps seeing the old file until that time runs out; purging caches doesn't reach browsers. After optimizing, those visitors only load a larger file than needed. If you restore an image because the optimized version looked wrong, clear your own browser's cache to see the restored file; returning visitors may still see the optimized one for a while.
 
 = Plugins that rebuild image sizes =
 
