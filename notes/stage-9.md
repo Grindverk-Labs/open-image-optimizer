@@ -482,3 +482,22 @@ WordPress 6.6 and multisite (2026-11-16; `bin/compat` sites, plugin at main 8990
 
   Decided (2026-11-16): fix the wording. Both say to move the copies, naming the current folder and, on multisite,
   the site's subfolder.
+  Review follow-up (PR #31): when the `open_optimizer_originals_dir` filter sets the folder, the text says to change
+  the filter (the constant has no effect then), and the setup screen shows it whenever the folder is exposed. While
+  the default folder still holds copies after the folder changed, Site Health and the setup screen name it and say
+  to move its contents (`OriginalStore::leftover_dir()`).
+
+LiteSpeed Cache 7.9.3 with QUIC.cloud (2026-11-17; mc-test through the tunnel, plugin at main 871cab7):
+
+- Linking needs a Server IP when the domain is behind a proxy; the Cloudflare edge address works for a tunnel, and
+  QUIC.cloud's CDN step can be aborted without changing DNS. Image optimization with originals on, AVIF output,
+  backups kept; QUIC.cloud notified within a minute.
+- LiteSpeed first, then us: our job skips its files as `not-smaller` (no copies kept) and optimizes only the sizes
+  it hasn't done; its `.bk.jpg` backups are the true originals and its `.avif` siblings still match. No conflict.
+- **N8. LiteSpeed's pull overwrites files we optimized.** Us first, then a request and pull: our output is
+  recompressed, its `.bk.jpg` is our optimized file, and our Restore skips the file (not the bytes we wrote), so the
+  true original is only in our copy and neither plugin puts it back. A request made before our job and pulled
+  after it overwrites our files unchecked (`img-optm-pull.trait.php:309-370`), two of five with larger files. The
+  pull runs no filter beforehand, only `litespeed_img_pull_*` actions after writing.
+
+  Decided (2026-11-17): document it (readme, Known compatibility issues: use one image optimizer). No code change.
