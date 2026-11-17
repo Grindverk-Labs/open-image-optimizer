@@ -34,6 +34,48 @@ const locationText = ( location ) =>
 		'open-optimizer'
 	);
 
+/**
+ * How to keep the copies outside the web root: changing the folder alone
+ * leaves them behind, where they are no longer found. A filter overrides
+ * the constant, so then the filter has to change.
+ *
+ * @param {Object} usage           Usage response.
+ * @param {string} usage.location  default, constant or filter.
+ * @param {string} usage.folder    Current folder, relative to the WordPress root.
+ * @param {string} usage.subfolder The site's subfolder on multisite, or ''.
+ * @return {string} Text.
+ */
+const moveText = ( { location, folder, subfolder } ) => {
+	if ( location === 'filter' ) {
+		return sprintf(
+			/* translators: %s: folder path. */
+			__(
+				'To keep them outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Copies left in the old folder are no longer found.',
+				'open-optimizer'
+			),
+			folder
+		);
+	}
+	return subfolder
+		? sprintf(
+				/* translators: 1: folder path, 2: subfolder name. */
+				__(
+					'To keep them outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Copies left in the old folder are no longer found.',
+					'open-optimizer'
+				),
+				folder,
+				subfolder
+			)
+		: sprintf(
+				/* translators: %s: folder path. */
+				__(
+					'To keep them outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Copies left in the old folder are no longer found.',
+					'open-optimizer'
+				),
+				folder
+			);
+};
+
 export default function OriginalsStatus() {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
@@ -75,13 +117,28 @@ export default function OriginalsStatus() {
 				<Notice status="error" isDismissible={ false }>
 					<p>
 						{ __(
-							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to keep them outside the web root:',
+							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:',
 							'open-optimizer'
 						) }
 					</p>
 					<pre>
 						<code>{ usage.nginxRule }</code>
 					</pre>
+				</Notice>
+			) }
+			{ usage.leftover && (
+				<Notice status="warning" isDismissible={ false }>
+					<p>
+						{ sprintf(
+							/* translators: 1: old folder path, 2: current folder path. */
+							__(
+								"Original copies made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s.",
+								'open-optimizer'
+							),
+							usage.leftover,
+							usage.folder
+						) }
+					</p>
 				</Notice>
 			) }
 			<p ref={ focus.fallback } tabIndex={ -1 }>
@@ -93,10 +150,9 @@ export default function OriginalsStatus() {
 			</p>
 			<p className="description">
 				{ locationText( usage.location ) }{ ' ' }
-				{ __(
-					'To keep them outside the web root, define OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php. Move the existing copies there first: copies left in the old folder are no longer found.',
-					'open-optimizer'
-				) }
+				{ ( usage.location === 'default' ||
+					usage.exposure === 'exposed' ) &&
+					moveText( usage ) }
 			</p>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>

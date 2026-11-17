@@ -380,7 +380,9 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /originals/usage[?check=1]: bytes used and where the folder is set.
+	 * GET /originals/usage[?check=1]: bytes used, where the folder is set,
+	 * the folder and multisite subfolder for moving the copies, and the old
+	 * default folder while it still holds copies ('' otherwise).
 	 * With `check`, also tests whether
 	 * original copies can be downloaded (a loopback request).
 	 *
@@ -388,8 +390,12 @@ final class MediaController {
 	 */
 	public function usage( WP_REST_Request $request ): WP_REST_Response {
 		$data = array(
-			'bytes'    => OriginalStore::usage(),
-			'location' => OriginalStore::location(),
+			'bytes'     => OriginalStore::usage(),
+			'location'  => OriginalStore::location(),
+			// For the instructions on moving the copies (admins only).
+			'folder'    => OriginalStore::display_dir(),
+			'subfolder' => OriginalStore::site_subfolder(),
+			'leftover'  => OriginalStore::leftover_dir(),
 		);
 		if ( $request['check'] ) {
 			$data['exposure']  = OriginalStore::exposure()['status'];

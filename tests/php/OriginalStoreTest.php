@@ -172,7 +172,68 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
 		$this->assertStringContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
+		// Setting the constant alone leaves the copies behind: say what to move, and where on multisite.
+		$this->assertStringContainsString( 'move everything in <code>' . OriginalStore::display_dir() . '</code>', $result['description'] );
+		$this->assertStringStartsWith( 'wp-content/uploads/', OriginalStore::display_dir() );
+		if ( is_multisite() ) {
+			$this->assertStringContainsString( '<code>site-' . get_current_blog_id() . '</code>', $result['description'] );
+		} else {
+			$this->assertSame( '', OriginalStore::site_subfolder() );
+		}
 		$this->assertSame( array( '.htaccess', 'index.php', 'web.config' ), $this->listing(), 'The probe is removed.' );
+	}
+
+	public function test_site_health_says_to_change_the_filter_that_sets_the_folder(): void {
+		$root = realpath( get_temp_dir() );
+		add_filter( 'open_optimizer_originals_dir', static fn() => $root . '/oo-private-' . getmypid() );
+		$this->fake_server( true );
+		try {
+			$this->with_document_root(
+				(string) $root,
+				function () {
+					$result = SiteHealth::run();
+					$this->assertSame( 'critical', $result['status'] );
+					// The filter overrides the constant: setting the constant would change nothing.
+					$this->assertStringContainsString( 'move everything in <code>' . OriginalStore::display_dir() . '</code>', $result['description'] );
+					$this->assertStringContainsString( 'change the <code>open_optimizer_originals_dir</code> filter', $result['description'] );
+					$this->assertStringNotContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
+				}
+			);
+		} finally {
+			foreach ( array_diff( (array) scandir( OriginalStore::dir() ), array( '.', '..' ) ) as $file ) {
+				wp_delete_file( OriginalStore::dir() . '/' . $file );
+			}
+			rmdir( OriginalStore::dir() );
+		}
+	}
+
+	public function test_copies_left_in_the_default_folder_are_reported(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$default = OriginalStore::display_dir();
+		$this->assertSame( '', OriginalStore::leftover_dir(), 'The folder in use is not left over.' );
+		$this->assertArrayNotHasKey( SiteHealth::LEFTOVER_TEST, SiteHealth::add_test( array() )['direct'] ?? array() );
+
+		$moved = static fn() => get_temp_dir() . 'oo-moved-' . getmypid();
+		add_filter( 'open_optimizer_originals_dir', $moved );
+		try {
+			$this->assertSame( $default, OriginalStore::leftover_dir() );
+			$this->assertArrayHasKey( SiteHealth::LEFTOVER_TEST, SiteHealth::add_test( array() )['direct'] );
+			$result = SiteHealth::run_leftover();
+			$this->assertSame( 'recommended', $result['status'] );
+			$this->assertStringContainsString( "still in <code>$default</code>", $result['description'] );
+			$this->assertStringContainsString( 'Move everything in it to <code>' . OriginalStore::display_dir() . '</code>', $result['description'] );
+
+			// Once only the guard files are left, nothing is reported.
+			remove_filter( 'open_optimizer_originals_dir', $moved );
+			OriginalStore::purge( $id );
+			OriginalStore::ensure_dir();
+			add_filter( 'open_optimizer_originals_dir', $moved );
+			$this->assertSame( '', OriginalStore::leftover_dir() );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $moved );
+		}
 	}
 
 	public function test_site_health_passes_when_refused(): void {
