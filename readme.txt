@@ -84,6 +84,10 @@ Optimized and restored files are uploaded to the bucket once, when the image's o
 
 Super Page Cache tells browsers to keep images for a year without checking for changes, and some hosts and other plugins set similar lifetimes. Optimized and restored files keep their URLs, so a visitor who already has an image keeps seeing the old file until that time runs out; purging caches doesn't reach browsers. After optimizing, those visitors only load a larger file than needed. If you restore an image because the optimized version looked wrong, clear your own browser's cache to see the restored file; returning visitors may still see the optimized one for a while.
 
+= Other image optimizers (LiteSpeed Cache's Image Optimization and similar) =
+
+Use one image optimizer, not two. Another optimizer that replaces files this plugin already optimized compresses them a second time, and its backups hold the optimized files rather than the originals. Restore then skips those files, because they are no longer the ones it wrote: the true originals stay in this plugin's copies, but neither plugin puts them back. LiteSpeed Cache's Image Optimization (QUIC.cloud) also replaces files when it pulls its results without checking whether they changed since it sent them, so an image optimized here in the meantime is overwritten, sometimes with a larger file. If you switch to this plugin, turn the other optimizer off first, including any automatic requests.
+
 = Plugins that rebuild image sizes =
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and the copies kept of them are too. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
