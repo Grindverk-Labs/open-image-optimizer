@@ -164,9 +164,40 @@ final class OriginalStore {
 	 * telling administrators what to move.
 	 */
 	public static function display_dir(): string {
-		$dir  = self::dir();
+		return self::display_path( self::dir() );
+	}
+
+	/**
+	 * The default folder in uploads, relative to the WordPress root, when
+	 * the folder is now set elsewhere and copies are still in the default
+	 * one, where they are no longer found; otherwise ''.
+	 */
+	public static function leftover_dir(): string {
+		// Read without creating it: no stored suffix means no default folder.
+		$suffix = get_option( self::SUFFIX_OPTION );
+		if ( ! is_string( $suffix ) || 1 !== preg_match( '/^[a-z0-9]{24}$/', $suffix ) ) {
+			return '';
+		}
+		$default = wp_normalize_path( self::uploads_dir() ) . '/' . self::FOLDER . $suffix;
+		if ( self::dir() === $default || ! is_dir( $default ) ) {
+			return '';
+		}
+		foreach ( self::entries( $default ) ?? array() as $name ) {
+			if ( ! isset( self::GUARDS[ $name ] ) && self::holds_files( "$default/$name" ) ) {
+				return self::display_path( $default );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * A path relative to the WordPress root when it is inside it.
+	 *
+	 * @param string $path Absolute, normalized path.
+	 */
+	private static function display_path( string $path ): string {
 		$root = trailingslashit( wp_normalize_path( (string) ( realpath( ABSPATH ) ? realpath( ABSPATH ) : ABSPATH ) ) );
-		return str_starts_with( $dir . '/', $root ) ? substr( $dir, strlen( $root ) ) : $dir;
+		return str_starts_with( $path . '/', $root ) ? substr( $path, strlen( $root ) ) : $path;
 	}
 
 	/**

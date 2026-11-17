@@ -126,6 +126,21 @@ export default function OriginalsStatus() {
 					</pre>
 				</Notice>
 			) }
+			{ usage.leftover && (
+				<Notice status="warning" isDismissible={ false }>
+					<p>
+						{ sprintf(
+							/* translators: 1: old folder path, 2: current folder path. */
+							__(
+								"Original copies made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s.",
+								'open-optimizer'
+							),
+							usage.leftover,
+							usage.folder
+						) }
+					</p>
+				</Notice>
+			) }
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */

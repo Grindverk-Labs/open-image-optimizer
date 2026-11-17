@@ -13,7 +13,8 @@ use OpenOptimizer\Originals\OriginalStore;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Reports whether original copies can be downloaded over HTTP (S11), and
+ * Reports whether original copies can be downloaded over HTTP (S11),
+ * copies left in the default folder after the folder was changed, and
  * LiteSpeed Cache's "Auto Rescale Original Images" while it is on.
  */
 final class SiteHealth {
@@ -21,6 +22,8 @@ final class SiteHealth {
 	public const TEST = 'open_optimizer_originals';
 
 	public const RESCALE_TEST = 'open_optimizer_rescale';
+
+	public const LEFTOVER_TEST = 'open_optimizer_leftover_originals';
 
 	/**
 	 * Registers the test.
@@ -40,6 +43,12 @@ final class SiteHealth {
 			'label' => __( 'The image optimizer\'s original copies are private', 'open-optimizer' ),
 			'test'  => array( self::class, 'run' ),
 		);
+		if ( '' !== OriginalStore::leftover_dir() ) {
+			$tests['direct'][ self::LEFTOVER_TEST ] = array(
+				'label' => __( 'Some of the image optimizer\'s original copies are in a folder it no longer uses', 'open-optimizer' ),
+				'test'  => array( self::class, 'run_leftover' ),
+			);
+		}
 		if ( RescaleGuard::active() ) {
 			$tests['direct'][ self::RESCALE_TEST ] = array(
 				'label' => __( 'Another plugin replaces original images when image data is saved', 'open-optimizer' ),
@@ -79,6 +88,39 @@ final class SiteHealth {
 			$result['description'] = '<p>' . esc_html__( 'The site could not request a test file from the folder of original copies. Make sure that folder isn\'t reachable from the web.', 'open-optimizer' ) . '</p>';
 		}
 		return $result;
+	}
+
+	/**
+	 * Copies made before the folder was changed. Only registered while the
+	 * default folder still holds some.
+	 *
+	 * @return array<string, mixed> Site Health result.
+	 */
+	public static function run_leftover(): array {
+		return array(
+			'label'       => __( 'Some of the image optimizer\'s original copies are in a folder it no longer uses', 'open-optimizer' ),
+			'status'      => 'recommended',
+			'badge'       => array(
+				'label' => __( 'Media', 'open-optimizer' ),
+				'color' => 'orange',
+			),
+			'description' => '<p>' . self::leftover_text() . '</p>',
+			'actions'     => '',
+			'test'        => self::LEFTOVER_TEST,
+		);
+	}
+
+	/**
+	 * Where the copies made before the folder was changed are, and where
+	 * they go.
+	 */
+	private static function leftover_text(): string {
+		return sprintf(
+			/* translators: 1: old folder path, 2: current folder path. */
+			esc_html__( 'Original copies made before the folder was changed are still in %1$s, where they are no longer found: those images can\'t be restored. Move everything in it to %2$s.', 'open-optimizer' ),
+			'<code>' . esc_html( OriginalStore::leftover_dir() ) . '</code>',
+			'<code>' . esc_html( OriginalStore::display_dir() ) . '</code>'
+		);
 	}
 
 	/**

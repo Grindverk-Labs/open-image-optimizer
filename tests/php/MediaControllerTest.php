@@ -312,6 +312,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'default', $usage['location'] );
 		$this->assertSame( OriginalStore::display_dir(), $usage['folder'] );
 		$this->assertSame( OriginalStore::site_subfolder(), $usage['subfolder'] );
+		$this->assertSame( '', $usage['leftover'] );
 		$this->assertArrayNotHasKey( 'exposure', $usage );
 
 		add_filter(
