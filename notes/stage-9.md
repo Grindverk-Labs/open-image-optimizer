@@ -1,10 +1,10 @@
-# Stage 9: Plugin Compatibility (Draft Plan)
+# Stage 9: Plugin Compatibility
 
 Parent plan: `notes/implementation.md`, milestone 9. Inserted on 2026-11-10 ahead of the 1.0 release, which moves to
 stage 10 (server-side optimization to 11, the after-1.0 list to 12). The stage 8 steps still open (Firefox and
 WebKit projects, the 5,000-image library, the slow-device run, the beta kit) can run alongside it.
 
-Status: draft. The plugin list (below) is the user's to fill in; the analysis starts after that, in a new session.
+Status: done (2026-11-17). Summary at the end of Outcome.
 
 ## Goal
 
@@ -501,3 +501,27 @@ LiteSpeed Cache 7.9.3 with QUIC.cloud (2026-11-17; mc-test through the tunnel, p
   pull runs no filter beforehand, only `litespeed_img_pull_*` actions after writing.
 
   Decided (2026-11-17): document it (readme, Known compatibility issues: use one image optimizer). No code change.
+
+Modern Image Formats 2.7.1 on an AVIF-capable server (2026-11-17; mc-test, WordPress 7.1.4, Imagick encodes AVIF,
+plugin at main 34f77ea):
+
+- **N9. With AVIF output we optimize only the kept JPEG.** By default the attached file and every size are AVIF and
+  the JPEG becomes `original_image`, while `post_mime_type` stays `image/jpeg`. Our upload job optimizes that JPEG
+  (162 KB to 62 KB, copy kept) and skips the six AVIF files as `unsupported-format`; the media UI and bulk count
+  the image as supported. With WebP output and no fallback, all seven files are optimized (WebP sizes 7-14%
+  smaller). With the JPEG fallback and `<picture>`, our eight JPEGs are optimized but browsers get MIF's
+  `-jpg.webp` siblings, made from the unoptimized JPEGs and still 30-45% smaller than ours. In every mode our
+  re-save keeps `file`, `sources` and `original_image`; `sources[*].filesize` goes stale, which MIF reads only when
+  creating files (`helper.php:321-341`). Restore and deletion work in every mode. Nothing is damaged.
+
+  Decided (2026-11-17): document it (readme, Known compatibility issues: "Modern Image Formats"). No Site Health
+  note (Q3: warnings are for settings that damage images) and no optimizing of MIF's siblings.
+
+### Summary
+
+All 15 plugins were read (step 1) and every likely conflict was reproduced (step 2), on the current WordPress, 6.6,
+multisite, Apache, a real S3 bucket, Cloudflare and QUIC.cloud.
+
+- Fixed: G1-G7 (#19, #21-#25), N1 (#27), N3 and N5 (#29), the Super Page Cache purge listener (#28), N7 (#31).
+- Documented in readme.txt's Known compatibility issues: N2, N4, N6, N8, N9.
+- Not taken up: paid-only features (Q2), optimizing other plugins' derived files (N9).

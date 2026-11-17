@@ -88,6 +88,10 @@ Super Page Cache tells browsers to keep images for a year without checking for c
 
 Use one image optimizer, not two. Another optimizer that replaces files this plugin already optimized compresses them a second time, and its backups hold the optimized files rather than the originals. Restore then skips those files, because they are no longer the ones it wrote: the true originals stay in this plugin's copies, but neither plugin puts them back. LiteSpeed Cache's Image Optimization (QUIC.cloud) also replaces files when it pulls its results without checking whether they changed since it sent them, so an image optimized here in the meantime is overwritten, sometimes with a larger file. If you switch to this plugin, turn the other optimizer off first, including any automatic requests.
 
+= Modern Image Formats (Performance Lab) =
+
+Modern Image Formats saves new uploads as AVIF where the server supports it, and keeps the uploaded JPEG only as the original. This plugin doesn't optimize AVIF, so for those images it optimizes only that JPEG, which visitors aren't shown. Set "Image output format" (Settings › Media) to WebP: then every size is optimized. With "Output fallback images" on, sizes are kept as JPEG and Modern Image Formats adds WebP versions made from them before they are optimized. Browsers that support WebP get those, so this plugin's work mostly reaches older browsers. Nothing is damaged in any of these setups, and Restore works in all of them.
+
 = Plugins that rebuild image sizes =
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and the copies kept of them are too. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
