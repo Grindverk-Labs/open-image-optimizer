@@ -35,16 +35,28 @@ const locationText = ( location ) =>
 	);
 
 /**
- * How to keep the copies outside the web root: setting the constant alone
- * leaves them behind, where they are no longer found.
+ * How to keep the copies outside the web root: changing the folder alone
+ * leaves them behind, where they are no longer found. A filter overrides
+ * the constant, so then the filter has to change.
  *
  * @param {Object} usage           Usage response.
+ * @param {string} usage.location  default, constant or filter.
  * @param {string} usage.folder    Current folder, relative to the WordPress root.
  * @param {string} usage.subfolder The site's subfolder on multisite, or ''.
  * @return {string} Text.
  */
-const moveText = ( { folder, subfolder } ) =>
-	subfolder
+const moveText = ( { location, folder, subfolder } ) => {
+	if ( location === 'filter' ) {
+		return sprintf(
+			/* translators: %s: folder path. */
+			__(
+				'To keep them outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Copies left in the old folder are no longer found.',
+				'open-optimizer'
+			),
+			folder
+		);
+	}
+	return subfolder
 		? sprintf(
 				/* translators: 1: folder path, 2: subfolder name. */
 				__(
@@ -62,6 +74,7 @@ const moveText = ( { folder, subfolder } ) =>
 				),
 				folder
 			);
+};
 
 export default function OriginalsStatus() {
 	const [ usage, setUsage ] = useState( null );
@@ -122,7 +135,9 @@ export default function OriginalsStatus() {
 			</p>
 			<p className="description">
 				{ locationText( usage.location ) }{ ' ' }
-				{ usage.location === 'default' && moveText( usage ) }
+				{ ( usage.location === 'default' ||
+					usage.exposure === 'exposed' ) &&
+					moveText( usage ) }
 			</p>
 			{ error && (
 				<Notice status="error" isDismissible={ false }>

@@ -183,6 +183,30 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->assertSame( array( '.htaccess', 'index.php', 'web.config' ), $this->listing(), 'The probe is removed.' );
 	}
 
+	public function test_site_health_says_to_change_the_filter_that_sets_the_folder(): void {
+		$root = realpath( get_temp_dir() );
+		add_filter( 'open_optimizer_originals_dir', static fn() => $root . '/oo-private-' . getmypid() );
+		$this->fake_server( true );
+		try {
+			$this->with_document_root(
+				(string) $root,
+				function () {
+					$result = SiteHealth::run();
+					$this->assertSame( 'critical', $result['status'] );
+					// The filter overrides the constant: setting the constant would change nothing.
+					$this->assertStringContainsString( 'move everything in <code>' . OriginalStore::display_dir() . '</code>', $result['description'] );
+					$this->assertStringContainsString( 'change the <code>open_optimizer_originals_dir</code> filter', $result['description'] );
+					$this->assertStringNotContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
+				}
+			);
+		} finally {
+			foreach ( array_diff( (array) scandir( OriginalStore::dir() ), array( '.', '..' ) ) as $file ) {
+				wp_delete_file( OriginalStore::dir() . '/' . $file );
+			}
+			rmdir( OriginalStore::dir() );
+		}
+	}
+
 	public function test_site_health_passes_when_refused(): void {
 		$this->fake_server( false );
 		$this->assertSame( 'good', SiteHealth::run()['status'] );

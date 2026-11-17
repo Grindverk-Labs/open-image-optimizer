@@ -113,11 +113,20 @@ final class SiteHealth {
 	}
 
 	/**
-	 * How to keep the copies outside the web root: setting the constant
-	 * alone leaves them behind, where they are no longer found.
+	 * How to keep the copies outside the web root: changing the folder
+	 * alone leaves them behind, where they are no longer found. A filter
+	 * overrides the constant, so then the filter has to change.
 	 */
 	private static function move_text(): string {
 		$from = '<code>' . esc_html( OriginalStore::display_dir() ) . '</code>';
+		if ( 'filter' === OriginalStore::location() ) {
+			return sprintf(
+				/* translators: 1: folder path, 2: filter name. */
+				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then change the %2$s filter to return that folder. Copies left in the old folder are no longer found.', 'open-optimizer' ),
+				$from,
+				'<code>open_optimizer_originals_dir</code>'
+			);
+		}
 		$name = '<code>OPEN_OPTIMIZER_ORIGINALS_DIR</code>';
 		$sub  = OriginalStore::site_subfolder();
 		if ( '' === $sub ) {
