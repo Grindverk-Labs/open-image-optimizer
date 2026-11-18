@@ -144,9 +144,11 @@ test( 'a file deleted mid-job fails alone and the job finishes', async ( {
 	).toContainText( 'Optimized:', { timeout: 180000 } );
 	await panel.locator( 'summary' ).click();
 	await expect( panel ).toContainText( 'Not replaced: file is missing' );
+	// Shown once the job has finished; the first optimized file shows the
+	// summary while the rest are still encoding (seconds each in WebKit).
 	await expect(
 		panel.getByRole( 'button', { name: 'Restore original images' } )
-	).toBeEnabled();
+	).toBeEnabled( { timeout: 180000 } );
 
 	const log = wpJson(
 		`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
