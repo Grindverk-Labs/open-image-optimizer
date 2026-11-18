@@ -50,6 +50,8 @@ Media › Optimization Log lists one record per image and run, with its outcome,
 
 Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with SIMD and module Web Workers, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
 
+Safari, and every browser on iPhone and iPad (they all use Safari's engine), currently optimizes images many times more slowly than Chrome, Edge or Firefox: in our tests a typical photo took several seconds instead of a fraction of a second. Single images and new uploads are fine there, but start bulk runs from Chrome, Edge or Firefox on a computer. The Bulk Optimize page says so when you open it in one of these browsers.
+
 = Does it contact any server? =
 
 No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the original copies can't be downloaded, which asks your own site for a test file.

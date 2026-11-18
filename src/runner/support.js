@@ -33,3 +33,19 @@ export function browserSupport( scope = globalThis ) {
 	}
 	return { supported: missing.length === 0, missing };
 }
+
+/**
+ * Whether this browser's engine runs the codecs many times slower: WebKit
+ * on its own, i.e. Safari and every browser on iPhone and iPad. Measured
+ * with Safari 27.2 (2026-11-17), the same codec builds took 20-30x as long as
+ * in Chrome and Firefox. Chromium-based browsers also name AppleWebKit.
+ *
+ * @param {string} userAgent navigator.userAgent.
+ * @return {boolean} True for WebKit-only engines.
+ */
+export function slowEngine( userAgent ) {
+	return (
+		/AppleWebKit\//.test( userAgent ) &&
+		! /(Chrome|Chromium|Edg)\//.test( userAgent )
+	);
+}

@@ -148,3 +148,32 @@ Tracker: `notes/testing-feedback/testing_01-tracker.md`; copy: `testing_01-copy-
   uploads. The row now says so.
 - The row is shown to users who can run bulk work (`BulkPage::allowed()`), not every manager, so its
   Bulk Optimize link always opens. `Setup::url()` was added for its settings link.
+
+### Step 2: Firefox and WebKit (`feat/s8-browsers`, 2026-11-17)
+
+Playwright 1.64.1 with Firefox 157.0 and WebKit 27.2. Both run every spec except upload-baseline (opt-in
+samples) and multisite; 160 passed, 8 skipped (sample-photo tests).
+
+- **Opt-in, as approved:** `OO_BROWSERS=all` adds the two projects; `bin/check` stays Chromium only (about 7
+  minutes, against about 25 with all three).
+- **`.local` hosts:** Firefox waited 35 s on its first request to `oio.local` in every context and WebKit
+  never reached it, while curl and Node resolve it at once. The projects go through a proxy started by
+  global setup (`tests/e2e/site-proxy.mjs`) that forwards http and https only to the site's host.
+- **Block-editor uploads:** WordPress 7.1 sends `Document-Isolation-Policy` only to Chromium 137+
+  (`wp_start_cross_origin_isolation_output_buffer()`), so elsewhere there is no SharedArrayBuffer and the
+  server makes the sizes during the upload (context `create`, no finalize). `uploadBlockEditor()` waits for
+  the path the browser took; our queueing works on both.
+- **Safari is 20-30x slower at optimizing.** Same codec worker, one worker, codecs loaded, per run:
+
+  | File | Chrome 157 | Firefox 157 | Safari 27.2 (and Playwright WebKit) |
+  |---|---|---|---|
+  | photo.jpg (1600x900) | ~190 ms | ~250 ms | ~5,500-5,900 ms |
+  | photo.webp | ~155 ms | ~165 ms | ~4,300 ms |
+  | photo.png | ~2,900 ms | ~2,900 ms | ~38,000-39,000 ms |
+
+  It is the codecs themselves (MozJPEG decode 430 ms against 20, encode 5,020 against 170), not our
+  pipeline, codec loading, the JIT tiers, memory access or headless mode: plain WebAssembly loops run at
+  Chrome's speed in WebKit. No matching report in WebKit Bugzilla, jSquash or Squoosh. Nothing fails:
+  leases are renewed by the heartbeat and the runner has no per-item time limit. Decided (2026-11-17): a
+  warning on the Bulk Optimize page for WebKit-only engines (Safari and every iOS/iPadOS browser,
+  `slowEngine()` in `src/runner/support.js`) and the readme FAQ. Single images and uploads are unchanged.
