@@ -302,6 +302,26 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( FileResponse::serve( false, new WP_REST_Response() ) );
 	}
 
+	public function test_a_file_and_its_original_copy_are_served_for_comparing(): void {
+		$id  = $this->upload_as( 'author' );
+		$key = array_key_first( FileSet::for_attachment( $id, false ) );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => $key, 'original' => true ) )->get_status(), 'No copy yet.' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+
+		$current = $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => $key ) );
+		$this->assertInstanceOf( FileResponse::class, $current );
+		$this->assertSame( FileSet::path_for( $key ), $current->path );
+		$this->assertSame( 'image/jpeg', $current->get_headers()['Content-Type'] );
+		$this->assertSame( 'no-store', $current->get_headers()['Cache-Control'] );
+		$original = $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => $key, 'original' => true ) );
+		$this->assertSame( OriginalStore::path( $key ), $original->path );
+
+		$this->assertSame( 403, $this->as( 'other_author', 'GET', "/media/$id/file", array( 'key' => $key ) )->get_status() );
+		$other = $this->upload_as( 'other_author' );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => array_key_first( FileSet::for_attachment( $other, false ) ) ) )->get_status(), 'Only files of this attachment.' );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => '../../wp-config.php' ) )->get_status() );
+	}
+
 	public function test_copy_usage_and_purge_all_are_admin_only(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );

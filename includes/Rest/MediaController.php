@@ -85,6 +85,27 @@ final class MediaController {
 		);
 		register_rest_route(
 			$ns,
+			'/media/' . self::ID . '/file',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_file' ),
+				'permission_callback' => array( $this, 'can_optimize' ),
+				'args'                => array(
+					'key'      => array(
+						'description' => 'File key, as in GET /media/{id}.',
+						'type'        => 'string',
+						'required'    => true,
+					),
+					'original' => array(
+						'description' => 'Send the original copy instead of the current file.',
+						'type'        => 'boolean',
+						'default'     => false,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
 			'/items/' . self::ID . '/source',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
@@ -216,6 +237,29 @@ final class MediaController {
 			return $job;
 		}
 		return new WP_REST_Response( self::job_payload( $job ), 201 );
+	}
+
+	/**
+	 * GET /media/{id}/file?key=…[&original=1]: one of the attachment's files,
+	 * or its original copy, for comparing an optimized image with its
+	 * original. Served here rather than from its URL, which a cache may
+	 * answer with an older file.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return FileResponse|WP_Error
+	 */
+	public function get_file( WP_REST_Request $request ) {
+		$file = FileSet::file( (int) $request['id'], (string) $request['key'], false );
+		$path = null;
+		if ( $file ) {
+			$path = $request['original']
+				? ( $file['original'] ? OriginalStore::path( $file['key'] ) : null )
+				: $file['path'];
+		}
+		if ( ! $path || ! is_readable( $path ) ) {
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		return new FileResponse( $path, (string) wp_get_image_mime( $path ) );
 	}
 
 	/**

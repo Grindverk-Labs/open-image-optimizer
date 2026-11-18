@@ -248,6 +248,33 @@ export default function OptimizationPanel( {
 			}
 		} );
 
+	// An optimized image: show its file and the original copy, as they are.
+	const startCompare = () =>
+		perform( 'compare', async () => {
+			const { key, mime } = status.files[ 0 ];
+			const [ original, file ] = await Promise.all(
+				[ true, false ].map(
+					async ( copy ) =>
+						new Blob(
+							[
+								await restApi.mediaFile(
+									attachmentId,
+									key,
+									copy
+								),
+							],
+							{ type: mime }
+						)
+				)
+			);
+			setPreview( { compareOnly: true, original, file, report: {} } );
+		} );
+
+	const closeCompare = () => {
+		setPreview( null );
+		setFocusAfterModal( previewButton );
+	};
+
 	// Posts the previewed file, then lets the runner do the rest.
 	const replaceFromPreview = () => {
 		const { job, item, report, file } = preview;
@@ -397,6 +424,8 @@ export default function OptimizationPanel( {
 	// Preview shows the file visitors see (S3); a thumbnail is no substitute.
 	const main = status.files[ 0 ];
 	const canPreview = main?.sizeNames.includes( 'full' ) && main.eligible;
+	// Already optimized: compare what is there instead of optimizing again.
+	const compareOnly = canPreview && !! main.optimized && main.hasOriginal;
 	const size = small ? 'small' : 'compact';
 	const counts = activeJob?.counts;
 	const finished = counts
@@ -447,6 +476,16 @@ export default function OptimizationPanel( {
 			</p>
 
 			<div role="status" className="open-optimizer-panel__progress">
+				{ action === 'preview' &&
+					__(
+						'Optimizing the main image to compare it with the original…',
+						'open-optimizer'
+					) }
+				{ action === 'compare' &&
+					__(
+						'Loading the optimized image and its original…',
+						'open-optimizer'
+					) }
 				{ running &&
 					sprintf(
 						/* translators: 1: current file number, 2: total files. */
@@ -556,11 +595,20 @@ export default function OptimizationPanel( {
 								variant="secondary"
 								size={ size }
 								ref={ previewButton }
-								onClick={ startPreview }
+								onClick={
+									compareOnly ? startCompare : startPreview
+								}
 								disabled={ disabled }
-								isBusy={ action === 'preview' }
+								isBusy={
+									action === 'preview' || action === 'compare'
+								}
 							>
-								{ __( 'Preview…', 'open-optimizer' ) }
+								{ compareOnly
+									? __(
+											'Compare with original…',
+											'open-optimizer'
+										)
+									: __( 'Preview…', 'open-optimizer' ) }
 							</Button>
 						) }
 						{ totals.originals > 0 && totals.optimized > 0 && (
@@ -649,8 +697,12 @@ export default function OptimizationPanel( {
 					optimized={ preview.file }
 					report={ preview.report }
 					busy={ false }
-					onReplace={ replaceFromPreview }
-					onCancel={ cancelPreview }
+					onReplace={
+						preview.compareOnly ? null : replaceFromPreview
+					}
+					onCancel={
+						preview.compareOnly ? closeCompare : cancelPreview
+					}
 				/>
 			) }
 

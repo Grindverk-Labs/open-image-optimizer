@@ -8,13 +8,14 @@ import { __, sprintf } from '@wordpress/i18n';
 import { formatBytes, formatPercent, reasonText } from './format';
 
 /**
- * @param {Object}     props
- * @param {Blob}       props.original  Source bytes.
- * @param {Blob|null}  props.optimized Optimized bytes, or null when not smaller.
- * @param {Object}     props.report    Worker report.
- * @param {boolean}    props.busy      Replacing is in progress.
- * @param {() => void} props.onReplace
- * @param {() => void} props.onCancel
+ * @param {Object}      props
+ * @param {Blob}        props.original  Source bytes.
+ * @param {Blob|null}   props.optimized Optimized bytes, or null when not smaller.
+ * @param {Object}      props.report    Worker report.
+ * @param {boolean}     props.busy      Replacing is in progress.
+ * @param {?() => void} props.onReplace Replaces the files, or null to only
+ *                                      compare (an optimized image).
+ * @param {() => void}  props.onCancel  Cancels, or closes when only comparing.
  */
 export default function CompareModal( {
 	original,
@@ -151,21 +152,29 @@ export default function CompareModal( {
 			</div>
 
 			<div className="open-optimizer-compare__actions">
-				<Button
-					variant="primary"
-					onClick={ onReplace }
-					isBusy={ busy }
-					disabled={ busy }
-				>
-					{ __( 'Replace files', 'open-optimizer' ) }
-				</Button>
-				<Button
-					variant="tertiary"
-					onClick={ onCancel }
-					disabled={ busy }
-				>
-					{ __( 'Cancel', 'open-optimizer' ) }
-				</Button>
+				{ onReplace ? (
+					<>
+						<Button
+							variant="primary"
+							onClick={ onReplace }
+							isBusy={ busy }
+							disabled={ busy }
+						>
+							{ __( 'Replace files', 'open-optimizer' ) }
+						</Button>
+						<Button
+							variant="tertiary"
+							onClick={ onCancel }
+							disabled={ busy }
+						>
+							{ __( 'Cancel', 'open-optimizer' ) }
+						</Button>
+					</>
+				) : (
+					<Button variant="secondary" onClick={ onCancel }>
+						{ __( 'Close', 'open-optimizer' ) }
+					</Button>
+				) }
 			</div>
 		</Modal>
 	);

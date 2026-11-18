@@ -6,21 +6,14 @@ import apiFetch from '@wordpress/api-fetch';
 const BASE = '/open-optimizer/v1';
 
 /**
- * REST calls used by the runner.
+ * Fetches a file's bytes from a route that sends them instead of JSON.
+ *
+ * @param {string} path Route path with its query.
+ * @return {Promise<ArrayBuffer>} Bytes.
  */
-export const restApi = {
-	/**
-	 * @param {number} itemId
-	 * @param {string} leaseToken
-	 * @return {Promise<ArrayBuffer>} Source bytes.
-	 */
-	async source( itemId, leaseToken ) {
-		const response = await apiFetch( {
-			path: `${ BASE }/items/${ itemId }/source?leaseToken=${ encodeURIComponent(
-				leaseToken
-			) }`,
-			parse: false,
-		} ).catch( async ( error ) => {
+async function fetchBytes( path ) {
+	const response = await apiFetch( { path, parse: false } ).catch(
+		async ( error ) => {
 			// With parse: false, apiFetch rejects with the raw Response.
 			const body = error?.json
 				? await error.json().catch( () => ( {} ) )
@@ -29,8 +22,42 @@ export const restApi = {
 				new Error( body?.message || 'Could not read the file.' ),
 				{ code: body?.code, data: body?.data, status: error?.status }
 			);
-		} );
-		return response.arrayBuffer();
+		}
+	);
+	return response.arrayBuffer();
+}
+
+/**
+ * REST calls used by the runner.
+ */
+export const restApi = {
+	/**
+	 * @param {number} itemId
+	 * @param {string} leaseToken
+	 * @return {Promise<ArrayBuffer>} Source bytes.
+	 */
+	source( itemId, leaseToken ) {
+		return fetchBytes(
+			`${ BASE }/items/${ itemId }/source?leaseToken=${ encodeURIComponent(
+				leaseToken
+			) }`
+		);
+	},
+
+	/**
+	 * One of an attachment's files as it is now, or its original copy.
+	 *
+	 * @param {number}  attachmentId
+	 * @param {string}  key          File key.
+	 * @param {boolean} original     The original copy instead.
+	 * @return {Promise<ArrayBuffer>} File bytes.
+	 */
+	mediaFile( attachmentId, key, original ) {
+		return fetchBytes(
+			`${ BASE }/media/${ attachmentId }/file?key=${ encodeURIComponent(
+				key
+			) }${ original ? '&original=1' : '' }`
+		);
 	},
 
 	/**

@@ -51,7 +51,7 @@ includes/
   Replace/Replacer.php           validates upload (mime, getimagesize dims == source, not animated, smaller than source, fingerprint
                                  unchanged), writes atomically (temp file + rename), updates filesize in metadata, fires the cache hook
   Log/Logger.php, Log/Retention  table {prefix}oo_log (one row per media item, per-file JSON details); daily cron prune by count AND age
-  Rest/*Controller.php           namespace open-optimizer/v1: settings, setup, jobs, items(claim/source/result), media(preview/restore/purge), logs
+  Rest/*Controller.php           namespace open-optimizer/v1: settings, setup, jobs, items(claim/source/result), media(preview/restore/purge, file for comparing), logs
   Admin/Menu.php                 Media › Optimizer (Queue / Bulk / Logs), Settings › Open Optimizer, setup screen redirect on activation
   Admin/MediaIntegration.php     list-table column + row action, attachment-details panel (grid modal), hidden for unsupported mime
   Admin/Notices.php              setup-required notice, cache-purge notice after replacement
