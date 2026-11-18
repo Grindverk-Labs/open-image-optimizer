@@ -80,7 +80,9 @@ export async function uploadClassic( page, name ) {
 
 /**
  * Uploads a fixture through the block editor. Over https, WordPress 7.1
- * makes the sub-sizes in the browser and finalizes afterwards.
+ * makes the sub-sizes in the browser and finalizes afterwards, where the page
+ * is cross-origin isolated: it sends the header only to Chromium 137+, so in
+ * Firefox and WebKit the server makes them during the upload.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string}                          name Fixture file name.
@@ -98,6 +100,10 @@ export async function uploadBlockEditor( page, name, type ) {
 	expect(
 		await page.evaluate( () => window.__clientSideMediaProcessing === true )
 	).toBe( true );
+	// WordPress's own check (detectClientSideMediaSupport in upload-media).
+	const inBrowser = await page.evaluate(
+		() => typeof SharedArrayBuffer !== 'undefined'
+	);
 	const id = await page.evaluate(
 		( { fileName, mime, base64 } ) =>
 			new Promise( ( resolve, reject ) => {
@@ -122,7 +128,8 @@ export async function uploadBlockEditor( page, name, type ) {
 			base64: fs.readFileSync( source( name ) ).toString( 'base64' ),
 		}
 	);
-	// Wait for /finalize (wp_generate_attachment_metadata, context "update").
+	// Wait for /finalize (wp_generate_attachment_metadata, context "update"),
+	// or for the upload itself when the server made the sizes ("create").
 	await expect
 		.poll(
 			() =>
@@ -137,7 +144,7 @@ export async function uploadBlockEditor( page, name, type ) {
 						( h ) =>
 							h.hook === 'wp_generate_attachment_metadata' &&
 							h.id === id &&
-							h.context === 'update'
+							h.context === ( inBrowser ? 'update' : 'create' )
 					),
 			{ timeout: 120000 }
 		)

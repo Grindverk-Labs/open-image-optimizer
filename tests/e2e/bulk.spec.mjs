@@ -319,6 +319,39 @@ test( 'without original copies, the page says what a run can’t do', async ( {
 	}
 } );
 
+test( 'in Safari’s engine, the page suggests another browser for bulk runs', async ( {
+	page,
+	browser,
+	browserName,
+	baseURL,
+} ) => {
+	const notice = ( p ) =>
+		p.getByText( /^This browser optimizes images much more slowly/ );
+	await page.goto( BULK_PAGE );
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+	await expect( notice( page ) ).toHaveCount(
+		browserName === 'webkit' ? 1 : 0
+	);
+
+	// Any browser presenting Safari's user agent gets it.
+	const safari = await browser.newContext( {
+		baseURL,
+		storageState: 'tests/e2e/.auth/admin.json',
+		userAgent:
+			'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15',
+	} );
+	try {
+		const other = await safari.newPage();
+		await other.goto( BULK_PAGE );
+		await expect( notice( other ) ).toBeVisible();
+		await expect( notice( other ) ).toContainText(
+			'You can start it from one of those browsers instead.'
+		);
+	} finally {
+		await safari.close();
+	}
+} );
+
 test( 'Settings › Media explains new image sizes and links to Bulk Optimize', async ( {
 	page,
 } ) => {

@@ -23,6 +23,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
+import { slowEngine } from '../../runner/support';
 import { Stats } from '../runner/widget';
 
 const BASE = '/open-optimizer/v1';
@@ -272,6 +273,18 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 				<Notice status="info" isDismissible={ false } spokenMessage="">
 					{ __(
 						'Original copies are off (Settings › Image Optimizer), so this run keeps no new ones. Images it optimizes for the first time can’t be restored, and optimized images without an original copy are skipped, since they can only be optimized once.',
+						'open-optimizer'
+					) }
+				</Notice>
+			) }
+			{ slowEngine( window.navigator.userAgent ) && (
+				<Notice
+					status="warning"
+					isDismissible={ false }
+					spokenMessage=""
+				>
+					{ __(
+						'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
 						'open-optimizer'
 					) }
 				</Notice>
