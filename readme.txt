@@ -60,6 +60,10 @@ No. The codecs are part of the plugin and run in your browser, which only talks 
 
 Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action. Browsers keep their own copies, which no purge reaches: see "Long image cache lifetimes" under Known compatibility issues.
 
+= The plugin's screens say "Could not get a valid response from the server." What's wrong? =
+
+On a site served over https, this usually means WordPress still has an http address. The browser then blocks the plugin's requests to your site as mixed content (the browser's developer console lists them). In Settings › General, make sure "WordPress Address (URL)" and "Site Address (URL)" both start with https://. If they already do and the site is behind a proxy or load balancer that handles https (such as Cloudflare's Flexible mode), WordPress has to be told the request was secure; your host can tell you how.
+
 = How do I report a problem? =
 
 Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the original copies are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
