@@ -179,6 +179,44 @@ test( 'the modal shows why files of the last job were not replaced', async ( {
 	);
 } );
 
+test( 'the preview opens above the Attachment details modal', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=grid' );
+	await page.locator( `.attachment[data-id="${ id }"]` ).click();
+	const panel = page.locator( '.media-modal .open-optimizer-panel' );
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	// The media modal stacks above ordinary modals; the compare modal must
+	// be on top, so its center receives the pointer.
+	expect(
+		await dialog.evaluate( ( el ) => {
+			const box = el.getBoundingClientRect();
+			return el.contains(
+				el.ownerDocument.elementFromPoint(
+					box.x + box.width / 2,
+					box.y + box.height / 2
+				)
+			);
+		} )
+	).toBe( true );
+	await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( panel ).toContainText( 'Not optimized.' );
+
+	// Escape closes only the compare modal.
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( page.locator( '.media-modal' ) ).toBeVisible();
+	await expect( panel ).toContainText( 'Not optimized.' );
+} );
+
 test( 'replace from the preview reuses the previewed file', async ( {
 	page,
 	request,

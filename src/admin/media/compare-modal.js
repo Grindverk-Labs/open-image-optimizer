@@ -86,6 +86,7 @@ export default function CompareModal( {
 			onRequestClose={ busy ? () => {} : onCancel }
 			size="large"
 			className="open-optimizer-compare"
+			overlayClassName="open-optimizer-compare-overlay"
 		>
 			<p className="open-optimizer-compare__sizes">
 				{ optimized
