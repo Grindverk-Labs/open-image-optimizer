@@ -31,7 +31,7 @@ import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus from '../common/confirm-focus';
 import CompareModal from './compare-modal';
-import { fileText, summaryText } from './format';
+import { fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
 
@@ -64,7 +64,10 @@ export default function OptimizationPanel( {
 	const [ error, setError ] = useState( null );
 	const [ warning, setWarning ] = useState( null );
 	const [ changed, setChanged ] = useState( false );
-	const [ pngLossy, setPngLossy ] = useState( false );
+	// Starts as the image was last optimized.
+	const [ pngLossy, setPngLossy ] = useState( () =>
+		hasLossyPng( initialStatus?.files ?? [] )
+	);
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
 	const [ preview, setPreview ] = useState( null );
 	// Where focus goes when the compare modal closes: the Preview button was
@@ -89,6 +92,7 @@ export default function OptimizationPanel( {
 			apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
 				.then( ( fetched ) => {
 					setStatus( fetched );
+					setPngLossy( hasLossyPng( fetched.files ) );
 					setLastRun( fetched.lastRun ?? {} );
 				} )
 				.catch( ( e ) => setError( e.message ) );
@@ -267,7 +271,12 @@ export default function OptimizationPanel( {
 						)
 				)
 			);
-			setPreview( { compareOnly: true, original, file, report: {} } );
+			setPreview( {
+				compareOnly: true,
+				original,
+				file,
+				report: { encoding: status.files[ 0 ].optimized?.encoding },
+			} );
 		} );
 
 	const closeCompare = () => {
@@ -424,8 +433,13 @@ export default function OptimizationPanel( {
 	// Preview shows the file visitors see (S3); a thumbnail is no substitute.
 	const main = status.files[ 0 ];
 	const canPreview = main?.sizeNames.includes( 'full' ) && main.eligible;
-	// Already optimized: compare what is there instead of optimizing again.
-	const compareOnly = canPreview && !! main.optimized && main.hasOriginal;
+	// Already optimized: compare what is there instead of optimizing again,
+	// unless the lossy PNG choice differs from it, which needs a new file.
+	const compareOnly =
+		canPreview &&
+		!! main.optimized &&
+		main.hasOriginal &&
+		pngLossy === hasLossyPng( status.files );
 	const size = small ? 'small' : 'compact';
 	const counts = activeJob?.counts;
 	const finished = counts

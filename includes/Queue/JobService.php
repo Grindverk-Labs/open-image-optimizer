@@ -383,7 +383,7 @@ final class JobService {
 
 		if ( 'optimized' === $result['outcome'] ) {
 			$outcome = $upload
-				? Replacer::accept( $item, $upload, self::settings_hash( $job['options'] ) )
+				? Replacer::accept( $item, $upload, self::settings_hash( $job['options'] ), $result['encoding'] )
 				: array(
 					'status' => 'failed',
 					'reason' => 'missing-file',
@@ -695,6 +695,30 @@ final class JobService {
 				'notes'        => $strings( $metadata['notes'] ?? array() ),
 			),
 			'notes'      => $strings( $report['notes'] ?? array() ),
+			'encoding'   => self::clean_encoding( $report['encoding'] ?? null ),
+		);
+	}
+
+	/**
+	 * How the browser says it encoded the file, or null when it didn't say
+	 * or said something invalid. It names the output format, so a later
+	 * option to change formats fits the same record.
+	 *
+	 * @param mixed $encoding Worker `encoding`: { mime, lossy, quality }.
+	 * @return array{mime: string, lossy: bool, quality: int|null}|null
+	 */
+	private static function clean_encoding( $encoding ): ?array {
+		if ( ! is_array( $encoding ) || ! Support::is_supported_mime( (string) ( $encoding['mime'] ?? '' ) ) || ! is_bool( $encoding['lossy'] ?? null ) ) {
+			return null;
+		}
+		$quality = $encoding['quality'] ?? null;
+		if ( $encoding['lossy'] && ( ! is_int( $quality ) || $quality < 0 || $quality > 100 ) ) {
+			return null;
+		}
+		return array(
+			'mime'    => (string) $encoding['mime'],
+			'lossy'   => $encoding['lossy'],
+			'quality' => $encoding['lossy'] ? $quality : null,
 		);
 	}
 }

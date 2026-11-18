@@ -13,7 +13,9 @@ defined( 'ABSPATH' ) || exit;
  * Reads and writes the plugin's attachment post meta.
  *
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
- * optimized_bytes, settings_hash } }, last_job_id }`.
+ * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, last_job_id }`.
+ * `encoding` is `{ mime, lossy, quality }`: the format written and whether
+ * (and at what quality) it was lossy; quality is null when lossless.
  * `_open_optimizer_originals`: the manifest of original copies, `{ key: { file, bytes,
  * sha1, created, stale? } }`, written by the originals store. A stale entry is
  * a copy that no longer matches its file but couldn't be deleted yet.

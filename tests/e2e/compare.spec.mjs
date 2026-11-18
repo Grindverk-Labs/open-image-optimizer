@@ -79,7 +79,7 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await page.unroute( '**/items/*/source*' );
 
 	await expect( dialog ).toContainText(
-		/Original: .+ Optimized: .+ \(−\d+%\)/
+		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
 	const shown = dialog.locator( '.open-optimizer-compare__scroll img' );
 	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
@@ -271,7 +271,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await compare.click();
 	await expect( dialog ).toBeVisible();
 	await expect( dialog ).toContainText(
-		/Original: .+ Optimized: .+ \(−\d+%\)/
+		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
 	await dialog.getByLabel( 'Side by side' ).check();
 	const shown = await dialog
