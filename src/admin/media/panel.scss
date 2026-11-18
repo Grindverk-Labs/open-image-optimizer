@@ -41,6 +41,16 @@
 	width: 100%;
 }
 
+// Above the Attachment details modal (core: 160000, 560000 in the
+// Customizer), which would otherwise cover it.
+.open-optimizer-compare-overlay {
+	z-index: 160100;
+}
+
+.wp-customizer .open-optimizer-compare-overlay {
+	z-index: 560100;
+}
+
 .open-optimizer-compare {
 
 	&__controls {

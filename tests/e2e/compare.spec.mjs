@@ -36,15 +36,17 @@ settingsDuringAll( { automatic: false } );
 /**
  * Opens the preview for an attachment in the list view.
  *
- * @param {import('@playwright/test').Page} page
- * @param {number}                          id
+ * @param {import('@playwright/test').Page}                              page
+ * @param {number}                                                       id
+ * @param {(panel: import('@playwright/test').Locator) => Promise<void>} [whileLoading] Runs with the panel after the click.
  * @return {Promise<Object>} { panel, dialog, previewButton }.
  */
-async function openPreview( page, id ) {
+async function openPreview( page, id, whileLoading ) {
 	await page.goto( '/wp-admin/upload.php?mode=list' );
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
 	const previewButton = panel.getByRole( 'button', { name: 'Preview…' } );
 	await previewButton.click();
+	await whileLoading?.( panel );
 	const dialog = page.getByRole( 'dialog', {
 		name: 'Compare before and after',
 	} );
@@ -57,10 +59,27 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 } ) => {
 	const id = await uploadClassic( page, 'photo.jpg' );
 	const before = files( id );
-	const { panel, dialog, previewButton } = await openPreview( page, id );
+	// Hold the source download, so the status line can be seen.
+	let release;
+	const held = new Promise( ( resolve ) => ( release = resolve ) );
+	await page.route( '**/items/*/source*', async ( route ) => {
+		await held;
+		await route.continue();
+	} );
+	const { panel, dialog, previewButton } = await openPreview(
+		page,
+		id,
+		async ( panelLocator ) => {
+			await expect( panelLocator.getByRole( 'status' ) ).toHaveText(
+				'Optimizing the main image to compare it with the original…'
+			);
+			release();
+		}
+	);
+	await page.unroute( '**/items/*/source*' );
 
 	await expect( dialog ).toContainText(
-		/Original: .+ Optimized: .+ \(−\d+%\)/
+		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
 	const shown = dialog.locator( '.open-optimizer-compare__scroll img' );
 	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
@@ -179,6 +198,44 @@ test( 'the modal shows why files of the last job were not replaced', async ( {
 	);
 } );
 
+test( 'the preview opens above the Attachment details modal', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=grid' );
+	await page.locator( `.attachment[data-id="${ id }"]` ).click();
+	const panel = page.locator( '.media-modal .open-optimizer-panel' );
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	// The media modal stacks above ordinary modals; the compare modal must
+	// be on top, so its center receives the pointer.
+	expect(
+		await dialog.evaluate( ( el ) => {
+			const box = el.getBoundingClientRect();
+			return el.contains(
+				el.ownerDocument.elementFromPoint(
+					box.x + box.width / 2,
+					box.y + box.height / 2
+				)
+			);
+		} )
+	).toBe( true );
+	await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( panel ).toContainText( 'Not optimized.' );
+
+	// Escape closes only the compare modal.
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( page.locator( '.media-modal' ) ).toBeVisible();
+	await expect( panel ).toContainText( 'Not optimized.' );
+} );
+
 test( 'replace from the preview reuses the previewed file', async ( {
 	page,
 	request,
@@ -206,6 +263,46 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	const after = files( id );
 	await expectOptimized( request, before, after );
 	expect( after[ 0 ].bytes ).toBe( previewed.length );
+
+	// Optimized now: comparing shows the files as they are, with no job.
+	const compare = panel.getByRole( 'button', {
+		name: 'Compare with original…',
+	} );
+	await compare.click();
+	await expect( dialog ).toBeVisible();
+	await expect( dialog ).toContainText(
+		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
+	);
+	await dialog.getByLabel( 'Side by side' ).check();
+	const shown = await dialog
+		.locator( '.open-optimizer-compare__scroll img' )
+		.evaluateAll( ( imgs ) =>
+			Promise.all(
+				imgs.map( async ( img ) => [
+					img.alt,
+					( await ( await fetch( img.src ) ).arrayBuffer() )
+						.byteLength,
+				] )
+			)
+		);
+	expect( Object.fromEntries( shown ) ).toEqual( {
+		Original: before[ 0 ].bytes,
+		Optimized: after[ 0 ].bytes,
+	} );
+	await expect(
+		dialog.getByRole( 'button', { name: 'Replace files' } )
+	).toHaveCount( 0 );
+	await dialog
+		.locator( '.open-optimizer-compare__actions' )
+		.getByRole( 'button', { name: 'Close' } )
+		.click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( compare ).toBeFocused();
+	expect(
+		wpJson(
+			`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } ) );`
+		)
+	).toBeNull();
 } );
 
 test.describe( 'Ultra HDR samples keep their gain maps', () => {

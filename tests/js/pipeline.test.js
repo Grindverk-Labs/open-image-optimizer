@@ -48,6 +48,37 @@ describe( 'optimize with real codecs', () => {
 		expect( inspect( lossy.output ).container.ihdr.colorType ).toBe( 3 ); // Palette.
 	} );
 
+	it( 'reports how the output was encoded', async () => {
+		const run = async ( source, options = {} ) =>
+			( await optimize( source, options, codecs ) ).encoding;
+		expect( await run( photo( 'jpg' ) ) ).toEqual( {
+			mime: 'image/jpeg',
+			lossy: true,
+			quality: 82,
+		} );
+		expect( await run( photo( 'webp' ) ) ).toEqual( {
+			mime: 'image/webp',
+			lossy: true,
+			quality: 80,
+		} );
+		expect( await run( fixture( 'lossless.webp' ) ) ).toEqual( {
+			mime: 'image/webp',
+			lossy: false,
+			quality: null,
+		} );
+		expect( await run( photo( 'png' ) ) ).toEqual( {
+			mime: 'image/png',
+			lossy: false,
+			quality: null,
+		} );
+		expect(
+			await run( photo( 'png' ), {
+				pngLossy: true,
+				quality: { png_lossy: 70 },
+			} )
+		).toEqual( { mime: 'image/png', lossy: true, quality: 70 } );
+	} );
+
 	it( 'encodes grayscale JPEG as one component (D6)', async () => {
 		const result = await optimize(
 			fixture( 'gray.jpg' ),

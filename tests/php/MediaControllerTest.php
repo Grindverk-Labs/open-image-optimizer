@@ -118,10 +118,11 @@ class MediaControllerTest extends WP_UnitTestCase {
 	/**
 	 * Runs every item of a job to completion as a user.
 	 *
-	 * @param string               $user Key in $this->users.
-	 * @param array<string, mixed> $job  Job payload.
+	 * @param string               $user   Key in $this->users.
+	 * @param array<string, mixed> $job    Job payload.
+	 * @param array<string, mixed> $report Worker report for each file.
 	 */
-	private function run_job( string $user, array $job ): void {
+	private function run_job( string $user, array $job, array $report = array( 'outcome' => 'optimized' ) ): void {
 		foreach ( $job['items'] as $item ) {
 			$item   = $this->leased( $user, $item );
 			$source = $this->as( $user, 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
@@ -132,7 +133,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 				"/items/{$item['id']}/result",
 				array(
 					'leaseToken' => $item['leaseToken'],
-					'report'     => wp_json_encode( array( 'outcome' => 'optimized' ) ),
+					'report'     => wp_json_encode( $report ),
 				),
 				$this->optimized_upload( $source->path )
 			);
@@ -300,6 +301,70 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $served );
 		$this->assertSame( sha1_file( (string) FileSet::path_for( $item['fileKey'] ) ), sha1( $body ) );
 		$this->assertFalse( FileResponse::serve( false, new WP_REST_Response() ) );
+	}
+
+	public function test_a_file_and_its_original_copy_are_served_for_comparing(): void {
+		$id   = $this->upload_as( 'author' );
+		$key  = array_key_first( FileSet::for_attachment( $id, false ) );
+		$copy = array(
+			'key'      => $key,
+			'original' => true,
+		);
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", $copy )->get_status(), 'No copy yet.' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+
+		$current = $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => $key ) );
+		$this->assertInstanceOf( FileResponse::class, $current );
+		$this->assertSame( FileSet::path_for( $key ), $current->path );
+		$this->assertSame( 'image/jpeg', $current->get_headers()['Content-Type'] );
+		$this->assertSame( 'no-store', $current->get_headers()['Cache-Control'] );
+		$original = $this->as( 'author', 'GET', "/media/$id/file", $copy );
+		$this->assertSame( OriginalStore::path( $key ), $original->path );
+
+		$this->assertSame( 403, $this->as( 'other_author', 'GET', "/media/$id/file", array( 'key' => $key ) )->get_status() );
+		$other = $this->upload_as( 'other_author' );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => array_key_first( FileSet::for_attachment( $other, false ) ) ) )->get_status(), 'Only files of this attachment.' );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => '../../wp-config.php' ) )->get_status() );
+	}
+
+	public function test_each_file_records_how_it_was_encoded(): void {
+		$encoding = array(
+			'mime'    => 'image/jpeg',
+			'lossy'   => true,
+			'quality' => 82,
+		);
+		$report   = static fn( $value ): array => array(
+			'outcome'  => 'optimized',
+			'encoding' => $value,
+		);
+		$id       = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data(), $report( $encoding ) );
+		foreach ( $this->as( 'author', 'GET', "/media/$id" )->get_data()['files'] as $file ) {
+			$this->assertSame( $encoding, $file['optimized']['encoding'], $file['key'] );
+		}
+
+		// Not recorded when it doesn't describe the file written, or isn't valid.
+		$invalid = array(
+			array( 'mime' => 'image/png' ) + $encoding,
+			array( 'lossy' => 'yes' ) + $encoding,
+			array( 'quality' => 101 ) + $encoding,
+			array( 'mime' => 'image/gif' ) + $encoding,
+			'lossy',
+		);
+		foreach ( $invalid as $n => $bad ) {
+			$this->as( 'author', 'POST', "/media/$id/restore" );
+			$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data(), $report( $bad ) );
+			$this->assertArrayNotHasKey( 'encoding', State::get( $id )['files'][ array_key_first( State::get( $id )['files'] ) ], "Case $n." );
+		}
+
+		// Lossless: no quality.
+		$this->as( 'author', 'POST', "/media/$id/restore" );
+		$lossless = array(
+			'lossy'   => false,
+			'quality' => 82,
+		) + $encoding;
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data(), $report( $lossless ) );
+		$this->assertNull( State::get( $id )['files'][ array_key_first( State::get( $id )['files'] ) ]['encoding']['quality'] );
 	}
 
 	public function test_copy_usage_and_purge_all_are_admin_only(): void {

@@ -41,7 +41,15 @@ export function withDefaults( options = {} ) {
  * @property {number}                         outputBytes Output size (0 when none).
  * @property {number}                         elapsedMs   Processing time.
  * @property {Object}                         metadata    { kept, dropped, unretainable }.
+ * @property {Encoding}                       [encoding]  How the output was encoded (once encoded).
  * @property {string[]}                       notes       Extra log notes.
+ */
+
+/**
+ * @typedef {Object} Encoding
+ * @property {string}      mime    Output MIME type.
+ * @property {boolean}     lossy   Whether pixels were changed.
+ * @property {number|null} quality Encoder quality when lossy, else null.
  */
 
 /**
@@ -119,13 +127,19 @@ export async function optimize(
 	}
 
 	let encoded;
+	let lossy;
+	let quality = null;
 	try {
 		if ( info.format === 'jpeg' ) {
+			lossy = true;
+			quality = opts.quality.jpeg;
 			encoded = await codecs.jpeg( source, {
 				quality: opts.quality.jpeg,
 				grayscale: info.grayscale,
 			} );
 		} else if ( info.format === 'webp' ) {
+			lossy = ! info.lossless;
+			quality = lossy ? opts.quality.webp : null;
 			encoded = await codecs.webp( source, {
 				quality: opts.quality.webp,
 				lossless: info.lossless,
@@ -134,6 +148,8 @@ export async function optimize(
 				result.notes.push( 'lossless WebP kept lossless' );
 			}
 		} else {
+			lossy = opts.pngLossy;
+			quality = lossy ? opts.quality.png_lossy : null;
 			encoded = await codecs.png( source, {
 				lossy: opts.pngLossy,
 				quality: opts.quality.png_lossy,
@@ -146,6 +162,8 @@ export async function optimize(
 			error.message
 		);
 	}
+
+	result.encoding = { mime: info.mime, lossy, quality };
 
 	let carried;
 	try {

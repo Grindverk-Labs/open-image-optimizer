@@ -198,6 +198,44 @@ test.describe( 'block editor pipeline (https)', () => {
 		expect( log.outcome ).toBe( 'optimized' );
 		expect( log.settings.pngLossy ).toBe( true );
 
+		// The record says how the PNG was encoded, the panel shows it, and
+		// the checkbox starts as it was optimized. Compare shows the files on
+		// disk while the choice matches them; otherwise Preview makes a new
+		// file.
+		const records = wpJson(
+			`echo wp_json_encode( array_values( OpenOptimizer\\Media\\State::get( ${ id } )['files'] ) );`
+		);
+		expect( records.length ).toBeGreaterThan( 0 );
+		for ( const record of records ) {
+			expect( record.encoding ).toEqual( {
+				mime: 'image/png',
+				lossy: true,
+				quality: 80,
+			} );
+		}
+		await page.goto( '/wp-admin/upload.php?mode=grid' );
+		await page.locator( `.attachment[data-id="${ id }"]` ).click();
+		await expect( panel ).toContainText( 'Lossy PNG compression.' );
+		await expect( lossy ).toBeChecked();
+		await panel.getByText( 'File details' ).click();
+		await expect( panel ).toContainText( 'lossy, quality 80' );
+		const compare = panel.getByRole( 'button', {
+			name: 'Compare with original…',
+		} );
+		await compare.click();
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Compare before and after',
+		} );
+		await expect( dialog ).toContainText( /lossy, quality 80\)\./ );
+		await page.keyboard.press( 'Escape' );
+		await expect( dialog ).toHaveCount( 0 );
+		await lossy.uncheck();
+		await expect(
+			panel.getByRole( 'button', { name: 'Preview…' } )
+		).toBeVisible();
+		await lossy.check();
+		await expect( compare ).toBeVisible();
+
 		const axe = await new AxeBuilder( { page } )
 			.include( '.media-modal .open-optimizer-panel' )
 			.analyze();

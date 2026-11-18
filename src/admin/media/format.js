@@ -121,6 +121,38 @@ export function reasonText( reason ) {
 }
 
 /**
+ * How a file was encoded, for the file details and the compare view.
+ *
+ * @param {Object|undefined} encoding { mime, lossy, quality } from the file's record.
+ * @return {string} E.g. "lossy, quality 80", "lossless", or '' when unknown.
+ */
+export function encodingText( encoding ) {
+	if ( ! encoding ) {
+		return '';
+	}
+	return encoding.lossy
+		? sprintf(
+				/* translators: %d: encoder quality, 0 to 100. */
+				__( 'lossy, quality %d', 'open-optimizer' ),
+				encoding.quality
+			)
+		: __( 'lossless', 'open-optimizer' );
+}
+
+/**
+ * Whether any PNG of an attachment was optimized with lossy compression.
+ *
+ * @param {Object[]} files From GET /media/{id}.
+ * @return {boolean} Lossy PNG.
+ */
+export const hasLossyPng = ( files ) =>
+	files.some(
+		( f ) =>
+			f.optimized?.encoding?.mime === 'image/png' &&
+			f.optimized.encoding.lossy
+	);
+
+/**
  * One-line status of an attachment.
  *
  * @param {Object} status From GET /media/{id}.
@@ -140,12 +172,15 @@ export function summaryText( status ) {
 		return __( 'Not optimized.', 'open-optimizer' );
 	}
 	const saved = totals.sourceBytes - totals.optimizedBytes;
-	const text = sprintf(
+	let text = sprintf(
 		/* translators: 1: bytes saved, e.g. "120 kB", 2: percentage. */
 		__( 'Optimized: %1$s smaller (−%2$s).', 'open-optimizer' ),
 		formatBytes( saved ),
 		formatPercent( saved, totals.sourceBytes )
 	);
+	if ( hasLossyPng( files ) ) {
+		text += ' ' + __( 'Lossy PNG compression.', 'open-optimizer' );
+	}
 	if ( totals.optimized < totals.files ) {
 		return (
 			text +
@@ -183,13 +218,22 @@ export function fileText( file, last ) {
 	}
 	if ( file.optimized ) {
 		const { source_bytes: from, optimized_bytes: to } = file.optimized;
-		return sprintf(
+		const sizes = sprintf(
 			/* translators: 1: original size, 2: optimized size, 3: percentage. */
 			__( '%1$s → %2$s (−%3$s)', 'open-optimizer' ),
 			formatBytes( from ),
 			formatBytes( to ),
 			formatPercent( from - to, from )
 		);
+		const encoding = encodingText( file.optimized.encoding );
+		return encoding
+			? sprintf(
+					/* translators: 1: sizes, e.g. "1 MB → 600 kB (−40%)", 2: encoding, e.g. "lossless". */
+					__( '%1$s, %2$s', 'open-optimizer' ),
+					sizes,
+					encoding
+				)
+			: sizes;
 	}
 	if ( ! file.eligible ) {
 		return reasonText( file.reason );
