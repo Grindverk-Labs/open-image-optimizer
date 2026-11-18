@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.1
+Stable tag: 0.9.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -113,6 +113,17 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.2 =
+* Media Library: "Compare with original…" shows an optimized image beside its original copy right away, without optimizing it again. Preview's compare window now opens above the Attachment details window instead of behind it, and the panel says what it is doing while a preview loads.
+* Each optimized file records how it was compressed (lossy with its quality, or lossless), shown in File details and the compare window. The lossy PNG checkbox starts as the image was last optimized.
+* Files that another plugin rewrote, renamed or deleted after they were optimized are handled: a rewritten file is optimized again from its new bytes, a renamed one keeps its record and original copy, and Restore only brings back the image's current files.
+* Attachments that share one file (Polylang media translations, Real Media Library shortcuts, duplicators) are optimized once, through the oldest one, and deleting one no longer removes the original copies the others rely on.
+* Attachments deleted after being moved to another plugin's trash (Media Cleaner) have their original copies and queued work cleaned up. Site Health counts original copies that no image refers to.
+* Media Cleaner and Media Sync scans leave the original copies folder alone, and images inside that folder are never optimized.
+* Compatibility: LiteSpeed Cache's "Auto Rescale Original Images" no longer moves images during optimization, and Site Health warns while it is on. Super Page Cache purges changed files, from Cloudflare too. WP Offload Media uploads each optimized image once and keeps local files until they are optimized. The readme lists the known compatibility issues.
+* Bulk Optimize warns that Safari, and every browser on iPhone and iPad, optimizes much more slowly than Chrome, Edge or Firefox.
+* Site Health and the setup screen explain how to move existing original copies when `OPEN_OPTIMIZER_ORIGINALS_DIR` is set.
 
 = 0.9.1 =
 * "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. The old names are gone and 0.9.0 data is not carried over: delete 0.9.0 and its data before installing.
