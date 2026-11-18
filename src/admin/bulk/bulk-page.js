@@ -284,7 +284,7 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 					spokenMessage=""
 				>
 					{ __(
-						'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari, and every browser on iPhone and iPad, uses the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
+						'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
 						'open-optimizer'
 					) }
 				</Notice>
