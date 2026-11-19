@@ -15,7 +15,7 @@ in images, and the admin bar widget shows the same figure on every admin page wi
 - The admin bar widget says "Optimizing: N files left". An image is 5 to 10 files, so 10 uploads read as 80.
 - List view panels follow their own image. Grid view and Add New show nothing while uploads are optimized.
 - The classic uploader wakes the runner only when the whole upload queue has finished, so during a long upload
-  nothing is optimized until the end (or the next Heartbeat tick).
+  nothing is optimized until the end (or the next Heartbeat tick). On Media > Add New it never did (see Outcome).
 
 ## Decisions (approved 2026-11-18)
 
@@ -88,7 +88,7 @@ claim answer also names each job's main file, for "Working on photo.jpg".
 3. Runner: `progress` and names in the state, wake after each uploaded file. Vitest.
 4. Widget: ring and image counts. E2E.
 5. Strip on the Media pages. PHPUnit for the mount point, E2E with axe.
-6. Readme changelog, Outcome.
+6. Outcome. (The readme changelog is written with the next version bump, as for 0.9.2.)
 
 ## Verification
 
@@ -103,4 +103,32 @@ claim answer also names each job's main file, for "Working on photo.jpg".
 
 ## Outcome
 
-(Filled in as the steps land.)
+Commits on `feat/media-progress`: plan, server (`Queue\Progress`), runner state and per-file wake, a fix for
+the classic uploader, widget and strip together, this outcome.
+
+Deviations:
+
+- **Steps 4 and 5 are one commit.** The widget and the strip share the progress helpers
+  (`src/admin/runner/progress.js`) and the store, and were finished together.
+- **A pre-existing bug, fixed in its own commit.** On Media > Add New, core makes the classic uploader in a jQuery
+  ready callback, which jQuery 3 runs after `window.load`. The runner bound its listeners on `load`, when
+  `window.uploader` did not exist yet, so classic uploads were never woken by the uploader: they waited for the
+  next Heartbeat tick (15 to 60 s). It now binds on jQuery ready and looks once more after the other ready
+  callbacks.
+- **Files still uploading count as images to come** (`withUploads`, `uploading` in the store, this tab only).
+  Without it, when optimization outpaced a multi-file upload, the strip said "Optimization finished: 1 image"
+  while the second file was still uploading. Their files are estimated from the batch's average per image, so the
+  bar doesn't jump back when they arrive. Other tabs don't know about them.
+- **Widget label without a batch.** "Optimizing images" (no count) when the runner works but the batch has
+  nothing left, e.g. the only work is a preview's held job.
+
+Notes:
+
+- The batch exists only to give "of how many" (the bar and the finished summary). Kept by the user's choice
+  (2026-11-18) with a fallback: if testers find it confusing, replace it with the plain queue state ("13 images
+  left" and a spinner). That keeps the image counts, the strip, and the uploader fix, and drops `Queue\Progress`'s
+  batch query, `withUploads` and `nextShown`.
+- Continuous activity chains into one batch: the e2e suite, which uploads every few seconds, builds batches of
+  dozens of images. The tests match counts with patterns for that reason.
+- The REST claim answer gains `progress` and a `name` per job; `Runner::summary()` (page config, Heartbeat,
+  pause and resume answers) gains `progress`. No new route and no polling.
