@@ -69,6 +69,7 @@ export default function OptimizationPanel( {
 		hasLossyPng( initialStatus?.files ?? [] )
 	);
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
+	const [ filesOpen, setFilesOpen ] = useState( false );
 	const [ preview, setPreview ] = useState( null );
 	// Where focus goes when the compare modal closes: the Preview button was
 	// disabled while the preview loaded, so the modal can't restore it.
@@ -151,9 +152,24 @@ export default function OptimizationPanel( {
 		if ( ! activeId ) {
 			return undefined;
 		}
+		if ( watching.current !== activeId ) {
+			// Started elsewhere: the results shown are an earlier run's.
+			setLastRun( {} );
+		}
 		watching.current = activeId;
 		return watchJob( activeId, () => refresh().catch( () => {} ) );
 	}, [ activeId, refresh ] );
+
+	// Show each size's progress while a job runs; the list-table column is
+	// too narrow for it. The user can close it again.
+	const jobRunning = [ 'queued', 'running' ].includes(
+		status?.activeJob?.status
+	);
+	useEffect( () => {
+		if ( jobRunning && context !== 'column' ) {
+			setFilesOpen( true );
+		}
+	}, [ activeId, jobRunning, context ] );
 
 	// The watched job finished.
 	useEffect( () => {
@@ -500,16 +516,35 @@ export default function OptimizationPanel( {
 						'Loading the optimized image and its original…',
 						'open-optimizer'
 					) }
-				{ running &&
-					sprintf(
-						/* translators: 1: current file number, 2: total files. */
-						__(
-							'Optimizing %1$d of %2$d files…',
-							'open-optimizer'
-						),
-						Math.min( finished + 1, counts.total ),
-						counts.total
-					) }
+				{ running && (
+					<>
+						<p>
+							<Spinner className="open-optimizer-panel__spinner" />
+							{ __( 'Optimizing this image…', 'open-optimizer' ) }
+						</p>
+						<progress
+							max={ counts.total }
+							value={ finished }
+							aria-label={ __(
+								'Sizes optimized',
+								'open-optimizer'
+							) }
+						/>
+						<p>
+							{ sprintf(
+								/* translators: 1: finished sizes, 2: all sizes of the image. */
+								_n(
+									'%1$d of %2$d size done',
+									'%1$d of %2$d sizes done',
+									counts.total,
+									'open-optimizer'
+								),
+								finished,
+								counts.total
+							) }
+						</p>
+					</>
+				) }
 			</div>
 
 			{ error && (
@@ -721,18 +756,35 @@ export default function OptimizationPanel( {
 			) }
 
 			{ status.files.length > 0 && (
-				<details className="open-optimizer-panel__files">
+				<details
+					className="open-optimizer-panel__files"
+					open={ filesOpen }
+					onToggle={ ( event ) =>
+						setFilesOpen( event.currentTarget.open )
+					}
+				>
 					<summary>
 						{ __( 'File details', 'open-optimizer' ) }
 					</summary>
 					<ul>
-						{ status.files.map( ( file ) => (
-							<li key={ file.key }>
-								<strong>{ file.sizeNames.join( ', ' ) }</strong>
-								{ ': ' }
-								{ fileText( file, lastRun[ file.key ] ) }
-							</li>
-						) ) }
+						{ status.files.map( ( file ) => {
+							// This browser's result arrives before the refresh.
+							const last =
+								lastRun[ file.key ] ??
+								activeJob?.files?.[ file.key ];
+							return (
+								<li key={ file.key }>
+									<strong>
+										{ file.sizeNames.join( ', ' ) }
+									</strong>
+									{ ': ' }
+									{ last?.status === 'working' && (
+										<Spinner className="open-optimizer-panel__spinner" />
+									) }
+									{ fileText( file, last ) }
+								</li>
+							);
+						} ) }
 					</ul>
 				</details>
 			) }

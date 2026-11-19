@@ -119,6 +119,55 @@ test( 'a job carries on after the page is left', async ( { page } ) => {
 	);
 } );
 
+test( 'the panel shows each size while the image is optimized', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	// Hold the optimized files, so the sizes being worked on can be seen.
+	let release;
+	const held = new Promise( ( resolve ) => ( release = resolve ) );
+	const results = ( url ) =>
+		/items\/\d+\/result/.test( decodeURIComponent( url.href ) );
+	await page.route( results, async ( route ) => {
+		await held;
+		await route.continue();
+	} );
+	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
+	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
+
+	const status = panel.getByRole( 'status' );
+	await expect( status ).toContainText( 'Optimizing this image…' );
+	await expect( status ).toContainText( /0 of \d+ sizes done/ );
+	await expect(
+		panel.getByRole( 'progressbar', { name: 'Sizes optimized' } )
+	).toBeVisible();
+	// The list opens by itself; a size being encoded has a spinner.
+	const list = panel.locator( '.open-optimizer-panel__files' );
+	await expect( list ).toHaveAttribute( 'open', '' );
+	await expect( list ).toContainText( 'optimizing…' );
+	await expect(
+		list.locator( 'li .components-spinner' ).first()
+	).toBeVisible();
+	const axe = await new AxeBuilder( { page } )
+		.include( '#open-optimizer .open-optimizer-panel' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// Released, not unrouted: unrouting would drop the held requests.
+	release();
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original images' } )
+	).toBeEnabled( { timeout: 180000 } );
+	await expect( list ).toHaveAttribute( 'open', '' );
+	await expect( list ).toContainText( '→' );
+	await expect( list ).not.toContainText( /waiting|optimizing…/ );
+	// Empty, and so hidden from the accessibility tree.
+	await expect(
+		panel.locator( '.open-optimizer-panel__progress' )
+	).toBeEmpty();
+} );
+
 test( 'a file deleted mid-job fails alone and the job finishes', async ( {
 	page,
 } ) => {
