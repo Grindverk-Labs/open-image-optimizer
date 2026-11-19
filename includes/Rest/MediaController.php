@@ -494,6 +494,9 @@ final class MediaController {
 
 		$job    = $supported ? JobRepository::active_job_for( $attachment_id ) : null;
 		$active = $job ? QueueController::job_summary( (array) JobRepository::job_with_counts( $job['id'] ) ) : null;
+		if ( $active ) {
+			$active['files'] = self::file_states( $job['id'], $attachment_id );
+		}
 
 		// Per-file outcomes of the last finished job, e.g. "file is missing".
 		$last_id  = State::get( $attachment_id )['last_job_id'];
@@ -517,6 +520,34 @@ final class MediaController {
 			'lastRun'   => (object) $last_run,
 			'canManage' => current_user_can( Capabilities::MANAGE ),
 		);
+	}
+
+	/**
+	 * Where each of an attachment's files is in a job, for the panel's list:
+	 * waiting, working (leased) or the item's final status. No lease tokens.
+	 *
+	 * @param int $job_id        Job ID.
+	 * @param int $attachment_id Attachment ID.
+	 * @return object File key => { status, reason }.
+	 */
+	private static function file_states( int $job_id, int $attachment_id ): object {
+		$now    = JobRepository::now();
+		$states = array();
+		foreach ( JobRepository::items( $job_id ) as $item ) {
+			if ( $item['attachment_id'] !== $attachment_id ) {
+				continue;
+			}
+			$status = $item['status'];
+			if ( 'queued' === $status ) {
+				$leased = '' !== $item['lease_token'] && (string) $item['lease_expires'] >= $now;
+				$status = $leased ? 'working' : 'waiting';
+			}
+			$states[ $item['file_key'] ] = array(
+				'status' => $status,
+				'reason' => (string) ( $item['result']['reason'] ?? '' ),
+			);
+		}
+		return (object) $states;
 	}
 
 	/**
