@@ -11,6 +11,7 @@ use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\Progress;
 use WP_Admin_Bar;
 
 defined( 'ABSPATH' ) || exit;
@@ -80,10 +81,11 @@ final class Runner {
 
 	/**
 	 * The user's queue at a glance: the jobs their runner works on (their
-	 * own, plus unowned ones for managers) and their bulk run.
+	 * own, plus unowned ones for managers) and their bulk run. `claimable`
+	 * counts files; `progress` counts images.
 	 *
 	 * @param int $user_id User ID.
-	 * @return array{claimable: int, active: int, paused: int, bulkWaiting: int}
+	 * @return array{claimable: int, active: int, paused: int, bulkWaiting: int, progress: array<string, mixed>}
 	 */
 	public static function summary( int $user_id ): array {
 		$manager = user_can( $user_id, Capabilities::MANAGE );
@@ -97,6 +99,7 @@ final class Runner {
 			'paused'      => ( $counts['paused'] ?? 0 ) + ( $run && 'paused' === $run['status'] ? 1 : 0 ),
 			// Bulk images not yet jobs: the runner advances the run.
 			'bulkWaiting' => BulkService::waiting_for( $user_id ),
+			'progress'    => Progress::for_user( $user_id ),
 		);
 	}
 

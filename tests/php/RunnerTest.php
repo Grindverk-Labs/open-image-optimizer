@@ -68,15 +68,9 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( rest_url(), $config['restRoot'] );
 		$this->assertArrayHasKey( 'workerUrl', $config );
 		$this->assertSame( admin_url( 'upload.php?page=' . QueuePage::PAGE ), $config['queueUrl'] );
-		$this->assertSame(
-			array(
-				'claimable'   => 0,
-				'active'      => 0,
-				'paused'      => 0,
-				'bulkWaiting' => 0,
-			),
-			$config['initial']
-		);
+		$this->assertSame( array( 'claimable', 'active', 'paused', 'bulkWaiting', 'progress' ), array_keys( $config['initial'] ) );
+		$this->assertSame( 0, array_sum( array_diff_key( $config['initial'], array( 'progress' => 1 ) ) ) );
+		$this->assertSame( 0, $config['initial']['progress']['batch']['total'] );
 	}
 
 	public function test_heartbeat_reports_the_users_queue_when_asked(): void {
@@ -111,7 +105,7 @@ class RunnerTest extends WP_UnitTestCase {
 				'paused'      => 1,
 				'bulkWaiting' => 0,
 			),
-			Runner::summary( $admin ),
+			array_diff_key( Runner::summary( $admin ), array( 'progress' => 1 ) ),
 			'An administrator\'s runner works on unowned jobs.'
 		);
 	}
