@@ -158,10 +158,18 @@ apiFetch.use( ( options, next ) => {
 	return result;
 } );
 
-// The classic uploader (Media › Add New) and the media modal's uploader.
+// The classic uploader (Media › Add New) and the media modal's uploader:
+// after every file, so a long upload is optimized while it goes on.
 window.addEventListener( 'load', () => {
+	window.uploader?.bind?.( 'FileUploaded', () => wake() );
 	window.uploader?.bind?.( 'UploadComplete', () => wake() );
-	window.wp?.Uploader?.queue?.on?.( 'reset', () => wake() );
+	const queue = window.wp?.Uploader?.queue;
+	queue?.on?.( 'change:uploading', ( attachment, uploading ) => {
+		if ( ! uploading ) {
+			wake();
+		}
+	} );
+	queue?.on?.( 'reset', () => wake() );
 } );
 
 window.openOptimizerRunner = { ...config, wake: () => wake() };

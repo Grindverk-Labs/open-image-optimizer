@@ -66,6 +66,8 @@ export function createQueueRunner( {
 		counted: false,
 		claimable: 0,
 		bulkWaiting: 0,
+		// The queue in images ({ batch, bulk }), from the last claim answer.
+		progress: null,
 		inFlight: [],
 		processed: 0,
 		optimized: 0,
@@ -89,6 +91,7 @@ export function createQueueRunner( {
 				jobId: item.jobId,
 				attachmentId: item.attachmentId,
 				fileKey: item.fileKey,
+				name: jobs[ item.jobId ]?.name ?? '',
 			} ) ),
 		};
 		listeners.forEach( ( listener ) => listener( state, event ) );
@@ -159,6 +162,7 @@ export function createQueueRunner( {
 		buffer.push( ...claim.items );
 		startBuffered();
 		const claimable = claim.claimable ?? state.claimable;
+		const progress = claim.progress ?? state.progress;
 		bulkWaiting = claim.bulkWaiting ?? 0;
 		// Keep a few bulk images lined up ahead of the workers.
 		if ( bulkWaiting > 0 && claimable < 2 * control.concurrency ) {
@@ -170,6 +174,7 @@ export function createQueueRunner( {
 				counted: true,
 				claimable,
 				bulkWaiting,
+				progress,
 				error: null,
 			} );
 			return;
@@ -179,6 +184,7 @@ export function createQueueRunner( {
 			counted: true,
 			claimable,
 			bulkWaiting,
+			progress,
 			error: null,
 		} );
 		if ( claim.items.length === room ) {
