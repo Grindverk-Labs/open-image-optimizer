@@ -1,0 +1,36 @@
+.open-optimizer-progress {
+	position: relative;
+
+	&[hidden] {
+		display: none;
+	}
+
+	padding-right: 38px;
+
+	p {
+		margin: 0.5em 0;
+	}
+
+	.spinner {
+		float: none;
+		margin: -3px 6px 0 0;
+	}
+
+	progress {
+		display: block;
+		width: 100%;
+		max-width: 480px;
+		height: 8px;
+		margin: 0 0 0.75em;
+		accent-color: #2271b1;
+	}
+}
+
+.open-optimizer-progress__note {
+	margin-left: 12px;
+	color: #50575e;
+}
+
+.open-optimizer-progress__detail {
+	color: #50575e;
+}

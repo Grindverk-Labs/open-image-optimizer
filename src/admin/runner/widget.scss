@@ -28,6 +28,21 @@
 		}
 	}
 
+	.open-optimizer-widget__ring {
+		flex: none;
+		transform: rotate(-90deg);
+
+		circle {
+			fill: none;
+			stroke: #8c8f94;
+			stroke-width: 3;
+
+			+ circle {
+				stroke: #68de7c;
+			}
+		}
+	}
+
 	.open-optimizer-widget__dot {
 		display: inline-block;
 		width: 8px;

@@ -29,12 +29,16 @@ final class Runner {
 	/** Admin bar node ID. */
 	public const NODE = 'open-optimizer-queue';
 
+	/** Screens that show the progress notice: the Media Library and Add New. */
+	private const PROGRESS_SCREENS = array( 'upload', 'media' );
+
 	/**
 	 * Hooks the runner.
 	 */
 	public static function register(): void {
 		add_action( 'admin_enqueue_scripts', array( self::class, 'enqueue' ) );
 		add_action( 'admin_bar_menu', array( self::class, 'admin_bar' ), 100 );
+		add_action( 'admin_notices', array( self::class, 'progress_notice' ) );
 		add_filter( 'heartbeat_received', array( self::class, 'heartbeat' ), 10, 2 );
 	}
 
@@ -119,6 +123,22 @@ final class Runner {
 				'title'  => '<span class="open-optimizer-widget-mount"></span>',
 				'meta'   => array( 'class' => 'open-optimizer-widget is-hidden' ),
 			)
+		);
+	}
+
+	/**
+	 * Prints the mount point of the progress notice on the Media pages. It
+	 * stays hidden until the runner bundle has something to show; core moves
+	 * it under the heading with the other notices.
+	 */
+	public static function progress_notice(): void {
+		$screen = get_current_screen();
+		if ( ! self::applies() || ! $screen || ! in_array( $screen->id, self::PROGRESS_SCREENS, true ) ) {
+			return;
+		}
+		printf(
+			'<div class="notice notice-info open-optimizer-progress" role="region" aria-label="%s" hidden></div>',
+			esc_attr__( 'Image optimization progress', 'open-optimizer' )
 		);
 	}
 

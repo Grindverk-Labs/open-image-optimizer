@@ -2,7 +2,7 @@
  * The queue runner on every admin page (stage 4). One tab per site and
  * user leads and runs the queue; the others mirror its state over a
  * BroadcastChannel and forward wake-ups to it. Every tab renders the admin
- * bar widget.
+ * bar widget, and the Media pages a progress notice.
  *
  * Other scripts on the page (the media panel) use
  * `window.openOptimizerRunner.wake()` and listen for the
@@ -16,12 +16,22 @@ import { electLeader } from '../../runner/leader';
 import { createQueueRunner } from '../../runner/queue-runner';
 import { reportBrowser } from '../../runner/report';
 import { createWorkerClient } from '../../runner/worker-client';
+import ProgressStrip from './progress-strip';
 import { createStore } from './store';
 import Widget from './widget';
+import './progress.scss';
 import './widget.scss';
 
 const config = window.openOptimizerRunner;
-const store = createStore( { runner: null, summary: config.initial } );
+// `progress` is the queue in images, from whichever answered last: the
+// runner's claims or the server summary.
+const store = createStore( {
+	runner: null,
+	summary: config.initial,
+	progress: config.initial?.progress ?? null,
+	uploading: 0, // Files this page is still uploading.
+} );
+let runnerProgress = '';
 const channel =
 	'BroadcastChannel' in window
 		? new BroadcastChannel( config.channel )
@@ -38,7 +48,13 @@ let election = null;
  * @param {boolean} [local] Only this page (the message came from another tab).
  */
 function publish( state, event, local = false ) {
-	store.set( { runner: state } );
+	const changes = { runner: state };
+	const reported = JSON.stringify( state.progress ?? null );
+	if ( state.progress && reported !== runnerProgress ) {
+		runnerProgress = reported;
+		changes.progress = state.progress;
+	}
+	store.set( changes );
 	window.dispatchEvent(
 		new window.CustomEvent( 'open-optimizer:runner', {
 			detail: { state, event },
@@ -132,7 +148,7 @@ if ( $ ) {
 	$( document ).on( 'heartbeat-tick', ( event, data ) => {
 		const summary = data?.open_optimizer;
 		if ( summary ) {
-			store.set( { summary } );
+			store.set( { summary, progress: summary.progress } );
 			// Doesn't cut an error backoff short, but restarts a runner
 			// that stopped while signed out.
 			if ( summary.claimable > 0 || summary.bulkWaiting > 0 ) {
@@ -159,7 +175,26 @@ apiFetch.use( ( options, next ) => {
 } );
 
 // The classic uploader (Media › Add New) and the media modal's uploader:
-// wake after every file, so a long upload is optimized while it goes on.
+// wake after every file, so a long upload is optimized while it goes on,
+// and count the files still to come for the progress notice.
+const uploading = { classic: null, queue: null };
+const countUploads = () =>
+	store.set( {
+		uploading:
+			( uploading.classic?.files ?? [] ).filter( ( file ) =>
+				[
+					window.plupload?.QUEUED,
+					window.plupload?.UPLOADING,
+				].includes( file.status )
+			).length +
+			( uploading.queue?.filter?.( ( attachment ) =>
+				attachment.get( 'uploading' )
+			).length ?? 0 ),
+	} );
+const uploaded = () => {
+	countUploads();
+	wake();
+};
 
 /**
  * Follows the classic uploader. Core makes it in a jQuery ready callback,
@@ -176,8 +211,12 @@ function followClassic( retry = true ) {
 		}
 		return;
 	}
-	classic.bind( 'FileUploaded', () => wake() );
-	classic.bind( 'UploadComplete', () => wake() );
+	uploading.classic = classic;
+	for ( const event of [ 'FilesAdded', 'FilesRemoved', 'Error' ] ) {
+		classic.bind( event, countUploads );
+	}
+	classic.bind( 'FileUploaded', uploaded );
+	classic.bind( 'UploadComplete', uploaded );
 }
 
 /** Follows the uploads of the media modal and the grid view. */
@@ -186,12 +225,12 @@ function followQueue() {
 	if ( ! queue?.on ) {
 		return;
 	}
-	queue.on( 'change:uploading', ( attachment, busy ) => {
-		if ( ! busy ) {
-			wake();
-		}
-	} );
-	queue.on( 'reset', () => wake() );
+	uploading.queue = queue;
+	queue.on( 'add remove', countUploads );
+	queue.on( 'change:uploading', ( attachment, busy ) =>
+		busy ? countUploads() : uploaded()
+	);
+	queue.on( 'reset', uploaded );
 }
 
 if ( $ ) {
@@ -214,6 +253,14 @@ if ( mount ) {
 			wake={ wake }
 			node={ mount.closest( 'li' ) }
 		/>
+	);
+}
+
+// The Media pages print a notice for the progress of the queue.
+const strip = document.querySelector( '.open-optimizer-progress' );
+if ( strip ) {
+	createRoot( strip ).render(
+		<ProgressStrip store={ store } config={ config } node={ strip } />
 	);
 }
 

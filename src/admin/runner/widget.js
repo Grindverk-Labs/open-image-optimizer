@@ -17,19 +17,22 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
 import { formatBytes } from '../media/format';
+import { batchLeft, overallFraction, withUploads } from './progress';
 
 /**
  * @param {Object}      props
- * @param {Object}      props.store  Shared { runner, summary }.
+ * @param {Object}      props.store  Shared { runner, summary, progress, uploading }.
  * @param {Object}      props.config Runner config.
  * @param {()=>void}    props.wake   Looks for work now.
  * @param {HTMLElement} props.node   The admin bar item, hidden when idle.
  */
 export default function Widget( { store, config, wake, node } ) {
-	const { runner, summary } = useSyncExternalStore(
+	const { runner, summary, progress, uploading } = useSyncExternalStore(
 		store.subscribe,
 		store.get
 	);
+	const batch = withUploads( progress?.batch, uploading );
+	const run = progress?.bulk;
 	const [ open, setOpen ] = useState( false );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
@@ -117,7 +120,7 @@ export default function Widget( { store, config, wake, node } ) {
 		setError( '' );
 		try {
 			const { changed, ...fresh } = await restApi.queueAction( action );
-			store.set( { summary: fresh } );
+			store.set( { summary: fresh, progress: fresh.progress } );
 			if ( action === 'resume' ) {
 				wake();
 			}
@@ -132,35 +135,40 @@ export default function Widget( { store, config, wake, node } ) {
 		setBusy( false );
 	};
 
+	const fraction = overallFraction( progress, uploading );
 	let label;
 	if ( runner?.unsupported ) {
 		label = __( 'Images can’t be optimized here', 'open-optimizer' );
 	} else if ( runner?.status === 'error' ) {
 		label = __( 'Optimization stopped', 'open-optimizer' );
-	} else if ( working || left > 0 ) {
+	} else if ( ( working || left > 0 ) && batchLeft( batch ) ) {
 		label = sprintf(
-			/* translators: %d: number of files waiting or in progress. */
+			/* translators: 1: images finished, 2: images in all. */
 			_n(
-				'Optimizing: %d file left',
-				'Optimizing: %d files left',
-				left,
+				'Optimizing: %1$d of %2$d image',
+				'Optimizing: %1$d of %2$d images',
+				batch.total,
 				'open-optimizer'
 			),
-			left
+			batch.finished,
+			batch.total
 		);
+	} else if ( run && ( working || left > 0 || ( ! paused && bulk > 0 ) ) ) {
+		label = sprintf(
+			/* translators: 1: images finished, 2: images in all. */
+			_n(
+				'Bulk optimization: %1$d of %2$d image',
+				'Bulk optimization: %1$d of %2$d images',
+				run.total,
+				'open-optimizer'
+			),
+			run.finished,
+			run.total
+		);
+	} else if ( working || left > 0 ) {
+		label = __( 'Optimizing images', 'open-optimizer' );
 	} else if ( paused ) {
 		label = __( 'Optimization paused', 'open-optimizer' );
-	} else if ( bulk > 0 ) {
-		label = sprintf(
-			/* translators: %d: number of images. */
-			_n(
-				'Bulk optimization: %d image left',
-				'Bulk optimization: %d images left',
-				bulk,
-				'open-optimizer'
-			),
-			bulk
-		);
 	} else {
 		label = __( 'Optimization done', 'open-optimizer' );
 	}
@@ -175,12 +183,16 @@ export default function Widget( { store, config, wake, node } ) {
 				aria-controls={ id }
 				onClick={ () => setOpen( ! open ) }
 			>
-				<span
-					className={ `open-optimizer-widget__dot${
-						working ? ' is-working' : ''
-					}` }
-					aria-hidden="true"
-				/>
+				{ working && fraction !== null ? (
+					<Ring fraction={ fraction } />
+				) : (
+					<span
+						className={ `open-optimizer-widget__dot${
+							working ? ' is-working' : ''
+						}` }
+						aria-hidden="true"
+					/>
+				) }
 				{ label }
 			</button>
 			{ open &&
@@ -232,6 +244,35 @@ export default function Widget( { store, config, wake, node } ) {
 					document.body
 				) }
 		</>
+	);
+}
+
+/**
+ * How far the queue is, drawn as a ring. The label beside it has the
+ * numbers.
+ *
+ * @param {Object} props
+ * @param {number} props.fraction 0 to 1.
+ */
+function Ring( { fraction } ) {
+	return (
+		<svg
+			className="open-optimizer-widget__ring"
+			viewBox="0 0 16 16"
+			width="14"
+			height="14"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<circle cx="8" cy="8" r="6" pathLength="100" />
+			<circle
+				cx="8"
+				cy="8"
+				r="6"
+				pathLength="100"
+				strokeDasharray={ `${ Math.round( fraction * 100 ) } 100` }
+			/>
+		</svg>
 	);
 }
 

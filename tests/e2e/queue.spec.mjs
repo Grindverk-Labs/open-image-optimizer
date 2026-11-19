@@ -148,6 +148,13 @@ test( 'work resumes on the next admin page', async ( { page } ) => {
 	} );
 	await page.goto( '/wp-admin/index.php' );
 	await expect( widget( page ) ).toBeVisible();
+	// Counted in images, with a ring for the files.
+	await expect( widget( page ) ).toContainText(
+		/Optimizing: \d+ of \d+ images/
+	);
+	await expect(
+		widget( page ).locator( '.open-optimizer-widget__ring' )
+	).toBeVisible();
 	// Leave once something is done but the queue isn't empty.
 	await expect
 		.poll(
@@ -244,7 +251,9 @@ test( 'pausing from the widget also pauses unowned jobs for an administrator', a
 	);
 	await page.goto( '/wp-admin/index.php' );
 	await claimed;
-	await expect( widget( page ) ).toContainText( 'files left' );
+	await expect( widget( page ) ).toContainText(
+		/Optimizing: \d+ of \d+ images?/
+	);
 	await widget( page ).getByRole( 'button' ).click();
 	await page
 		.locator( '.open-optimizer-widget__panel' )
