@@ -232,6 +232,19 @@ test( 'the Queue page shows a run as one row, and the widget pauses it', async (
 	await holdAdvance( page );
 	await startRun( page, ids );
 
+	// The Media Library shows the run's progress.
+	await page.goto( '/wp-admin/upload.php' );
+	const strip = page.getByRole( 'region', {
+		name: 'Image optimization progress',
+	} );
+	await expect( strip ).toContainText( 'Bulk optimization' );
+	await expect( strip ).toContainText( '0 of 2 images' );
+	await expect(
+		strip.getByRole( 'progressbar', {
+			name: 'Images of the bulk run optimized',
+		} )
+	).toBeVisible();
+
 	await page.goto( '/wp-admin/upload.php?page=open-optimizer-queue' );
 	const runs = page.getByRole( 'table', {
 		name: 'Active bulk optimization',

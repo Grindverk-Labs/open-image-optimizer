@@ -31,6 +31,10 @@ class InstallerTest extends WP_UnitTestCase {
 			$this->assertContains( $column, $columns, "{$table} has {$column}" );
 		}
 		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
+
+		// Queue progress sums a batch's log records on every claim.
+		$keys = $wpdb->get_col( "SHOW INDEX FROM {$wpdb->prefix}oo_log WHERE Key_name = 'job_id'", 4 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$this->assertSame( array( 'job_id' ), $keys, 'oo_log is indexed by job' );
 	}
 
 	public function test_install_is_idempotent(): void {

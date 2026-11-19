@@ -536,6 +536,57 @@ final class JobRepository {
 	}
 
 	/**
+	 * Jobs outside bulk runs that a user's runner works on (own, plus
+	 * unowned for managers) and that may belong to its current batch
+	 * (Progress): the claimable ones first, then finished and paused ones
+	 * changed since `$since`, last changed first.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param bool   $manager Whether unowned jobs count.
+	 * @param string $since   UTC time the finished and paused jobs changed at or after.
+	 * @param int    $limit   Most jobs.
+	 * @return array<int, array{id: string, type: string, status: string, created_at: string, updated_at: string}>
+	 */
+	public static function recent_jobs( int $user_id, bool $manager, string $since, int $limit ): array {
+		global $wpdb;
+		$claimable = self::in_list( self::JOB_CLAIMABLE );
+		$jobs      = self::table( 'oo_jobs' );
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, type, status, created_at, updated_at FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND run_id = 0 AND ( status IN ({$claimable}) OR ( status IN ('done','paused') AND updated_at >= %s ) ) ORDER BY status IN ({$claimable}) DESC, updated_at DESC, id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+				$user_id,
+				$manager ? 0 : $user_id,
+				$since,
+				$limit
+			),
+			ARRAY_A
+		);
+	}
+
+	/**
+	 * Files of some jobs, and how many of them are settled.
+	 *
+	 * @param int[] $job_ids Job IDs.
+	 * @return array{total: int, finished: int}
+	 */
+	public static function file_counts( array $job_ids ): array {
+		global $wpdb;
+		if ( ! $job_ids ) {
+			return array(
+				'total'    => 0,
+				'finished' => 0,
+			);
+		}
+		$items = self::table( 'oo_job_items' );
+		$ids   = implode( ',', array_map( 'intval', $job_ids ) );
+		$row   = (array) $wpdb->get_row( "SELECT COUNT(*) AS total, SUM( status <> 'queued' ) AS finished FROM {$items} WHERE job_id IN ({$ids})", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and integer IDs.
+		return array(
+			'total'    => (int) ( $row['total'] ?? 0 ),
+			'finished' => (int) ( $row['finished'] ?? 0 ),
+		);
+	}
+
+	/**
 	 * One job with its item counts, as list_jobs() returns them.
 	 *
 	 * @param int $job_id Job ID.

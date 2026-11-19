@@ -276,7 +276,7 @@ final class JobService {
 	 * Leases up to `$count` items for the current user's runner.
 	 *
 	 * @param int $count Most items (1 to 8).
-	 * @return array<string, mixed> { items: [...], jobs: { id: { type, options } }, claimable (queued items left, leased included), maxUploadBytes, leaseSeconds }.
+	 * @return array<string, mixed> { items: [...], jobs: { id: { type, attachmentId, name (its main file), options } }, claimable (queued items left, leased included), maxUploadBytes, leaseSeconds }.
 	 */
 	public static function claim( int $count ): array {
 		self::expire_held();
@@ -290,6 +290,7 @@ final class JobService {
 					'id'           => $job['id'],
 					'type'         => $job['type'],
 					'attachmentId' => $job['attachment_id'],
+					'name'         => wp_basename( (string) get_attached_file( $job['attachment_id'] ) ),
 					'options'      => $job['options'],
 				);
 			}

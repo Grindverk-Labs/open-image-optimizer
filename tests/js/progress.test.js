@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+	batchFraction,
+	batchLeft,
+	bulkFraction,
+	nextShown,
+	overallFraction,
+	withUploads,
+} from '../../src/admin/runner/progress';
+
+const batch = ( changes = {} ) => ( {
+	id: 5,
+	total: 4,
+	finished: 1,
+	paused: 0,
+	uploads: 4,
+	filesTotal: 32,
+	filesFinished: 12,
+	bytesSaved: 1000,
+	...changes,
+} );
+const none = batch( {
+	id: 0,
+	total: 0,
+	finished: 0,
+	uploads: 0,
+	filesTotal: 0,
+	filesFinished: 0,
+	bytesSaved: 0,
+} );
+
+describe( 'progress', () => {
+	it( 'measures the batch by files and the bulk run by images', () => {
+		expect( batchLeft( batch() ) ).toBe( true );
+		expect( batchLeft( batch( { finished: 4 } ) ) ).toBe( false );
+		expect( batchLeft( undefined ) ).toBe( false );
+		expect( batchFraction( batch() ) ).toBe( 0.375 );
+		expect( batchFraction( none ) ).toBe( 0 );
+		expect( bulkFraction( { total: 200, finished: 50 } ) ).toBe( 0.25 );
+		expect( bulkFraction( { total: 0, finished: 0 } ) ).toBe( 0 );
+	} );
+
+	it( 'shows one meter the batch first, then the bulk run', () => {
+		const bulk = { total: 200, finished: 50, status: 'running' };
+		expect( overallFraction( { batch: batch(), bulk } ) ).toBe( 0.375 );
+		expect( overallFraction( { batch: none, bulk } ) ).toBe( 0.25 );
+		expect( overallFraction( { batch: none, bulk: null } ) ).toBeNull();
+		expect( overallFraction( null ) ).toBeNull();
+	} );
+} );
+
+describe( 'withUploads', () => {
+	it( 'counts files still uploading as images to come', () => {
+		expect( withUploads( batch(), 0 ) ).toEqual( batch() );
+		// 8 files per image so far.
+		expect( withUploads( batch(), 2 ) ).toEqual(
+			batch( { total: 6, uploads: 6, filesTotal: 48 } )
+		);
+		expect( withUploads( undefined, 2 ) ).toEqual( {
+			...none,
+			total: 2,
+			uploads: 2,
+			filesTotal: 2,
+		} );
+		expect( overallFraction( { batch: none, bulk: null }, 1 ) ).toBe( 0 );
+	} );
+
+	it( 'keeps a batch unfinished between two uploads', () => {
+		const first = batch( { total: 1, finished: 1, uploads: 1 } );
+		expect( batchLeft( first ) ).toBe( false );
+		expect( batchLeft( withUploads( first, 1 ) ) ).toBe( true );
+		expect( nextShown( first, withUploads( first, 1 ) ).total ).toBe( 2 );
+	} );
+
+	it( 'adopts the first job of uploads that had none yet', () => {
+		const early = withUploads( none, 2 );
+		const shown = nextShown( null, early );
+		expect( shown.id ).toBe( 0 );
+		const finished = batch( { id: 9, total: 2, finished: 2 } );
+		expect( nextShown( shown, finished ) ).toEqual( finished );
+	} );
+} );
+
+describe( 'nextShown', () => {
+	it( 'shows uploads and batches of several images, not one manual job', () => {
+		expect( nextShown( null, batch() ) ).toEqual( batch() );
+		const one = batch( { total: 1, finished: 0, uploads: 0 } );
+		expect( nextShown( null, one ) ).toBeNull();
+		expect( nextShown( null, { ...one, uploads: 1 } ) ).not.toBeNull();
+		expect( nextShown( null, { ...one, total: 2 } ) ).not.toBeNull();
+	} );
+
+	it( 'follows the batch on screen until it has finished, and keeps it', () => {
+		const done = batch( { finished: 4 } );
+		expect( nextShown( batch(), batch( { finished: 2 } ) ).finished ).toBe(
+			2
+		);
+		expect( nextShown( batch(), done ) ).toEqual( done );
+		// The server stops reporting a finished batch after a while.
+		expect( nextShown( done, none ) ).toEqual( done );
+		expect( nextShown( done, undefined ) ).toEqual( done );
+		// One manual job later doesn't replace the summary; uploads do.
+		const manual = batch( { id: 9, total: 1, finished: 0, uploads: 0 } );
+		expect( nextShown( done, manual ) ).toEqual( done );
+		const uploads = batch( { id: 9 } );
+		expect( nextShown( done, uploads ) ).toEqual( uploads );
+	} );
+
+	it( 'shows nothing for a batch that finished unseen or was dismissed', () => {
+		expect( nextShown( null, batch( { finished: 4 } ) ) ).toBeNull();
+		expect( nextShown( null, none ) ).toBeNull();
+	} );
+
+	it( 'drops an unfinished batch the server no longer reports', () => {
+		expect( nextShown( batch(), none ) ).toBeNull();
+		expect(
+			nextShown( batch(), batch( { id: 9, finished: 4 } ) )
+		).toBeNull();
+	} );
+} );

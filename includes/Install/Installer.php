@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 5;
+	public const SCHEMA_VERSION = 6;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -185,6 +185,7 @@ final class Installer {
 				KEY created_at (created_at),
 				KEY user_id (user_id),
 				KEY attachment_id (attachment_id),
+				KEY job_id (job_id),
 				KEY run_id (run_id),
 				KEY outcome (outcome)
 			) {$charset};

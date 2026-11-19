@@ -85,7 +85,7 @@ export const restApi = {
 	 * Leases up to `count` items of the user's queued jobs.
 	 *
 	 * @param {number} count
-	 * @return {Promise<{ items: Object[], jobs: Object, maxUploadBytes: number, leaseSeconds: number }>} Claim.
+	 * @return {Promise<{ items: Object[], jobs: Object, claimable: number, bulkWaiting: number, progress: Object, maxUploadBytes: number, leaseSeconds: number }>} Claim.
 	 */
 	claim( count ) {
 		return apiFetch( {

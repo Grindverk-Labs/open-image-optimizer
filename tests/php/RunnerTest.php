@@ -68,15 +68,9 @@ class RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( rest_url(), $config['restRoot'] );
 		$this->assertArrayHasKey( 'workerUrl', $config );
 		$this->assertSame( admin_url( 'upload.php?page=' . QueuePage::PAGE ), $config['queueUrl'] );
-		$this->assertSame(
-			array(
-				'claimable'   => 0,
-				'active'      => 0,
-				'paused'      => 0,
-				'bulkWaiting' => 0,
-			),
-			$config['initial']
-		);
+		$this->assertSame( array( 'claimable', 'active', 'paused', 'bulkWaiting', 'progress' ), array_keys( $config['initial'] ) );
+		$this->assertSame( 0, array_sum( array_diff_key( $config['initial'], array( 'progress' => 1 ) ) ) );
+		$this->assertSame( 0, $config['initial']['progress']['batch']['total'] );
 	}
 
 	public function test_heartbeat_reports_the_users_queue_when_asked(): void {
@@ -111,9 +105,30 @@ class RunnerTest extends WP_UnitTestCase {
 				'paused'      => 1,
 				'bulkWaiting' => 0,
 			),
-			Runner::summary( $admin ),
+			array_diff_key( Runner::summary( $admin ), array( 'progress' => 1 ) ),
 			'An administrator\'s runner works on unowned jobs.'
 		);
+	}
+
+	public function test_the_progress_notice_is_printed_on_the_media_pages_only(): void {
+		foreach ( array( 'upload', 'media' ) as $screen ) {
+			set_current_screen( $screen );
+			ob_start();
+			Runner::progress_notice();
+			$this->assertStringContainsString( 'class="notice notice-info open-optimizer-progress"', (string) ob_get_clean(), $screen );
+		}
+		foreach ( array( 'dashboard', 'media_page_open-optimizer-queue', 'attachment' ) as $screen ) {
+			set_current_screen( $screen );
+			ob_start();
+			Runner::progress_notice();
+			$this->assertSame( '', ob_get_clean(), $screen );
+		}
+
+		set_current_screen( 'upload' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		ob_start();
+		Runner::progress_notice();
+		$this->assertSame( '', ob_get_clean(), 'Not for users without the runner.' );
 	}
 
 	public function test_admin_bar_node(): void {

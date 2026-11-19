@@ -42,6 +42,7 @@ function fakeServer( items ) {
 	const server = {
 		queue,
 		claims: [],
+		extra: {}, // More fields for the next claim answers.
 		released: [],
 		lost: new Set(),
 		claim: vi.fn( async ( count ) => {
@@ -54,8 +55,15 @@ function fakeServer( items ) {
 			}
 			return {
 				items: free.map( ( i ) => ( { ...i, leaseToken: i.token } ) ),
-				jobs: { 7: { id: 7, options: { quality: { jpeg: 70 } } } },
+				jobs: {
+					7: {
+						id: 7,
+						name: 'photo.jpg',
+						options: { quality: { jpeg: 70 } },
+					},
+				},
 				maxUploadBytes: 1e9,
+				...server.extra,
 			};
 		} ),
 		source: vi.fn( async () => new Uint8Array( [ 1, 2, 3 ] ).buffer ),
@@ -327,6 +335,45 @@ describe( 'queue runner', () => {
 			jobId: 7,
 			...extra,
 		} ) );
+
+	it( 'keeps the progress of the last claim and names the image in flight', async () => {
+		const server = fakeServer( items( 2 ) );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			maxWorkers: 1,
+			timers: fakeTimers(),
+		} );
+		expect( runner.getState().progress ).toBeNull();
+
+		const progress = ( finished ) => ( {
+			batch: { id: 7, total: 1, finished },
+			bulk: null,
+		} );
+		server.extra = { progress: progress( 0 ) };
+		runner.start();
+		await settle();
+		expect( runner.getState().progress ).toEqual( progress( 0 ) );
+		expect( runner.getState().inFlight ).toEqual( [
+			{
+				id: 1,
+				jobId: 7,
+				attachmentId: 1,
+				fileKey: 'f1.jpg',
+				name: 'photo.jpg',
+			},
+		] );
+
+		server.extra = { progress: progress( 1 ) };
+		for ( let i = 0; i < 2; i++ ) {
+			workers.finishAll();
+			await settle();
+		}
+		expect( runner.getState().status ).toBe( 'idle' );
+		expect( runner.getState().progress ).toEqual( progress( 1 ) );
+	} );
 
 	it( 'claims, optimizes and posts every item, then goes idle', async () => {
 		const server = fakeServer( items( 3 ) );

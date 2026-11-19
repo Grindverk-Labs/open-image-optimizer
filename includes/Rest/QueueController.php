@@ -13,6 +13,7 @@ use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Progress;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -363,7 +364,13 @@ final class QueueController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function claim( WP_REST_Request $request ): WP_REST_Response {
-		return new WP_REST_Response( JobService::claim( (int) $request['count'] ) + array( 'bulkWaiting' => BulkService::waiting_for( get_current_user_id() ) ) );
+		$user_id = get_current_user_id();
+		return new WP_REST_Response(
+			JobService::claim( (int) $request['count'] ) + array(
+				'bulkWaiting' => BulkService::waiting_for( $user_id ),
+				'progress'    => Progress::for_user( $user_id ),
+			)
+		);
 	}
 
 	/**

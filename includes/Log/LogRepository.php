@@ -99,6 +99,22 @@ final class LogRepository {
 	}
 
 	/**
+	 * Bytes saved by some jobs, from their log records.
+	 *
+	 * @param int[] $job_ids Job IDs.
+	 */
+	public static function bytes_saved( array $job_ids ): int {
+		global $wpdb;
+		if ( ! $job_ids ) {
+			return 0;
+		}
+		$table = self::table();
+		$ids   = implode( ',', array_map( 'intval', $job_ids ) );
+		$row   = (array) $wpdb->get_row( "SELECT SUM( source_bytes ) AS source, SUM( optimized_bytes ) AS optimized FROM {$table} WHERE job_id IN ({$ids}) AND outcome = 'optimized'", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and integer IDs.
+		return max( 0, (int) ( $row['source'] ?? 0 ) - (int) ( $row['optimized'] ?? 0 ) );
+	}
+
+	/**
 	 * Decodes a row: integer columns, and the settings and files JSON.
 	 *
 	 * @param array<string, mixed> $row Row.
