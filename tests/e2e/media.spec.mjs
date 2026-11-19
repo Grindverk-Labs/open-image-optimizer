@@ -117,6 +117,11 @@ test( 'a job carries on after the page is left', async ( { page } ) => {
 	await expect( panel.getByRole( 'button', { name: 'Resume' } ) ).toHaveCount(
 		0
 	);
+	// The whole job, not only its first file: in WebKit the rest would still
+	// be queued, ahead of the next test's job.
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original images' } )
+	).toBeEnabled( { timeout: 180000 } );
 } );
 
 test( 'the panel shows each size while the image is optimized', async ( {
@@ -142,10 +147,12 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	await expect(
 		panel.getByRole( 'progressbar', { name: 'Sizes optimized' } )
 	).toBeVisible();
-	// The list opens by itself; a size being encoded has a spinner.
+	// The list opens by itself; a size being encoded has a spinner. The
+	// runner claims once its workers have started (slower in Firefox and
+	// WebKit).
 	const list = panel.locator( '.open-optimizer-panel__files' );
 	await expect( list ).toHaveAttribute( 'open', '' );
-	await expect( list ).toContainText( 'optimizing…' );
+	await expect( list ).toContainText( 'optimizing…', { timeout: 30000 } );
 	await expect(
 		list.locator( 'li .components-spinner' ).first()
 	).toBeVisible();

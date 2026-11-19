@@ -65,3 +65,23 @@ queue poll, so this also works when the runner is in another browser.
 - The Media page strip and the admin bar widget (already in images, PR #39).
 - Per-size bars: the worker reports no progress inside one encode, so a size can only be waiting, working or done.
 - "Original copies" wording (a separate item of this batch).
+
+## Outcome
+
+Commits on `feat/panel-progress`: plan, server (`activeJob.files`), panel progress and per-size states, "sizes"
+wording, and this outcome with the E2E fixes below. No deviations from the decisions.
+
+Notes:
+
+- **"Optimizing…" can lead by a moment.** The server calls a size `working` once a runner has leased it. The
+  runner claims only as many as it has free workers, but a claimed size can still wait for the pixel budget
+  (a few large images at once), so its row may say "optimizing…" slightly before its encode starts.
+- **Strings left with "file".** The failure reasons ("file is missing", shared with the Log page), the cache
+  notice (it is about file URLs), "The main image file cannot be previewed", and the original-copies and
+  "Replace files" texts, which are separate items of this batch.
+- **The E2E test holds the result uploads** so the working sizes stay visible. In the full suite under Firefox
+  and WebKit the runner took more than 5 s to start its workers and claim, so the first "optimizing…" check waits
+  up to 30 s.
+- **A test left work behind in WebKit.** "a job carries on after the page is left" stopped at the first optimized
+  file; in WebKit (seconds per encode) the rest of its job was still queued, ahead of the next test's job, and later
+  joined the Media page batch of `progress.spec`. It now waits for the whole job.
