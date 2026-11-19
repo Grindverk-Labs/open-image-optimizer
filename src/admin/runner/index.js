@@ -159,18 +159,47 @@ apiFetch.use( ( options, next ) => {
 } );
 
 // The classic uploader (Media › Add New) and the media modal's uploader:
-// after every file, so a long upload is optimized while it goes on.
-window.addEventListener( 'load', () => {
-	window.uploader?.bind?.( 'FileUploaded', () => wake() );
-	window.uploader?.bind?.( 'UploadComplete', () => wake() );
+// wake after every file, so a long upload is optimized while it goes on.
+
+/**
+ * Follows the classic uploader. Core makes it in a jQuery ready callback,
+ * which can run after ours (and after `load`), so look again once the
+ * other ready callbacks have run.
+ *
+ * @param {boolean} [retry] Look again if it isn't there yet.
+ */
+function followClassic( retry = true ) {
+	const classic = window.uploader;
+	if ( ! classic?.bind ) {
+		if ( retry ) {
+			window.setTimeout( () => followClassic( false ), 0 );
+		}
+		return;
+	}
+	classic.bind( 'FileUploaded', () => wake() );
+	classic.bind( 'UploadComplete', () => wake() );
+}
+
+/** Follows the uploads of the media modal and the grid view. */
+function followQueue() {
 	const queue = window.wp?.Uploader?.queue;
-	queue?.on?.( 'change:uploading', ( attachment, uploading ) => {
-		if ( ! uploading ) {
+	if ( ! queue?.on ) {
+		return;
+	}
+	queue.on( 'change:uploading', ( attachment, busy ) => {
+		if ( ! busy ) {
 			wake();
 		}
 	} );
-	queue?.on?.( 'reset', () => wake() );
-} );
+	queue.on( 'reset', () => wake() );
+}
+
+if ( $ ) {
+	$( () => {
+		followClassic();
+		followQueue();
+	} );
+}
 
 window.openOptimizerRunner = { ...config, wake: () => wake() };
 
