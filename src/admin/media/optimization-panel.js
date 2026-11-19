@@ -183,9 +183,9 @@ export default function OptimizationPanel( {
 		setChanged( ( was ) => was || replaced > 0 );
 		speak(
 			sprintf(
-				/* translators: 1: replaced files, 2: processed files. */
+				/* translators: 1: replaced sizes, 2: processed sizes. */
 				__(
-					'Optimization finished. %1$d of %2$d files replaced.',
+					'Optimization finished. %1$d of %2$d sizes replaced.',
 					'open-optimizer'
 				),
 				replaced,
@@ -373,10 +373,10 @@ export default function OptimizationPanel( {
 			if ( result.skipped.length ) {
 				setWarning(
 					sprintf(
-						/* translators: %d: number of files. */
+						/* translators: %d: number of sizes of the image. */
 						_n(
-							'%d file changed after it was optimized, so it was left as it is.',
-							'%d files changed after they were optimized, so they were left as they are.',
+							'%d size changed after it was optimized, so it was left as it is.',
+							'%d sizes changed after they were optimized, so they were left as they are.',
 							result.skipped.length,
 							'open-optimizer'
 						),
@@ -387,10 +387,10 @@ export default function OptimizationPanel( {
 			if ( result.failed.length ) {
 				setError(
 					sprintf(
-						/* translators: %d: number of files. */
+						/* translators: %d: number of sizes of the image. */
 						_n(
-							'%d file could not be restored.',
-							'%d files could not be restored.',
+							'%d size could not be restored.',
+							'%d sizes could not be restored.',
 							result.failed.length,
 							'open-optimizer'
 						),
@@ -473,10 +473,10 @@ export default function OptimizationPanel( {
 			);
 		} else if ( activeJob.status === 'paused' ) {
 			jobText = sprintf(
-				/* translators: %d: files left. */
+				/* translators: %d: sizes of the image left. */
 				_n(
-					'Optimization is paused with %d file left.',
-					'Optimization is paused with %d files left.',
+					'Optimization is paused with %d size left.',
+					'Optimization is paused with %d sizes left.',
 					counts.queued,
 					'open-optimizer'
 				),
@@ -484,7 +484,7 @@ export default function OptimizationPanel( {
 			);
 		} else if ( activeJob.can.release && ! preview ) {
 			jobText = __(
-				'A preview was left without Replace or Cancel. Continue to optimize every file, or cancel.',
+				'A preview was left without Replace or Cancel. Continue to optimize every size, or cancel.',
 				'open-optimizer'
 			);
 		} else {
@@ -763,9 +763,7 @@ export default function OptimizationPanel( {
 						setFilesOpen( event.currentTarget.open )
 					}
 				>
-					<summary>
-						{ __( 'File details', 'open-optimizer' ) }
-					</summary>
+					<summary>{ __( 'Sizes', 'open-optimizer' ) }</summary>
 					<ul>
 						{ status.files.map( ( file ) => {
 							// This browser's result arrives before the refresh.

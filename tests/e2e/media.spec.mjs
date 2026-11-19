@@ -266,7 +266,7 @@ test.describe( 'block editor pipeline (https)', () => {
 		await page.locator( `.attachment[data-id="${ id }"]` ).click();
 		await expect( panel ).toContainText( 'Lossy PNG compression.' );
 		await expect( lossy ).toBeChecked();
-		await panel.getByText( 'File details' ).click();
+		await panel.getByText( 'Sizes', { exact: true } ).click();
 		await expect( panel ).toContainText( 'lossy, quality 80' );
 		const compare = panel.getByRole( 'button', {
 			name: 'Compare with original…',

@@ -186,10 +186,10 @@ export function summaryText( status ) {
 			text +
 			' ' +
 			sprintf(
-				/* translators: 1: optimized files, 2: all files. */
+				/* translators: 1: optimized sizes, 2: all sizes of the image. */
 				_n(
-					'%1$d of %2$d file.',
-					'%1$d of %2$d files.',
+					'%1$d of %2$d size.',
+					'%1$d of %2$d sizes.',
 					totals.files,
 					'open-optimizer'
 				),
