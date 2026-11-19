@@ -105,6 +105,32 @@ An image whose file is inside the originals folder (imported before the folder w
 scanner) is never optimized: doing so would replace the original copy it was made from. Bulk runs over the whole
 library leave it out, and missing sizes are never generated for it.
 
+## Server image editor
+
+The plugin never encodes images on the server. WordPress's image editor (ImageMagick through Imagick, or GD) still
+makes each image's sizes on upload, and Bulk Optimize's "generate missing sizes" calls core's
+`wp_update_image_subsizes()`, which uses it too. Core's `wp_image_editors` filter picks the editor: by default
+`WP_Image_Editor_Imagick` when Imagick is loaded, otherwise `WP_Image_Editor_GD`.
+
+| | ImageMagick (Imagick) | GD |
+|---|---|---|
+| Memory | Its own resource limits (Site Health › Info › Media Handling), not PHP's `memory_limit` | Counts against PHP's `memory_limit`; a 45-megapixel photo peaked at about 270 MB in our test |
+| Color profiles | Kept in the sizes (core strips other metadata) | Dropped, so wide-gamut photos can look duller |
+| Failures | Some host builds crash the PHP process on large images, with no PHP error logged | Fails with a PHP memory error when the image doesn't fit |
+
+When uploads of large photos fail with "The server cannot process the image." and the error log shows no PHP error,
+compare with GD. Seen on a LiteSpeed server with ImageMagick 7.1.2-35 Q16-HDRI: a 5464 × 8192 JPEG crashed the web
+request (503) after a few seconds, while the same call worked from WP-CLI and with GD. To use GD, add a must-use
+plugin, for example `wp-content/mu-plugins/use-gd.php`:
+
+```php
+<?php
+add_filter( 'wp_image_editors', fn() => array( 'WP_Image_Editor_GD' ) );
+```
+
+The optimized files depend on the sizes the editor made, but the plugin's codecs and settings are the same with
+either editor.
+
 ## Logs and retention
 
 Each finished job writes one log record per image, with its files. Upload and bulk jobs also record files that

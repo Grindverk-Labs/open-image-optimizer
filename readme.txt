@@ -52,6 +52,14 @@ Current versions of Chrome, Edge, Firefox and Safari. It needs WebAssembly with 
 
 Safari, and every browser on iPhone and iPad (they all use Safari's engine), currently optimizes images many times more slowly than Chrome, Edge or Firefox: in our tests a typical photo took several seconds instead of a fraction of a second. Single images and new uploads are fine there, but start bulk runs from Chrome, Edge or Firefox on a computer. The Bulk Optimize page says so when you open it in one of these browsers.
 
+= Does it use ImageMagick (Imagick) or GD? =
+
+Not for optimizing: that runs in your browser with the plugin's own codecs. WordPress itself uses the server's image editor to make each image's sizes when it is uploaded, and so does Bulk Optimize when it generates missing sizes. WordPress picks ImageMagick when the server has it, otherwise GD. Either works with this plugin, which then optimizes the files the editor made. ImageMagick keeps embedded color profiles in the sizes; GD drops them, so photos in wide-gamut color (from recent phones, for example) can look slightly duller.
+
+= Large uploads fail with "The server cannot process the image." =
+
+This is WordPress's message when the server fails while making an image's sizes, and it happens with the plugin turned off too. Usually the server ran out of memory or time for a very large photo. On some hosts ImageMagick itself crashes on large images: the upload fails after a few seconds even though memory and time limits are generous. Ask your host to look at the web server's error log for that moment. Meanwhile, switching WordPress to GD may help: save `<?php add_filter( 'wp_image_editors', fn() => array( 'WP_Image_Editor_GD' ) );` as a file in `wp-content/mu-plugins/` (for example `use-gd.php`), and delete it to switch back. Or upload photos of fewer than about 25 megapixels.
+
 = Does it contact any server? =
 
 No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the original copies can't be downloaded, which asks your own site for a test file.
