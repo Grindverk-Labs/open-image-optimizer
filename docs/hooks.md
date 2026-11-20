@@ -9,10 +9,10 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_settings` | `array $settings` | Settings after merging over defaults. |
 | `open_optimizer_capability_map` | `array $map` | Plugin capability → native capability (`manage`, `optimize`, `view_all_logs`). |
 | `open_optimizer_supported_mime_types` | `string[] $types` | MIME types to optimize. Only `image/jpeg`, `image/png` and `image/webp` are honored. |
-| `open_optimizer_originals_dir` | `string $dir` | Absolute folder for the original copies, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_ORIGINALS_DIR` constant does the same (one subfolder per site on multisite, `site-<ID>`). Changing the folder doesn't move existing copies: move them first, or they are no longer found. Site Health and the setup screen name the default folder while copies are left in it. |
+| `open_optimizer_originals_dir` | `string $dir` | Absolute folder for the originals, no trailing slash. Prefer a path outside the web root on nginx. The `OPEN_OPTIMIZER_ORIGINALS_DIR` constant does the same (one subfolder per site on multisite, `site-<ID>`). Changing the folder doesn't move existing originals: move them first, or they are no longer found. Site Health and the setup screen name the default folder while originals are left in it. |
 | `open_optimizer_enqueue_upload` | `bool $enqueue, int $attachment_id` | Return `false` to keep a new upload out of the automatic queue. Only asked when automatic optimization is on and setup is confirmed. |
 | `open_optimizer_lease_seconds` | `int $seconds` | How long a runner's lease on a file lasts without a heartbeat (runners renew every 30 seconds). Default 120, at least 45. An abandoned file is claimable again after this long. |
-| `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting original copies). Default 10; the waiting request gets a 409 when it runs out. |
+| `open_optimizer_lock_timeout` | `int $seconds` | How long a request waits for another one working on the same attachment (starting a job, recording a result, cancelling, restoring, deleting originals). Default 10; the waiting request gets a 409 when it runs out. |
 | `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments outside the originals folder, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
 | `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
 | `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
@@ -42,11 +42,11 @@ File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-
 ## Regenerated files
 
 When WordPress writes a size file over one the plugin optimized (a bulk run generating missing sizes, WP-CLI
-`media regenerate`, another plugin), that file's original copy is deleted and its optimization record dropped, since
+`media regenerate`, another plugin), that file's original is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
 
-Sizes rebuilt from an image that is already optimized are made from optimized bytes, so the copies kept of them
-are too: Restore brings back the original attached file and `original_image`, but not those sizes' originals.
+Sizes rebuilt from an image that is already optimized are made from optimized bytes, and so are the originals kept
+of them: Restore brings back the original attached file and `original_image`, but not those sizes' originals.
 Restoring before rebuilding sizes avoids this.
 
 ## Other plugins' rescale filters
@@ -77,17 +77,17 @@ site.
 ## Renamed and deleted files
 
 Restore only writes the attachment's current files (its attached file, sizes and `original_image` in the metadata).
-When another plugin renamed or deleted a file the plugin optimized, its copy is never written back under the old
-name. Before a job starts or a restore runs, records and copies kept under names the attachment no longer uses are
+When another plugin renamed or deleted a file the plugin optimized, its original is never written back under the old
+name. Before a job starts or a restore runs, records and originals kept under names the attachment no longer uses are
 settled when the file at that name is gone: if one of the attachment's current files holds the same bytes and has
-no record of its own, the file was renamed, and its record and copy move to the new name (it isn't optimized a
-second time, and Restore still brings back the original; if something already holds the copy's new place, the
-copy is dropped and the file stays optimized without one). Otherwise they are dropped. When the file at the old name
-still exists, they stay (the copy may be the file's only original) until the attachment is deleted.
+no record of its own, the file was renamed, and its record and original move to the new name (it isn't optimized a
+second time, and Restore still brings back the original; if something already holds the original's new place, the
+original is dropped and the file stays optimized without one). Otherwise they are dropped. When the file at the old name
+still exists, they stay (it may be the file's only original) until the attachment is deleted.
 
 ## Deleted attachments
 
-Deleting an attachment deletes its original copies (or hands them to another attachment with the same file), and
+Deleting an attachment deletes its originals (or hands them to another attachment with the same file), and
 settles its queued files and waiting bulk images as skipped (`deleted`). This runs on `delete_attachment`, and on
 `before_delete_post` for a post with an attached file that is no longer of type `attachment`: some plugins move
 images to their own trash by changing the post type (Media Cleaner's `wmpc-trash`), and WordPress then deletes them
@@ -96,13 +96,13 @@ from there needs nothing from this plugin.
 
 ## Uploads scanners
 
-Plugins that walk the uploads folder see the original copies as files no image uses. While the originals folder is
+Plugins that walk the uploads folder see the originals as files no image uses. While the originals folder is
 inside uploads, the plugin keeps it out of their scans with their own filters: Media Cleaner's `wpmc_excluded_dirs`
 (which skips a name at any depth, so a folder outside uploads isn't added) and Media Sync's
 `media_sync_filter_is_scan_object_ignored`. They are added when the plugin file loads, since Media Cleaner reads its
 list in a `plugins_loaded` callback that can run first.
 An image whose file is inside the originals folder (imported before the folder was left out, or by another
-scanner) is never optimized: doing so would replace the original copy it was made from. Bulk runs over the whole
+scanner) is never optimized: doing so would replace the original it was made from. Bulk runs over the whole
 library leave it out, and missing sizes are never generated for it.
 
 ## Server image editor
@@ -165,14 +165,14 @@ the manage capability to one the saving user doesn't have.
 ## Diagnostics
 
 Tools › Site Health › Info has an "Image Optimizer" section (`debug_information`, key `open-optimizer`): settings
-after the filter, where the originals folder comes from (default, constant or filter), the space the copies use,
+after the filter, where the originals folder comes from (default, constant or filter), the space the originals use,
 their last privacy check (stored in `open_optimizer_originals_exposure` whenever the check runs), files in the
 folder that no image's records list, unfinished jobs, the bulk run, log outcomes of the last 30 days, and the
 current user's browser. The folder's path is marked private, so "Copy site info to clipboard" leaves it out.
 
-Files no image's records list are counted, never deleted. They are usually the copies of an image deleted with raw
+Files no image's records list are counted, never deleted. They are usually the originals of an image deleted with raw
 SQL, which no hook sees (a database cleanup removing trashed attachments, for example), but a missing record doesn't
-prove a copy is unwanted: a database restored from a backup lists it again.
+prove an original is unwanted: a database restored from a backup lists it again.
 
 The runner sends its capability check once per browser session to `POST open-optimizer/v1/diagnostics/browser`
 (`supported`, `missing`, `cores`; the user agent comes from the request). The last report per user and site is

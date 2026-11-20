@@ -15,7 +15,7 @@ Optimize JPEG, PNG, and WebP images in your browser with bundled WebAssembly cod
 Open Image Optimizer reduces the size of Media Library images without sending them anywhere. Compression runs in your browser, in Web Workers, using WebAssembly codecs bundled with the plugin. It works on hosts that lack server-side image tools.
 
 * JPEG, PNG, and WebP, always kept in their original format.
-* Original copies are kept by default, so optimized images can be restored.
+* Originals are kept by default, so optimized images can be restored.
 * No accounts, licenses, telemetry, or outbound requests.
 
 Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media list and choosing Optimize.
@@ -23,10 +23,10 @@ Optimization needs a wp-admin page open in a browser. New uploads are queued aut
 == Installation ==
 
 1. Install and activate the plugin from Plugins › Add New, or upload the zip there.
-2. Settings › Image Optimizer opens. Review the original copies, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
+2. Settings › Image Optimizer opens. Review the originals, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
 3. Keep a wp-admin page open while images are optimized. Existing images can be optimized from Media › Bulk Optimize.
 
-On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and original copies, and is set up from its own Settings › Image Optimizer.
+On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and originals, and is set up from its own Settings › Image Optimizer.
 
 == Frequently Asked Questions ==
 
@@ -62,7 +62,7 @@ This is WordPress's message when the server fails while making an image's sizes,
 
 = Does it contact any server? =
 
-No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the original copies can't be downloaded, which asks your own site for a test file.
+No. The codecs are part of the plugin and run in your browser, which only talks to your own site. The one request the plugin makes from the server is Site Health's check that the originals can't be downloaded, which asks your own site for a test file.
 
 = Do page caches and CDNs serve the optimized files? =
 
@@ -74,11 +74,11 @@ On a site served over https, this usually means WordPress still has an http addr
 
 = How do I report a problem? =
 
-Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the original copies are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
+Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the originals are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
 
 = What happens when I delete the plugin? =
 
-By default everything is kept: settings, the log, queue history and the copies of your original images, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
+By default everything is kept: settings, the log, queue history and the originals of your images, so reinstalling carries on where it left off. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 
@@ -100,7 +100,7 @@ Super Page Cache tells browsers to keep images for a year without checking for c
 
 = Other image optimizers (LiteSpeed Cache's Image Optimization and similar) =
 
-Use one image optimizer, not two. Another optimizer that replaces files this plugin already optimized compresses them a second time, and its backups hold the optimized files rather than the originals. Restore then skips those files, because they are no longer the ones it wrote: the true originals stay in this plugin's copies, but neither plugin puts them back. LiteSpeed Cache's Image Optimization (QUIC.cloud) also replaces files when it pulls its results without checking whether they changed since it sent them, so an image optimized here in the meantime is overwritten, sometimes with a larger file. If you switch to this plugin, turn the other optimizer off first, including any automatic requests.
+Use one image optimizer, not two. Another optimizer that replaces files this plugin already optimized compresses them a second time, and its backups hold the optimized files rather than the originals. Restore then skips those files, because they are no longer the ones it wrote: the true originals stay with this plugin, but neither plugin puts them back. LiteSpeed Cache's Image Optimization (QUIC.cloud) also replaces files when it pulls its results without checking whether they changed since it sent them, so an image optimized here in the meantime is overwritten, sometimes with a larger file. If you switch to this plugin, turn the other optimizer off first, including any automatic requests.
 
 = Modern Image Formats (Performance Lab) =
 
@@ -108,7 +108,7 @@ Modern Image Formats saves new uploads as AVIF where the server supports it, and
 
 = Plugins that rebuild image sizes =
 
-Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and the copies kept of them are too. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
+Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and so are the originals kept of them. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
 
 == Bundled software and licenses ==
 
