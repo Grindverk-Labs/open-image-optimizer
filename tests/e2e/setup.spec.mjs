@@ -261,6 +261,23 @@ test.describe( 'setup screen', () => {
 	} );
 
 	test( 'saves what deleting the plugin removes', async ( { page } ) => {
+		// The originals' size, as the Originals card loads it.
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/originals/usage'
+				),
+			async ( route ) => {
+				const response = await route.fetch();
+				route.fulfill( {
+					response,
+					json: {
+						...( await response.json() ),
+						bytes: 12 * 1024 * 1024,
+					},
+				} );
+			}
+		);
 		await page.goto( SETUP );
 		const card = page
 			.locator( '.components-card' )
@@ -273,6 +290,12 @@ test.describe( 'setup screen', () => {
 		await expect( card ).toContainText(
 			"Original images can't be restored afterwards."
 		);
+		await expect(
+			card.getByText(
+				'Nothing is checked, so deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using 12 MB on the server.',
+				{ exact: true }
+			)
+		).toBeVisible();
 
 		await card
 			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
@@ -282,8 +305,14 @@ test.describe( 'setup screen', () => {
 				name: 'Delete the originals',
 			} )
 			.check();
+		const summary = card.getByText(
+			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.',
+			{ exact: true }
+		);
+		await expect( summary ).toBeVisible();
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		await expect( summary ).toBeVisible();
 		expect( read().uninstall ).toEqual( {
 			settings: false,
 			logs: true,
