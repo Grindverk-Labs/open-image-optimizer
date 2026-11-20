@@ -15,7 +15,8 @@ if ( container ) {
 			initialSettings={ window.openOptimizerSetup.settings }
 			defaults={ window.openOptimizerSetup.defaults }
 			capabilities={ window.openOptimizerSetup.capabilities }
-			mediaUrl={ window.openOptimizerSetup.mediaUrl }
+			savedUrl={ window.openOptimizerSetup.savedUrl }
+			confirmedUrl={ window.openOptimizerSetup.confirmedUrl }
 		/>
 	);
 }

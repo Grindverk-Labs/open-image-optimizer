@@ -146,7 +146,6 @@ final class Setup {
 						'attachment_meta' => Settings::defaults()['metadata']['attachment_meta'],
 					),
 					'capabilities' => self::capability_choices(),
-					'mediaUrl'     => admin_url( 'upload.php' ),
 					// Where to go after a save, like core's options.php redirect.
 					'savedUrl'     => add_query_arg( 'updated', '1', self::url() ),
 					'confirmedUrl' => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),

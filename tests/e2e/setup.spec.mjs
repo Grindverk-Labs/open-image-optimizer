@@ -4,6 +4,17 @@ import { expect, test } from './test.mjs';
 import { wp } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
+const INTRO = /^Images are optimized in your browser/;
+
+/**
+ * A success notice above the settings, printed by WordPress after the reload.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @param {string}                          text Start of its text.
+ * @return {import('@playwright/test').Locator} Notice.
+ */
+const notice = ( page, text ) =>
+	page.locator( '.notice-success' ).filter( { hasText: text } );
 
 test.describe( 'setup screen', () => {
 	// Restore the site's real settings after the run.
@@ -70,19 +81,102 @@ test.describe( 'setup screen', () => {
 			} )
 		).toBeChecked();
 
+		await expect( page.getByText( INTRO ) ).toBeVisible();
+
 		await page
 			.getByRole( 'spinbutton', { name: 'JPEG quality' } )
 			.fill( '75' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 
+		// The page reloads with WordPress's notice; the arg leaves the address.
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect(
-			page
-				.locator( '#open-optimizer-setup' )
-				.getByText( 'Settings confirmed.' )
+			notice( page, 'Settings confirmed.' ).getByRole( 'link', {
+				name: 'Go to the Media Library',
+			} )
+		).toHaveAttribute( 'href', /\/wp-admin\/upload\.php$/ );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
+		await expect( page.getByText( INTRO ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', { name: 'Save settings' } )
 		).toBeVisible();
 		const stored = read();
 		expect( stored.setup_complete ).toBe( true );
 		expect( stored.quality.jpeg ).toBe( 75 );
+
+		await page.reload();
+		await expect(
+			page.getByRole( 'button', { name: 'Save settings' } )
+		).toBeVisible();
+		await expect( page.locator( '.notice-success' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'a later save goes back to the top and says so', async ( {
+		page,
+	} ) => {
+		wp(
+			'eval',
+			"OpenOptimizer\\Settings\\Settings::update( array( 'setup_complete' => true ) );"
+		);
+		await page.goto( SETUP );
+		await expect( page.getByText( INTRO ) ).toHaveCount( 0 );
+
+		const save = page.getByRole( 'button', { name: 'Save settings' } );
+		await page
+			.getByRole( 'spinbutton', { name: 'WebP quality' } )
+			.fill( '70' );
+		await save.scrollIntoViewIfNeeded();
+		expect( await page.evaluate( () => window.scrollY ) ).toBeGreaterThan(
+			0
+		);
+		await save.click();
+
+		await expect( notice( page, 'Settings saved.' ) ).toBeVisible();
+		await expect( notice( page, 'Settings saved.' ) ).toBeInViewport();
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
+		expect( read().quality.webp ).toBe( 70 );
+
+		await page.reload();
+		await expect( save ).toBeVisible();
+		await expect( page.locator( '.notice-success' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'a failed save keeps the edits and shows the error', async ( {
+		page,
+	} ) => {
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/open-optimizer/v1/setup'
+				),
+			( route ) =>
+				route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'test_failure',
+						message: 'The test refused this save.',
+					} ),
+				} )
+		);
+		await page.goto( SETUP );
+		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+		await jpeg.fill( '66' );
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+
+		const error = page
+			.locator( '#open-optimizer-setup .components-notice.is-error' )
+			.filter( { hasText: 'The test refused this save.' } );
+		await expect( error ).toBeInViewport();
+		// Focus is on the notice's wrapper.
+		await expect( error.locator( '..' ) ).toBeFocused();
+		await expect( jpeg ).toHaveValue( '66' );
+		await expect(
+			page.getByRole( 'button', { name: 'Confirm settings' } )
+		).toBeEnabled();
+		expect( page.url() ).toMatch( /page=open-optimizer-setup$/ );
+		expect( read() ).toBeNull();
 	} );
 
 	test( 'saves the log retention limits', async ( { page } ) => {
@@ -106,11 +200,7 @@ test.describe( 'setup screen', () => {
 		await records.fill( '500' );
 		await days.fill( '0' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
-		await expect(
-			page
-				.locator( '#open-optimizer-setup' )
-				.getByText( 'Settings confirmed.' )
-		).toBeVisible();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		expect( read().log_retention ).toEqual( {
 			max_records: 500,
 			max_days: 0,
@@ -148,11 +238,7 @@ test.describe( 'setup screen', () => {
 			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
-		await expect(
-			page
-				.locator( '#open-optimizer-setup' )
-				.getByText( 'Settings confirmed.' )
-		).toBeVisible();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( embedded ).toHaveValue(
 			'exif:Copyright\nxmp:custom:Key'
 		);
@@ -197,11 +283,7 @@ test.describe( 'setup screen', () => {
 			} )
 			.check();
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
-		await expect(
-			page
-				.locator( '#open-optimizer-setup' )
-				.getByText( 'Settings confirmed.' )
-		).toBeVisible();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		expect( read().uninstall ).toEqual( {
 			settings: false,
 			logs: true,
