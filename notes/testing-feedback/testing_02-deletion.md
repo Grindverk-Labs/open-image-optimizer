@@ -37,3 +37,22 @@ current choices add up to, or that kept originals still take disk space.
 ## Verification
 
 `bin/check` before every commit.
+
+## Outcome
+
+Commits on `feat/deletion-summary`: plan, the summary on the card, readme FAQ, this outcome.
+
+Small choices made while writing, within the decisions:
+
+- **The originals' size is added to the "some" case too** when the originals are kept: "... and keeps the settings,
+  the log, and the originals. The originals keep using 12 MB on the server."
+- **The lists are joined with `Intl.ListFormat` in the site's language** (the admin page's `lang`), so "and" and the
+  commas follow the language the rest of the text is translated into. In English that gives the serial comma ("the
+  log, the queue history, and the originals").
+- **The queue box reads "the queue history" in the lists**: its label, "the queue and bulk run history", would put
+  a second "and" in the list.
+- **The Originals card reports its size to the page** (`onBytes`), so the summary follows a "Delete all originals"
+  on the same page.
+
+Tests: `deletion-summary.test.js` (Vitest) for every case; `setup.spec.mjs` checks the card with a stubbed size of
+12 MB, a mixed choice, and the summary after saving.
