@@ -22,12 +22,18 @@ final class Setup {
 	public const PAGE = 'open-optimizer-setup';
 
 	/**
+	 * Query arg on the page after the first confirmation.
+	 */
+	public const CONFIRMED_ARG = 'open-optimizer-confirmed';
+
+	/**
 	 * Hooks admin screens.
 	 */
 	public static function register(): void {
 		add_action( 'admin_menu', array( self::class, 'add_page' ) );
 		add_action( 'admin_init', array( self::class, 'maybe_redirect' ) );
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
+		add_filter( 'removable_query_args', array( self::class, 'removable_query_args' ) );
 	}
 
 	/**
@@ -74,14 +80,35 @@ final class Setup {
 	}
 
 	/**
-	 * Reminds administrators that automatic optimization is waiting on setup.
+	 * Reminds administrators that automatic optimization is waiting on setup,
+	 * and confirms it on the settings page after the first confirmation. Later
+	 * saves get core's "Settings saved." (options-head.php, from `updated`).
 	 */
 	public static function notice(): void {
-		if ( Settings::is_setup_complete() || ! current_user_can( Capabilities::MANAGE ) ) {
+		if ( ! current_user_can( Capabilities::MANAGE ) ) {
 			return;
 		}
-		$screen = get_current_screen();
-		if ( $screen && 'settings_page_' . self::PAGE === $screen->id ) {
+		$screen  = get_current_screen();
+		$on_page = $screen && 'settings_page_' . self::PAGE === $screen->id;
+		if ( Settings::is_setup_complete() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks a message to show.
+			if ( $on_page && isset( $_GET[ self::CONFIRMED_ARG ] ) ) {
+				wp_admin_notice(
+					sprintf(
+						'%s <a href="%s">%s</a>',
+						esc_html__( 'Settings confirmed. New uploads will be optimized as configured.', 'open-optimizer' ),
+						esc_url( admin_url( 'upload.php' ) ),
+						esc_html__( 'Go to the Media Library', 'open-optimizer' )
+					),
+					array(
+						'type'        => 'success',
+						'dismissible' => true,
+					)
+				);
+			}
+			return;
+		}
+		if ( $on_page ) {
 			return;
 		}
 		printf(
@@ -90,6 +117,18 @@ final class Setup {
 			esc_url( self::url() ),
 			esc_html__( 'Review settings', 'open-optimizer' )
 		);
+	}
+
+	/**
+	 * Takes the confirmed arg out of the address bar once the page has loaded,
+	 * as core does with `updated`, so a reload doesn't confirm again.
+	 *
+	 * @param string[] $args Query args core removes.
+	 * @return string[]
+	 */
+	public static function removable_query_args( array $args ): array {
+		$args[] = self::CONFIRMED_ARG;
+		return $args;
 	}
 
 	/**
@@ -108,6 +147,9 @@ final class Setup {
 					),
 					'capabilities' => self::capability_choices(),
 					'mediaUrl'     => admin_url( 'upload.php' ),
+					// Where to go after a save, like core's options.php redirect.
+					'savedUrl'     => add_query_arg( 'updated', '1', self::url() ),
+					'confirmedUrl' => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),
 				)
 			) . ';',
 			'before'
