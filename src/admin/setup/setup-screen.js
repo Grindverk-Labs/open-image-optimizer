@@ -42,7 +42,7 @@ const uninstallChoices = () => [
 	},
 	{
 		name: 'originals',
-		label: __( 'Delete the original copies', 'open-optimizer' ),
+		label: __( 'Delete the originals', 'open-optimizer' ),
 		help: __(
 			"Original images can't be restored afterwards. Optimized images stay in the Media Library.",
 			'open-optimizer'
@@ -60,7 +60,7 @@ const accessRoles = () => [
 		name: 'manage',
 		label: __( 'Manage the plugin', 'open-optimizer' ),
 		help: __(
-			"Change these settings, run Bulk Optimize, delete original copies, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out.",
+			"Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out.",
 			'open-optimizer'
 		),
 	},
@@ -207,23 +207,20 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Original copies', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Originals', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<p>
 							{ __(
-								'Before the plugin replaces an image file with a smaller one, it can keep a copy of the file exactly as it was. Copies are stored on your server, outside the Media Library, and never appear on your site.',
+								'Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site.',
 								'open-optimizer'
 							) }
 						</p>
 						<ToggleControl
 							__nextHasNoMarginBottom
-							label={ __(
-								'Keep a copy of each original file',
-								'open-optimizer'
-							) }
+							label={ __( 'Keep originals', 'open-optimizer' ) }
 							help={ __(
-								"With copies, you can restore the original images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without copies, the originals can't be restored and each image is optimized only once. Copies take as much disk space as the original files.",
+								"With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace.",
 								'open-optimizer'
 							) }
 							checked={ settings.keep_originals }

@@ -87,11 +87,9 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	await optimize( panel );
 	const optimizedAgain = files( id );
 	expect( optimizedAgain[ 0 ].sha1 ).toBe( after[ 0 ].sha1 );
+	await panel.getByRole( 'button', { name: 'Delete originals…' } ).click();
 	await panel
-		.getByRole( 'button', { name: 'Delete original copies…' } )
-		.click();
-	await panel
-		.getByRole( 'button', { name: 'Delete original copies', exact: true } )
+		.getByRole( 'button', { name: 'Delete originals', exact: true } )
 		.click();
 	await expect(
 		panel.getByRole( 'button', { name: 'Restore original images' } )
@@ -346,14 +344,16 @@ test.describe( 'block editor pipeline (https)', () => {
 	} );
 } );
 
-test( 'setup screen warns when original copies are downloadable', async ( {
+test( 'setup screen warns when originals are downloadable', async ( {
 	page,
 } ) => {
 	const screen = page.locator( '#open-optimizer-setup' );
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( screen.getByText( /Original copies use/ ) ).toBeVisible();
+	await expect(
+		screen.getByText( /Original images currently use/ )
+	).toBeVisible();
 	await expect(
 		screen.getByText( /^Stored in a folder with a random name/ )
 	).toBeVisible();
@@ -364,7 +364,7 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 		)
 	).toBeVisible();
 	await expect(
-		screen.getByText( /Original copies can be downloaded/ )
+		screen.getByText( /Originals can be downloaded/ )
 	).toHaveCount( 0 );
 
 	// A copy directory the nginx rule doesn't cover.
@@ -375,7 +375,7 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 	try {
 		await page.reload();
 		await expect(
-			screen.getByText( /Original copies can be downloaded/ )
+			screen.getByText( /Originals can be downloaded/ )
 		).toBeVisible();
 		await expect( screen.locator( 'pre code' ) ).toContainText(
 			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
@@ -389,7 +389,7 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 		await page.goto( '/wp-admin/site-health.php' );
 		await expect(
 			page.getByText(
-				"The image optimizer's original copies can be downloaded from the web"
+				"The image optimizer's originals can be downloaded from the web"
 			)
 		).toBeVisible( { timeout: 60000 } );
 	} finally {

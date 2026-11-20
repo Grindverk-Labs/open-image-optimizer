@@ -210,7 +210,7 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 	await expect( ask ).toBeFocused();
 } );
 
-test( 'deleting all original copies: focus follows the confirmation', async ( {
+test( 'deleting all originals: focus follows the confirmation', async ( {
 	page,
 } ) => {
 	await page.route(
@@ -230,15 +230,17 @@ test( 'deleting all original copies: focus follows the confirmation', async ( {
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( page.getByText( /^Original copies use / ) ).toBeVisible();
+	await expect(
+		page.getByText( /^Original images currently use / )
+	).toBeVisible();
 	const ask = page.getByRole( 'button', {
-		name: 'Delete all original copies…',
+		name: 'Delete all originals…',
 	} );
-	test.skip( ! ( await ask.count() ), 'There are no original copies.' );
+	test.skip( ! ( await ask.count() ), 'There are no originals.' );
 
 	await ask.focus();
 	await page.keyboard.press( 'Enter' );
-	const keep = page.getByRole( 'button', { name: 'Keep original copies' } );
+	const keep = page.getByRole( 'button', { name: 'Keep originals' } );
 	await expect( keep ).toBeFocused();
 	await page.keyboard.press( 'Enter' );
 	await expect( ask ).toBeFocused();
@@ -247,9 +249,11 @@ test( 'deleting all original copies: focus follows the confirmation', async ( {
 	await page.keyboard.press( 'Enter' );
 	await page
 		.getByRole( 'button', {
-			name: 'Delete all original copies',
+			name: 'Delete all originals',
 			exact: true,
 		} )
 		.click();
-	await expect( page.getByText( /^Original copies use / ) ).toBeFocused();
+	await expect(
+		page.getByText( /^Original images currently use / )
+	).toBeFocused();
 } );

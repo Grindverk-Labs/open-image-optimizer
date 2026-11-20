@@ -34,6 +34,6 @@ test( 'the browser report reaches Site Health › Info', async ( { page } ) => {
 	);
 	await expect( panel.getByText( 'Your browser' ) ).toBeVisible();
 	await expect( panel ).toContainText( `${ saved.user_agent }; supported;` );
-	await expect( panel ).toContainText( 'Original copies location' );
+	await expect( panel ).toContainText( 'Originals location' );
 	expect( again ).toBe( false );
 } );

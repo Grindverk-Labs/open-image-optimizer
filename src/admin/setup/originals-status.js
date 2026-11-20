@@ -50,7 +50,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		return sprintf(
 			/* translators: %s: folder path. */
 			__(
-				'To keep them outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Copies left in the old folder are no longer found.',
+				'To keep them outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found.',
 				'open-optimizer'
 			),
 			folder
@@ -60,7 +60,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		? sprintf(
 				/* translators: 1: folder path, 2: subfolder name. */
 				__(
-					'To keep them outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Copies left in the old folder are no longer found.',
+					'To keep them outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found.',
 					'open-optimizer'
 				),
 				folder,
@@ -69,7 +69,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		: sprintf(
 				/* translators: %s: folder path. */
 				__(
-					'To keep them outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Copies left in the old folder are no longer found.',
+					'To keep them outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found.',
 					'open-optimizer'
 				),
 				folder
@@ -117,7 +117,7 @@ export default function OriginalsStatus() {
 				<Notice status="error" isDismissible={ false }>
 					<p>
 						{ __(
-							'Original copies can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:',
+							'Originals can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:',
 							'open-optimizer'
 						) }
 					</p>
@@ -132,7 +132,7 @@ export default function OriginalsStatus() {
 						{ sprintf(
 							/* translators: 1: old folder path, 2: current folder path. */
 							__(
-								"Original copies made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s.",
+								"Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s.",
 								'open-optimizer'
 							),
 							usage.leftover,
@@ -144,7 +144,7 @@ export default function OriginalsStatus() {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'Original copies use %s.', 'open-optimizer' ),
+					__( 'Original images currently use %s.', 'open-optimizer' ),
 					formatBytes( usage.bytes )
 				) }
 			</p>
@@ -166,21 +166,21 @@ export default function OriginalsStatus() {
 					isDestructive
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete all original copies…', 'open-optimizer' ) }
+					{ __( 'Delete all originals…', 'open-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
 				<div
 					role="group"
 					aria-label={ __(
-						'Confirm deleting all original copies',
+						'Confirm deleting all originals',
 						'open-optimizer'
 					) }
 					aria-describedby={ question }
 				>
 					<p id={ question }>
 						{ __(
-							'Delete every original copy? Optimized images stay, but their originals can no longer be restored or optimized again.',
+							'Delete every original? Optimized images stay, but they can no longer be restored or optimized again.',
 							'open-optimizer'
 						) }
 					</p>
@@ -191,7 +191,7 @@ export default function OriginalsStatus() {
 						isBusy={ deleting }
 						disabled={ deleting }
 					>
-						{ __( 'Delete all original copies', 'open-optimizer' ) }
+						{ __( 'Delete all originals', 'open-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -199,7 +199,7 @@ export default function OriginalsStatus() {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep original copies', 'open-optimizer' ) }
+						{ __( 'Keep originals', 'open-optimizer' ) }
 					</Button>
 				</div>
 			) }

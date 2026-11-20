@@ -415,8 +415,8 @@ export default function OptimizationPanel( {
 					sprintf(
 						/* translators: %d: number of files. */
 						_n(
-							'%d original copy could not be deleted.',
-							'%d original copies could not be deleted.',
+							'%d original could not be deleted.',
+							'%d originals could not be deleted.',
 							result.failed.length,
 							'open-optimizer'
 						),
@@ -424,7 +424,7 @@ export default function OptimizationPanel( {
 					)
 				);
 			} else {
-				speak( __( 'Original copies deleted.', 'open-optimizer' ) );
+				speak( __( 'Originals deleted.', 'open-optimizer' ) );
 			}
 		} );
 
@@ -686,7 +686,7 @@ export default function OptimizationPanel( {
 									disabled={ disabled }
 								>
 									{ __(
-										'Delete original copies…',
+										'Delete originals…',
 										'open-optimizer'
 									) }
 								</Button>
@@ -697,14 +697,14 @@ export default function OptimizationPanel( {
 							className="open-optimizer-panel__confirm"
 							role="group"
 							aria-label={ __(
-								'Confirm deleting original copies',
+								'Confirm deleting originals',
 								'open-optimizer'
 							) }
 							aria-describedby={ purgeQuestion }
 						>
 							<p id={ purgeQuestion }>
 								{ __(
-									"Delete this image's original copies? The optimized files stay, but this image can no longer be restored or optimized again.",
+									"Delete this image's originals? The optimized files stay, but this image can no longer be restored or optimized again.",
 									'open-optimizer'
 								) }
 							</p>
@@ -718,7 +718,7 @@ export default function OptimizationPanel( {
 									isBusy={ action === 'purge' }
 								>
 									{ __(
-										'Delete original copies',
+										'Delete originals',
 										'open-optimizer'
 									) }
 								</Button>
@@ -729,10 +729,7 @@ export default function OptimizationPanel( {
 									onClick={ () => setConfirmPurge( false ) }
 									disabled={ disabled }
 								>
-									{ __(
-										'Keep original copies',
-										'open-optimizer'
-									) }
+									{ __( 'Keep originals', 'open-optimizer' ) }
 								</Button>
 							</div>
 						</div>

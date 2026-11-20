@@ -55,7 +55,7 @@ test.describe( 'setup screen', () => {
 		).toBeChecked();
 		await expect(
 			page.getByRole( 'checkbox', {
-				name: 'Keep a copy of each original file',
+				name: 'Keep originals',
 			} )
 		).toBeChecked();
 		await expect(
@@ -193,7 +193,7 @@ test.describe( 'setup screen', () => {
 			.check();
 		await card
 			.getByRole( 'checkbox', {
-				name: 'Delete the original copies',
+				name: 'Delete the originals',
 			} )
 			.check();
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
