@@ -52,12 +52,12 @@ export function reasonText( reason ) {
 			'open-optimizer'
 		),
 		'no-original': __(
-			'already optimized, and no original copy was kept',
+			'already optimized, and its original was not kept',
 			'open-optimizer'
 		),
 		missing: __( 'file is missing', 'open-optimizer' ),
 		'original-missing': __(
-			'the original copy of this file is missing',
+			'the original of this file is missing',
 			'open-optimizer'
 		),
 		'upload-too-large': __(
@@ -75,7 +75,7 @@ export function reasonText( reason ) {
 			'open-optimizer'
 		),
 		'original-failed': __(
-			'the original copy could not be saved',
+			'the original could not be saved',
 			'open-optimizer'
 		),
 		'write-failed': __( 'the file could not be written', 'open-optimizer' ),

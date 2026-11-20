@@ -81,7 +81,7 @@ final class Diagnostics {
 			),
 			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
 			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
-			'keep_originals'     => array( 'label' => __( 'Keep original copies', 'open-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),
+			'keep_originals'     => array( 'label' => __( 'Keep originals', 'open-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),
 			'quality'            => array(
 				'label' => __( 'Quality', 'open-optimizer' ),
 				'value' => sprintf( 'JPEG %d, WebP %d, PNG lossy %d', $s['quality']['jpeg'], $s['quality']['webp'], $s['quality']['png_lossy'] ),
@@ -115,23 +115,23 @@ final class Diagnostics {
 				'value' => implode( ', ', array_keys( array_filter( $s['uninstall'] ) ) ),
 			),
 			'originals_location' => array(
-				'label' => __( 'Original copies location', 'open-optimizer' ),
+				'label' => __( 'Originals location', 'open-optimizer' ),
 				'value' => self::originals_source(),
 			),
 			// The path holds the folder's random name: not for copying.
 			'originals_dir'      => array(
-				'label'   => __( 'Original copies folder', 'open-optimizer' ),
+				'label'   => __( 'Originals folder', 'open-optimizer' ),
 				'value'   => OriginalStore::dir(),
 				'private' => true,
 			),
 			'originals_usage'    => array(
-				'label' => __( 'Original copies use', 'open-optimizer' ),
+				'label' => __( 'Original images use', 'open-optimizer' ),
 				'value' => size_format( OriginalStore::usage() ),
 				'debug' => OriginalStore::usage(),
 			),
 			'originals_unlisted' => self::unlisted(),
 			'originals_exposure' => array(
-				'label' => __( 'Last privacy check of the original copies', 'open-optimizer' ),
+				'label' => __( 'Last privacy check of the originals', 'open-optimizer' ),
 				'value' => self::exposure(),
 			),
 		);
@@ -215,13 +215,13 @@ final class Diagnostics {
 		$found = OriginalStore::unreferenced();
 		if ( null === $found ) {
 			return array(
-				'label' => __( 'Original copies no image refers to', 'open-optimizer' ),
+				'label' => __( 'Originals no image refers to', 'open-optimizer' ),
 				'value' => __( 'Unknown: the folder can\'t be read', 'open-optimizer' ),
 				'debug' => 'unknown (unreadable)',
 			);
 		}
 		return array(
-			'label' => __( 'Original copies no image refers to', 'open-optimizer' ),
+			'label' => __( 'Originals no image refers to', 'open-optimizer' ),
 			'value' => $found['files']
 				/* translators: 1: number of files, 2: size such as "2 MB". */
 				? sprintf( _n( '%1$d file, %2$s', '%1$d files, %2$s', $found['files'], 'open-optimizer' ), $found['files'], size_format( $found['bytes'] ) )

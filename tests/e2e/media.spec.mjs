@@ -87,11 +87,9 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	await optimize( panel );
 	const optimizedAgain = files( id );
 	expect( optimizedAgain[ 0 ].sha1 ).toBe( after[ 0 ].sha1 );
+	await panel.getByRole( 'button', { name: 'Delete originals…' } ).click();
 	await panel
-		.getByRole( 'button', { name: 'Delete original copies…' } )
-		.click();
-	await panel
-		.getByRole( 'button', { name: 'Delete original copies', exact: true } )
+		.getByRole( 'button', { name: 'Delete originals', exact: true } )
 		.click();
 	await expect(
 		panel.getByRole( 'button', { name: 'Restore original images' } )
@@ -346,25 +344,30 @@ test.describe( 'block editor pipeline (https)', () => {
 	} );
 } );
 
-test( 'setup screen warns when original copies are downloadable', async ( {
+test( 'setup screen warns when originals are downloadable', async ( {
 	page,
 } ) => {
 	const screen = page.locator( '#open-optimizer-setup' );
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect( screen.getByText( /Original copies use/ ) ).toBeVisible();
 	await expect(
-		screen.getByText( /^Stored in a folder with a random name/ )
+		screen.getByText( /Original images currently use/ )
 	).toBeVisible();
-	// Setting the constant alone leaves the copies behind.
+	// The plugin's own folder, and moving it is optional.
 	await expect(
 		screen.getByText(
-			/move everything in wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+ to a folder/
+			/^The plugin made this folder for them in the uploads folder, with a random name: wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+\./
+		)
+	).toBeVisible();
+	// Setting the constant alone leaves the originals behind.
+	await expect(
+		screen.getByText(
+			/^Optional: To keep originals outside the web root, move everything in wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+ to a folder/
 		)
 	).toBeVisible();
 	await expect(
-		screen.getByText( /Original copies can be downloaded/ )
+		screen.getByText( /Originals can be downloaded/ )
 	).toHaveCount( 0 );
 
 	// A copy directory the nginx rule doesn't cover.
@@ -375,21 +378,25 @@ test( 'setup screen warns when original copies are downloadable', async ( {
 	try {
 		await page.reload();
 		await expect(
-			screen.getByText( /Original copies can be downloaded/ )
+			screen.getByText( /Originals can be downloaded/ )
 		).toBeVisible();
 		await expect( screen.locator( 'pre code' ) ).toContainText(
 			'location ^~ /wp-content/uploads/oo-e2e-exposed/ {'
 		);
 		await expect(
 			screen.getByText(
-				/^Stored in the folder set by the open_optimizer_originals_dir filter/
+				/^They are kept in the folder set by the open_optimizer_originals_dir filter\.$/
 			)
+		).toBeVisible();
+		// Not optional any more.
+		await expect(
+			screen.getByText( /^To keep originals outside the web root/ )
 		).toBeVisible();
 
 		await page.goto( '/wp-admin/site-health.php' );
 		await expect(
 			page.getByText(
-				"The image optimizer's original copies can be downloaded from the web"
+				"The image optimizer's originals can be downloaded from the web"
 			)
 		).toBeVisible( { timeout: 60000 } );
 	} finally {

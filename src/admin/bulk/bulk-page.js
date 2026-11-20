@@ -264,7 +264,7 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 			/>
 			<p className="description">
 				{ __(
-					'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their original copies, so they’re never compressed twice.',
+					'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
 					'open-optimizer'
 				) }
 			</p>
@@ -272,7 +272,7 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 				// A standing remark, not news: shown, not announced.
 				<Notice status="info" isDismissible={ false } spokenMessage="">
 					{ __(
-						'Original copies are off (Settings › Image Optimizer), so this run keeps no new ones. Images it optimizes for the first time can’t be restored, and optimized images without an original copy are skipped, since they can only be optimized once.',
+						'“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once.',
 						'open-optimizer'
 					) }
 				</Notice>

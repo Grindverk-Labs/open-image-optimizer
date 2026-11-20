@@ -177,7 +177,7 @@ export default function CompareModal( {
 							isBusy={ busy }
 							disabled={ busy }
 						>
-							{ __( 'Replace files', 'open-optimizer' ) }
+							{ __( 'Optimize this image', 'open-optimizer' ) }
 						</Button>
 						<Button
 							variant="tertiary"

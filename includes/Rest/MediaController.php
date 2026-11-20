@@ -288,7 +288,7 @@ final class MediaController {
 		// Never fall back to the current file: it may already be optimized.
 		$path = OriginalStore::source_for( $file );
 		if ( ! is_readable( $path ) ) {
-			return new WP_Error( 'open_optimizer_original_missing', __( 'The original copy of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $file['mime'] );
 	}
@@ -369,7 +369,7 @@ final class MediaController {
 				}
 				OriginalStore::reconcile( $id );
 				if ( ! array_filter( FileSet::for_attachment( $id, false ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
-					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no original copies to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
+					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
 				$result = OriginalStore::restore( $id );
 				return new WP_REST_Response( $result + array( 'media' => self::status( $id ) ) );

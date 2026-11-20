@@ -40,12 +40,12 @@ final class SiteHealth {
 	 */
 	public static function add_test( array $tests ): array {
 		$tests['direct'][ self::TEST ] = array(
-			'label' => __( 'The image optimizer\'s original copies are private', 'open-optimizer' ),
+			'label' => __( 'The image optimizer\'s originals are private', 'open-optimizer' ),
 			'test'  => array( self::class, 'run' ),
 		);
 		if ( '' !== OriginalStore::leftover_dir() ) {
 			$tests['direct'][ self::LEFTOVER_TEST ] = array(
-				'label' => __( 'Some of the image optimizer\'s original copies are in a folder it no longer uses', 'open-optimizer' ),
+				'label' => __( 'Some of the image optimizer\'s originals are in a folder it no longer uses', 'open-optimizer' ),
 				'test'  => array( self::class, 'run_leftover' ),
 			);
 		}
@@ -66,13 +66,13 @@ final class SiteHealth {
 	public static function run(): array {
 		$exposure = OriginalStore::exposure();
 		$result   = array(
-			'label'       => __( 'The image optimizer\'s original copies are private', 'open-optimizer' ),
+			'label'       => __( 'The image optimizer\'s originals are private', 'open-optimizer' ),
 			'status'      => 'good',
 			'badge'       => array(
 				'label' => __( 'Security', 'open-optimizer' ),
 				'color' => 'blue',
 			),
-			'description' => '<p>' . esc_html__( 'Copies of original images kept by the optimizer can\'t be downloaded from the web.', 'open-optimizer' ) . '</p>',
+			'description' => '<p>' . esc_html__( 'Original images kept by the optimizer can\'t be downloaded from the web.', 'open-optimizer' ) . '</p>',
 			'actions'     => '',
 			'test'        => self::TEST,
 		);
@@ -80,12 +80,12 @@ final class SiteHealth {
 		if ( 'exposed' === $exposure['status'] ) {
 			$result['status']         = 'critical';
 			$result['badge']['color'] = 'red';
-			$result['label']          = __( 'The image optimizer\'s original copies can be downloaded from the web', 'open-optimizer' );
+			$result['label']          = __( 'The image optimizer\'s originals can be downloaded from the web', 'open-optimizer' );
 			$result['description']    = self::exposed_description();
 		} elseif ( 'unknown' === $exposure['status'] ) {
 			$result['status']      = 'recommended';
-			$result['label']       = __( 'Could not check whether the image optimizer\'s original copies are private', 'open-optimizer' );
-			$result['description'] = '<p>' . esc_html__( 'The site could not request a test file from the folder of original copies. Make sure that folder isn\'t reachable from the web.', 'open-optimizer' ) . '</p>';
+			$result['label']       = __( 'Could not check whether the image optimizer\'s originals are private', 'open-optimizer' );
+			$result['description'] = '<p>' . esc_html__( 'The site could not request a test file from the originals folder. Make sure that folder isn\'t reachable from the web.', 'open-optimizer' ) . '</p>';
 		}
 		return $result;
 	}
@@ -98,7 +98,7 @@ final class SiteHealth {
 	 */
 	public static function run_leftover(): array {
 		return array(
-			'label'       => __( 'Some of the image optimizer\'s original copies are in a folder it no longer uses', 'open-optimizer' ),
+			'label'       => __( 'Some of the image optimizer\'s originals are in a folder it no longer uses', 'open-optimizer' ),
 			'status'      => 'recommended',
 			'badge'       => array(
 				'label' => __( 'Media', 'open-optimizer' ),
@@ -117,7 +117,7 @@ final class SiteHealth {
 	private static function leftover_text(): string {
 		return sprintf(
 			/* translators: 1: old folder path, 2: current folder path. */
-			esc_html__( 'Original copies made before the folder was changed are still in %1$s, where they are no longer found: those images can\'t be restored. Move everything in it to %2$s.', 'open-optimizer' ),
+			esc_html__( 'Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can\'t be restored. Move everything in it to %2$s.', 'open-optimizer' ),
 			'<code>' . esc_html( OriginalStore::leftover_dir() ) . '</code>',
 			'<code>' . esc_html( OriginalStore::display_dir() ) . '</code>'
 		);
@@ -148,7 +148,7 @@ final class SiteHealth {
 	 * Explains how to protect an exposed originals folder.
 	 */
 	public static function exposed_description(): string {
-		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the folder of original copies (nginx does). Anyone who knows a copy\'s address can download the original image, including any location data it contains.', 'open-optimizer' ) . '</p>'
+		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the originals folder (nginx does). Anyone who knows an original\'s address can download it, including any location data it contains.', 'open-optimizer' ) . '</p>'
 			. '<p>' . esc_html__( 'Add this rule to the site\'s nginx configuration:', 'open-optimizer' ) . '</p>'
 			. '<pre><code>' . esc_html( OriginalStore::nginx_rule() ) . '</code></pre>'
 			. '<p>' . self::move_text() . '</p>';
@@ -164,7 +164,7 @@ final class SiteHealth {
 		if ( 'filter' === OriginalStore::location() ) {
 			return sprintf(
 				/* translators: 1: folder path, 2: filter name. */
-				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then change the %2$s filter to return that folder. Copies left in the old folder are no longer found.', 'open-optimizer' ),
+				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then change the %2$s filter to return that folder. Originals left in the old folder are no longer found.', 'open-optimizer' ),
 				$from,
 				'<code>open_optimizer_originals_dir</code>'
 			);
@@ -174,14 +174,14 @@ final class SiteHealth {
 		if ( '' === $sub ) {
 			return sprintf(
 				/* translators: 1: folder path, 2: PHP constant name. */
-				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then set %2$s in wp-config.php to that folder. Copies left in the old folder are no longer found.', 'open-optimizer' ),
+				esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder outside it, then set %2$s in wp-config.php to that folder. Originals left in the old folder are no longer found.', 'open-optimizer' ),
 				$from,
 				$name
 			);
 		}
 		return sprintf(
 			/* translators: 1: folder path, 2: subfolder name, 3: PHP constant name. */
-			esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder named %2$s inside a folder outside it, then set %3$s in wp-config.php to that outer folder (each site of the network has its own subfolder there). Copies left in the old folder are no longer found.', 'open-optimizer' ),
+			esc_html__( 'Or keep them outside the web root: move everything in %1$s to a folder named %2$s inside a folder outside it, then set %3$s in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found.', 'open-optimizer' ),
 			$from,
 			'<code>' . esc_html( $sub ) . '</code>',
 			$name

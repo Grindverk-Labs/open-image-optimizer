@@ -306,10 +306,10 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
 } );
 
-test( 'without original copies, the page says what a run can’t do', async ( {
+test( 'without originals, the page says what a run can’t do', async ( {
 	page,
 } ) => {
-	const notice = page.getByText( /^Original copies are off/ );
+	const notice = page.getByText( /^“Keep originals” is off/ );
 	const keep = ( on ) =>
 		wp(
 			'eval',
