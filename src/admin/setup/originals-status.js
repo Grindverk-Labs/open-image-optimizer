@@ -13,26 +13,51 @@ import { formatBytes } from '../media/format';
 const USAGE = '/open-optimizer/v1/originals/usage';
 
 /**
- * Where the copies are, by where the folder is set.
+ * Where the copies are, by where the folder is set: the default one is the
+ * plugin's own, not something the admin has to set up.
  *
- * @param {string} location default, constant or filter.
+ * @param {Object} usage          Usage response.
+ * @param {string} usage.location default, constant or filter.
+ * @param {string} usage.folder   Current folder, relative to the WordPress root.
  * @return {string} Text.
  */
-const locationText = ( location ) =>
+const locationText = ( { location, folder } ) =>
 	( {
 		constant: __(
-			'Stored in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php.',
+			'They are kept in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php.',
 			'open-optimizer'
 		),
 		filter: __(
-			'Stored in the folder set by the open_optimizer_originals_dir filter.',
+			'They are kept in the folder set by the open_optimizer_originals_dir filter.',
 			'open-optimizer'
 		),
 	} )[ location ] ??
-	__(
-		'Stored in a folder with a random name in the uploads folder.',
-		'open-optimizer'
+	sprintf(
+		/* translators: %s: folder path, e.g. wp-content/uploads/open-optimizer-originals-x1y2. */
+		__(
+			'The plugin made this folder for them in the uploads folder, with a random name: %s.',
+			'open-optimizer'
+		),
+		folder
 	);
+
+/**
+ * The last privacy check, in words. An exposed folder has its own notice.
+ *
+ * @param {string} exposure protected, exposed or unknown.
+ * @return {string} Text, or '' when exposed.
+ */
+const privacyText = ( exposure ) =>
+	( {
+		protected: __(
+			"It can't be downloaded from the web.",
+			'open-optimizer'
+		),
+		unknown: __(
+			'The plugin could not check whether it can be downloaded from the web.',
+			'open-optimizer'
+		),
+	} )[ exposure ] ?? '';
 
 /**
  * How to keep the copies outside the web root: changing the folder alone
@@ -50,7 +75,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		return sprintf(
 			/* translators: %s: folder path. */
 			__(
-				'To keep them outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found.',
+				'To keep originals outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found.',
 				'open-optimizer'
 			),
 			folder
@@ -60,7 +85,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		? sprintf(
 				/* translators: 1: folder path, 2: subfolder name. */
 				__(
-					'To keep them outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found.',
+					'To keep originals outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found.',
 					'open-optimizer'
 				),
 				folder,
@@ -69,7 +94,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 		: sprintf(
 				/* translators: %s: folder path. */
 				__(
-					'To keep them outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found.',
+					'To keep originals outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found.',
 					'open-optimizer'
 				),
 				folder
@@ -110,6 +135,8 @@ export default function OriginalsStatus() {
 	if ( ! usage ) {
 		return error ? <p>{ error }</p> : null;
 	}
+	const exposed = usage.exposure === 'exposed';
+	const privacy = privacyText( usage.exposure );
 
 	return (
 		<div className="open-optimizer-originals-status">
@@ -149,11 +176,16 @@ export default function OriginalsStatus() {
 				) }
 			</p>
 			<p className="description">
-				{ locationText( usage.location ) }{ ' ' }
-				{ ( usage.location === 'default' ||
-					usage.exposure === 'exposed' ) &&
-					moveText( usage ) }
+				{ locationText( usage ) }
+				{ privacy && ` ${ privacy }` }
 			</p>
+			{ /* The default folder may move; a downloadable one should. */ }
+			{ ( usage.location === 'default' || exposed ) && (
+				<p className="description">
+					{ ! exposed && `${ __( 'Optional:', 'open-optimizer' ) } ` }
+					{ moveText( usage ) }
+				</p>
+			) }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }

@@ -354,13 +354,16 @@ test( 'setup screen warns when originals are downloadable', async ( {
 	await expect(
 		screen.getByText( /Original images currently use/ )
 	).toBeVisible();
-	await expect(
-		screen.getByText( /^Stored in a folder with a random name/ )
-	).toBeVisible();
-	// Setting the constant alone leaves the copies behind.
+	// The plugin's own folder, and moving it is optional.
 	await expect(
 		screen.getByText(
-			/move everything in wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+ to a folder/
+			/^The plugin made this folder for them in the uploads folder, with a random name: wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+\./
+		)
+	).toBeVisible();
+	// Setting the constant alone leaves the originals behind.
+	await expect(
+		screen.getByText(
+			/^Optional: To keep originals outside the web root, move everything in wp-content\/uploads\/(sites\/\d+\/)?open-optimizer-originals-\w+ to a folder/
 		)
 	).toBeVisible();
 	await expect(
@@ -382,8 +385,12 @@ test( 'setup screen warns when originals are downloadable', async ( {
 		);
 		await expect(
 			screen.getByText(
-				/^Stored in the folder set by the open_optimizer_originals_dir filter/
+				/^They are kept in the folder set by the open_optimizer_originals_dir filter\.$/
 			)
+		).toBeVisible();
+		// Not optional any more.
+		await expect(
+			screen.getByText( /^To keep originals outside the web root/ )
 		).toBeVisible();
 
 		await page.goto( '/wp-admin/site-health.php' );
