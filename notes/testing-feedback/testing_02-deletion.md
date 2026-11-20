@@ -56,3 +56,8 @@ Small choices made while writing, within the decisions:
 
 Tests: `deletion-summary.test.js` (Vitest) for every case; `setup.spec.mjs` checks the card with a stubbed size of
 12 MB, a mixed choice, and the summary after saving.
+
+Review (PR #43): the summary is announced with `speak()` when a deletion box is toggled, and not when the size
+arrives or after "Delete all originals" (an `aria-live` region would announce those too). The translation template
+is regenerated at release (stage 7 Q8), not in this PR. The E2E now stubs the whole usage response: passing the real
+one through failed once when the reload after saving cut the request off.

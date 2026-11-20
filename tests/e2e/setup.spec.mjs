@@ -261,22 +261,25 @@ test.describe( 'setup screen', () => {
 	} );
 
 	test( 'saves what deleting the plugin removes', async ( { page } ) => {
-		// The originals' size, as the Originals card loads it.
+		// The originals' size, as the Originals card loads it. A whole stub:
+		// a request passed through can be cut off by the reload after saving.
 		await page.route(
 			( url ) =>
 				decodeURIComponent( url.toString() ).includes(
 					'/originals/usage'
 				),
-			async ( route ) => {
-				const response = await route.fetch();
+			( route ) =>
 				route.fulfill( {
-					response,
 					json: {
-						...( await response.json() ),
 						bytes: 12 * 1024 * 1024,
+						location: 'default',
+						folder: 'wp-content/uploads/open-optimizer-originals-test',
+						subfolder: '',
+						leftover: null,
+						exposure: 'protected',
+						nginxRule: '',
 					},
-				} );
-			}
+				} )
 		);
 		await page.goto( SETUP );
 		const card = page
@@ -310,6 +313,10 @@ test.describe( 'setup screen', () => {
 			{ exact: true }
 		);
 		await expect( summary ).toBeVisible();
+		// Screen readers hear it after each toggle.
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
+			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.'
+		);
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( summary ).toBeVisible();

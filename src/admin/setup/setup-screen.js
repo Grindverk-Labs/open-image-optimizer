@@ -1,6 +1,7 @@
 /**
  * WordPress dependencies
  */
+import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import {
 	Button,
@@ -492,12 +493,22 @@ export default function SetupScreen( {
 									checked={
 										settings.uninstall[ choice.name ]
 									}
-									onChange={ ( value ) =>
+									onChange={ ( value ) => {
 										set(
 											`uninstall.${ choice.name }`,
 											value
-										)
-									}
+										);
+										// Only toggles are announced, not the size arriving.
+										speak(
+											deletionSummary(
+												{
+													...settings.uninstall,
+													[ choice.name ]: value,
+												},
+												originalsBytes
+											)
+										);
+									} }
 								/>
 							) ) }
 							<p>
