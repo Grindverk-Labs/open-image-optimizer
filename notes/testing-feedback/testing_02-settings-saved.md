@@ -44,3 +44,23 @@ Branch `feat/settings-saved` off `main`, one commit per step, PR into `main`.
 ## Verification
 
 `bin/check` before every commit.
+
+## Outcome
+
+Commits on `feat/settings-saved`: plan, the confirmed notice and the URLs to go to (PHP), the settings screen, this
+outcome.
+
+Small choices made while writing, within the decisions:
+
+- **The URLs come from PHP** (`savedUrl`, `confirmedUrl`), so the arg names live in one place. The "Go to the Media
+  Library" link moved into the PHP notice with them, and `mediaUrl` is gone from the screen's data.
+- **The button stays busy until the new page loads** instead of turning back on for a moment before the reload.
+- **The error notice is in a wrapper with `tabIndex -1`** that takes focus without scrolling, then is scrolled to
+  the middle of the window: scrolled to the top edge, the admin bar would cover it.
+- **The confirmed notice needs setup to be complete**, so the arg on its own shows nothing.
+
+Tests: `SetupTest` (PHPUnit) for the notice, where it shows, and the removable arg. `setup.spec.mjs` covers the first
+confirmation (notice, cleaned address, no intro, nothing after a reload), a later save from the bottom of the page
+(core's "Settings saved." in view, scrolled to the top, nothing after a reload) and a failed save (edits kept, error
+in view and focused); it also passed in Firefox and WebKit. `multisite.spec.mjs` now expects "Settings saved."; it
+is skipped on the single-site dev site and was not run.
