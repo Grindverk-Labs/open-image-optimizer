@@ -251,7 +251,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
 			)
 		);
-	await dialog.getByRole( 'button', { name: 'Replace files' } ).click();
+	await dialog.getByRole( 'button', { name: 'Optimize this image' } ).click();
 	await expect( dialog ).toHaveCount( 0 );
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
@@ -290,7 +290,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 		Optimized: after[ 0 ].bytes,
 	} );
 	await expect(
-		dialog.getByRole( 'button', { name: 'Replace files' } )
+		dialog.getByRole( 'button', { name: 'Optimize this image' } )
 	).toHaveCount( 0 );
 	await dialog
 		.locator( '.open-optimizer-compare__actions' )

@@ -484,7 +484,7 @@ export default function OptimizationPanel( {
 			);
 		} else if ( activeJob.can.release && ! preview ) {
 			jobText = __(
-				'A preview was left without Replace or Cancel. Continue to optimize every size, or cancel.',
+				'A preview was left without Optimize or Cancel. Continue to optimize every size, or cancel.',
 				'open-optimizer'
 			);
 		} else {
