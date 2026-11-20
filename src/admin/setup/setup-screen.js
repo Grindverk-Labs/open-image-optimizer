@@ -17,7 +17,7 @@ import {
 	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 import OriginalsStatus from './originals-status';
@@ -102,12 +102,22 @@ export default function SetupScreen( {
 	initialSettings,
 	defaults,
 	capabilities,
-	mediaUrl,
+	savedUrl,
+	confirmedUrl,
 } ) {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
-	const [ done, setDone ] = useState( initialSettings.setup_complete );
+	const confirmed = initialSettings.setup_complete;
+	const errorRef = useRef( null );
+
+	// The button is at the bottom of a long page; bring the error into view.
+	useEffect( () => {
+		if ( error ) {
+			errorRef.current?.focus( { preventScroll: true } );
+			errorRef.current?.scrollIntoView( { block: 'center' } );
+		}
+	}, [ error ] );
 
 	const set = ( path, value ) =>
 		setSettings( ( current ) => {
@@ -123,7 +133,7 @@ export default function SetupScreen( {
 		setSaving( true );
 		setError( null );
 		try {
-			const saved = await apiFetch( {
+			await apiFetch( {
 				path: '/open-optimizer/v1/setup',
 				method: 'POST',
 				data: {
@@ -142,14 +152,14 @@ export default function SetupScreen( {
 					uninstall: settings.uninstall,
 				},
 			} );
-			setSettings( saved );
-			setDone( true );
+			// Reload like core's options.php: the page starts at the top,
+			// with core's "Settings saved." notice or the first confirmation.
+			window.location.assign( confirmed ? savedUrl : confirmedUrl );
 		} catch ( e ) {
 			setError(
 				e.message ||
 					__( 'Settings could not be saved.', 'open-optimizer' )
 			);
-		} finally {
 			setSaving( false );
 		}
 	};
@@ -157,31 +167,21 @@ export default function SetupScreen( {
 	return (
 		<form onSubmit={ confirm } className="open-optimizer-setup">
 			<Flex direction="column" gap={ 4 } style={ { maxWidth: '40rem' } }>
-				<p>
-					{ __(
-						'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization.',
-						'open-optimizer'
-					) }
-				</p>
-
-				{ done && (
-					<Notice status="success" isDismissible={ false }>
+				{ ! confirmed && (
+					<p>
 						{ __(
-							'Settings confirmed. New uploads will be optimized as configured.',
+							'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization.',
 							'open-optimizer'
-						) }{ ' ' }
-						<a href={ mediaUrl }>
-							{ __(
-								'Go to the Media Library',
-								'open-optimizer'
-							) }
-						</a>
-					</Notice>
+						) }
+					</p>
 				) }
+
 				{ error && (
-					<Notice status="error" isDismissible={ false }>
-						{ error }
-					</Notice>
+					<div ref={ errorRef } tabIndex={ -1 }>
+						<Notice status="error" isDismissible={ false }>
+							{ error }
+						</Notice>
+					</div>
 				) }
 
 				<Card>
@@ -510,7 +510,7 @@ export default function SetupScreen( {
 						disabled={ saving }
 						__next40pxDefaultSize
 					>
-						{ done
+						{ confirmed
 							? __( 'Save settings', 'open-optimizer' )
 							: __( 'Confirm settings', 'open-optimizer' ) }
 					</Button>

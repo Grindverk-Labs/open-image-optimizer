@@ -115,8 +115,8 @@ test( 'each site keeps its own settings', async ( { page } ) => {
 	await page.getByRole( 'button', { name: 'Save settings' } ).click();
 	await expect(
 		page
-			.locator( '#open-optimizer-setup' )
-			.getByText( 'Settings confirmed.' )
+			.locator( '.notice-success' )
+			.filter( { hasText: 'Settings saved.' } )
 	).toBeVisible();
 
 	expect( settingsOf( onSecond ).quality.jpeg ).toBe(
