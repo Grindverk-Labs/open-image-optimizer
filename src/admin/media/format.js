@@ -186,10 +186,10 @@ export function summaryText( status ) {
 			text +
 			' ' +
 			sprintf(
-				/* translators: 1: optimized files, 2: all files. */
+				/* translators: 1: optimized sizes, 2: all sizes of the image. */
 				_n(
-					'%1$d of %2$d file.',
-					'%1$d of %2$d files.',
+					'%1$d of %2$d size.',
+					'%1$d of %2$d sizes.',
 					totals.files,
 					'open-optimizer'
 				),
@@ -205,10 +205,25 @@ export function summaryText( status ) {
  * Status of one file for the details list.
  *
  * @param {Object} file   From GET /media/{id}.
- * @param {Object} [last] This file's result from the last run.
+ * @param {Object} [last] This file's result from the last run, or its state
+ *                        in the active job (waiting, working).
  * @return {string} Status text.
  */
 export function fileText( file, last ) {
+	if ( last?.status === 'waiting' ) {
+		return sprintf(
+			/* translators: %s: file size, e.g. "1.2 MB". */
+			__( '%s, waiting', 'open-optimizer' ),
+			formatBytes( file.bytes )
+		);
+	}
+	if ( last?.status === 'working' ) {
+		return sprintf(
+			/* translators: %s: file size, e.g. "1.2 MB". */
+			__( '%s, optimizing…', 'open-optimizer' ),
+			formatBytes( file.bytes )
+		);
+	}
 	if ( last && last.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason. */

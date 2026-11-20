@@ -178,6 +178,8 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'queued', $status['activeJob']['status'] );
 		$this->assertSame( count( $original ), $status['activeJob']['counts']['total'] );
 		$this->assertArrayNotHasKey( 'leaseToken', $job['items'][0], 'Runners lease items when they claim them.' );
+		$this->assertSame( array( 'waiting' ), array_values( array_unique( array_column( (array) $status['activeJob']['files'], 'status' ) ) ) );
+		$this->assertCount( count( $original ), (array) $status['activeJob']['files'] );
 
 		$this->run_job( 'author', $job );
 
@@ -208,6 +210,19 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, $purged->get_data()['freedBytes'] );
 		$this->assertSame( 0, $purged->get_data()['media']['totals']['originals'] );
 		$this->assertSame( 400, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Nothing to restore.' );
+	}
+
+	public function test_the_status_tells_where_each_file_is_in_the_job(): void {
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$keys = array_column( $job['items'], 'fileKey' );
+		$this->run_job( 'author', array( 'items' => array( $job['items'][0] ) ) + $job );
+		$this->leased( 'author', $job['items'][1] );
+
+		$files = (array) $this->as( 'author', 'GET', "/media/$id" )->get_data()['activeJob']['files'];
+		$this->assertSame( $keys, array_keys( $files ) );
+		$this->assertSame( array( 'done', 'working', 'waiting' ), array_column( array_slice( $files, 0, 3 ), 'status' ) );
+		$this->assertStringNotContainsString( 'lease', (string) wp_json_encode( $files ), 'No lease tokens.' );
 	}
 
 	public function test_preview_jobs_are_held_and_the_last_run_is_reported(): void {

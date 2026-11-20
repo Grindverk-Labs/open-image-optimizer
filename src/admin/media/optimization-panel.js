@@ -69,6 +69,7 @@ export default function OptimizationPanel( {
 		hasLossyPng( initialStatus?.files ?? [] )
 	);
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
+	const [ filesOpen, setFilesOpen ] = useState( false );
 	const [ preview, setPreview ] = useState( null );
 	// Where focus goes when the compare modal closes: the Preview button was
 	// disabled while the preview loaded, so the modal can't restore it.
@@ -151,9 +152,24 @@ export default function OptimizationPanel( {
 		if ( ! activeId ) {
 			return undefined;
 		}
+		if ( watching.current !== activeId ) {
+			// Started elsewhere: the results shown are an earlier run's.
+			setLastRun( {} );
+		}
 		watching.current = activeId;
 		return watchJob( activeId, () => refresh().catch( () => {} ) );
 	}, [ activeId, refresh ] );
+
+	// Show each size's progress while a job runs; the list-table column is
+	// too narrow for it. The user can close it again.
+	const jobRunning = [ 'queued', 'running' ].includes(
+		status?.activeJob?.status
+	);
+	useEffect( () => {
+		if ( jobRunning && context !== 'column' ) {
+			setFilesOpen( true );
+		}
+	}, [ activeId, jobRunning, context ] );
 
 	// The watched job finished.
 	useEffect( () => {
@@ -167,9 +183,9 @@ export default function OptimizationPanel( {
 		setChanged( ( was ) => was || replaced > 0 );
 		speak(
 			sprintf(
-				/* translators: 1: replaced files, 2: processed files. */
+				/* translators: 1: replaced sizes, 2: processed sizes. */
 				__(
-					'Optimization finished. %1$d of %2$d files replaced.',
+					'Optimization finished. %1$d of %2$d sizes replaced.',
 					'open-optimizer'
 				),
 				replaced,
@@ -357,10 +373,10 @@ export default function OptimizationPanel( {
 			if ( result.skipped.length ) {
 				setWarning(
 					sprintf(
-						/* translators: %d: number of files. */
+						/* translators: %d: number of sizes of the image. */
 						_n(
-							'%d file changed after it was optimized, so it was left as it is.',
-							'%d files changed after they were optimized, so they were left as they are.',
+							'%d size changed after it was optimized, so it was left as it is.',
+							'%d sizes changed after they were optimized, so they were left as they are.',
 							result.skipped.length,
 							'open-optimizer'
 						),
@@ -371,10 +387,10 @@ export default function OptimizationPanel( {
 			if ( result.failed.length ) {
 				setError(
 					sprintf(
-						/* translators: %d: number of files. */
+						/* translators: %d: number of sizes of the image. */
 						_n(
-							'%d file could not be restored.',
-							'%d files could not be restored.',
+							'%d size could not be restored.',
+							'%d sizes could not be restored.',
 							result.failed.length,
 							'open-optimizer'
 						),
@@ -457,10 +473,10 @@ export default function OptimizationPanel( {
 			);
 		} else if ( activeJob.status === 'paused' ) {
 			jobText = sprintf(
-				/* translators: %d: files left. */
+				/* translators: %d: sizes of the image left. */
 				_n(
-					'Optimization is paused with %d file left.',
-					'Optimization is paused with %d files left.',
+					'Optimization is paused with %d size left.',
+					'Optimization is paused with %d sizes left.',
 					counts.queued,
 					'open-optimizer'
 				),
@@ -468,7 +484,7 @@ export default function OptimizationPanel( {
 			);
 		} else if ( activeJob.can.release && ! preview ) {
 			jobText = __(
-				'A preview was left without Replace or Cancel. Continue to optimize every file, or cancel.',
+				'A preview was left without Replace or Cancel. Continue to optimize every size, or cancel.',
 				'open-optimizer'
 			);
 		} else {
@@ -500,16 +516,35 @@ export default function OptimizationPanel( {
 						'Loading the optimized image and its original…',
 						'open-optimizer'
 					) }
-				{ running &&
-					sprintf(
-						/* translators: 1: current file number, 2: total files. */
-						__(
-							'Optimizing %1$d of %2$d files…',
-							'open-optimizer'
-						),
-						Math.min( finished + 1, counts.total ),
-						counts.total
-					) }
+				{ running && (
+					<>
+						<p>
+							<Spinner className="open-optimizer-panel__spinner" />
+							{ __( 'Optimizing this image…', 'open-optimizer' ) }
+						</p>
+						<progress
+							max={ counts.total }
+							value={ finished }
+							aria-label={ __(
+								'Sizes optimized',
+								'open-optimizer'
+							) }
+						/>
+						<p>
+							{ sprintf(
+								/* translators: 1: finished sizes, 2: all sizes of the image. */
+								_n(
+									'%1$d of %2$d size done',
+									'%1$d of %2$d sizes done',
+									counts.total,
+									'open-optimizer'
+								),
+								finished,
+								counts.total
+							) }
+						</p>
+					</>
+				) }
 			</div>
 
 			{ error && (
@@ -721,18 +756,33 @@ export default function OptimizationPanel( {
 			) }
 
 			{ status.files.length > 0 && (
-				<details className="open-optimizer-panel__files">
-					<summary>
-						{ __( 'File details', 'open-optimizer' ) }
-					</summary>
+				<details
+					className="open-optimizer-panel__files"
+					open={ filesOpen }
+					onToggle={ ( event ) =>
+						setFilesOpen( event.currentTarget.open )
+					}
+				>
+					<summary>{ __( 'Sizes', 'open-optimizer' ) }</summary>
 					<ul>
-						{ status.files.map( ( file ) => (
-							<li key={ file.key }>
-								<strong>{ file.sizeNames.join( ', ' ) }</strong>
-								{ ': ' }
-								{ fileText( file, lastRun[ file.key ] ) }
-							</li>
-						) ) }
+						{ status.files.map( ( file ) => {
+							// This browser's result arrives before the refresh.
+							const last =
+								lastRun[ file.key ] ??
+								activeJob?.files?.[ file.key ];
+							return (
+								<li key={ file.key }>
+									<strong>
+										{ file.sizeNames.join( ', ' ) }
+									</strong>
+									{ ': ' }
+									{ last?.status === 'working' && (
+										<Spinner className="open-optimizer-panel__spinner" />
+									) }
+									{ fileText( file, last ) }
+								</li>
+							);
+						} ) }
 					</ul>
 				</details>
 			) }

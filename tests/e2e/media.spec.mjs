@@ -117,6 +117,85 @@ test( 'a job carries on after the page is left', async ( { page } ) => {
 	await expect( panel.getByRole( 'button', { name: 'Resume' } ) ).toHaveCount(
 		0
 	);
+	// The whole job, not only its first file: in WebKit the rest would still
+	// be queued, ahead of the next test's job.
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original images' } )
+	).toBeEnabled( { timeout: 180000 } );
+} );
+
+test( 'the panel shows each size while the image is optimized', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	// Hold the optimized files, so the sizes being worked on can be seen,
+	// and let them through one at a time or all at once.
+	const held = [];
+	let holding = true;
+	const releaseOne = () => held.shift()?.();
+	const releaseAll = () => {
+		holding = false;
+		held.splice( 0 ).forEach( ( resolve ) => resolve() );
+	};
+	const results = ( url ) =>
+		/items\/\d+\/result/.test( decodeURIComponent( url.href ) );
+	await page.route( results, async ( route ) => {
+		if ( holding ) {
+			await new Promise( ( resolve ) => held.push( resolve ) );
+		}
+		await route.continue();
+	} );
+	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
+	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
+
+	const status = panel.getByRole( 'status' );
+	await expect( status ).toContainText( 'Optimizing this image…' );
+	await expect( status ).toContainText( /0 of \d+ sizes done/ );
+	await expect(
+		panel.getByRole( 'progressbar', { name: 'Sizes optimized' } )
+	).toBeVisible();
+	// The list opens by itself; a size being encoded has a spinner. The
+	// runner claims once its workers have started (slower in Firefox and
+	// WebKit).
+	const list = panel.locator( '.open-optimizer-panel__files' );
+	await expect( list ).toHaveAttribute( 'open', '' );
+	await expect( list ).toContainText( 'optimizing…', { timeout: 30000 } );
+	await expect(
+		list.locator( 'li .components-spinner' ).first()
+	).toBeVisible();
+	const axe = await new AxeBuilder( { page } )
+		.include( '#open-optimizer .open-optimizer-panel' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// The user can close it, and a refresh while the job runs leaves it so.
+	const toggle = list.getByText( 'Sizes', { exact: true } );
+	await toggle.click();
+	await expect( list ).not.toHaveAttribute( 'open' );
+	// One size at a time until the panel counts one: a size can be sent
+	// again (the image was busy, or it is encoded a second time).
+	await expect( async () => {
+		releaseOne();
+		await expect( status ).toContainText( /[1-9]\d* of \d+ sizes done/, {
+			timeout: 10000,
+		} );
+	} ).toPass( { timeout: 90000 } );
+	await expect( list ).not.toHaveAttribute( 'open' );
+	// Released, not unrouted: unrouting would drop the held requests.
+	releaseAll();
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original images' } )
+	).toBeEnabled( { timeout: 180000 } );
+	await expect( list ).not.toHaveAttribute( 'open' );
+	await toggle.click();
+	await expect( list ).toHaveAttribute( 'open', '' );
+	await expect( list ).toContainText( '→' );
+	await expect( list ).not.toContainText( /waiting|optimizing…/ );
+	// Empty, and so hidden from the accessibility tree.
+	await expect(
+		panel.locator( '.open-optimizer-panel__progress' )
+	).toBeEmpty();
 } );
 
 test( 'a file deleted mid-job fails alone and the job finishes', async ( {
@@ -217,7 +296,7 @@ test.describe( 'block editor pipeline (https)', () => {
 		await page.locator( `.attachment[data-id="${ id }"]` ).click();
 		await expect( panel ).toContainText( 'Lossy PNG compression.' );
 		await expect( lossy ).toBeChecked();
-		await panel.getByText( 'File details' ).click();
+		await panel.getByText( 'Sizes', { exact: true } ).click();
 		await expect( panel ).toContainText( 'lossy, quality 80' );
 		const compare = panel.getByRole( 'button', {
 			name: 'Compare with original…',

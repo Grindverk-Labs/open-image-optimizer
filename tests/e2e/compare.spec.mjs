@@ -191,7 +191,7 @@ test( 'the modal shows why files of the last job were not replaced', async ( {
 	await page.goto( '/wp-admin/upload.php?mode=grid' );
 	await page.locator( `.attachment[data-id="${ id }"]` ).click();
 	const panel = page.locator( '.media-modal .open-optimizer-panel' );
-	await panel.getByText( 'File details' ).click();
+	await panel.getByText( 'Sizes', { exact: true } ).click();
 	await expect( panel ).toContainText(
 		'Not replaced: the optimized file is larger than this server accepts',
 		{ timeout: 30000 }
