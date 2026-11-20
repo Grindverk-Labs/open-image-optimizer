@@ -47,3 +47,25 @@ the GPL note about copies of the plugin.
 ## Verification
 
 `bin/check` before every commit.
+
+## Outcome
+
+Commits on `feat/originals-wording`: plan, "originals" on every screen and in Site Health, the originals folder
+status, "Optimize this image", readme and hooks.md, this outcome.
+
+Small choices made while writing, within the decisions:
+
+- **"Optional:" is a label before a full sentence** ("Optional: To keep originals outside the web root, ..."), so
+  the move instructions are one string whether or not they are optional. The decision's preview had a lowercase
+  "to".
+- **Bulk Optimize names the setting**: "“Keep originals” is off (Settings › Image Optimizer), so this run keeps
+  none." ("Originals are off" read oddly.)
+- **"Delete every original? Optimized images stay, but they can no longer be restored or optimized again."**
+  (was "their originals can no longer be restored", which no longer made sense once the noun was "originals").
+- **Site Health › Info** labels: "Keep originals", "Originals location", "Originals folder", "Original images
+  use", "Last privacy check of the originals", "Originals no image refers to".
+- **The privacy status uses the last check's three outcomes**: "It can't be downloaded from the web." covers both
+  a denied request and a folder outside the web root.
+
+Still saying "copies", on purpose: "Copy site info to clipboard", the browser cache FAQ, the GPL note, released
+changelog entries, and code comments.
