@@ -128,13 +128,21 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	page,
 } ) => {
 	const id = await uploadClassic( page, 'photo.jpg' );
-	// Hold the optimized files, so the sizes being worked on can be seen.
-	let release;
-	const held = new Promise( ( resolve ) => ( release = resolve ) );
+	// Hold the optimized files, so the sizes being worked on can be seen,
+	// and let them through one at a time or all at once.
+	const held = [];
+	let holding = true;
+	const releaseOne = () => held.shift()?.();
+	const releaseAll = () => {
+		holding = false;
+		held.splice( 0 ).forEach( ( resolve ) => resolve() );
+	};
 	const results = ( url ) =>
 		/items\/\d+\/result/.test( decodeURIComponent( url.href ) );
 	await page.route( results, async ( route ) => {
-		await held;
+		if ( holding ) {
+			await new Promise( ( resolve ) => held.push( resolve ) );
+		}
 		await route.continue();
 	} );
 	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
@@ -161,11 +169,26 @@ test( 'the panel shows each size while the image is optimized', async ( {
 		.analyze();
 	expect( axe.violations ).toEqual( [] );
 
+	// The user can close it, and a refresh while the job runs leaves it so.
+	const toggle = list.getByText( 'Sizes', { exact: true } );
+	await toggle.click();
+	await expect( list ).not.toHaveAttribute( 'open' );
+	// One size at a time until the panel counts one: a size can be sent
+	// again (the image was busy, or it is encoded a second time).
+	await expect( async () => {
+		releaseOne();
+		await expect( status ).toContainText( /[1-9]\d* of \d+ sizes done/, {
+			timeout: 10000,
+		} );
+	} ).toPass( { timeout: 90000 } );
+	await expect( list ).not.toHaveAttribute( 'open' );
 	// Released, not unrouted: unrouting would drop the held requests.
-	release();
+	releaseAll();
 	await expect(
 		panel.getByRole( 'button', { name: 'Restore original images' } )
 	).toBeEnabled( { timeout: 180000 } );
+	await expect( list ).not.toHaveAttribute( 'open' );
+	await toggle.click();
 	await expect( list ).toHaveAttribute( 'open', '' );
 	await expect( list ).toContainText( '→' );
 	await expect( list ).not.toContainText( /waiting|optimizing…/ );
