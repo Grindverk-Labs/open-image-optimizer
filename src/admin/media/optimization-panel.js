@@ -29,7 +29,7 @@ import { CLOSED, runItem } from '../../runner/item';
 import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
-import useConfirmFocus from '../common/confirm-focus';
+import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import CompareModal from './compare-modal';
 import { fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
@@ -74,12 +74,16 @@ export default function OptimizationPanel( {
 	// Where focus goes when the compare modal closes: the Preview button was
 	// disabled while the preview loaded, so the modal can't restore it.
 	const [ focusAfterModal, setFocusAfterModal ] = useState( null );
+	// Counts finished actions, so focus is checked once each has rendered.
+	const [ settled, setSettled ] = useState( 0 );
 	const previewButton = useRef();
 	const summary = useRef();
 	const purgeFocus = useConfirmFocus( confirmPurge, summary );
 	const purgeQuestion = useId();
 	// The job this panel watches until it finishes.
 	const watching = useRef( initialStatus?.activeJob?.id ?? null );
+	// The job this panel cancelled, so its end is announced as cancelled.
+	const cancelled = useRef( null );
 	const pendingRefresh = useRef( null );
 
 	const refresh = useCallback( async () => {
@@ -176,23 +180,45 @@ export default function OptimizationPanel( {
 		if ( ! status || status.activeJob || ! watching.current ) {
 			return;
 		}
+		const wasCancelled = cancelled.current === watching.current;
 		watching.current = null;
+		cancelled.current = null;
 		const results = Object.values( status.lastRun ?? {} );
 		const replaced = results.filter( ( r ) => r.status === 'done' ).length;
 		setLastRun( status.lastRun ?? {} );
 		setChanged( ( was ) => was || replaced > 0 );
 		speak(
-			sprintf(
-				/* translators: 1: replaced sizes, 2: processed sizes. */
-				__(
-					'Optimization finished. %1$d of %2$d sizes replaced.',
-					'open-optimizer'
-				),
-				replaced,
-				results.length
-			)
+			wasCancelled
+				? sprintf(
+						/* translators: 1: replaced sizes, 2: sizes of the image. */
+						__(
+							'Optimization cancelled. %1$d of %2$d sizes replaced.',
+							'open-optimizer'
+						),
+						replaced,
+						results.length
+					)
+				: sprintf(
+						/* translators: 1: replaced sizes, 2: processed sizes. */
+						__(
+							'Optimization finished. %1$d of %2$d sizes replaced.',
+							'open-optimizer'
+						),
+						replaced,
+						results.length
+					)
 		);
+		// Cancel optimization is gone; the user may have been on it.
+		refocusIfLost( summary.current );
 	}, [ status ] );
+
+	// After an action has rendered: it may have removed the focused button
+	// (Optimize, Cancel optimization, Restore original images).
+	useEffect( () => {
+		if ( settled ) {
+			refocusIfLost( summary.current );
+		}
+	}, [ settled ] );
 
 	/**
 	 * Runs a REST call for a button, showing errors.
@@ -211,6 +237,7 @@ export default function OptimizationPanel( {
 			await refresh().catch( () => {} );
 		} finally {
 			setAction( ( current ) => ( current === name ? null : current ) );
+			setSettled( ( count ) => count + 1 );
 		}
 	};
 
@@ -358,6 +385,7 @@ export default function OptimizationPanel( {
 	const cancel = () =>
 		perform( 'cancel', async () => {
 			await cancelJob( status.activeJob.id );
+			cancelled.current = status.activeJob.id;
 			await refresh();
 		} );
 
@@ -505,7 +533,8 @@ export default function OptimizationPanel( {
 				{ summaryText( status ) }
 			</p>
 
-			<div role="status" className="open-optimizer-panel__progress">
+			{ /* Waits that start with a click are announced. */ }
+			<div role="status" className="open-optimizer-panel__wait">
 				{ action === 'preview' &&
 					__(
 						'Optimizing the main image to compare it with the original…',
@@ -516,36 +545,35 @@ export default function OptimizationPanel( {
 						'Loading the optimized image and its original…',
 						'open-optimizer'
 					) }
-				{ running && (
-					<>
-						<p>
-							<Spinner className="open-optimizer-panel__spinner" />
-							{ __( 'Optimizing this image…', 'open-optimizer' ) }
-						</p>
-						<progress
-							max={ counts.total }
-							value={ finished }
-							aria-label={ __(
-								'Sizes optimized',
-								'open-optimizer'
-							) }
-						/>
-						<p>
-							{ sprintf(
-								/* translators: 1: finished sizes, 2: all sizes of the image. */
-								_n(
-									'%1$d of %2$d size done',
-									'%1$d of %2$d sizes done',
-									counts.total,
-									'open-optimizer'
-								),
-								finished,
-								counts.total
-							) }
-						</p>
-					</>
-				) }
 			</div>
+
+			{ /* Progress is shown, not announced: the start and the end are. */ }
+			{ running && (
+				<div className="open-optimizer-panel__progress">
+					<p>
+						<Spinner className="open-optimizer-panel__spinner" />
+						{ __( 'Optimizing this image…', 'open-optimizer' ) }
+					</p>
+					<progress
+						max={ counts.total }
+						value={ finished }
+						aria-label={ __( 'Sizes optimized', 'open-optimizer' ) }
+					/>
+					<p>
+						{ sprintf(
+							/* translators: 1: finished sizes, 2: all sizes of the image. */
+							_n(
+								'%1$d of %2$d size done',
+								'%1$d of %2$d sizes done',
+								counts.total,
+								'open-optimizer'
+							),
+							finished,
+							counts.total
+						) }
+					</p>
+				</div>
+			) }
 
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
@@ -559,8 +587,9 @@ export default function OptimizationPanel( {
 				</Notice>
 			) }
 
+			{ /* Not spoken: it would cut off the result just announced. */ }
 			{ changed && ! activeJob && (
-				<Notice status="info" isDismissible={ false }>
+				<Notice status="info" isDismissible={ false } spokenMessage="">
 					{ CACHE_NOTICE }
 				</Notice>
 			) }

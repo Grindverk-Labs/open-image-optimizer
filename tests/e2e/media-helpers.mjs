@@ -159,7 +159,9 @@ export async function uploadBlockEditor( page, name, type ) {
  */
 export async function optimize( panel ) {
 	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
-	await expect( panel.getByRole( 'status' ) ).toContainText( 'Optimizing' );
+	await expect(
+		panel.locator( '.open-optimizer-panel__progress' )
+	).toContainText( 'Optimizing' );
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
