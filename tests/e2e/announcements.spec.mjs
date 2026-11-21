@@ -1,8 +1,8 @@
 /**
  * What screen readers hear, and where keyboard focus ends, while images are
  * optimized: the start, the end with its result and the user's own actions
- * are announced, progress is not, and an action that removes the focused
- * button leaves focus nearby.
+ * are announced once, progress is not, and an action that removes the
+ * focused button leaves focus nearby.
  */
 import { expect, test } from './test.mjs';
 
@@ -18,11 +18,6 @@ test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 cleanUpAfterAll();
 settingsDuringAll( { automatic: false } );
 
-// The toolbar widget's own message; step 3 of the announcements plan makes
-// it quiet for a job a panel announced.
-const panelOnly = ( messages ) =>
-	messages.filter( ( m ) => ! m.startsWith( 'Image optimization finished' ) );
-
 /**
  * Opens the edit screen's panel, recording what is spoken.
  *
@@ -31,6 +26,11 @@ const panelOnly = ( messages ) =>
  */
 async function openPanel( page, id ) {
 	await recordSpeech( page );
+	await page.addInitScript( () =>
+		window.addEventListener( 'open-optimizer:runner', ( { detail } ) => {
+			window.__runnerStatus = detail?.state?.status;
+		} )
+	);
 	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
 	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
 	return {
@@ -38,6 +38,30 @@ async function openPanel( page, id ) {
 		summary: panel.locator( '.open-optimizer-panel__summary' ),
 	};
 }
+
+/**
+ * Waits for the runner to have nothing left to do, which is when the toolbar
+ * widget would speak, and a little longer.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function runnerIdle( page ) {
+	await expect
+		.poll( () => page.evaluate( () => window.__runnerStatus ), {
+			timeout: 180000,
+		} )
+		.toBe( 'idle' );
+	await page.waitForTimeout( 1000 );
+}
+
+/**
+ * Matches the requests that send an optimized file.
+ *
+ * @param {URL} url
+ * @return {boolean} Whether it is one.
+ */
+const results = ( url ) =>
+	/items\/\d+\/result/.test( decodeURIComponent( url.href ) );
 
 /**
  * Presses a button with the keyboard, as a screen reader user would.
@@ -60,14 +84,14 @@ test( 'optimize and restore: the start, the end, and focus on the summary', asyn
 		name: 'Restore original images',
 	} );
 	await expect( restore ).toBeEnabled( { timeout: 180000 } );
-	await expect
-		.poll( async () => panelOnly( await spoken( page ) ) )
-		.toEqual( [
-			'Optimization started.',
-			expect.stringMatching(
-				/^Optimization finished\. [1-9]\d* of \d+ sizes replaced\.$/
-			),
-		] );
+	// The panel says it; the toolbar widget leaves it to the panel.
+	await runnerIdle( page );
+	expect( await spoken( page ) ).toEqual( [
+		'Optimization started.',
+		expect.stringMatching(
+			/^Optimization finished\. [1-9]\d* of \d+ sizes replaced\.$/
+		),
+	] );
 	await expect( summary ).toBeFocused();
 
 	const before = ( await spoken( page ) ).length;
@@ -86,21 +110,12 @@ test( 'cancel: announced with its result, and focus on the summary', async ( {
 	// Hold the optimized files, so the job is still running when cancelled.
 	const held = [];
 	let holding = true;
-	let answered = 0;
-	const results = ( url ) =>
-		/items\/\d+\/result/.test( decodeURIComponent( url ) );
-	page.on( 'response', ( response ) => {
-		answered += results( response.url() ) ? 1 : 0;
-	} );
-	await page.route(
-		( url ) => results( url.href ),
-		async ( route ) => {
-			if ( holding ) {
-				await new Promise( ( resolve ) => held.push( resolve ) );
-			}
-			await route.continue();
+	await page.route( results, async ( route ) => {
+		if ( holding ) {
+			await new Promise( ( resolve ) => held.push( resolve ) );
 		}
-	);
+		await route.continue();
+	} );
 	const { panel, summary } = await openPanel( page, id );
 
 	await press( panel.getByRole( 'button', { name: /^Optimize/ } ) );
@@ -112,7 +127,7 @@ test( 'cancel: announced with its result, and focus on the summary', async ( {
 		panel.getByRole( 'button', { name: /^Optimize/ } )
 	).toBeVisible();
 	await expect
-		.poll( async () => panelOnly( await spoken( page ) ) )
+		.poll( () => spoken( page ) )
 		.toEqual( [
 			'Optimization started.',
 			expect.stringMatching(
@@ -122,13 +137,37 @@ test( 'cancel: announced with its result, and focus on the summary', async ( {
 	await expect( summary ).toBeFocused();
 
 	// The held files arrive after the cancel and are turned away: nothing
-	// more is said by the panel.
+	// more is said, by the panel or the toolbar widget.
 	holding = false;
-	const count = held.length;
 	held.splice( 0 ).forEach( ( resolve ) => resolve() );
-	await expect.poll( () => answered ).toBeGreaterThanOrEqual( count );
-	// The panel refreshes 300 ms after the runner's last event.
-	await page.waitForTimeout( 1000 );
-	expect( panelOnly( await spoken( page ) ) ).toHaveLength( 2 );
+	await runnerIdle( page );
+	expect( await spoken( page ) ).toHaveLength( 2 );
 	await expect( summary ).toContainText( 'Not optimized.' );
+} );
+
+test( 'a job left running is announced by the toolbar widget, in images', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	// Hold the optimized files, so the job is not done before the page is
+	// left; leaving releases them to the next page's runner.
+	await page.route( results, () => new Promise( () => {} ) );
+	const { panel } = await openPanel( page, id );
+	await press( panel.getByRole( 'button', { name: /^Optimize/ } ) );
+	await expect(
+		panel.locator( '.open-optimizer-panel__progress' )
+	).toContainText( 'Optimizing this image…' );
+	await page.unrouteAll( { behavior: 'ignoreErrors' } );
+
+	// No panel for it here: the widget says it, once, for this run only.
+	await page.goto( '/wp-admin/index.php' );
+	await expect
+		.poll( () => spoken( page ), { timeout: 180000 } )
+		.toEqual( [
+			expect.stringMatching(
+				/^Image optimization finished: 1 image, [\d.]+ (kB|MB) saved\.$/
+			),
+		] );
+	await runnerIdle( page );
+	expect( await spoken( page ) ).toHaveLength( 1 );
 } );

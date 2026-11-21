@@ -30,6 +30,7 @@ import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
+import { announcedJobs } from '../runner/run-summary';
 import CompareModal from './compare-modal';
 import { fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
@@ -84,6 +85,19 @@ export default function OptimizationPanel( {
 	const watching = useRef( initialStatus?.activeJob?.id ?? null );
 	// The job this panel cancelled, so its end is announced as cancelled.
 	const cancelled = useRef( null );
+	// Jobs this panel announces, which the toolbar widget leaves out; it
+	// announces them again once the panel is gone (the modal closed).
+	const announcing = useRef( new Set() );
+	const watch = useCallback( ( jobId ) => {
+		watching.current = jobId;
+		announcing.current.add( Number( jobId ) );
+		announcedJobs().add( Number( jobId ) );
+	}, [] );
+	useEffect( () => {
+		const own = announcing.current;
+		return () =>
+			own.forEach( ( jobId ) => announcedJobs().delete( jobId ) );
+	}, [] );
 	const pendingRefresh = useRef( null );
 
 	const refresh = useCallback( async () => {
@@ -160,9 +174,9 @@ export default function OptimizationPanel( {
 			// Started elsewhere: the results shown are an earlier run's.
 			setLastRun( {} );
 		}
-		watching.current = activeId;
+		watch( activeId );
 		return watchJob( activeId, () => refresh().catch( () => {} ) );
-	}, [ activeId, refresh ] );
+	}, [ activeId, refresh, watch ] );
 
 	// Show each size's progress while a job runs; the list-table column is
 	// too narrow for it. The user can close it again.
@@ -251,7 +265,7 @@ export default function OptimizationPanel( {
 	const optimize = () =>
 		perform( 'start', async () => {
 			const job = await createJob( false );
-			watching.current = job.id;
+			watch( job.id );
 			setLastRun( {} );
 			speak( __( 'Optimization started.', 'open-optimizer' ) );
 			wake();
@@ -348,7 +362,7 @@ export default function OptimizationPanel( {
 				worker.terminate();
 				setPreviewOpen( attachmentId, false );
 			}
-			watching.current = job.id;
+			watch( job.id );
 			await restApi.jobAction( job.id, 'release' );
 			wake();
 			await refresh();
@@ -376,7 +390,7 @@ export default function OptimizationPanel( {
 	// A held preview left behind (e.g. Replace failed): queue every file.
 	const release = () =>
 		perform( 'release', async () => {
-			watching.current = status.activeJob.id;
+			watch( status.activeJob.id );
 			await restApi.jobAction( status.activeJob.id, 'release' );
 			wake();
 			await refresh();
