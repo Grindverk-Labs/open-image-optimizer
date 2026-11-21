@@ -56,3 +56,36 @@ not announced. "Restore defaults" under the keep-lists says nothing.
 ## Verification
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the panel and widget steps (runner and admin UI).
+
+## Outcome
+
+Commits on `feat/announcements`: plan, the media panel, the toolbar widget, load failures, CLAUDE.md, "Restore
+defaults" (after PR #43, rebased onto it), this outcome. CLAUDE.md came before step 5 because step 5 waited for
+#43.
+
+Found and changed while writing, within the decisions:
+
+- **A cancel is announced with its result**: "Optimization cancelled. 0 of 6 sizes replaced." The panel's end-of-job
+  message would otherwise have followed a separate "Optimization cancelled." for the same event.
+- **The cache notice ("Optimized files keep their URLs...") is no longer spoken.** It appears with a result, and a
+  `Notice` speaks on mount, so it replaced "Original images restored." (and could replace the finish message). Two
+  messages spoken at once leave only the last. It stays on screen.
+- **Focus also moves to the summary when the job ends** while the user is on "Cancel optimization", which the end
+  removes.
+- **The widget counts a run from the runner's events** (images by attachment, bytes from the results), and is
+  quiet for an empty run. A panel records the jobs it announces in a set on `window` (the panel and the widget are
+  separate scripts) and removes them when it closes, so a job whose modal was closed is announced by the widget.
+- **An error before the page has loaded is not spoken**: WordPress adds its live regions when the page is ready.
+  It shows on screen while the screen reader reads the new page; the E2E answers the stubbed request after a
+  second.
+- **"Restore defaults" keeps focus** (it is disabled with `accessibleWhenDisabled`), so only the message was
+  needed.
+
+Tests: `tests/e2e/speech.mjs` records what WordPress's live regions say. `announcements.spec.mjs` asserts the exact
+list for an Optimize and a Restore, a Cancel, a job finished on a page without its panel, and the two load failures,
+with focus where it applies; `setup.spec.mjs` covers "Restore defaults". `run-summary.test.js` (Vitest) covers the
+widget's count. The panel and widget tests failed against the code before (the cache notice and the widget's
+repeat). Media, queue and announcement specs passed in Firefox and WebKit.
+
+Not changed: on the Bulk page, "Bulk optimization finished." and the widget's run message are both spoken at the
+end of a run (asked of the user).
