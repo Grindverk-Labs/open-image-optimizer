@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
 
+import { recordSpeech, spoken } from './speech.mjs';
 import { wp } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
@@ -205,6 +206,27 @@ test.describe( 'setup screen', () => {
 			max_records: 500,
 			max_days: 0,
 		} );
+	} );
+
+	test( 'Restore defaults says so and keeps focus', async ( { page } ) => {
+		await recordSpeech( page );
+		await page.goto( SETUP );
+		const embedded = page.getByRole( 'textbox', {
+			name: 'Embedded metadata to keep',
+		} );
+		const defaults = await embedded.inputValue();
+		await embedded.fill( 'xmp:custom:Key' );
+		const restore = page.getByRole( 'button', {
+			name: 'Restore defaults: Embedded metadata to keep',
+		} );
+		await restore.focus();
+		await restore.press( 'Enter' );
+		await expect( embedded ).toHaveValue( defaults );
+		await expect( restore ).toBeDisabled();
+		await expect( restore ).toBeFocused();
+		await expect
+			.poll( () => spoken( page ) )
+			.toEqual( [ 'Defaults restored.' ] );
 	} );
 
 	test( 'edits the keep-lists and who can do what', async ( { page } ) => {

@@ -584,7 +584,11 @@ function KeepList( { label, help, keys, defaults, onChange } ) {
 					__( 'Restore defaults: %s', 'open-optimizer' ),
 					label
 				) }
-				onClick={ () => onChange( [ ...defaults ] ) }
+				onClick={ () => {
+					onChange( [ ...defaults ] );
+					// The button keeps focus, now disabled; the list changed.
+					speak( __( 'Defaults restored.', 'open-optimizer' ) );
+				} }
 			>
 				{ __( 'Restore defaults', 'open-optimizer' ) }
 			</Button>
