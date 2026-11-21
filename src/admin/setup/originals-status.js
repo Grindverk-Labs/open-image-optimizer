@@ -101,13 +101,24 @@ const moveText = ( { location, folder, subfolder } ) => {
 			);
 };
 
-export default function OriginalsStatus() {
+/**
+ * @param {Object}                  props
+ * @param {(bytes: number) => void} props.onBytes Called with the space the originals use, when it is known or changes.
+ */
+export default function OriginalsStatus( { onBytes } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const focus = useConfirmFocus( confirming );
 	const question = useId();
+
+	const bytes = usage?.bytes;
+	useEffect( () => {
+		if ( bytes !== undefined ) {
+			onBytes?.( bytes );
+		}
+	}, [ bytes, onBytes ] );
 
 	useEffect( () => {
 		apiFetch( { path: `${ USAGE }?check=1` } )

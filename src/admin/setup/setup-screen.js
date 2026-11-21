@@ -1,6 +1,7 @@
 /**
  * WordPress dependencies
  */
+import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import {
 	Button,
@@ -20,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import deletionSummary from './deletion-summary';
 import OriginalsStatus from './originals-status';
 
 /**
@@ -108,6 +110,7 @@ export default function SetupScreen( {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
+	const [ originalsBytes, setOriginalsBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
 
@@ -228,7 +231,7 @@ export default function SetupScreen( {
 								set( 'keep_originals', value )
 							}
 						/>
-						<OriginalsStatus />
+						<OriginalsStatus onBytes={ setOriginalsBytes } />
 					</CardBody>
 				</Card>
 
@@ -477,7 +480,7 @@ export default function SetupScreen( {
 						<Flex direction="column" gap={ 4 }>
 							<p className="description">
 								{ __(
-									'By default everything is kept, so reinstalling the plugin carries on where it left off. Deactivating never removes anything. These choices apply to this site only.',
+									'Choose what deleting the plugin also removes. Deactivating never removes anything. These choices apply to this site only.',
 									'open-optimizer'
 								) }
 							</p>
@@ -490,14 +493,30 @@ export default function SetupScreen( {
 									checked={
 										settings.uninstall[ choice.name ]
 									}
-									onChange={ ( value ) =>
+									onChange={ ( value ) => {
 										set(
 											`uninstall.${ choice.name }`,
 											value
-										)
-									}
+										);
+										// Only toggles are announced, not the size arriving.
+										speak(
+											deletionSummary(
+												{
+													...settings.uninstall,
+													[ choice.name ]: value,
+												},
+												originalsBytes
+											)
+										);
+									} }
 								/>
 							) ) }
+							<p>
+								{ deletionSummary(
+									settings.uninstall,
+									originalsBytes
+								) }
+							</p>
 						</Flex>
 					</CardBody>
 				</Card>

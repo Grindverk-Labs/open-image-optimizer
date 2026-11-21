@@ -261,6 +261,26 @@ test.describe( 'setup screen', () => {
 	} );
 
 	test( 'saves what deleting the plugin removes', async ( { page } ) => {
+		// The originals' size, as the Originals card loads it. A whole stub:
+		// a request passed through can be cut off by the reload after saving.
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/originals/usage'
+				),
+			( route ) =>
+				route.fulfill( {
+					json: {
+						bytes: 12 * 1024 * 1024,
+						location: 'default',
+						folder: 'wp-content/uploads/open-optimizer-originals-test',
+						subfolder: '',
+						leftover: null,
+						exposure: 'protected',
+						nginxRule: '',
+					},
+				} )
+		);
 		await page.goto( SETUP );
 		const card = page
 			.locator( '.components-card' )
@@ -273,6 +293,12 @@ test.describe( 'setup screen', () => {
 		await expect( card ).toContainText(
 			"Original images can't be restored afterwards."
 		);
+		await expect(
+			card.getByText(
+				'Nothing is checked, so deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using 12 MB on the server.',
+				{ exact: true }
+			)
+		).toBeVisible();
 
 		await card
 			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
@@ -282,8 +308,18 @@ test.describe( 'setup screen', () => {
 				name: 'Delete the originals',
 			} )
 			.check();
+		const summary = card.getByText(
+			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.',
+			{ exact: true }
+		);
+		await expect( summary ).toBeVisible();
+		// Screen readers hear it after each toggle.
+		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
+			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.'
+		);
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		await expect( summary ).toBeVisible();
 		expect( read().uninstall ).toEqual( {
 			settings: false,
 			logs: true,
