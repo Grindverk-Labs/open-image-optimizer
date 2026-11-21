@@ -171,3 +171,62 @@ test( 'a job left running is announced by the toolbar widget, in images', async 
 	await runnerIdle( page );
 	expect( await spoken( page ) ).toHaveLength( 1 );
 } );
+
+test.describe( 'a failed load is an error notice, and is announced', () => {
+	// Answered after the page has loaded, as a real failure would be: a
+	// message spoken before then is lost (WordPress adds its live regions
+	// when the page is ready), and a screen reader is reading the new page.
+	const failed = ( message ) => async ( route ) => {
+		if ( route.request().method() !== 'GET' ) {
+			return route.fallback();
+		}
+		await new Promise( ( resolve ) => setTimeout( resolve, 1000 ) );
+		return route.fulfill( {
+			status: 500,
+			json: { code: 'test_failed', message, data: { status: 500 } },
+		} );
+	};
+
+	test( 'the panel in the Attachment details modal', async ( { page } ) => {
+		const id = await uploadClassic( page, 'photo.jpg' );
+		await recordSpeech( page );
+		await page.route(
+			( url ) =>
+				new RegExp( `open-optimizer/v1/media/${ id }(?![\\d/])` ).test(
+					decodeURIComponent( url.href )
+				),
+			failed( 'Test: the status did not load.' )
+		);
+		await page.goto( '/wp-admin/upload.php?mode=grid' );
+		await page.locator( `.attachment[data-id="${ id }"]` ).click();
+		const panel = page.locator( '.media-modal .open-optimizer-panel' );
+		await expect(
+			panel.locator( '.components-notice.is-error' )
+		).toHaveText( /Test: the status did not load\./ );
+		await expect
+			.poll( () => spoken( page ) )
+			.toContain( 'Test: the status did not load.' );
+	} );
+
+	test( 'the Originals card on the Settings page', async ( { page } ) => {
+		await recordSpeech( page );
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'open-optimizer/v1/originals/usage'
+				),
+			failed( 'Test: the originals did not load.' )
+		);
+		await page.goto(
+			'/wp-admin/options-general.php?page=open-optimizer-setup'
+		);
+		await expect(
+			page.locator( '.components-notice.is-error', {
+				hasText: 'Test: the originals did not load.',
+			} )
+		).toBeVisible();
+		await expect
+			.poll( () => spoken( page ) )
+			.toContain( 'Test: the originals did not load.' );
+	} );
+} );

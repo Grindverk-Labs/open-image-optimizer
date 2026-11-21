@@ -144,7 +144,11 @@ export default function OriginalsStatus( { onBytes } ) {
 	};
 
 	if ( ! usage ) {
-		return error ? <p>{ error }</p> : null;
+		return error ? (
+			<Notice status="error" isDismissible={ false }>
+				{ error }
+			</Notice>
+		) : null;
 	}
 	const exposed = usage.exposure === 'exposed';
 	const privacy = privacyText( usage.exposure );

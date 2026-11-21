@@ -480,7 +480,13 @@ export default function OptimizationPanel( {
 	}, [ focusAfterModal, preview, action ] );
 
 	if ( ! status ) {
-		return error ? <p>{ error }</p> : <Spinner />;
+		return error ? (
+			<Notice status="error" isDismissible={ false }>
+				{ error }
+			</Notice>
+		) : (
+			<Spinner />
+		);
 	}
 
 	const { totals, activeJob } = status;
