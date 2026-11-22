@@ -18,7 +18,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { restApi } from '../../runner/api';
 import { formatBytes } from '../media/format';
 import { batchLeft, overallFraction, withUploads } from './progress';
-import { addFile, announcedJobs, emptyRun, runMessage } from './run-summary';
+import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
 
 /**
  * @param {Object}      props
@@ -87,7 +87,7 @@ export default function Widget( { store, config, wake, node } ) {
 			wasWorking.current = true;
 		} else if ( wasWorking.current && runner?.status === 'idle' ) {
 			wasWorking.current = false;
-			const message = runMessage( thisRun.current, announcedJobs() );
+			const message = runMessage( thisRun.current, announcedHere() );
 			thisRun.current = emptyRun();
 			if ( message ) {
 				speak( message );

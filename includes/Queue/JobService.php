@@ -292,9 +292,10 @@ final class JobService {
 					'attachmentId' => $job['attachment_id'],
 					'name'         => wp_basename( (string) get_attached_file( $job['attachment_id'] ) ),
 					'options'      => $job['options'],
+					'runId'        => $job['run_id'],
 				);
 			}
-			$items[] = self::lease_payload( $row );
+			$items[] = self::lease_payload( $row, $jobs[ $row['job_id'] ]['runId'] );
 		}
 		return array(
 			'items'          => $items,
@@ -320,19 +321,22 @@ final class JobService {
 		if ( ! $leased ) {
 			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
-		return self::lease_payload( $leased );
+		return self::lease_payload( $leased, (int) ( JobRepository::job( $leased['job_id'] )['run_id'] ?? 0 ) );
 	}
 
 	/**
-	 * A leased item as sent to its runner.
+	 * A leased item as sent to its runner. The bulk run lets the page that
+	 * announces a run's end tell its files apart from other work.
 	 *
-	 * @param array<string, mixed> $item Leased item row.
+	 * @param array<string, mixed> $item   Leased item row.
+	 * @param int                  $run_id The job's bulk run, or 0.
 	 * @return array<string, mixed>
 	 */
-	private static function lease_payload( array $item ): array {
+	private static function lease_payload( array $item, int $run_id ): array {
 		return array(
 			'id'           => $item['id'],
 			'jobId'        => $item['job_id'],
+			'runId'        => $run_id,
 			'attachmentId' => $item['attachment_id'],
 			'fileKey'      => $item['file_key'],
 			'attempts'     => $item['attempts'],

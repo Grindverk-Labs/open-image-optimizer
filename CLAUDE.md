@@ -40,7 +40,7 @@
 - Announce a start, a finish with its result, errors, and changes the user asked for (pause, resume,
   cancel). Never per-file or per-size progress: it stays visible, outside live regions.
 - One announcement per event: if two parts of the UI could report it, one owns it (a media panel
-  owns its job; the toolbar widget leaves it out).
+  owns its job, the Bulk page its run; the toolbar widget leaves them out).
 - `speak()` from `@wordpress/a11y` or a `Notice` (it speaks on mount), polite; assertive only for
   errors that need action now. Two messages spoken at once leave only the last: give a `Notice`
   that would cut off a result `spokenMessage=""`.

@@ -5,14 +5,20 @@
  * screen reader would.
  */
 
+import { expect } from './test.mjs';
+
 /**
- * Starts recording on every page the test opens. Call before `goto`.
+ * Starts recording on every page the test opens, with the runner's status
+ * for `runnerIdle`. Call before `goto`.
  *
  * @param {import('@playwright/test').Page} page
  */
 export async function recordSpeech( page ) {
 	await page.addInitScript( () => {
 		window.__spoken = [];
+		window.addEventListener( 'open-optimizer:runner', ( { detail } ) => {
+			window.__runnerStatus = detail?.state?.status;
+		} );
 		new window.MutationObserver( ( records ) => {
 			const regions = new Set(
 				records.map( ( { target } ) =>
@@ -41,3 +47,18 @@ export async function recordSpeech( page ) {
  * @return {Promise<string[]>} Everything spoken since the page loaded.
  */
 export const spoken = ( page ) => page.evaluate( () => window.__spoken );
+
+/**
+ * Waits for the runner to have nothing left to do, which is when the toolbar
+ * widget would speak, and a little longer.
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+export async function runnerIdle( page ) {
+	await expect
+		.poll( () => page.evaluate( () => window.__runnerStatus ), {
+			timeout: 180000,
+		} )
+		.toBe( 'idle' );
+	await page.waitForTimeout( 1000 );
+}

@@ -23,6 +23,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
+import { announcedHere } from '../runner/run-summary';
 import { slowEngine } from '../../runner/support';
 import { Stats } from '../runner/widget';
 
@@ -47,15 +48,15 @@ export default function BulkPage( { config } ) {
 
 	const load = useCallback( async () => {
 		const fresh = await apiFetch( { path: `${ BASE }/bulk` } );
-		// Announce a run that finished while the page was open.
+		// Announce a run that finished while the page was open; the toolbar
+		// widget leaves it to this page.
 		if ( activeId.current && ! fresh.active && fresh.last ) {
-			speak(
-				fresh.last.status === 'done'
-					? __( 'Bulk optimization finished.', 'open-optimizer' )
-					: __( 'Bulk optimization cancelled.', 'open-optimizer' )
-			);
+			speak( endMessage( fresh.last ) );
 		}
 		activeId.current = fresh.active?.id ?? null;
+		if ( fresh.active ) {
+			announcedHere().runs.add( Number( fresh.active.id ) );
+		}
 		setData( fresh );
 	}, [] );
 
@@ -304,6 +305,40 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 }
 
 /**
+ * What is said when a run ends: its result, as the page's counts show it.
+ *
+ * @param {Object} run Run summary.
+ * @return {string} Message.
+ */
+function endMessage( run ) {
+	const images = run.images.done + run.images.skipped;
+	const saved = formatBytes( run.bytesSaved );
+	return run.status === 'done'
+		? sprintf(
+				/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
+				_n(
+					'Bulk optimization finished: %1$d image, %2$s saved.',
+					'Bulk optimization finished: %1$d images, %2$s saved.',
+					images,
+					'open-optimizer'
+				),
+				images,
+				saved
+			)
+		: sprintf(
+				/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
+				_n(
+					'Bulk optimization cancelled after %1$d image, %2$s saved.',
+					'Bulk optimization cancelled after %1$d images, %2$s saved.',
+					images,
+					'open-optimizer'
+				),
+				images,
+				saved
+			);
+}
+
+/**
  * Images finished in a run.
  *
  * @param {Object} run Run summary.
@@ -379,16 +414,18 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 				path: `${ BASE }/bulk/${ run.id }/${ action }`,
 				method: 'POST',
 			} );
+			// A cancel is announced with its result once the run has ended.
 			const done = {
 				pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
 				resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
-				cancel: __( 'Bulk optimization cancelled.', 'open-optimizer' ),
 				takeover: __(
 					'Bulk optimization taken over. This browser will run it.',
 					'open-optimizer'
 				),
 			};
-			speak( done[ action ] );
+			if ( done[ action ] ) {
+				speak( done[ action ] );
+			}
 			if ( action === 'resume' || action === 'takeover' ) {
 				wake();
 			}
