@@ -34,3 +34,23 @@ Branch `feat/bulk-announcement` off `main`, one commit per step, PR into `main`.
 ## Verification
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the bulk and announcement specs (runner and admin UI).
+
+## Outcome
+
+Commits on `feat/bulk-announcement`: plan, the change, this outcome.
+
+Small choices made while writing, within the decisions:
+
+- **The count is images done or skipped**, not the progress bar's "finished" (which includes cancelled images), so
+  a cancelled run says how many images it got through.
+- **The record of what the page announces became `{ jobs, runs }`** on `window.openOptimizerAnnounced`
+  (`announcedHere()` in `src/admin/runner/run-summary.js`); the widget is quiet when every file of the run is a job
+  or a run in it.
+- **`runId` is on every lease**, from a claim or a single-item claim (a preview), 0 outside a run.
+- **CLAUDE.md**: the "one owner" rule names the Bulk page too.
+
+Tests: PHPUnit for `runId` on claims (in and outside a run); Vitest for the widget leaving a bulk run to the Bulk
+page and still counting an upload in the same drain; `bulk.spec.mjs` asserts the exact list spoken for a finished run
+(after the runner is idle) and a cancelled one. Both failed against the code before (the widget's message plus
+"Bulk optimization finished.", and "Bulk optimization cancelled." twice). The bulk and announcement specs passed in
+Firefox and WebKit. `runnerIdle` moved into `tests/e2e/speech.mjs`.
