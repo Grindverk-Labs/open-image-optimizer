@@ -106,7 +106,9 @@ test( 'a job carries on after the page is left', async ( { page } ) => {
 	await page.goto( '/wp-admin/upload.php?mode=list' );
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
 	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
-	await expect( panel.getByRole( 'status' ) ).toContainText( 'Optimizing' );
+	await expect(
+		panel.locator( '.open-optimizer-panel__progress' )
+	).toContainText( 'Optimizing' );
 	// No "leave page?" prompt: the queue resumes on the next page.
 	await page.reload();
 	await expect(
@@ -147,9 +149,16 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
 	await panel.getByRole( 'button', { name: /^Optimize/ } ).click();
 
-	const status = panel.getByRole( 'status' );
-	await expect( status ).toContainText( 'Optimizing this image…' );
-	await expect( status ).toContainText( /0 of \d+ sizes done/ );
+	// Shown, not a live region: the panel announces the start and the end.
+	const progress = panel.locator( '.open-optimizer-panel__progress' );
+	await expect( progress ).toContainText( 'Optimizing this image…' );
+	await expect( progress ).toContainText( /0 of \d+ sizes done/ );
+	const live = '@aria-live or @role="status" or @role="alert" or @role="log"';
+	await expect(
+		progress.locator(
+			`xpath=ancestor-or-self::*[${ live }] | descendant::*[${ live }]`
+		)
+	).toHaveCount( 0 );
 	await expect(
 		panel.getByRole( 'progressbar', { name: 'Sizes optimized' } )
 	).toBeVisible();
@@ -175,7 +184,7 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	// again (the image was busy, or it is encoded a second time).
 	await expect( async () => {
 		releaseOne();
-		await expect( status ).toContainText( /[1-9]\d* of \d+ sizes done/, {
+		await expect( progress ).toContainText( /[1-9]\d* of \d+ sizes done/, {
 			timeout: 10000,
 		} );
 	} ).toPass( { timeout: 90000 } );
@@ -190,10 +199,9 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	await expect( list ).toHaveAttribute( 'open', '' );
 	await expect( list ).toContainText( '→' );
 	await expect( list ).not.toContainText( /waiting|optimizing…/ );
+	await expect( progress ).toHaveCount( 0 );
 	// Empty, and so hidden from the accessibility tree.
-	await expect(
-		panel.locator( '.open-optimizer-panel__progress' )
-	).toBeEmpty();
+	await expect( panel.locator( '.open-optimizer-panel__wait' ) ).toBeEmpty();
 } );
 
 test( 'a file deleted mid-job fails alone and the job finishes', async ( {

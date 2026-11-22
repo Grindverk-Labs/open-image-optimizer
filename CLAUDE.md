@@ -36,6 +36,19 @@
 - Browser APIs: Baseline Widely Available only.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in docs/hooks.md.
 
+## Announcements (screen readers)
+- Announce a start, a finish with its result, errors, and changes the user asked for (pause, resume,
+  cancel). Never per-file or per-size progress: it stays visible, outside live regions.
+- One announcement per event: if two parts of the UI could report it, one owns it (a media panel
+  owns its job; the toolbar widget leaves it out).
+- `speak()` from `@wordpress/a11y` or a `Notice` (it speaks on mount), polite; assertive only for
+  errors that need action now. Two messages spoken at once leave only the last: give a `Notice`
+  that would cut off a result `spokenMessage=""`.
+- Short, in the words shown on screen.
+- When an action removes the focused control, move focus to a stable nearby element
+  (`refocusIfLost`), only if focus was lost.
+- E2E: `tests/e2e/speech.mjs` records what is spoken; assert the exact list.
+
 ## Workflow
 - Each stage has a plan in notes/stage-N.md; decisions are approved before implementing.
 - One commit per plan step on a feature branch; push after each. Record deviations in the

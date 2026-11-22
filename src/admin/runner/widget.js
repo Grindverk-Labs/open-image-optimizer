@@ -18,6 +18,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { restApi } from '../../runner/api';
 import { formatBytes } from '../media/format';
 import { batchLeft, overallFraction, withUploads } from './progress';
+import { addFile, announcedJobs, emptyRun, runMessage } from './run-summary';
 
 /**
  * @param {Object}      props
@@ -61,6 +62,24 @@ export default function Widget( { store, config, wake, node } ) {
 		node?.classList.toggle( 'is-hidden', ! visible );
 	}, [ node, visible ] );
 
+	// The files finished since the last run drained, from this tab's runner
+	// or the leading tab's.
+	const thisRun = useRef( emptyRun() );
+	useEffect( () => {
+		const onRunner = ( { detail } ) => {
+			if ( detail?.event?.type === 'finished' ) {
+				addFile(
+					thisRun.current,
+					detail.event.item,
+					detail.event.result
+				);
+			}
+		};
+		window.addEventListener( 'open-optimizer:runner', onRunner );
+		return () =>
+			window.removeEventListener( 'open-optimizer:runner', onRunner );
+	}, [] );
+
 	// Announce when a run of work drains, not every file.
 	const wasWorking = useRef( false );
 	useEffect( () => {
@@ -68,17 +87,11 @@ export default function Widget( { store, config, wake, node } ) {
 			wasWorking.current = true;
 		} else if ( wasWorking.current && runner?.status === 'idle' ) {
 			wasWorking.current = false;
-			speak(
-				sprintf(
-					/* translators: 1: number of files, 2: bytes saved, e.g. "1.2 MB". */
-					__(
-						'Image optimization finished: %1$d files optimized, %2$s saved.',
-						'open-optimizer'
-					),
-					runner.optimized,
-					formatBytes( runner.bytesSaved )
-				)
-			);
+			const message = runMessage( thisRun.current, announcedJobs() );
+			thisRun.current = emptyRun();
+			if ( message ) {
+				speak( message );
+			}
 		}
 	}, [ working, runner ] );
 
