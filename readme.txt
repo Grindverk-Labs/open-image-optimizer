@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.2
+Stable tag: 0.9.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -125,6 +125,16 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.3 =
+* Media Library and Media › Add New show optimization progress under the heading: one line for uploads and single images, one for your bulk run, each with a bar and the file being worked on, then a summary until dismissed. The toolbar widget counts images instead of files ("Optimizing: 7 of 20 images"), with a ring that fills as they finish.
+* Media › Add New starts optimizing each upload as soon as it is uploaded, instead of at the next Heartbeat tick.
+* The optimization panel counts sizes ("3 of 8 sizes done"), and its list, now called "Sizes", shows each size waiting, optimizing, then its result. The list opens by itself while an image is optimized.
+* "Original copies" are now "originals" on every screen. Settings shows where the originals folder is and whether it can be downloaded, with moving it outside the web root as an option. Preview's "Replace files" is now "Optimize this image".
+* Saving settings reloads the page with WordPress's "Settings saved." notice at the top. The first confirmation says what happens next, and the introduction is shown only until then.
+* "When the plugin is deleted" says what deleting would remove and keep with the current choices, and how much space the originals use.
+* Screen readers hear the start and end of each optimization with its result, errors and the user's own actions, once each; progress is shown but not announced. The end of a bulk run says how many images were done and how much was saved. When an action removes the focused button, focus moves to the panel summary. Failures to load the panel or the Originals card are announced.
+* Readme FAQ: the "Could not get a valid response from the server." error on sites whose addresses still start with http://, and whether the plugin uses ImageMagick or GD, with what to do when large uploads fail. docs/hooks.md explains where WordPress's own image editor is still used.
 
 = 0.9.2 =
 * Media Library: "Compare with original…" shows an optimized image beside its original copy right away, without optimizing it again. Preview's compare window now opens above the Attachment details window instead of behind it, and the panel says what it is doing while a preview loads.
