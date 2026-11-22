@@ -30,7 +30,7 @@ import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
-import { announcedJobs } from '../runner/run-summary';
+import { announcedHere } from '../runner/run-summary';
 import CompareModal from './compare-modal';
 import { fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
@@ -91,12 +91,12 @@ export default function OptimizationPanel( {
 	const watch = useCallback( ( jobId ) => {
 		watching.current = jobId;
 		announcing.current.add( Number( jobId ) );
-		announcedJobs().add( Number( jobId ) );
+		announcedHere().jobs.add( Number( jobId ) );
 	}, [] );
 	useEffect( () => {
 		const own = announcing.current;
 		return () =>
-			own.forEach( ( jobId ) => announcedJobs().delete( jobId ) );
+			own.forEach( ( jobId ) => announcedHere().jobs.delete( jobId ) );
 	}, [] );
 	const pendingRefresh = useRef( null );
 

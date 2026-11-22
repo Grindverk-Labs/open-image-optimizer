@@ -1,25 +1,26 @@
 /**
  * What the toolbar widget says when a run of work drains: that run only,
- * counted in images. A run made only of jobs that a media panel on this page
- * announces itself is not announced again.
+ * counted in images. A run made only of work this page announces itself (a
+ * media panel's jobs, the Bulk page's runs) is not announced again.
  */
 import { _n, sprintf } from '@wordpress/i18n';
 
 import { formatBytes } from '../media/format';
 
 /**
- * Jobs whose end a media panel on this page announces. On `window`, because
- * the panel and the widget are separate scripts.
+ * Work whose end this page announces: the jobs of its media panels and the
+ * bulk runs of the Bulk page. On `window`, because those and the widget are
+ * separate scripts.
  *
- * @return {Set<number>} Job IDs.
+ * @return {{jobs: Set<number>, runs: Set<number>}} Job and run IDs.
  */
-export const announcedJobs = () =>
-	( window.openOptimizerAnnounced ??= new Set() );
+export const announcedHere = () =>
+	( window.openOptimizerAnnounced ??= { jobs: new Set(), runs: new Set() } );
 
 /** @return {Object} A run with nothing in it yet. */
 export const emptyRun = () => ( {
 	images: new Set(),
-	jobs: new Set(),
+	jobs: new Map(), // Job ID → its bulk run, or 0.
 	bytesSaved: 0,
 } );
 
@@ -27,13 +28,13 @@ export const emptyRun = () => ( {
  * Adds a finished file to the run.
  *
  * @param {Object} run
- * @param {Object} item   Lease payload ({ jobId, attachmentId }).
+ * @param {Object} item   Lease payload ({ jobId, runId, attachmentId }).
  * @param {Object} result Server's final item result.
  * @return {Object} The run.
  */
 export function addFile( run, item, result ) {
 	run.images.add( Number( item.attachmentId ) );
-	run.jobs.add( Number( item.jobId ) );
+	run.jobs.set( Number( item.jobId ), Number( item.runId ) || 0 );
 	if ( result?.status === 'done' ) {
 		run.bytesSaved += Math.max(
 			0,
@@ -44,14 +45,17 @@ export function addFile( run, item, result ) {
 }
 
 /**
- * @param {Object}      run
- * @param {Set<number>} announced Jobs a panel on this page announces.
+ * @param {Object}                                 run
+ * @param {{jobs: Set<number>, runs: Set<number>}} announced What this page announces.
  * @return {string} The message, or '' when there is nothing to say (no
- *                  files, or only jobs a panel announces).
+ *                  files, or only work this page announces).
  */
 export function runMessage( run, announced ) {
-	const jobs = [ ...run.jobs ];
-	if ( jobs.every( ( id ) => announced.has( id ) ) ) {
+	const elsewhere = [ ...run.jobs ].some(
+		( [ jobId, runId ] ) =>
+			! announced.jobs.has( jobId ) && ! announced.runs.has( runId )
+	);
+	if ( ! elsewhere ) {
 		return '';
 	}
 	return sprintf(

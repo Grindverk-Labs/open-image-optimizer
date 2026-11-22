@@ -84,6 +84,7 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$claim = $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 2 ) )->get_data();
 		$this->assertCount( 2, $claim['items'] );
 		$this->assertSame( $job, $claim['items'][0]['jobId'] );
+		$this->assertSame( 0, $claim['items'][0]['runId'], 'Not in a bulk run.' );
 		$this->assertSame( 82, ( (array) $claim['jobs'] )[ $job ]['options']['quality']['jpeg'] );
 		$this->assertGreaterThan( 0, $claim['maxUploadBytes'] );
 		$leases = array_column( $claim['items'], 'leaseToken', 'id' );

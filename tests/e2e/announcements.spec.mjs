@@ -11,7 +11,7 @@ import {
 	settingsDuringAll,
 	uploadClassic,
 } from './media-helpers.mjs';
-import { recordSpeech, spoken } from './speech.mjs';
+import { recordSpeech, runnerIdle, spoken } from './speech.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
@@ -26,32 +26,12 @@ settingsDuringAll( { automatic: false } );
  */
 async function openPanel( page, id ) {
 	await recordSpeech( page );
-	await page.addInitScript( () =>
-		window.addEventListener( 'open-optimizer:runner', ( { detail } ) => {
-			window.__runnerStatus = detail?.state?.status;
-		} )
-	);
 	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
 	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
 	return {
 		panel,
 		summary: panel.locator( '.open-optimizer-panel__summary' ),
 	};
-}
-
-/**
- * Waits for the runner to have nothing left to do, which is when the toolbar
- * widget would speak, and a little longer.
- *
- * @param {import('@playwright/test').Page} page
- */
-async function runnerIdle( page ) {
-	await expect
-		.poll( () => page.evaluate( () => window.__runnerStatus ), {
-			timeout: 180000,
-		} )
-		.toBe( 'idle' );
-	await page.waitForTimeout( 1000 );
 }
 
 /**

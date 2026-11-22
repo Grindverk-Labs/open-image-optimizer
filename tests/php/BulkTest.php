@@ -143,15 +143,22 @@ class BulkTest extends WP_UnitTestCase {
 
 	public function test_uploads_and_manual_jobs_are_claimed_before_bulk(): void {
 		$bulk = $this->upload( 'photo.jpg' );
-		$this->start( 'selected', array( $bulk ) );
+		$run  = $this->start( 'selected', array( $bulk ) );
 		BulkService::advance( $this->admin );
 		$manual = JobService::start( $this->upload( 'photo.webp' ), $this->admin );
 		$upload = JobService::start( $this->upload( 'photo.png' ), $this->admin, false, 'upload' );
 
 		// One item at a time: each claim takes the highest priority first.
-		foreach ( array( (int) $upload['id'], (int) $manual['id'], (int) JobRepository::active_job_for( $bulk )['id'] ) as $expected ) {
-			$this->assertSame( $expected, JobService::claim( 1 )['items'][0]['jobId'] );
-			JobService::cancel( $expected );
+		// Each file says which bulk run it belongs to, if any.
+		$expected = array(
+			array( (int) $upload['id'], 0 ),
+			array( (int) $manual['id'], 0 ),
+			array( (int) JobRepository::active_job_for( $bulk )['id'], (int) $run['id'] ),
+		);
+		foreach ( $expected as list( $job_id, $run_id ) ) {
+			$item = JobService::claim( 1 )['items'][0];
+			$this->assertSame( array( $job_id, $run_id ), array( $item['jobId'], $item['runId'] ) );
+			JobService::cancel( $job_id );
 		}
 	}
 

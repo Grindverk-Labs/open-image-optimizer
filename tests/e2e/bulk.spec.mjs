@@ -16,6 +16,7 @@ import {
 	files,
 	settingsDuringAll,
 } from './media-helpers.mjs';
+import { recordSpeech, runnerIdle, spoken } from './speech.mjs';
 import { wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 5 * 60 * 1000 } );
@@ -134,6 +135,7 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	);
 	const before = files( ids[ 0 ] );
 
+	await recordSpeech( page );
 	await page.goto( '/wp-admin/upload.php?mode=list' );
 	for ( const id of ids ) {
 		await page.locator( `#cb-select-${ id }` ).check();
@@ -167,6 +169,14 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	);
 	expect( run.status ).toBe( 'done' );
 	expect( Number( run.files_done ) ).toBeGreaterThan( 0 );
+	// The page says the result once; the toolbar widget leaves it to it.
+	await runnerIdle( page );
+	expect( await spoken( page ) ).toEqual( [
+		'Bulk optimization started.',
+		expect.stringMatching(
+			/^Bulk optimization finished: 3 images, [\d.]+ (kB|MB) saved\.$/
+		),
+	] );
 	await expectOptimized( request, before, files( ids[ 0 ] ) );
 	const jobType = wp(
 		'eval',
@@ -286,6 +296,7 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 } ) => {
 	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
 	await holdAdvance( page );
+	await recordSpeech( page );
 	await startRun( page, ids );
 
 	await page.getByRole( 'button', { name: 'Cancel…' } ).click();
@@ -303,6 +314,13 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	const run = lastRun();
 	expect( run.status ).toBe( 'cancelled' );
 	expect( activeRun() ).toBeNull();
+	// Once, with its result.
+	await expect
+		.poll( () => spoken( page ) )
+		.toEqual( [
+			'Bulk optimization started.',
+			'Bulk optimization cancelled after 0 images, 0 kB saved.',
+		] );
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
 } );
 
