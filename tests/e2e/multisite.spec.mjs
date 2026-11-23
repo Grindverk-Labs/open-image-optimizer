@@ -175,3 +175,16 @@ test( 'the network admin has no runner', async ( { page } ) => {
 		page.locator( '#wp-admin-bar-open-optimizer-queue' )
 	).toHaveCount( 0 );
 } );
+
+test( 'the network Plugins screen has no Settings link', async ( { page } ) => {
+	// There is no network settings page; each site has its own.
+	await page.goto( '/wp-admin/network/plugins.php' );
+	const row = page.locator(
+		'tr[data-plugin="open-optimizer/open-optimizer.php"]'
+	);
+	await expect( row.locator( '.row-actions > span' ).first() ).toBeVisible();
+	await expect( row.locator( '.row-actions .settings' ) ).toHaveCount( 0 );
+	await expect( row.getByRole( 'link', { name: 'Settings' } ) ).toHaveCount(
+		0
+	);
+} );
