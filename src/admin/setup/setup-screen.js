@@ -18,11 +18,12 @@ import {
 	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { Fragment, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-import deletionSummary from './deletion-summary';
+import deletionSummary, { choiceNames } from './deletion-summary';
 import OriginalsStatus from './originals-status';
+import RestoreOriginals from './restore-originals';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -30,6 +31,14 @@ import OriginalsStatus from './originals-status';
  * @return {Array<{name: string, label: string, help?: string}>} Choices.
  */
 const uninstallChoices = () => [
+	{
+		name: 'restore',
+		label: __( 'Put the original images back', 'open-optimizer' ),
+		help: __(
+			'Before anything is removed, optimized images get their original files back. Images optimized while originals were off, and files changed since they were optimized, stay as they are. On a large library, put them back now, so deleting the plugin does not run out of time.',
+			'open-optimizer'
+		),
+	},
 	{
 		name: 'settings',
 		label: __( 'Remove the settings', 'open-optimizer' ),
@@ -41,6 +50,17 @@ const uninstallChoices = () => [
 	{
 		name: 'queue',
 		label: __( 'Remove the queue and bulk run history', 'open-optimizer' ),
+	},
+	{
+		name: 'records',
+		label: __(
+			'Remove the per-image optimization records',
+			'open-optimizer'
+		),
+		help: __(
+			'Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall.',
+			'open-optimizer'
+		),
 	},
 	{
 		name: 'originals',
@@ -110,7 +130,11 @@ export default function SetupScreen( {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
-	const [ originalsBytes, setOriginalsBytes ] = useState( null );
+	// The Originals card loads these; the deletion card uses them.
+	const [ originals, setOriginals ] = useState( {
+		bytes: null,
+		restorable: null,
+	} );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
 
@@ -130,6 +154,21 @@ export default function SetupScreen( {
 			keys.reduce( ( node, key ) => node[ key ], next )[ last ] = value;
 			return next;
 		} );
+
+	const every = choiceNames().every( ( name ) => settings.uninstall[ name ] );
+	const some = choiceNames().some( ( name ) => settings.uninstall[ name ] );
+
+	/**
+	 * Changes deletion choices, and says what deleting would then do (only
+	 * toggles are announced, not the size arriving).
+	 *
+	 * @param {Object<string, boolean>} changes Choices, by name.
+	 */
+	const chooseUninstall = ( changes ) => {
+		const next = { ...settings.uninstall, ...changes };
+		set( 'uninstall', next );
+		speak( deletionSummary( next, originals.bytes ) );
+	};
 
 	const confirm = async ( event ) => {
 		event.preventDefault();
@@ -231,7 +270,7 @@ export default function SetupScreen( {
 								set( 'keep_originals', value )
 							}
 						/>
-						<OriginalsStatus onBytes={ setOriginalsBytes } />
+						<OriginalsStatus onUsage={ setOriginals } />
 					</CardBody>
 				</Card>
 
@@ -480,41 +519,77 @@ export default function SetupScreen( {
 						<Flex direction="column" gap={ 4 }>
 							<p className="description">
 								{ __(
-									'Choose what deleting the plugin also removes. Deactivating never removes anything. These choices apply to this site only.',
+									'Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only.',
 									'open-optimizer'
 								) }
 							</p>
-							{ uninstallChoices().map( ( choice ) => (
-								<CheckboxControl
-									key={ choice.name }
-									__nextHasNoMarginBottom
-									label={ choice.label }
-									help={ choice.help }
-									checked={
-										settings.uninstall[ choice.name ]
-									}
-									onChange={ ( value ) => {
-										set(
-											`uninstall.${ choice.name }`,
-											value
-										);
-										// Only toggles are announced, not the size arriving.
-										speak(
-											deletionSummary(
-												{
-													...settings.uninstall,
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								label={ __(
+									'Completely remove Open Image Optimizer',
+									'open-optimizer'
+								) }
+								help={ __(
+									'Puts the original images back, then removes everything the plugin added to the site.',
+									'open-optimizer'
+								) }
+								checked={ every }
+								indeterminate={ some && ! every }
+								onChange={ ( value ) =>
+									chooseUninstall(
+										Object.fromEntries(
+											choiceNames().map( ( name ) => [
+												name,
+												value,
+											] )
+										)
+									)
+								}
+							/>
+							<Flex
+								direction="column"
+								gap={ 4 }
+								style={ { paddingInlineStart: '2rem' } }
+							>
+								{ uninstallChoices().map( ( choice ) => (
+									<Fragment key={ choice.name }>
+										<CheckboxControl
+											__nextHasNoMarginBottom
+											label={ choice.label }
+											help={ choice.help }
+											checked={
+												settings.uninstall[
+													choice.name
+												]
+											}
+											onChange={ ( value ) =>
+												chooseUninstall( {
 													[ choice.name ]: value,
-												},
-												originalsBytes
-											)
-										);
-									} }
-								/>
-							) ) }
+												} )
+											}
+										/>
+										{ choice.name === 'restore' && (
+											<RestoreOriginals
+												restorable={
+													originals.restorable
+												}
+												onDone={ ( restorable ) =>
+													setOriginals(
+														( current ) => ( {
+															...current,
+															restorable,
+														} )
+													)
+												}
+											/>
+										) }
+									</Fragment>
+								) ) }
+							</Flex>
 							<p>
 								{ deletionSummary(
 									settings.uninstall,
-									originalsBytes
+									originals.bytes
 								) }
 							</p>
 						</Flex>

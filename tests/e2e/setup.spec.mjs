@@ -17,6 +17,44 @@ const INTRO = /^Images are optimized in your browser/;
 const notice = ( page, text ) =>
 	page.locator( '.notice-success' ).filter( { hasText: text } );
 
+/**
+ * Answers the Originals card's usage request (a whole stub: a request passed
+ * through can be cut off by the reload after saving).
+ *
+ * @param {import('@playwright/test').Page} page       Page.
+ * @param {number}                          bytes      Space the originals use.
+ * @param {number}                          restorable Images still optimized with originals.
+ */
+const stubUsage = ( page, bytes, restorable ) =>
+	page.route(
+		( url ) =>
+			decodeURIComponent( url.toString() ).includes( '/originals/usage' ),
+		( route ) =>
+			route.fulfill( {
+				json: {
+					bytes,
+					restorable,
+					location: 'default',
+					folder: 'wp-content/uploads/open-optimizer-originals-test',
+					subfolder: '',
+					leftover: null,
+					exposure: 'protected',
+					nginxRule: '',
+				},
+			} )
+	);
+
+/**
+ * The "When the plugin is deleted" card.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Card.
+ */
+const deletionCard = ( page ) =>
+	page
+		.locator( '.components-card' )
+		.filter( { hasText: 'When the plugin is deleted' } );
+
 test.describe( 'setup screen', () => {
 	// Restore the site's real settings after the run.
 	let saved;
@@ -283,32 +321,11 @@ test.describe( 'setup screen', () => {
 	} );
 
 	test( 'saves what deleting the plugin removes', async ( { page } ) => {
-		// The originals' size, as the Originals card loads it. A whole stub:
-		// a request passed through can be cut off by the reload after saving.
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.toString() ).includes(
-					'/originals/usage'
-				),
-			( route ) =>
-				route.fulfill( {
-					json: {
-						bytes: 12 * 1024 * 1024,
-						location: 'default',
-						folder: 'wp-content/uploads/open-optimizer-originals-test',
-						subfolder: '',
-						leftover: null,
-						exposure: 'protected',
-						nginxRule: '',
-					},
-				} )
-		);
+		await stubUsage( page, 12 * 1024 * 1024, 0 );
 		await page.goto( SETUP );
-		const card = page
-			.locator( '.components-card' )
-			.filter( { hasText: 'When the plugin is deleted' } );
+		const card = deletionCard( page );
 		const boxes = card.getByRole( 'checkbox' );
-		await expect( boxes ).toHaveCount( 4 );
+		await expect( boxes ).toHaveCount( 7 );
 		for ( const box of await boxes.all() ) {
 			await expect( box ).not.toBeChecked();
 		}
@@ -331,13 +348,13 @@ test.describe( 'setup screen', () => {
 			} )
 			.check();
 		const summary = card.getByText(
-			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.',
+			'Deleting the plugin removes the log and the originals, and keeps the settings, the queue history, and the per-image records.',
 			{ exact: true }
 		);
 		await expect( summary ).toBeVisible();
 		// Screen readers hear it after each toggle.
 		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
-			'Deleting the plugin removes the log and the originals, and keeps the settings and the queue history.'
+			'Deleting the plugin removes the log and the originals, and keeps the settings, the queue history, and the per-image records.'
 		);
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
@@ -350,6 +367,179 @@ test.describe( 'setup screen', () => {
 			originals: true,
 			restore: false,
 		} );
+	} );
+
+	test( 'Completely remove checks every choice', async ( { page } ) => {
+		await stubUsage( page, 0, 0 );
+		await recordSpeech( page );
+		await page.goto( SETUP );
+		const card = deletionCard( page );
+		const all = card.getByRole( 'checkbox', {
+			name: 'Completely remove Open Image Optimizer',
+		} );
+		await expect( card ).toContainText(
+			'Puts the original images back, then removes everything the plugin added to the site.'
+		);
+		await expect( card ).toContainText(
+			'A reinstalled plugin uses them so it does not compress those images again'
+		);
+
+		await card
+			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
+			.check();
+		await expect( all ).not.toBeChecked();
+		await expect( all ).toHaveJSProperty( 'indeterminate', true );
+
+		await all.click();
+		for ( const box of await card.getByRole( 'checkbox' ).all() ) {
+			await expect( box ).toBeChecked();
+		}
+		await expect( all ).toHaveJSProperty( 'indeterminate', false );
+		const everything =
+			'Deleting the plugin puts the original images back, then removes all its data.';
+		await expect(
+			card.getByText( everything, { exact: true } )
+		).toBeVisible();
+		expect( await spoken( page ) ).toEqual( [
+			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, and the originals.',
+			everything,
+		] );
+
+		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		await expect( all ).toBeChecked();
+		expect( read().uninstall ).toEqual( {
+			settings: true,
+			logs: true,
+			queue: true,
+			records: true,
+			originals: true,
+			restore: true,
+		} );
+
+		await deletionCard( page )
+			.getByRole( 'checkbox', {
+				name: 'Completely remove Open Image Optimizer',
+			} )
+			.uncheck();
+		for ( const box of await deletionCard( page )
+			.getByRole( 'checkbox' )
+			.all() ) {
+			await expect( box ).not.toBeChecked();
+		}
+	} );
+
+	test( 'puts the original images back now, with progress', async ( {
+		page,
+	} ) => {
+		await stubUsage( page, 5 * 1024 * 1024, 3 );
+		// Site-wide and destructive: never let it reach the server.
+		let release;
+		const held = new Promise( ( resolve ) => ( release = resolve ) );
+		const asked = [];
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/originals/restore'
+				),
+			async ( route ) => {
+				const after = route.request().postDataJSON()?.after;
+				asked.push( after );
+				if ( after === 0 ) {
+					return route.fulfill( {
+						json: {
+							after: 5,
+							done: false,
+							restored: 2,
+							unchanged: 0,
+							failed: 0,
+						},
+					} );
+				}
+				await held;
+				return route.fulfill( {
+					json: {
+						after: 9,
+						done: true,
+						restored: 1,
+						unchanged: 0,
+						failed: 0,
+					},
+				} );
+			}
+		);
+		await recordSpeech( page );
+		await page.goto( SETUP );
+		const card = deletionCard( page );
+		await expect( card ).toContainText(
+			'3 images are optimized and have their originals.'
+		);
+
+		const button = card.getByRole( 'button', {
+			name: 'Put the original images back now',
+		} );
+		await button.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect( card.getByText( '2 of 3 images' ) ).toBeVisible();
+		await expect(
+			card.getByRole( 'progressbar', {
+				name: 'Putting the original images back',
+			} )
+		).toHaveAttribute( 'value', '2' );
+		release();
+
+		const result = card.getByText( 'Original images put back: 3 images.', {
+			exact: true,
+		} );
+		await expect( result ).toBeVisible();
+		await expect( button ).toHaveCount( 0 );
+		expect( asked ).toEqual( [ 0, 5 ] );
+		// The button is gone: focus goes to the result.
+		await expect( result.locator( '..' ) ).toBeFocused();
+		expect( await spoken( page ) ).toEqual( [
+			'Putting the original images back.',
+			'Original images put back: 3 images.',
+		] );
+	} );
+
+	test( 'says why the originals could not be put back', async ( {
+		page,
+	} ) => {
+		await stubUsage( page, 1024, 1 );
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/originals/restore'
+				),
+			( route ) =>
+				route.fulfill( {
+					status: 409,
+					json: {
+						code: 'open_optimizer_busy',
+						message:
+							'Wait for running optimizations to finish or cancel them first.',
+					},
+				} )
+		);
+		await recordSpeech( page );
+		await page.goto( SETUP );
+		const button = deletionCard( page ).getByRole( 'button', {
+			name: 'Put the original images back now',
+		} );
+		await button.focus();
+		await page.keyboard.press( 'Enter' );
+		await expect(
+			deletionCard( page ).getByText(
+				'Wait for running optimizations to finish or cancel them first.'
+			)
+		).toBeVisible();
+		await expect( button ).toBeFocused();
+		await expect
+			.poll( () => spoken( page ) )
+			.toEqual( [
+				'Putting the original images back.',
+				'Wait for running optimizations to finish or cancel them first.',
+			] );
 	} );
 
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {
