@@ -131,3 +131,7 @@ back in part, the images choice's values and Site Health; Vitest for the presets
 the settings spec for Custom (saved, spoken), Leave no trace (saved, shown again on reload, Keep everything clears
 it), the button under both, and an image put back in part (the button stays, with focus). The settings spec passed
 in Firefox and WebKit.
+
+Second review: records stay for every image whose originals are left once they are deleted (a copy that couldn't be
+deleted too, not only an image that couldn't be put back) (529e126). Declined: migrating 0.9.3's
+`uninstall.originals` (no migrations before 1.0; the fallback keeps the originals).
