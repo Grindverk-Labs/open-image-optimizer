@@ -6,10 +6,10 @@ import { _n, sprintf } from '@wordpress/i18n';
 /**
  * The end of a run, in words.
  *
- * @param {{restored: number, unchanged: number, failed: number}} result Images.
+ * @param {{restored: number, partly: number, unchanged: number, failed: number}} result Images.
  * @return {string} Sentences.
  */
-export default function resultText( { restored, unchanged, failed } ) {
+export default function resultText( { restored, partly, unchanged, failed } ) {
 	const parts = [
 		sprintf(
 			/* translators: %d: number of images. */
@@ -22,6 +22,20 @@ export default function resultText( { restored, unchanged, failed } ) {
 			restored
 		),
 	];
+	if ( partly ) {
+		parts.push(
+			sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'%d image was put back in part: files changed since it was optimized were left as they are.',
+					'%d images were put back in part: files changed since they were optimized were left as they are.',
+					partly,
+					'open-optimizer'
+				),
+				partly
+			)
+		);
+	}
 	if ( unchanged ) {
 		parts.push(
 			sprintf(

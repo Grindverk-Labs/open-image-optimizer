@@ -461,6 +461,7 @@ test.describe( 'setup screen', () => {
 							after: 5,
 							done: false,
 							restored: 2,
+							partly: 0,
 							unchanged: 0,
 							failed: 0,
 						},
@@ -472,6 +473,7 @@ test.describe( 'setup screen', () => {
 						after: 9,
 						done: true,
 						restored: 1,
+						partly: 0,
 						unchanged: 0,
 						failed: 0,
 					},
@@ -516,6 +518,50 @@ test.describe( 'setup screen', () => {
 			'Deleting the plugin puts the original images back, then removes all its data.',
 			'Putting the original images back.',
 			'Original images put back: 3 images.',
+		] );
+	} );
+
+	test( 'an image put back in part is still to do', async ( { page } ) => {
+		await stubUsage( page, 1024, 1 );
+		// Site-wide and destructive: never let it reach the server.
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/originals/restore'
+				),
+			( route ) =>
+				route.fulfill( {
+					json: {
+						after: 7,
+						done: true,
+						restored: 0,
+						partly: 1,
+						unchanged: 0,
+						failed: 0,
+						failed_ids: [],
+					},
+				} )
+		);
+		await recordSpeech( page );
+		await page.goto( SETUP );
+		const card = deletionCard( page );
+		await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
+		const button = card.getByRole( 'button', {
+			name: 'Put the original images back now',
+		} );
+		await button.focus();
+		await page.keyboard.press( 'Enter' );
+
+		const result =
+			'Original images put back: 0 images. 1 image was put back in part: files changed since it was optimized were left as they are.';
+		await expect( card.getByText( result, { exact: true } ) ).toBeVisible();
+		// Its changed file is still optimized: the button stays, with focus.
+		await expect( button ).toBeEnabled();
+		await expect( button ).toBeFocused();
+		expect( await spoken( page ) ).toEqual( [
+			'Deleting the plugin puts the original images back, then removes all its data.',
+			'Putting the original images back.',
+			result,
 		] );
 	} );
 

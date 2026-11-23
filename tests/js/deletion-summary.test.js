@@ -86,17 +86,24 @@ describe( 'deletionSummary', () => {
 
 describe( 'resultText', () => {
 	it( 'counts images put back, with plural forms', () => {
-		expect( resultText( { restored: 1, unchanged: 0, failed: 0 } ) ).toBe(
-			'Original images put back: 1 image.'
-		);
-		expect( resultText( { restored: 12, unchanged: 0, failed: 0 } ) ).toBe(
-			'Original images put back: 12 images.'
-		);
+		expect(
+			resultText( { restored: 1, partly: 0, unchanged: 0, failed: 0 } )
+		).toBe( 'Original images put back: 1 image.' );
+		expect(
+			resultText( { restored: 12, partly: 0, unchanged: 0, failed: 0 } )
+		).toBe( 'Original images put back: 12 images.' );
 	} );
 
 	it( 'says which images were left and which failed', () => {
-		expect( resultText( { restored: 3, unchanged: 1, failed: 2 } ) ).toBe(
+		expect(
+			resultText( { restored: 3, partly: 0, unchanged: 1, failed: 2 } )
+		).toBe(
 			"Original images put back: 3 images. 1 image was changed since it was optimized and was left as it is. 2 images couldn't be put back. Try again."
+		);
+		expect(
+			resultText( { restored: 1, partly: 2, unchanged: 0, failed: 0 } )
+		).toBe(
+			'Original images put back: 1 image. 2 images were put back in part: files changed since they were optimized were left as they are.'
 		);
 	} );
 } );

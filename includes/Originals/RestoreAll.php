@@ -46,17 +46,20 @@ final class RestoreAll {
 	 *
 	 * @param int $after Last attachment ID done, 0 to start.
 	 * @param int $limit Attachments with originals to look at.
-	 * @return array{after: int, done: bool, restored: int, unchanged: int, failed: int, failed_ids: int[]}
+	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]}
 	 *         Where to carry on, whether that was the last, and images:
-	 *         restored, left as they were (every file changed since it was
-	 *         optimized), and with a file that couldn't be written (or the
-	 *         image's lock held elsewhere), with their IDs.
+	 *         restored, restored in part (other files changed since they
+	 *         were optimized), left as they were (every file changed), and
+	 *         with a file that couldn't be written (or the image's lock held
+	 *         elsewhere), with their IDs. Images in part, left or failed are
+	 *         still counted by remaining().
 	 */
 	public static function batch( int $after, int $limit = self::BATCH ): array {
 		$out = array(
 			'after'      => $after,
 			'done'       => false,
 			'restored'   => 0,
+			'partly'     => 0,
 			'unchanged'  => 0,
 			'failed'     => 0,
 			'failed_ids' => array(),
@@ -77,6 +80,8 @@ final class RestoreAll {
 			if ( is_wp_error( $result ) || $result['failed'] ) {
 				++$out['failed'];
 				$out['failed_ids'][] = $id;
+			} elseif ( $result['restored'] && $result['skipped'] ) {
+				++$out['partly'];
 			} elseif ( $result['restored'] ) {
 				++$out['restored'];
 			} else {
@@ -90,11 +95,12 @@ final class RestoreAll {
 	/**
 	 * Restores every image.
 	 *
-	 * @return array{restored: int, unchanged: int, failed: int, failed_ids: int[]} Images, and the IDs of those that failed.
+	 * @return array{restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]} Images, and the IDs of those that failed.
 	 */
 	public static function all(): array {
 		$totals = array(
 			'restored'   => 0,
+			'partly'     => 0,
 			'unchanged'  => 0,
 			'failed'     => 0,
 			'failed_ids' => array(),
@@ -103,7 +109,7 @@ final class RestoreAll {
 		do {
 			$batch                = self::batch( $after, 100 );
 			$totals['failed_ids'] = array_merge( $totals['failed_ids'], $batch['failed_ids'] );
-			foreach ( array( 'restored', 'unchanged', 'failed' ) as $name ) {
+			foreach ( array( 'restored', 'partly', 'unchanged', 'failed' ) as $name ) {
 				$totals[ $name ] += $batch[ $name ];
 			}
 			$after = $batch['after'];

@@ -82,6 +82,7 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				'restored'   => 0,
+				'partly'     => 0,
 				'unchanged'  => 1,
 				'failed'     => 0,
 				'failed_ids' => array(),
@@ -89,6 +90,23 @@ class RestoreAllTest extends WP_UnitTestCase {
 			RestoreAll::all()
 		);
 		$this->assertSame( 'rewritten by another plugin', file_get_contents( get_attached_file( $id ) ) );
+	}
+
+	public function test_an_image_with_a_file_changed_since_is_put_back_in_part(): void {
+		list( $id, $original ) = $this->replaced_image();
+		$files                 = FileSet::for_attachment( $id );
+		$this->assertGreaterThan( 1, count( $files ), 'The fixture has sizes.' );
+		$changed = (string) array_key_last( $files );
+		file_put_contents( $files[ $changed ]['path'], 'rewritten by another plugin' );
+
+		$batch = RestoreAll::batch( 0 );
+
+		$this->assertSame( 1, $batch['partly'] );
+		$this->assertSame( 0, $batch['restored'] );
+		$key = (string) array_key_first( $files );
+		$this->assertSame( $original[ $key ], sha1_file( $files[ $key ]['path'] ) );
+		$this->assertSame( 'rewritten by another plugin', file_get_contents( $files[ $changed ]['path'] ) );
+		$this->assertSame( 1, RestoreAll::remaining(), 'Still counted, as the page counts it.' );
 	}
 
 	public function test_an_image_whose_lock_is_held_counts_as_failed(): void {

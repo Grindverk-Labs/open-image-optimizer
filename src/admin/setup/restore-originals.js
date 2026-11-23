@@ -35,7 +35,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 
 	const run = async () => {
 		const total = restorable;
-		const totals = { restored: 0, unchanged: 0, failed: 0 };
+		const totals = { restored: 0, partly: 0, unchanged: 0, failed: 0 };
 		setResult( null );
 		setError( null );
 		setProgress( { done: 0, total } );
@@ -57,14 +57,15 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 				setProgress( {
 					done: Math.min(
 						total,
-						totals.restored + totals.unchanged + totals.failed
+						Object.values( totals ).reduce( ( a, b ) => a + b )
 					),
 					total,
 				} );
 			}
 			setResult( totals );
 			speak( resultText( totals ) );
-			onDone( totals.unchanged + totals.failed );
+			// Still optimized, as the server counts them.
+			onDone( totals.partly + totals.unchanged + totals.failed );
 		} catch ( e ) {
 			// The notice is announced.
 			setError( e.message );
