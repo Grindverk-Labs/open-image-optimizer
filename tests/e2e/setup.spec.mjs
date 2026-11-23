@@ -346,7 +346,9 @@ test.describe( 'setup screen', () => {
 			settings: false,
 			logs: true,
 			queue: false,
+			records: false,
 			originals: true,
+			restore: false,
 		} );
 	} );
 

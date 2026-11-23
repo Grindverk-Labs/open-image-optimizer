@@ -80,7 +80,9 @@ final class Settings {
 				'settings'  => false,
 				'logs'      => false,
 				'queue'     => false,
+				'records'   => false,
 				'originals' => false,
+				'restore'   => false,
 			),
 		);
 	}

@@ -10,7 +10,9 @@ namespace OpenOptimizer\Install;
 use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
+use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -18,11 +20,10 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Removing this plugin's own tables and rows.
 
 /**
- * Removes what each site's administrator chose in Settings › Image Optimizer
- * (`uninstall`: settings, logs, queue, originals); everything is kept by
- * default. The cron event and cache notices always go. The optimization
- * records go only with everything else, so a reinstall that kept anything
- * still knows which files are optimized.
+ * Does what each site's administrator chose in Settings › Image Optimizer
+ * (`uninstall`): put the original images back first, then remove the
+ * settings, logs, queue, per-image records and originals. Everything is kept
+ * by default. The cron event and cache notices always go.
  */
 final class Uninstaller {
 
@@ -54,6 +55,9 @@ final class Uninstaller {
 
 		$remove = Settings::get()['uninstall'];
 		Retention::unschedule();
+		if ( ! empty( $remove['restore'] ) ) {
+			self::restore_images();
+		}
 		// Cache notices; with a persistent object cache they aren't in the
 		// options table, and expire within a day.
 		$transients = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_open_optimizer_' ) . '%' ) );
@@ -68,7 +72,9 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
-		$originals_gone = empty( $remove['originals'] ) ? false : self::remove_originals();
+		if ( ! empty( $remove['originals'] ) ) {
+			self::remove_originals();
+		}
 
 		if ( ! empty( $remove['settings'] ) ) {
 			delete_option( Settings::OPTION );
@@ -79,9 +85,24 @@ final class Uninstaller {
 		if ( ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
-		if ( $originals_gone && ! empty( $remove['settings'] ) && ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
+		if ( ! empty( $remove['records'] ) ) {
 			delete_post_meta_by_key( State::META );
 		}
+	}
+
+	/**
+	 * Puts every image's originals back, as "Put the original images back
+	 * now" does, with as much time as the host allows. The plugin is
+	 * deactivated, so no job runs meanwhile; the cache purges are hooked, as
+	 * the plugin isn't booted. If the request still runs out of time, the
+	 * plugin stays installed and deleting it again carries on.
+	 */
+	private static function restore_images(): void {
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
+		}
+		Caches::register();
+		RestoreAll::all();
 	}
 
 	/**

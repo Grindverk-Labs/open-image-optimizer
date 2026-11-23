@@ -55,7 +55,7 @@ class UninstallerTest extends WP_UnitTestCase {
 	 */
 	private function choose( array $remove ): void {
 		$choices = array();
-		foreach ( array( 'settings', 'logs', 'queue', 'originals' ) as $name ) {
+		foreach ( array_keys( Settings::defaults()['uninstall'] ) as $name ) {
 			$choices[ $name ] = in_array( $name, $remove, true );
 		}
 		Settings::update( array( 'uninstall' => $choices ) );
@@ -75,6 +75,24 @@ class UninstallerTest extends WP_UnitTestCase {
 			$paths[] = OriginalStore::path( $key );
 		}
 		return array( $id, $paths );
+	}
+
+	/**
+	 * Uploads an image whose files the plugin replaced: each has an original
+	 * and a record of what was written.
+	 *
+	 * @return array{0: int, 1: array<string, string>} Attachment ID, and each file's original SHA-1 by key.
+	 */
+	private function replaced_image(): array {
+		$id       = $this->upload( 'photo.jpg' );
+		$original = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$original[ $key ] = sha1_file( $file['path'] );
+			OriginalStore::keep( $id, $file );
+			file_put_contents( $file['path'], 'optimized ' . $key );
+			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
+		}
+		return array( $id, $original );
 	}
 
 	/**
@@ -154,15 +172,60 @@ class UninstallerTest extends WP_UnitTestCase {
 		$this->assertFileExists( get_attached_file( $id ), 'Media files are kept.' );
 	}
 
-	public function test_removing_everything_also_removes_the_optimization_records(): void {
+	public function test_the_records_go_only_with_their_own_choice(): void {
 		list( $id ) = $this->optimized_image();
 		$this->choose( array( 'settings', 'logs', 'queue', 'originals' ) );
 
 		Uninstaller::site();
 
-		$this->assertSame( array(), State::get( $id )['files'] );
+		$this->assertNotSame( array(), State::get( $id )['files'], 'Kept for a reinstall.' );
 		$this->assertFalse( get_option( Installer::SCHEMA_OPTION ) );
 		$this->assertFalse( get_option( Settings::OPTION ) );
+
+		Installer::install();
+		list( $kept ) = $this->optimized_image();
+		$this->choose( array( 'records' ) );
+		Uninstaller::site();
+		$this->assertFalse( metadata_exists( 'post', $kept, State::META ) );
+		$this->assertNotSame( array(), State::originals( $kept ), 'The originals are kept.' );
+	}
+
+	public function test_putting_the_originals_back_comes_before_removing_them(): void {
+		list( $id, $original ) = $this->replaced_image();
+		$purged                = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged = array_merge( $purged, $urls );
+			},
+			10,
+			2
+		);
+		$this->choose( array_keys( Settings::defaults()['uninstall'] ) );
+
+		Uninstaller::site();
+
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$this->assertSame( $original[ $key ], sha1_file( $file['path'] ), $key );
+		}
+		$this->assertCount( count( $original ), $purged );
+		$this->assertFalse( metadata_exists( 'post', $id, State::META ) );
+		$this->assertFalse( metadata_exists( 'post', $id, State::ORIGINALS_META ) );
+		$this->assertFalse( get_option( OriginalStore::SUFFIX_OPTION ) );
+		$this->assertFalse( get_option( Settings::OPTION ) );
+	}
+
+	public function test_putting_the_originals_back_alone_keeps_them_and_the_rest(): void {
+		list( $id, $original ) = $this->replaced_image();
+		$this->choose( array( 'restore' ) );
+
+		Uninstaller::site();
+
+		$key = array_key_first( $original );
+		$this->assertSame( $original[ $key ], sha1_file( FileSet::path_for( (string) $key ) ) );
+		$this->assertSame( array(), State::get( $id )['files'], 'Restored files are no longer optimized.' );
+		$this->assertNotSame( array(), State::originals( $id ), 'Restore keeps the originals.' );
+		$this->assertNotFalse( get_option( Settings::OPTION ) );
 	}
 
 	public function test_a_copy_that_cannot_be_deleted_keeps_its_folder_manifest_and_records(): void {
