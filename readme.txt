@@ -78,7 +78,9 @@ Open Tools › Site Health › Info and choose "Copy site info to clipboard". Th
 
 = What happens when I delete the plugin? =
 
-By default nothing is removed: the settings, the log, queue history and the originals of your images stay, so reinstalling carries on where it left off, but the originals keep taking up disk space. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; the card says what deleting the plugin would remove and keep, and how much space the originals use. Removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
+By default nothing is removed: the settings, the log, queue history, each image's optimization record and the originals of your images stay, so reinstalling carries on where it left off, but the originals keep taking up disk space. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed, and whether the original images are put back first. "Completely remove Open Image Optimizer" chooses all of them, so the plugin leaves nothing behind. The card says what deleting the plugin would do, and how much space the originals use.
+
+The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed since they were optimized. On a large library, use "Put the original images back now" on the same card before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 
