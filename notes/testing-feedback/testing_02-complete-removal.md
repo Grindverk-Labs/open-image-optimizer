@@ -110,3 +110,24 @@ Tests: PHPUnit for the uninstaller (records by their own choice, putting back be
 a job runs, the count); Vitest for the summary and the result text; `setup.spec.mjs` for "Completely remove" (partly
 checked, all, saved, none), the button's progress, focus and exact speech with the restore requests stubbed, and an
 error. The setup spec passed in Firefox and WebKit.
+
+### After the review
+
+Commits: the revision (b83389f); the presets, the images choice and failed images kept (0df0e68); put back in part
+(a1353f4); readme FAQ (b885280); this outcome.
+
+- **Steps merged**: the uninstall change and the card went in one commit, as the settings shape changed under the
+  card (its saved keys would have been dropped) and each commit has to pass the checks.
+- **Site Health** lists the choices as before, by name: `restore, originals` when the images are put back,
+  `originals` when they are deleted, then the data.
+- **The descriptions** of Leave no trace and "Put the original images back, then delete the originals" say which
+  images stay as they are, and to put them back now on a large library.
+- **Choosing Custom** says nothing (it changes nothing); choosing a preset or a choice speaks the summary.
+- **Failed images** are kept by ID: `RestoreAll::all()` returns them, `OriginalStore::purge_all()` takes IDs to skip,
+  and the records of the same images stay.
+
+Tests: PHPUnit for a failed image at deletion (originals, record and folder kept, the rest removed), an image put
+back in part, the images choice's values and Site Health; Vitest for the presets, the summary and the result text;
+the settings spec for Custom (saved, spoken), Leave no trace (saved, shown again on reload, Keep everything clears
+it), the button under both, and an image put back in part (the button stays, with focus). The settings spec passed
+in Firefox and WebKit.
