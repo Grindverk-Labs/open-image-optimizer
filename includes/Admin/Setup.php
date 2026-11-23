@@ -34,6 +34,26 @@ final class Setup {
 		add_action( 'admin_init', array( self::class, 'maybe_redirect' ) );
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
 		add_filter( 'removable_query_args', array( self::class, 'removable_query_args' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( OPEN_OPTIMIZER_FILE ), array( self::class, 'action_links' ) );
+	}
+
+	/**
+	 * Puts a Settings link first in the plugin's row on the Plugins screen,
+	 * for users who can open the page.
+	 *
+	 * @param array<string, string> $actions Action links, by name.
+	 * @return array<string, string> Action links.
+	 */
+	public static function action_links( array $actions ): array {
+		if ( ! current_user_can( Capabilities::MANAGE ) ) {
+			return $actions;
+		}
+		$settings = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( self::url() ),
+			esc_html__( 'Settings', 'open-optimizer' )
+		);
+		return array( 'settings' => $settings ) + $actions;
 	}
 
 	/**

@@ -73,4 +73,22 @@ class SetupTest extends WP_UnitTestCase {
 		$this->assertContains( Setup::CONFIRMED_ARG, wp_removable_query_args() );
 		$this->assertContains( 'updated', wp_removable_query_args() );
 	}
+
+	public function test_the_plugins_screen_links_to_the_settings_first(): void {
+		// Registered on admin requests only.
+		Setup::register();
+		$this->assertSame(
+			10,
+			has_filter( 'plugin_action_links_' . plugin_basename( OPEN_OPTIMIZER_FILE ), array( Setup::class, 'action_links' ) )
+		);
+		$actions = Setup::action_links( array( 'deactivate' => '<a href="#">Deactivate</a>' ) );
+		$this->assertSame( array( 'settings', 'deactivate' ), array_keys( $actions ) );
+		$this->assertSame( '<a href="' . esc_url( Setup::url() ) . '">Settings</a>', $actions['settings'] );
+	}
+
+	public function test_users_who_cannot_open_the_settings_get_no_link(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$actions = array( 'deactivate' => '<a href="#">Deactivate</a>' );
+		$this->assertSame( $actions, Setup::action_links( $actions ) );
+	}
 }
