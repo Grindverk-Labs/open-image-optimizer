@@ -53,6 +53,34 @@ Branch `feat/complete-removal` off `main`, one commit per step, PR into `main`.
 `bin/check` before every commit; `OO_BROWSERS=all` for the settings spec (admin UI). CheckboxControl's
 `indeterminate` is in WordPress 7.1's components; check it on 6.6 with `bin/compat`.
 
+## Revised after review (approved 2026-11-23)
+
+Copilot's review of PR #47 found that with "put back" and "delete the originals" both checked, an image whose
+original couldn't be written back still had its original deleted. Looking at what each combination is for: putting
+the originals back and keeping the folder has no use once the plugin is gone (the folder only duplicates uploads),
+and the two boxes are one decision about the images. Replaces decisions 2 and 4:
+
+1. The card offers three outcomes as radios (layout B of three sketched): **Keep everything** (the default),
+   **Leave no trace** (put the original images back, then remove everything the plugin added) and **Custom**,
+   which opens the detailed choices. The preset isn't stored: the card shows the one the saved choices match, or
+   Custom.
+2. In Custom, the images are one choice of three: leave them optimized and keep the originals, leave them optimized
+   and delete the originals, or put the original images back and then delete the originals. Then "Also remove":
+   settings, log, queue history, per-image records. Stored as `uninstall.images` (`keep`, `delete`, `restore`)
+   beside the four data booleans.
+3. "Put the original images back now" shows under Leave no trace, and under the third image choice in Custom.
+4. When the images are put back, an image that can't be (a file that can't be written, its lock held) keeps its
+   original and its per-image record, even under Leave no trace, so a reinstall can put it back. The rest is
+   removed as chosen.
+5. An image put back in part (some files changed by another tool since) is its own outcome: the result says so, and
+   it still counts as left to put back, as the server counts it.
+
+WordPress 6.6's RadioControl (components 28.0.3) has no per-option description, so the outcomes are a fieldset of
+radios with their descriptions linked by `aria-describedby`.
+
+Steps (one commit each): this revision; uninstall (the images choice, failed images kept); partly put back; the
+card; readme FAQ; outcome.
+
 ## Outcome
 
 Commits on `feat/complete-removal`: plan, uninstall, REST, the Settings card, readme FAQ, this outcome.
