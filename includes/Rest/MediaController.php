@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -154,6 +155,22 @@ final class MediaController {
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( $this, 'purge_all' ),
 				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/originals/restore',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'restore_all' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+				'args'                => array(
+					'after' => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
+					),
+				),
 			)
 		);
 		register_rest_route(
@@ -424,7 +441,25 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /originals/usage[?check=1]: bytes used, where the folder is set,
+	 * POST /originals/restore: puts the next batch of images' originals back,
+	 * after the attachment ID `after` (0 to start). The answer says where to
+	 * carry on, whether that was the last batch, and how many images were
+	 * restored, left as they were or failed.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function restore_all( WP_REST_Request $request ) {
+		if ( JobRepository::has_active_jobs() ) {
+			// A running job would optimize an image again behind the restore.
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return new WP_REST_Response( RestoreAll::batch( (int) $request['after'] ) );
+	}
+
+	/**
+	 * GET /originals/usage[?check=1]: bytes used, how many images are still
+	 * optimized and have originals (`restorable`), where the folder is set,
 	 * the folder and multisite subfolder for moving the copies, and the old
 	 * default folder while it still holds copies ('' otherwise).
 	 * With `check`, also tests whether
@@ -434,12 +469,13 @@ final class MediaController {
 	 */
 	public function usage( WP_REST_Request $request ): WP_REST_Response {
 		$data = array(
-			'bytes'     => OriginalStore::usage(),
-			'location'  => OriginalStore::location(),
+			'bytes'      => OriginalStore::usage(),
+			'restorable' => RestoreAll::remaining(),
+			'location'   => OriginalStore::location(),
 			// For the instructions on moving the copies (admins only).
-			'folder'    => OriginalStore::display_dir(),
-			'subfolder' => OriginalStore::site_subfolder(),
-			'leftover'  => OriginalStore::leftover_dir(),
+			'folder'     => OriginalStore::display_dir(),
+			'subfolder'  => OriginalStore::site_subfolder(),
+			'leftover'   => OriginalStore::leftover_dir(),
 		);
 		if ( $request['check'] ) {
 			$data['exposure']  = OriginalStore::exposure()['status'];

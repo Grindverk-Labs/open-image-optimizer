@@ -476,6 +476,24 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
+	public function test_restore_all_is_admin_only_waits_for_jobs_and_says_where_to_carry_on(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$this->assertSame( 1, $this->as( 'administrator', 'GET', '/originals/usage' )->get_data()['restorable'] );
+		$job = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+
+		$this->assertSame( 403, $this->as( 'editor', 'POST', '/originals/restore' )->get_status() );
+		$this->assertSame( 409, $this->as( 'administrator', 'POST', '/originals/restore' )->get_status() );
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+
+		$this->assertSame( $id, $batch['after'] );
+		$this->assertTrue( $batch['done'] );
+		$this->assertSame( 1, $batch['restored'] );
+		$this->assertSame( 0, $this->as( 'administrator', 'GET', '/originals/usage' )->get_data()['restorable'] );
+		$this->assertNotSame( array(), State::originals( $id ), 'The originals are kept.' );
+	}
+
 	public function test_a_file_without_its_copy_is_not_optimized_again(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
