@@ -25,7 +25,9 @@ defined( 'ABSPATH' ) || exit;
  * to them first (`images`); then the settings, logs, queue and per-image
  * records go if chosen. Everything is kept by default. The cron event and
  * cache notices always go. An image that couldn't be put back keeps its
- * originals and its record, so a reinstall can still put it back.
+ * originals, and when the originals are deleted, any image whose originals
+ * are still there (that one, or a copy that couldn't be deleted) keeps its
+ * record, so a reinstall can still put it back.
  */
 final class Uninstaller {
 
@@ -72,8 +74,10 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
+		$left = array();
 		if ( 'keep' !== $remove['images'] ) {
 			self::remove_originals( $failed );
+			$left = self::with_originals();
 		}
 
 		if ( ! empty( $remove['settings'] ) ) {
@@ -86,7 +90,9 @@ final class Uninstaller {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
 		if ( ! empty( $remove['records'] ) ) {
-			self::remove_records( $failed );
+			// A record says which file the plugin wrote: without it, a copy
+			// left behind could never be put back.
+			self::remove_records( $left );
 		}
 	}
 
@@ -134,10 +140,8 @@ final class Uninstaller {
 	 *              and the folder name.
 	 */
 	private static function remove_originals( array $except ): bool {
-		global $wpdb;
 		OriginalStore::purge_all( $except );
-		$left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) );
-		if ( $left ) {
+		if ( self::with_originals() ) {
 			return false;
 		}
 		delete_option( OriginalStore::USAGE_OPTION );
@@ -148,5 +152,15 @@ final class Uninstaller {
 		}
 		delete_option( OriginalStore::SUFFIX_OPTION );
 		return true;
+	}
+
+	/**
+	 * Images that still have originals.
+	 *
+	 * @return int[] Attachment IDs.
+	 */
+	private static function with_originals(): array {
+		global $wpdb;
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) ) );
 	}
 }

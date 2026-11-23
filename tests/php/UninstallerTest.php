@@ -247,7 +247,9 @@ class UninstallerTest extends WP_UnitTestCase {
 		list( $id, $paths ) = $this->optimized_image();
 		$this->locked       = dirname( $paths[0] );
 		chmod( $this->locked, 0555 );
-		$this->choose( array( 'settings', 'logs', 'queue' ), 'delete' );
+		// Every data choice: the record stays all the same, so a reinstall
+		// can still put the copy back.
+		$this->choose( self::DATA, 'delete' );
 
 		Uninstaller::site();
 
