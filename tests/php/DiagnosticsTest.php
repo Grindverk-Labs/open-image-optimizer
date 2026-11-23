@@ -81,6 +81,9 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'custom keep-list', $fields['metadata']['value'] );
 		$this->assertSame( 'logs', $fields['uninstall']['value'] );
+
+		Settings::update( array( 'uninstall' => array( 'images' => 'restore' ) ) );
+		$this->assertSame( 'restore, originals, logs', Diagnostics::fields()['uninstall']['value'] );
 	}
 
 	public function test_log_retention_names_an_age_of_0_as_no_limit(): void {

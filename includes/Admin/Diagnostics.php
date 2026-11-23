@@ -112,7 +112,7 @@ final class Diagnostics {
 			),
 			'uninstall'          => array(
 				'label' => __( 'Removed on uninstall', 'open-optimizer' ),
-				'value' => implode( ', ', array_keys( array_filter( $s['uninstall'] ) ) ),
+				'value' => self::uninstall_choices( $s['uninstall'] ),
 			),
 			'originals_location' => array(
 				'label' => __( 'Originals location', 'open-optimizer' ),
@@ -286,6 +286,22 @@ final class Diagnostics {
 	public static function delete_browser_reports(): void {
 		global $wpdb;
 		delete_metadata( 'user', 0, $wpdb->get_blog_prefix() . self::BROWSER_OPTION, '', true );
+	}
+
+	/**
+	 * What uninstalling removes, by choice name: "restore" when the images are
+	 * put back first, "originals" when the originals go, then the data.
+	 *
+	 * @param array<string, mixed> $uninstall Uninstall choices.
+	 */
+	private static function uninstall_choices( array $uninstall ): string {
+		$names = array(
+			'keep'    => array(),
+			'delete'  => array( 'originals' ),
+			'restore' => array( 'restore', 'originals' ),
+		)[ $uninstall['images'] ] ?? array();
+		unset( $uninstall['images'] );
+		return implode( ', ', array_merge( $names, array_keys( array_filter( $uninstall ) ) ) );
 	}
 
 	/**

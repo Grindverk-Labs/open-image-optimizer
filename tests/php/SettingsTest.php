@@ -100,6 +100,14 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $s['log_retention']['max_days'], '0 means no age limit.' );
 	}
 
+	public function test_the_images_choice_on_deletion_is_one_of_three(): void {
+		$this->assertSame( 'restore', Settings::update( array( 'uninstall' => array( 'images' => 'restore' ) ) )['uninstall']['images'] );
+		$this->assertSame( 'keep', Settings::update( array( 'uninstall' => array( 'images' => 'bogus' ) ) )['uninstall']['images'] );
+		$this->assertSame( 'keep', Settings::update( array( 'uninstall' => array( 'images' => true ) ) )['uninstall']['images'] );
+		$s = Settings::update( array( 'uninstall' => array( 'logs' => 1 ) ) );
+		$this->assertTrue( $s['uninstall']['logs'] );
+	}
+
 	public function test_settings_filter_applies(): void {
 		add_filter(
 			'open_optimizer_settings',

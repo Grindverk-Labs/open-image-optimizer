@@ -81,9 +81,10 @@ class RestoreAllTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				'restored'  => 0,
-				'unchanged' => 1,
-				'failed'    => 0,
+				'restored'   => 0,
+				'unchanged'  => 1,
+				'failed'     => 0,
+				'failed_ids' => array(),
 			),
 			RestoreAll::all()
 		);
@@ -101,6 +102,7 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
 		$other->close();
 		$this->assertSame( 1, $batch['failed'] );
+		$this->assertSame( array( $id ), $batch['failed_ids'] );
 		$this->assertTrue( RestoreAll::restorable( $id ), 'Still to do.' );
 	}
 }

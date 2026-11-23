@@ -21,9 +21,11 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Does what each site's administrator chose in Settings › Image Optimizer
- * (`uninstall`): put the original images back first, then remove the
- * settings, logs, queue, per-image records and originals. Everything is kept
- * by default. The cron event and cache notices always go.
+ * (`uninstall`): the images keep their originals, lose them, or are put back
+ * to them first (`images`); then the settings, logs, queue and per-image
+ * records go if chosen. Everything is kept by default. The cron event and
+ * cache notices always go. An image that couldn't be put back keeps its
+ * originals and its record, so a reinstall can still put it back.
  */
 final class Uninstaller {
 
@@ -55,9 +57,7 @@ final class Uninstaller {
 
 		$remove = Settings::get()['uninstall'];
 		Retention::unschedule();
-		if ( ! empty( $remove['restore'] ) ) {
-			self::restore_images();
-		}
+		$failed = 'restore' === $remove['images'] ? self::restore_images() : array();
 		// Cache notices; with a persistent object cache they aren't in the
 		// options table, and expire within a day.
 		$transients = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( '_transient_open_optimizer_' ) . '%' ) );
@@ -72,8 +72,8 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
-		if ( ! empty( $remove['originals'] ) ) {
-			self::remove_originals();
+		if ( 'keep' !== $remove['images'] ) {
+			self::remove_originals( $failed );
 		}
 
 		if ( ! empty( $remove['settings'] ) ) {
@@ -86,7 +86,24 @@ final class Uninstaller {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
 		if ( ! empty( $remove['records'] ) ) {
+			self::remove_records( $failed );
+		}
+	}
+
+	/**
+	 * Deletes every image's optimization record.
+	 *
+	 * @param int[] $except Attachments whose record stays.
+	 */
+	private static function remove_records( array $except ): void {
+		global $wpdb;
+		if ( ! $except ) {
 			delete_post_meta_by_key( State::META );
+			return;
+		}
+		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
+		foreach ( array_diff( $ids, $except ) as $id ) {
+			delete_post_meta( $id, State::META );
 		}
 	}
 
@@ -96,26 +113,29 @@ final class Uninstaller {
 	 * deactivated, so no job runs meanwhile; the cache purges are hooked, as
 	 * the plugin isn't booted. If the request still runs out of time, the
 	 * plugin stays installed and deleting it again carries on.
+	 *
+	 * @return int[] Images that couldn't be put back.
 	 */
-	private static function restore_images(): void {
+	private static function restore_images(): array {
 		if ( function_exists( 'set_time_limit' ) ) {
 			set_time_limit( 0 );
 		}
 		Caches::register();
-		RestoreAll::all();
+		return RestoreAll::all()['failed_ids'];
 	}
 
 	/**
 	 * Deletes every original copy and what the store left on disk.
 	 *
+	 * @param int[] $except Attachments whose copies stay.
 	 * @return bool Whether all are gone; a file that can't be deleted keeps
 	 *              its manifest entry, the directory and the options, and a
 	 *              file no manifest lists keeps the directory, its guards
 	 *              and the folder name.
 	 */
-	private static function remove_originals(): bool {
+	private static function remove_originals( array $except ): bool {
 		global $wpdb;
-		OriginalStore::purge_all();
+		OriginalStore::purge_all( $except );
 		$left = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", State::ORIGINALS_META ) );
 		if ( $left ) {
 			return false;

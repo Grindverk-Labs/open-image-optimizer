@@ -320,113 +320,123 @@ test.describe( 'setup screen', () => {
 		await expect( restore ).toBeDisabled();
 	} );
 
-	test( 'saves what deleting the plugin removes', async ( { page } ) => {
+	test( 'saves custom deletion choices', async ( { page } ) => {
 		await stubUsage( page, 12 * 1024 * 1024, 0 );
+		await recordSpeech( page );
 		await page.goto( SETUP );
 		const card = deletionCard( page );
-		const boxes = card.getByRole( 'checkbox' );
-		await expect( boxes ).toHaveCount( 7 );
-		for ( const box of await boxes.all() ) {
-			await expect( box ).not.toBeChecked();
-		}
-		await expect( card ).toContainText(
-			"Original images can't be restored afterwards."
-		);
+		await expect(
+			card.getByRole( 'radio', { name: 'Keep everything' } )
+		).toBeChecked();
+		await expect( card.getByRole( 'checkbox' ) ).toHaveCount( 0 );
 		await expect(
 			card.getByText(
-				'Nothing is checked, so deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using 12 MB on the server.',
+				'Deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using 12 MB on the server.',
 				{ exact: true }
 			)
 		).toBeVisible();
 
+		// Custom shows the choices as they are, and changes nothing.
+		await card.getByRole( 'radio', { name: 'Custom' } ).check();
+		const boxes = card.getByRole( 'checkbox' );
+		await expect( boxes ).toHaveCount( 4 );
+		for ( const box of await boxes.all() ) {
+			await expect( box ).not.toBeChecked();
+		}
+		await expect(
+			card.getByRole( 'radio', {
+				name: 'Leave them optimized and keep the originals',
+			} )
+		).toBeChecked();
+		await expect(
+			card.getByRole( 'radio', {
+				name: 'Leave them optimized and delete the originals',
+			} )
+		).toHaveAccessibleDescription(
+			"Original images can't be put back afterwards."
+		);
+
 		await card
-			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
+			.getByRole( 'checkbox', { name: 'The optimization log' } )
 			.check();
 		await card
-			.getByRole( 'checkbox', {
-				name: 'Delete the originals',
+			.getByRole( 'radio', {
+				name: 'Leave them optimized and delete the originals',
 			} )
 			.check();
-		const summary = card.getByText(
-			'Deleting the plugin removes the log and the originals, and keeps the settings, the queue history, and the per-image records.',
-			{ exact: true }
-		);
+		const removed =
+			'Deleting the plugin removes the log and the originals, and keeps the settings, the queue history, and the per-image records.';
+		const summary = card.getByText( removed, { exact: true } );
 		await expect( summary ).toBeVisible();
-		// Screen readers hear it after each toggle.
-		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
-			'Deleting the plugin removes the log and the originals, and keeps the settings, the queue history, and the per-image records.'
-		);
+		expect( await spoken( page ) ).toEqual( [
+			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, and the originals. The originals keep using 12 MB on the server.',
+			removed,
+		] );
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( summary ).toBeVisible();
+		await expect(
+			deletionCard( page ).getByRole( 'radio', { name: 'Custom' } )
+		).toBeChecked();
 		expect( read().uninstall ).toEqual( {
+			images: 'delete',
 			settings: false,
 			logs: true,
 			queue: false,
 			records: false,
-			originals: true,
-			restore: false,
 		} );
 	} );
 
-	test( 'Completely remove checks every choice', async ( { page } ) => {
+	test( 'Leave no trace sets every choice', async ( { page } ) => {
 		await stubUsage( page, 0, 0 );
 		await recordSpeech( page );
 		await page.goto( SETUP );
 		const card = deletionCard( page );
-		const all = card.getByRole( 'checkbox', {
-			name: 'Completely remove Open Image Optimizer',
-		} );
-		await expect( card ).toContainText(
-			'Puts the original images back, then removes everything the plugin added to the site.'
-		);
-		await expect( card ).toContainText(
-			'A reinstalled plugin uses them so it does not compress those images again'
+		const noTrace = card.getByRole( 'radio', { name: 'Leave no trace' } );
+		await expect( noTrace ).toHaveAccessibleDescription(
+			/^Puts the original images back, then removes everything the plugin added\. Files changed by another tool since/
 		);
 
-		await card
-			.getByRole( 'checkbox', { name: 'Remove the optimization log' } )
-			.check();
-		await expect( all ).not.toBeChecked();
-		await expect( all ).toHaveJSProperty( 'indeterminate', true );
-
-		await all.click();
-		for ( const box of await card.getByRole( 'checkbox' ).all() ) {
-			await expect( box ).toBeChecked();
-		}
-		await expect( all ).toHaveJSProperty( 'indeterminate', false );
+		await noTrace.check();
 		const everything =
 			'Deleting the plugin puts the original images back, then removes all its data.';
 		await expect(
 			card.getByText( everything, { exact: true } )
 		).toBeVisible();
-		expect( await spoken( page ) ).toEqual( [
-			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, and the originals.',
-			everything,
-		] );
+		expect( await spoken( page ) ).toEqual( [ everything ] );
 
 		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
-		await expect( all ).toBeChecked();
+		const after = deletionCard( page );
+		await expect(
+			after.getByRole( 'radio', { name: 'Leave no trace' } )
+		).toBeChecked();
 		expect( read().uninstall ).toEqual( {
+			images: 'restore',
 			settings: true,
 			logs: true,
 			queue: true,
 			records: true,
-			originals: true,
-			restore: true,
 		} );
 
-		await deletionCard( page )
-			.getByRole( 'checkbox', {
-				name: 'Completely remove Open Image Optimizer',
-			} )
-			.uncheck();
-		for ( const box of await deletionCard( page )
-			.getByRole( 'checkbox' )
-			.all() ) {
-			await expect( box ).not.toBeChecked();
+		// Custom shows what the preset chose; Keep everything clears it.
+		await after.getByRole( 'radio', { name: 'Custom' } ).check();
+		for ( const box of await after.getByRole( 'checkbox' ).all() ) {
+			await expect( box ).toBeChecked();
 		}
+		await expect(
+			after.getByRole( 'radio', {
+				name: 'Put the original images back, then delete the originals',
+			} )
+		).toBeChecked();
+		await after.getByRole( 'radio', { name: 'Keep everything' } ).check();
+		await expect( after.getByRole( 'checkbox' ) ).toHaveCount( 0 );
+		await expect(
+			after.getByText(
+				'Deleting the plugin keeps all its data, and reinstalling carries on where it left off.',
+				{ exact: true }
+			)
+		).toBeVisible();
 	} );
 
 	test( 'puts the original images back now, with progress', async ( {
@@ -471,6 +481,12 @@ test.describe( 'setup screen', () => {
 		await recordSpeech( page );
 		await page.goto( SETUP );
 		const card = deletionCard( page );
+		await expect(
+			card.getByRole( 'button', {
+				name: 'Put the original images back now',
+			} )
+		).toHaveCount( 0 );
+		await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
 		await expect( card ).toContainText(
 			'3 images are optimized and have their originals.'
 		);
@@ -497,6 +513,7 @@ test.describe( 'setup screen', () => {
 		// The button is gone: focus goes to the result.
 		await expect( result.locator( '..' ) ).toBeFocused();
 		expect( await spoken( page ) ).toEqual( [
+			'Deleting the plugin puts the original images back, then removes all its data.',
 			'Putting the original images back.',
 			'Original images put back: 3 images.',
 		] );
@@ -523,6 +540,15 @@ test.describe( 'setup screen', () => {
 		);
 		await recordSpeech( page );
 		await page.goto( SETUP );
+		// Also under the images choice in Custom.
+		await deletionCard( page )
+			.getByRole( 'radio', { name: 'Custom' } )
+			.check();
+		await deletionCard( page )
+			.getByRole( 'radio', {
+				name: 'Put the original images back, then delete the originals',
+			} )
+			.check();
 		const button = deletionCard( page ).getByRole( 'button', {
 			name: 'Put the original images back now',
 		} );
@@ -537,6 +563,7 @@ test.describe( 'setup screen', () => {
 		await expect
 			.poll( () => spoken( page ) )
 			.toEqual( [
+				'Deleting the plugin puts the original images back, removes the originals, and keeps the settings, the log, the queue history, and the per-image records.',
 				'Putting the original images back.',
 				'Wait for running optimizations to finish or cancel them first.',
 			] );
@@ -547,6 +574,10 @@ test.describe( 'setup screen', () => {
 		await page
 			.getByRole( 'button', { name: 'Confirm settings' } )
 			.waitFor();
+		// With every deletion choice shown.
+		await deletionCard( page )
+			.getByRole( 'radio', { name: 'Custom' } )
+			.check();
 		const results = await new AxeBuilder( { page } )
 			.include( '#open-optimizer-setup' )
 			.withTags( [

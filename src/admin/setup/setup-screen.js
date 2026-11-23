@@ -18,10 +18,12 @@ import {
 	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
-import { Fragment, useEffect, useRef, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-import deletionSummary, { choiceNames } from './deletion-summary';
+import ChoiceRadios from './choice-radios';
+import { presetOf, presets } from './deletion-presets';
+import deletionSummary from './deletion-summary';
 import OriginalsStatus from './originals-status';
 import RestoreOriginals from './restore-originals';
 
@@ -30,47 +32,35 @@ import RestoreOriginals from './restore-originals';
  *
  * @return {Array<{name: string, label: string, help?: string}>} Choices.
  */
-const uninstallChoices = () => [
-	{
-		name: 'restore',
-		label: __( 'Put the original images back', 'open-optimizer' ),
-		help: __(
-			'Before anything is removed, optimized images get their original files back. Images optimized while originals were off, and files changed since they were optimized, stay as they are. On a large library, put them back now, so deleting the plugin does not run out of time.',
-			'open-optimizer'
-		),
-	},
+const dataChoices = () => [
 	{
 		name: 'settings',
-		label: __( 'Remove the settings', 'open-optimizer' ),
+		label: __( 'The settings', 'open-optimizer' ),
 	},
 	{
 		name: 'logs',
-		label: __( 'Remove the optimization log', 'open-optimizer' ),
+		label: __( 'The optimization log', 'open-optimizer' ),
 	},
 	{
 		name: 'queue',
-		label: __( 'Remove the queue and bulk run history', 'open-optimizer' ),
+		label: __( 'The queue and bulk run history', 'open-optimizer' ),
 	},
 	{
 		name: 'records',
-		label: __(
-			'Remove the per-image optimization records',
-			'open-optimizer'
-		),
+		label: __( 'The per-image optimization records', 'open-optimizer' ),
 		help: __(
 			'Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall.',
 			'open-optimizer'
 		),
 	},
-	{
-		name: 'originals',
-		label: __( 'Delete the originals', 'open-optimizer' ),
-		help: __(
-			"Original images can't be restored afterwards. Optimized images stay in the Media Library.",
-			'open-optimizer'
-		),
-	},
 ];
+
+/** Why putting the originals back can leave some, and when to do it now. */
+const restoreCaveat = () =>
+	__(
+		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back now, so deleting the plugin does not run out of time.",
+		'open-optimizer'
+	);
 
 /**
  * The plugin capabilities that can be mapped, in the order shown.
@@ -155,20 +145,44 @@ export default function SetupScreen( {
 			return next;
 		} );
 
-	const every = choiceNames().every( ( name ) => settings.uninstall[ name ] );
-	const some = choiceNames().some( ( name ) => settings.uninstall[ name ] );
+	// Not stored: on load, the preset the saved choices match.
+	const [ preset, setPreset ] = useState( () =>
+		presetOf( initialSettings.uninstall )
+	);
 
 	/**
 	 * Changes deletion choices, and says what deleting would then do (only
-	 * toggles are announced, not the size arriving).
+	 * choices are announced, not the size arriving).
 	 *
-	 * @param {Object<string, boolean>} changes Choices, by name.
+	 * @param {Object} changes Choices, by name.
 	 */
 	const chooseUninstall = ( changes ) => {
 		const next = { ...settings.uninstall, ...changes };
 		set( 'uninstall', next );
 		speak( deletionSummary( next, originals.bytes ) );
 	};
+
+	/**
+	 * Picks an outcome. A preset sets its choices; Custom keeps the current
+	 * ones and shows them.
+	 *
+	 * @param {string} name keep, noTrace or custom.
+	 */
+	const choosePreset = ( name ) => {
+		setPreset( name );
+		if ( name !== 'custom' ) {
+			chooseUninstall( presets()[ name ] );
+		}
+	};
+
+	const restoreOriginals = (
+		<RestoreOriginals
+			restorable={ originals.restorable }
+			onDone={ ( restorable ) =>
+				setOriginals( ( current ) => ( { ...current, restorable } ) )
+			}
+		/>
+	);
 
 	const confirm = async ( event ) => {
 		event.preventDefault();
@@ -523,69 +537,162 @@ export default function SetupScreen( {
 									'open-optimizer'
 								) }
 							</p>
-							<CheckboxControl
-								__nextHasNoMarginBottom
-								label={ __(
-									'Completely remove Open Image Optimizer',
+							<ChoiceRadios
+								name="open-optimizer-deletion"
+								legend={ __(
+									'What deleting the plugin does',
 									'open-optimizer'
 								) }
-								help={ __(
-									'Puts the original images back, then removes everything the plugin added to the site.',
-									'open-optimizer'
-								) }
-								checked={ every }
-								indeterminate={ some && ! every }
-								onChange={ ( value ) =>
-									chooseUninstall(
-										Object.fromEntries(
-											choiceNames().map( ( name ) => [
-												name,
-												value,
-											] )
-										)
-									)
-								}
-							/>
-							<Flex
-								direction="column"
-								gap={ 4 }
-								style={ { paddingInlineStart: '2rem' } }
-							>
-								{ uninstallChoices().map( ( choice ) => (
-									<Fragment key={ choice.name }>
-										<CheckboxControl
-											__nextHasNoMarginBottom
-											label={ choice.label }
-											help={ choice.help }
-											checked={
-												settings.uninstall[
-													choice.name
-												]
-											}
-											onChange={ ( value ) =>
-												chooseUninstall( {
-													[ choice.name ]: value,
-												} )
-											}
-										/>
-										{ choice.name === 'restore' && (
-											<RestoreOriginals
-												restorable={
-													originals.restorable
-												}
-												onDone={ ( restorable ) =>
-													setOriginals(
-														( current ) => ( {
-															...current,
-															restorable,
+								hideLegend
+								selected={ preset }
+								onChange={ choosePreset }
+								options={ [
+									{
+										value: 'keep',
+										label: __(
+											'Keep everything',
+											'open-optimizer'
+										),
+										description: __(
+											'Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off.',
+											'open-optimizer'
+										),
+									},
+									{
+										value: 'noTrace',
+										label: __(
+											'Leave no trace',
+											'open-optimizer'
+										),
+										description: `${ __(
+											'Puts the original images back, then removes everything the plugin added.',
+											'open-optimizer'
+										) } ${ restoreCaveat() }`,
+										children:
+											preset === 'noTrace' &&
+											restoreOriginals,
+									},
+									{
+										value: 'custom',
+										label: __( 'Custom', 'open-optimizer' ),
+										description: __(
+											'Choose what happens to the images, and which data is removed.',
+											'open-optimizer'
+										),
+										children: preset === 'custom' && (
+											<Flex direction="column" gap={ 4 }>
+												<ChoiceRadios
+													name="open-optimizer-deletion-images"
+													legend={ __(
+														'Images',
+														'open-optimizer'
+													) }
+													selected={
+														settings.uninstall
+															.images
+													}
+													onChange={ ( images ) =>
+														chooseUninstall( {
+															images,
 														} )
-													)
-												}
-											/>
-										) }
-									</Fragment>
-								) ) }
-							</Flex>
+													}
+													options={ [
+														{
+															value: 'keep',
+															label: __(
+																'Leave them optimized and keep the originals',
+																'open-optimizer'
+															),
+															description: __(
+																'A reinstall carries on where it left off.',
+																'open-optimizer'
+															),
+														},
+														{
+															value: 'delete',
+															label: __(
+																'Leave them optimized and delete the originals',
+																'open-optimizer'
+															),
+															description: __(
+																"Original images can't be put back afterwards.",
+																'open-optimizer'
+															),
+														},
+														{
+															value: 'restore',
+															label: __(
+																'Put the original images back, then delete the originals',
+																'open-optimizer'
+															),
+															description:
+																restoreCaveat(),
+															children:
+																settings
+																	.uninstall
+																	.images ===
+																	'restore' &&
+																restoreOriginals,
+														},
+													] }
+												/>
+												<fieldset>
+													<legend
+														style={ {
+															fontWeight: 600,
+															marginBlockEnd:
+																'0.5rem',
+														} }
+													>
+														{ __(
+															'Also remove',
+															'open-optimizer'
+														) }
+													</legend>
+													<Flex
+														direction="column"
+														gap={ 3 }
+													>
+														{ dataChoices().map(
+															( choice ) => (
+																<CheckboxControl
+																	key={
+																		choice.name
+																	}
+																	__nextHasNoMarginBottom
+																	label={
+																		choice.label
+																	}
+																	help={
+																		choice.help
+																	}
+																	checked={
+																		settings
+																			.uninstall[
+																			choice
+																				.name
+																		]
+																	}
+																	onChange={ (
+																		value
+																	) =>
+																		chooseUninstall(
+																			{
+																				[ choice.name ]:
+																					value,
+																			}
+																		)
+																	}
+																/>
+															)
+														) }
+													</Flex>
+												</fieldset>
+											</Flex>
+										),
+									},
+								] }
+							/>
 							<p>
 								{ deletionSummary(
 									settings.uninstall,
