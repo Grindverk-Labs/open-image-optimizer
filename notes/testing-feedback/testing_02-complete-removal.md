@@ -52,3 +52,33 @@ Branch `feat/complete-removal` off `main`, one commit per step, PR into `main`.
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the settings spec (admin UI). CheckboxControl's
 `indeterminate` is in WordPress 7.1's components; check it on 6.6 with `bin/compat`.
+
+## Outcome
+
+Commits on `feat/complete-removal`: plan, uninstall, REST, the Settings card, readme FAQ, this outcome.
+
+Small choices made while writing, within the decisions:
+
+- **`Originals\RestoreAll`** restores in batches by attachment ID, each image under its lock, as the media panel
+  does: 25 images per request from the Settings page, 100 at a time when deleting. It counts images restored, left
+  as they were (every file changed since it was optimized) and failed (a file that couldn't be written, or the
+  image's lock held elsewhere).
+- **The button waits for every running optimization**, like "Delete all originals…", rather than skipping busy
+  images.
+- **The count of images to put back** comes with the Originals card's usage request (`restorable`), which the
+  deletion card now shares. After a run it is the images left or failed, and the button goes when it is 0.
+- **Order on the card**: "Completely remove", then "Put the original images back" with its button, then settings,
+  log, queue, records and originals, indented under it. The intro now says "Choose what deleting the plugin also
+  does."
+- **The records warning** shows only when the records go, the originals stay and they aren't put back first.
+- **Deleting with "put back" checked** hooks the cache purges (the uninstaller doesn't boot the plugin) and lifts
+  the time limit where the host allows.
+- **The result text** is in `restore-result.js`, so Vitest can load it (it doesn't read JSX).
+- **WordPress 6.6**: its `@wordpress/components` is 28.0.3 (wordpress-develop's 6.6 `package.json`), whose
+  CheckboxControl has `indeterminate`; no `bin/compat` run was needed.
+
+Tests: PHPUnit for the uninstaller (records by their own choice, putting back before removing, putting back alone),
+`RestoreAll` (batches and cursor, an image changed since, a held lock) and the REST route (admin only, refused while
+a job runs, the count); Vitest for the summary and the result text; `setup.spec.mjs` for "Completely remove" (partly
+checked, all, saved, none), the button's progress, focus and exact speech with the restore requests stubbed, and an
+error. The setup spec passed in Firefox and WebKit.
