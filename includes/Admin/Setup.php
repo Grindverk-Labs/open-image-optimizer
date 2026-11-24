@@ -100,9 +100,10 @@ final class Setup {
 	}
 
 	/**
-	 * Reminds administrators that automatic optimization is waiting on setup,
-	 * and confirms it on the settings page after the first confirmation. Later
-	 * saves get core's "Settings saved." (options-head.php, from `updated`).
+	 * Reminds administrators that automatic optimization and bulk runs are
+	 * waiting on setup, and confirms it on the settings page after the first
+	 * confirmation. Later saves get core's "Settings saved." (options-head.php,
+	 * from `updated`).
 	 */
 	public static function notice(): void {
 		if ( ! current_user_can( Capabilities::MANAGE ) ) {
@@ -133,7 +134,7 @@ final class Setup {
 		}
 		printf(
 			'<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
-			esc_html__( 'Open Image Optimizer will not optimize anything until its settings are confirmed.', 'open-optimizer' ),
+			esc_html__( 'Open Image Optimizer will not optimize new uploads or start a bulk optimization until its settings are confirmed.', 'open-optimizer' ),
 			esc_url( self::url() ),
 			esc_html__( 'Review settings', 'open-optimizer' )
 		);

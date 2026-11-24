@@ -224,6 +224,20 @@ test( 'a run pauses, resumes, and carries on after its page closes', async ( {
 	await expect(
 		page.getByRole( 'heading', { name: 'Bulk optimization in progress' } )
 	).toBeVisible();
+	// The run's counts, then only how this browser is doing: no second
+	// Files and Saved counting other work.
+	const panel = page.getByRole( 'region', {
+		name: 'Bulk optimization in progress',
+	} );
+	await expect( panel.locator( 'dt', { hasText: 'Workers' } ) ).toBeVisible();
+	await expect( panel.locator( 'dt' ) ).toHaveText( [
+		'Images',
+		'Files',
+		'Saved',
+		'Workers',
+		'Speed',
+		'Average time per file',
+	] );
 	await release();
 
 	// Close the page; any other admin page picks the run up.
@@ -322,6 +336,78 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 			'Bulk optimization cancelled after 0 images, 0 kB saved.',
 		] );
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );
+
+test( 'a run waits for the settings to be confirmed', async ( { page } ) => {
+	const confirm = ( on ) =>
+		wp(
+			'eval',
+			`$s = get_option( 'open_optimizer_settings' ); $s['setup_complete'] = ${
+				on ? 'true' : 'false'
+			}; update_option( 'open_optimizer_settings', $s );`
+		);
+	confirm( false );
+	try {
+		await page.goto( BULK_PAGE );
+		const card = page.getByRole( 'region', {
+			name: 'Bulk image operations',
+		} );
+		await expect( card ).toContainText(
+			'Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want.'
+		);
+		await expect(
+			card.getByRole( 'link', { name: 'Review settings' } )
+		).toHaveAttribute(
+			'href',
+			/options-general\.php\?page=open-optimizer-setup$/
+		);
+		await expect(
+			page.getByRole( 'button', { name: 'Start' } )
+		).toHaveCount( 0 );
+		await expect( page.getByRole( 'radio' ) ).toHaveCount( 0 );
+		// The reminder at the top says the same.
+		await expect(
+			page.getByText(
+				'will not optimize new uploads or start a bulk optimization until its settings are confirmed'
+			)
+		).toBeVisible();
+	} finally {
+		confirm( true );
+	}
+	await page.reload();
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );
+
+test( 'without a selection, the page says the whole library is optimized', async ( {
+	page,
+} ) => {
+	const supported = Number(
+		wp(
+			'eval',
+			'echo OpenOptimizer\\Bulk\\BulkRepository::supported_count();'
+		)
+	);
+	await page.goto( BULK_PAGE );
+	// Nothing to choose: a sentence, not a lone radio.
+	await expect( page.getByRole( 'radio' ) ).toHaveCount( 0 );
+	await expect(
+		page.getByText(
+			supported === 1
+				? 'The 1 supported image in the Media Library will be optimized.'
+				: `All ${ supported } supported images in the Media Library will be optimized.`
+		)
+	).toBeVisible();
+
+	// With a selection, both choices.
+	const [ id ] = importFixtures( 'photo.jpg' );
+	await page.goto( `${ BULK_PAGE }&ids=${ id }` );
+	await expect( page.getByRole( 'radio' ) ).toHaveCount( 2 );
+	await expect(
+		page.getByLabel( 'The 1 image selected in the Media Library' )
+	).toBeChecked();
+	await expect(
+		page.getByLabel( `All supported images (${ supported + 1 })` )
+	).not.toBeChecked();
 } );
 
 test( 'without originals, the page says what a run can’t do', async ( {

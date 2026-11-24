@@ -255,7 +255,7 @@ final class BulkRepository {
 	 * statement, so whoever sees the image final also sees its counts.
 	 *
 	 * @param array<string, mixed> $item    Image row (status queued).
-	 * @param string               $status  done or cancelled.
+	 * @param string               $status  done, skipped or cancelled.
 	 * @param int                  $done    Files replaced.
 	 * @param int                  $skipped Files skipped.
 	 * @param int                  $failed  Files failed.

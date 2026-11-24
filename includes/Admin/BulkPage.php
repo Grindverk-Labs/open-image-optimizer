@@ -120,6 +120,8 @@ final class BulkPage {
 					'queueUrl'      => QueuePage::url(),
 					'logsUrl'       => LogsPage::url(),
 					'keepOriginals' => (bool) Settings::get()['keep_originals'],
+					'confirmed'     => Settings::is_setup_complete(),
+					'settingsUrl'   => Setup::url(),
 				)
 			) . ';',
 			'before'

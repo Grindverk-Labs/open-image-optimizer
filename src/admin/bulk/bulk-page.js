@@ -33,7 +33,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, confirmed: whether the settings are confirmed, settingsUrl }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -141,6 +141,8 @@ export default function BulkPage( { config } ) {
 				/>
 			) : (
 				<StartForm
+					confirmed={ config.confirmed ?? true }
+					settingsUrl={ config.settingsUrl }
 					supported={ data.supported }
 					selected={ config.selected ?? [] }
 					keepOriginals={ config.keepOriginals ?? true }
@@ -160,16 +162,49 @@ export default function BulkPage( { config } ) {
 }
 
 /**
- * The form that starts a run.
+ * What a run over the whole library covers.
+ *
+ * @param {number} supported Supported images in the library.
+ * @return {string} Sentence.
+ */
+const wholeLibrary = ( supported ) =>
+	supported
+		? sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'The %d supported image in the Media Library will be optimized.',
+					'All %d supported images in the Media Library will be optimized.',
+					supported,
+					'open-optimizer'
+				),
+				supported
+			)
+		: __(
+				'There are no supported images in the Media Library.',
+				'open-optimizer'
+			);
+
+/**
+ * The form that starts a run, once the settings are confirmed.
  *
  * @param {Object}                                                        props
+ * @param {boolean}                                                       props.confirmed     Whether the settings are confirmed.
+ * @param {string}                                                        props.settingsUrl   The settings page.
  * @param {number}                                                        props.supported     Supported images in the library.
  * @param {number[]}                                                      props.selected      Images chosen in the Media list.
  * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  */
-function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
+function StartForm( {
+	confirmed,
+	settingsUrl,
+	supported,
+	selected,
+	keepOriginals,
+	busy,
+	perform,
+} ) {
 	const [ scope, setScope ] = useState(
 		selected.length ? 'selected' : 'all'
 	);
@@ -238,68 +273,100 @@ function StartForm( { supported, selected, keepOriginals, busy, perform } ) {
 					'open-optimizer'
 				) }
 			</p>
-			<RadioControl
-				label={ __( 'Images', 'open-optimizer' ) }
-				selected={ scope }
-				options={ options }
-				onChange={ setScope }
-			/>
-			<CheckboxControl
-				__nextHasNoMarginBottom
-				label={ __(
-					'Generate missing image sizes first',
-					'open-optimizer'
-				) }
-				help={ __(
-					'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time.',
-					'open-optimizer'
-				) }
-				checked={ regenerate }
-				onChange={ setRegenerate }
-			/>
-			<CheckboxControl
-				__nextHasNoMarginBottom
-				label={ __( 'Use lossy PNG compression', 'open-optimizer' ) }
-				checked={ pngLossy }
-				onChange={ setPngLossy }
-			/>
-			<p className="description">
-				{ __(
-					'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
-					'open-optimizer'
-				) }
-			</p>
-			{ ! keepOriginals && (
+			{ ! confirmed && (
 				// A standing remark, not news: shown, not announced.
-				<Notice status="info" isDismissible={ false } spokenMessage="">
-					{ __(
-						'“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once.',
-						'open-optimizer'
-					) }
-				</Notice>
-			) }
-			{ slowEngine( window.navigator.userAgent ) && (
 				<Notice
 					status="warning"
 					isDismissible={ false }
 					spokenMessage=""
 				>
 					{ __(
-						'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
+						'Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want.',
 						'open-optimizer'
-					) }
+					) }{ ' ' }
+					<a href={ settingsUrl }>
+						{ __( 'Review settings', 'open-optimizer' ) }
+					</a>
 				</Notice>
 			) }
-			<div className="open-optimizer-bulk__actions">
-				<Button
-					variant="primary"
-					onClick={ start }
-					disabled={ busy !== null || count === 0 }
-					isBusy={ busy === 'start' }
-				>
-					{ __( 'Start', 'open-optimizer' ) }
-				</Button>
-			</div>
+			{ confirmed && (
+				<>
+					{ options.length > 1 ? (
+						<RadioControl
+							label={ __( 'Images', 'open-optimizer' ) }
+							selected={ scope }
+							options={ options }
+							onChange={ setScope }
+						/>
+					) : (
+						// Without a selection there is nothing to choose.
+						<p>{ wholeLibrary( supported ) }</p>
+					) }
+					<CheckboxControl
+						__nextHasNoMarginBottom
+						label={ __(
+							'Generate missing image sizes first',
+							'open-optimizer'
+						) }
+						help={ __(
+							'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time.',
+							'open-optimizer'
+						) }
+						checked={ regenerate }
+						onChange={ setRegenerate }
+					/>
+					<CheckboxControl
+						__nextHasNoMarginBottom
+						label={ __(
+							'Use lossy PNG compression',
+							'open-optimizer'
+						) }
+						checked={ pngLossy }
+						onChange={ setPngLossy }
+					/>
+					<p className="description">
+						{ __(
+							'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
+							'open-optimizer'
+						) }
+					</p>
+					{ ! keepOriginals && (
+						// A standing remark, not news: shown, not announced.
+						<Notice
+							status="info"
+							isDismissible={ false }
+							spokenMessage=""
+						>
+							{ __(
+								'“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once.',
+								'open-optimizer'
+							) }
+						</Notice>
+					) }
+					{ slowEngine( window.navigator.userAgent ) && (
+						<Notice
+							status="warning"
+							isDismissible={ false }
+							spokenMessage=""
+						>
+							{ __(
+								'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
+								'open-optimizer'
+							) }
+						</Notice>
+					) }
+					<div className="open-optimizer-bulk__actions">
+						<Button
+							variant="primary"
+							onClick={ start }
+							disabled={ busy !== null || count === 0 }
+							isBusy={ busy === 'start' }
+						>
+							{ __( 'Start', 'open-optimizer' ) }
+						</Button>
+					</div>
+				</>
+			) }
 		</section>
 	);
 }
@@ -467,7 +534,10 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 					) }
 				</p>
 			) }
-			{ run.mine && runner && <Stats runner={ runner } /> }
+			{ run.mine && runner && (
+				// The run's own Files and Saved are above.
+				<Stats runner={ runner } totals={ false } />
+			) }
 			{ run.mine && (
 				<p className="description">
 					{ __(

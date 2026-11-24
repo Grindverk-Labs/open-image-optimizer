@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\BulkPage;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -113,12 +114,16 @@ final class BulkController {
 	}
 
 	/**
-	 * POST /bulk: starts a run.
+	 * POST /bulk: starts a run, once the settings are confirmed: a run
+	 * optimizes the whole library with them.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function start( WP_REST_Request $request ) {
+		if ( ! Settings::is_setup_complete() ) {
+			return new WP_Error( 'open_optimizer_setup_incomplete', __( 'Confirm the plugin’s settings before a bulk run.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
 		$run = BulkService::start(
 			get_current_user_id(),
 			(string) $request['scope'],

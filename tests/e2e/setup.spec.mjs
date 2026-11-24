@@ -90,7 +90,7 @@ test.describe( 'setup screen', () => {
 		await page.goto( '/wp-admin/' );
 		await expect(
 			page.getByText(
-				'will not optimize anything until its settings are confirmed'
+				'will not optimize new uploads or start a bulk optimization until its settings are confirmed'
 			)
 		).toBeVisible();
 	} );

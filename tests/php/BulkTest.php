@@ -68,23 +68,37 @@ class BulkTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Marks every queued file of a job skipped, as a runner would report it.
+	 * Settles every queued file of a job: skipped, or the first one
+	 * optimized when asked.
 	 *
-	 * @param int $job_id Job ID.
+	 * @param int  $job_id   Job ID.
+	 * @param bool $optimize Replace the first file with a smaller one.
 	 */
-	private function finish_job( int $job_id ): void {
-		foreach ( JobRepository::items( $job_id ) as $item ) {
-			if ( 'queued' === $item['status'] ) {
-				$this->assertIsArray( JobService::claim_item( $item ) );
-				JobService::record(
-					(array) JobRepository::item( $item['id'] ),
-					array(
-						'outcome' => 'skipped',
-						'reason'  => 'test',
-					),
-					null
-				);
+	private function finish_job( int $job_id, bool $optimize = false ): void {
+		foreach ( JobRepository::items( $job_id ) as $n => $item ) {
+			if ( 'queued' !== $item['status'] ) {
+				continue;
 			}
+			$this->assertIsArray( JobService::claim_item( $item ) );
+			$item   = (array) JobRepository::item( $item['id'] );
+			$upload = null;
+			if ( $optimize && 0 === $n ) {
+				$path   = (string) FileSet::path_for( $item['file_key'] );
+				$editor = wp_get_image_editor( $path );
+				$this->assertNotWPError( $editor );
+				$editor->set_quality( 30 );
+				$mime  = (string) wp_get_image_mime( $path );
+				$saved = $editor->save( $this->temp_path( 'optimized.' . wp_get_default_extension_for_mime_type( $mime ) ), $mime );
+				$this->assertIsArray( $saved );
+				$upload = $saved['path'];
+			}
+			$report = $upload
+				? array( 'outcome' => 'optimized' )
+				: array(
+					'outcome' => 'skipped',
+					'reason'  => 'test',
+				);
+			$this->assertNotWPError( JobService::record( $item, $report, $upload ) );
 		}
 	}
 
@@ -236,7 +250,25 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertNotNull( $done['finished_at'] );
 		$this->assertSame( count( FileSet::for_attachment( $ids[0] ) ) + $files, $done['files_skipped'] );
 		$this->assertSame( array( $run['id'], 'done' ), array_slice( $finished, 0, 2 ) );
-		$this->assertSame( 2, $finished[2]['done'] );
+		$this->assertSame( 0, $finished[2]['done'] );
+		$this->assertSame( 2, $finished[2]['skipped'], 'Nothing optimized: skipped, though their jobs are done.' );
+	}
+
+	public function test_an_image_counts_as_done_once_a_file_is_optimized(): void {
+		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.jpg' ) );
+		$run = $this->start( 'selected', $ids );
+		BulkService::advance( $this->admin );
+
+		$this->finish_job( JobRepository::active_job_for( $ids[0] )['id'], true );
+		$this->finish_job( JobRepository::active_job_for( $ids[1] )['id'] );
+
+		$counts = BulkRepository::counts( $run['id'] );
+		$this->assertSame( 1, $counts['done'] );
+		$this->assertSame( 1, $counts['skipped'] );
+		$finished = BulkRepository::run( $run['id'] );
+		$this->assertSame( 'done', $finished['status'] );
+		$this->assertSame( 1, $finished['files_done'] );
+		$this->assertGreaterThan( 0, $finished['bytes_saved'] );
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {
@@ -520,7 +552,7 @@ class BulkTest extends WP_UnitTestCase {
 		BulkService::advance( $this->admin );
 		$this->assertSame( $jobs[ $open ], BulkRepository::item_for_job( $jobs[ $open ] )['job_id'] );
 		$this->assertSame( 'queued', BulkRepository::item_for_job( $jobs[ $open ] )['status'], 'Not skipped as busy.' );
-		$this->assertSame( 'done', BulkRepository::item_for_job( $jobs[ $done ] )['status'] );
+		$this->assertSame( 'skipped', BulkRepository::item_for_job( $jobs[ $done ] )['status'], 'Settled on linking; nothing was optimized.' );
 		$this->assertGreaterThan( 0, BulkRepository::run( $run['id'] )['files_skipped'], 'Its files are counted.' );
 	}
 
