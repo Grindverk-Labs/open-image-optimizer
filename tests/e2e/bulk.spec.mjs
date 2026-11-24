@@ -224,6 +224,20 @@ test( 'a run pauses, resumes, and carries on after its page closes', async ( {
 	await expect(
 		page.getByRole( 'heading', { name: 'Bulk optimization in progress' } )
 	).toBeVisible();
+	// The run's counts, then only how this browser is doing: no second
+	// Files and Saved counting other work.
+	const panel = page.getByRole( 'region', {
+		name: 'Bulk optimization in progress',
+	} );
+	await expect( panel.locator( 'dt', { hasText: 'Workers' } ) ).toBeVisible();
+	await expect( panel.locator( 'dt' ) ).toHaveText( [
+		'Images',
+		'Files',
+		'Saved',
+		'Workers',
+		'Speed',
+		'Average time per file',
+	] );
 	await release();
 
 	// Close the page; any other admin page picks the run up.

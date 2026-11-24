@@ -534,7 +534,10 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 					) }
 				</p>
 			) }
-			{ run.mine && runner && <Stats runner={ runner } /> }
+			{ run.mine && runner && (
+				// The run's own Files and Saved are above.
+				<Stats runner={ runner } totals={ false } />
+			) }
 			{ run.mine && (
 				<p className="description">
 					{ __(

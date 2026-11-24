@@ -292,11 +292,14 @@ function Ring( { fraction } ) {
 /**
  * The runner's numbers.
  *
- * @param {Object} props
- * @param {Object} props.runner  Runner state, or null when no tab runs.
- * @param {Object} props.summary Server summary.
+ * @param {Object}  props
+ * @param {Object}  props.runner   Runner state, or null when no tab runs.
+ * @param {Object}  props.summary  Server summary.
+ * @param {boolean} [props.totals] Whether to show the files and bytes this
+ *                                 browser has done; a page with its own
+ *                                 counts leaves them out.
  */
-export function Stats( { runner, summary } ) {
+export function Stats( { runner, summary, totals = true } ) {
 	if ( ! runner ) {
 		return (
 			<p>
@@ -350,21 +353,28 @@ export function Stats( { runner, summary } ) {
 				runner.avgEncodeMs
 			),
 		],
-		[
-			__( 'Files', 'open-optimizer' ),
-			sprintf(
-				/* translators: 1: optimized, 2: skipped, 3: failed. */
-				__(
-					'%1$d optimized, %2$d skipped, %3$d failed',
-					'open-optimizer'
-				),
-				runner.optimized,
-				runner.skipped,
-				runner.failed
-			),
-		],
-		[ __( 'Saved', 'open-optimizer' ), formatBytes( runner.bytesSaved ) ],
 	];
+	if ( totals ) {
+		rows.push(
+			[
+				__( 'Files', 'open-optimizer' ),
+				sprintf(
+					/* translators: 1: optimized, 2: skipped, 3: failed. */
+					__(
+						'%1$d optimized, %2$d skipped, %3$d failed',
+						'open-optimizer'
+					),
+					runner.optimized,
+					runner.skipped,
+					runner.failed
+				),
+			],
+			[
+				__( 'Saved', 'open-optimizer' ),
+				formatBytes( runner.bytesSaved ),
+			]
+		);
+	}
 	return (
 		<dl className="open-optimizer-widget__stats">
 			{ rows.map( ( [ term, value ] ) => (
