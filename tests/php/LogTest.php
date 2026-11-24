@@ -14,6 +14,7 @@ use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Log\LogRepository;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
@@ -224,6 +225,39 @@ class LogTest extends WP_UnitTestCase {
 		JobService::cancel( $job['id'] );
 		$this->assertSame( $run['id'], Logger::for_attachment( $keep )[0]['run_id'], 'Job records carry the run.' );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+	}
+
+	public function test_every_image_a_run_skips_without_a_job_is_logged_with_why(): void {
+		$current = $this->upload( 'photo.jpg' );
+		$busy    = $this->upload( 'photo.webp' );
+		$hash    = JobService::settings_hash( JobService::worker_options( false ) );
+		foreach ( FileSet::for_attachment( $current ) as $file ) {
+			$this->assertTrue( OriginalStore::keep( $current, $file ) );
+			State::record_file(
+				$current,
+				$file['key'],
+				array(
+					'source_bytes'    => $file['bytes'],
+					'optimized_bytes' => $file['bytes'],
+					'optimized_sha1'  => $file['fingerprint'],
+					'settings_hash'   => $hash,
+				)
+			);
+		}
+		$manual = JobService::start( $busy, $this->admin );
+		$run    = BulkService::start( $this->admin, 'selected', array( $current, $busy ), array() );
+		BulkService::advance( $this->admin );
+
+		$this->assertSame( 2, BulkRepository::counts( $run['id'] )['skipped'] );
+		foreach ( array(
+			$current => 'nothing-to-do',
+			$busy    => 'busy',
+		) as $id => $reason ) {
+			$log = array_values( array_filter( Logger::for_attachment( $id ), static fn( $row ) => $row['run_id'] === $run['id'] ) );
+			$this->assertCount( 1, $log, "Image {$id}." );
+			$this->assertSame( array( 'skipped', $reason, $this->admin ), array( $log[0]['outcome'], $log[0]['reason'], $log[0]['user_id'] ) );
+		}
+		$this->assertNotNull( JobRepository::job( $manual['id'] ), 'The other job is left alone.' );
 	}
 
 	public function test_a_deleted_image_with_an_unlinked_job_is_logged_once_and_counted(): void {

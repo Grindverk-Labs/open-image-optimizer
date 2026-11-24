@@ -213,7 +213,7 @@ final class BulkService {
 			return;
 		}
 		if ( ! get_post( $attachment_id ) ) {
-			self::settle_deleted( $run, $item );
+			self::settle_skipped( $run, $item, 'deleted' );
 			return;
 		}
 
@@ -246,7 +246,7 @@ final class BulkService {
 		if ( $job instanceof WP_Error ) {
 			$reason = self::SKIP_REASONS[ $job->get_error_code() ] ?? null;
 			if ( $reason ) {
-				self::settle( $item, 'skipped', $reason );
+				self::settle_skipped( $run, $item, $reason );
 			} else {
 				// Locked or not saved: try again on a later advance.
 				BulkRepository::update_item( $item['id'], 'preparing', array( 'status' => 'waiting' ) );
@@ -296,40 +296,24 @@ final class BulkService {
 	}
 
 	/**
-	 * Finishes an image without a job.
+	 * Settles an image skipped before it got a job, and logs it with why (a
+	 * job would have logged it otherwise), so the run's skipped images are
+	 * all in the log.
 	 *
+	 * @param array<string, mixed> $run    Run row.
 	 * @param array<string, mixed> $item   Image row.
-	 * @param string               $status skipped or cancelled.
-	 * @param string               $reason Why.
+	 * @param string               $reason Why, e.g. deleted or nothing-to-do.
 	 */
-	private static function settle( array $item, string $status, string $reason ): void {
-		BulkRepository::update_item(
-			$item['id'],
-			(string) $item['status'],
-			array(
-				'status' => $status,
-				'reason' => $reason,
-			)
-		);
-	}
-
-	/**
-	 * Settles an image whose attachment was deleted before it got a job, and
-	 * logs it (a job would have logged it otherwise).
-	 *
-	 * @param array<string, mixed> $run  Run row.
-	 * @param array<string, mixed> $item Image row.
-	 */
-	private static function settle_deleted( array $run, array $item ): void {
+	private static function settle_skipped( array $run, array $item, string $reason ): void {
 		if ( BulkRepository::update_item(
 			$item['id'],
 			(string) $item['status'],
 			array(
 				'status' => 'skipped',
-				'reason' => 'deleted',
+				'reason' => $reason,
 			)
 		) ) {
-			Logger::log_bulk_skip( $run, $item['attachment_id'], 'deleted' );
+			Logger::log_bulk_skip( $run, $item['attachment_id'], $reason );
 		}
 	}
 
@@ -509,7 +493,7 @@ final class BulkService {
 			}
 			// A job that was made but not linked logs the image itself.
 			if ( 'preparing' !== $item['status'] || ! self::link_existing( $run, $item ) ) {
-				self::settle_deleted( $run, $item );
+				self::settle_skipped( $run, $item, 'deleted' );
 			}
 			self::maybe_finish( $item['run_id'] );
 		}

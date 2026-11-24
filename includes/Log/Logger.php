@@ -41,9 +41,10 @@ final class Logger {
 	}
 
 	/**
-	 * Logs a bulk image that was settled without a job (its attachment was
-	 * deleted while it waited). Its main file is recorded while it is still
-	 * known (during `delete_attachment`), so the record can name it.
+	 * Logs a bulk image that was skipped without a job: already optimized
+	 * with these settings, busy, unsupported, sharing its files, or deleted
+	 * while it waited. Its main file is recorded while it is still known
+	 * (during `delete_attachment`), so the record can name it.
 	 *
 	 * @param array<string, mixed> $run           Run row.
 	 * @param int                  $attachment_id Attachment ID.
