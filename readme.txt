@@ -23,7 +23,7 @@ Optimization needs a wp-admin page open in a browser. New uploads are queued aut
 == Installation ==
 
 1. Install and activate the plugin from Plugins › Add New, or upload the zip there.
-2. Settings › Image Optimizer opens. Review the originals, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically until you do.
+2. Settings › Image Optimizer opens. Review the originals, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically, and no bulk optimization can start, until you do.
 3. Keep a wp-admin page open while images are optimized. Existing images can be optimized from Media › Bulk Optimize.
 
 On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and originals, and is set up from its own Settings › Image Optimizer.

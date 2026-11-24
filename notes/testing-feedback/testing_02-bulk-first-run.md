@@ -50,3 +50,16 @@ Branch `fix/bulk-first-run` off `main`, one commit per step, PR into `main`.
 5. An image with nothing optimized counts as skipped; PHPUnit.
 
 ## Outcome
+
+- Steps 2 to 5 as planned. The refusal (409) is in `BulkController::start`, not `BulkService::start`, so tests and
+  code that start a run directly are unchanged; the controller tests confirm the settings (with automatic off, so
+  their uploads get no jobs of their own).
+- Before confirmation the Bulk page keeps its intro and shows the message as a warning `Notice` with the link, not
+  announced (a standing remark); the radios, boxes and Start are left out.
+- The sentence without a selection has a singular ("The 1 supported image in the Media Library will be optimized.")
+  and an empty library ("There are no supported images in the Media Library.").
+- `Stats` takes `totals` (default true): the Queue page's "Optimizing in this browser" card keeps the browser's Files
+  and Saved, since it says what they count.
+- docs/hooks.md: `open_optimizer_bulk_finished` says an image with nothing optimized is `skipped`. The readme's
+  installation step says no bulk optimization starts before confirmation.
+- Why every file was skipped on the tester's site is still open: it needs that site's log.
