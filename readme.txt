@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.4
+Stable tag: 0.9.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,6 +133,12 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.5 =
+* A bulk optimization can't start until the settings are confirmed: before that, Media › Bulk Optimize says so and links to Settings › Image Optimizer. The reminder at the top of admin screens says that new uploads and bulk optimization wait for the confirmation. Optimizing a single image from the Media Library still works.
+* Without a selection from the Media Library, Bulk Optimize says how many images the run covers instead of showing a single radio button.
+* A bulk run's progress shows its files and space saved once; below them, only how fast this browser works (workers, speed, average time per file).
+* A bulk run counts an image none of whose files was optimized (for example, already as small as it gets) as skipped instead of done.
 
 = 0.9.4 =
 * "When the plugin is deleted" offers Keep everything (the default), Leave no trace, which puts the original images back and then removes everything the plugin added, or Custom: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals, and any of the settings, the log, the queue history and the per-image records are removed.
