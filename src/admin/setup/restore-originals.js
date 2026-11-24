@@ -89,7 +89,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 						) }
 					/>{ ' ' }
 					{ sprintf(
-						/* translators: 1: images done, 2: images in all. */
+						/* translators: 1: images finished, 2: images in all. */
 						_n(
 							'%1$d of %2$d image',
 							'%1$d of %2$d images',

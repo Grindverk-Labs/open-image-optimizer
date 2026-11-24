@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.3
+Stable tag: 0.9.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,6 +133,13 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.4 =
+* "When the plugin is deleted" offers Keep everything (the default), Leave no trace, which puts the original images back and then removes everything the plugin added, or Custom: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals, and any of the settings, the log, the queue history and the per-image records are removed.
+* "Put the original images back now" puts every optimized image back to its original from the settings page, with progress and a result, so a large library doesn't run out of time when the plugin is deleted. Files changed by another tool since they were optimized are left as they are.
+* An image that can't be put back, or whose originals can't be deleted, keeps its originals and its per-image record, so a reinstall can still put it back.
+* The Plugins screen has a Settings link in the plugin's row, for users who can manage the plugin.
+* Upgrading from 0.9.3: a "Delete the originals" choice for deleting the plugin isn't carried over, and the originals are kept. Choose again under "When the plugin is deleted" in Settings › Image Optimizer.
 
 = 0.9.3 =
 * Media Library and Media › Add New show optimization progress under the heading: one line for uploads and single images, one for your bulk run, each with a bar and the file being worked on, then a summary until dismissed. The toolbar widget counts images instead of files ("Optimizing: 7 of 20 images"), with a ring that fills as they finish.
