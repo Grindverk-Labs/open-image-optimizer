@@ -334,7 +334,8 @@ final class BulkService {
 	}
 
 	/**
-	 * Settles a run's image when its job finishes (open_optimizer_job_completed).
+	 * Settles a run's image when its job finishes (open_optimizer_job_completed):
+	 * done when a file was optimized, skipped when none was, or cancelled.
 	 *
 	 * @param int    $job_id Job ID.
 	 * @param string $status done or cancelled.
@@ -354,7 +355,10 @@ final class BulkService {
 				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
 			}
 		}
-		if ( BulkRepository::finish_item( $item, 'done' === $status ? 'done' : 'cancelled', $counts['done'], $counts['skipped'], $counts['failed'], $saved ) ) {
+		// An image none of whose files was optimized was skipped, as far as
+		// the run's image count goes; its files say why.
+		$final = 'done' === $status ? ( $counts['done'] ? 'done' : 'skipped' ) : 'cancelled';
+		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
 	}
