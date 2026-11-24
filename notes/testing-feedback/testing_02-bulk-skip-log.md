@@ -31,3 +31,14 @@ Branch `fix/bulk-skip-log` off `main`, one commit per step, PR into `main`.
    end-of-run message and progress count failed images as finished; PHPUnit, E2E, docs/hooks.md.
 
 ## Outcome
+
+- Steps 2 and 3 as planned. `settle_deleted` became `settle_skipped`, which logs any reason; the only other way an
+  image was settled without a job (`settle`) now goes through it, so every skip is logged once, when the image's
+  status changes.
+- An already-optimized image's record names its main file only, as a deleted image's does; its reason reads
+  "nothing left to optimize" in the log and the media panel's history.
+- `BulkRepository::counts()` and the run summary have `failed`; the Bulk page's Images line, the end-of-run message,
+  the Queue page and the toolbar progress count failed images as finished. A cancelled job's image stays cancelled.
+- docs/hooks.md: `open_optimizer_bulk_finished` lists `failed` and what each image status means.
+- The 0.9.5 release PR (#51) was still open when this branch was made off `main`; these changes need their own
+  changelog entry.
