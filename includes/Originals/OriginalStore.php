@@ -726,9 +726,10 @@ final class OriginalStore {
 	 * Deletes every original copy on the site, in batches, and the folders they
 	 * leave empty.
 	 *
+	 * @param int[] $except Attachments whose copies stay.
 	 * @return int Attachments purged.
 	 */
-	public static function purge_all(): int {
+	public static function purge_all( array $except = array() ): int {
 		global $wpdb;
 		$count = 0;
 		$after = 0;
@@ -746,10 +747,13 @@ final class OriginalStore {
 				)
 			);
 			foreach ( $ids as $id ) {
+				$after = $id;
+				if ( in_array( $id, $except, true ) ) {
+					continue;
+				}
 				$keys = array_map( 'strval', array_keys( State::originals( $id, true ) ) );
 				self::remove_empty_parents( array_diff( $keys, self::purge( $id )['kept'] ) );
 				++$count;
-				$after = $id;
 			}
 		} while ( $ids );
 		self::recalculate_usage();

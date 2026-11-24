@@ -1,15 +1,17 @@
 /**
- * What deleting the plugin removes and keeps, from the choices on the
- * settings page.
+ * What deleting the plugin does, from the choices on the settings page:
+ * whether it puts the original images back first, and what it removes and
+ * keeps.
  */
 import { __, sprintf } from '@wordpress/i18n';
 
 import { formatBytes } from '../media/format';
 
 /**
- * The data each choice removes, as it reads in a list, in the order shown.
+ * The data a deletion can remove, as it reads in a list, in the order shown;
+ * the originals go with any images choice but "keep".
  *
- * @return {Array<[string, string]>} Choice names and their data.
+ * @return {Array<[string, string]>} Names and their data.
  */
 const data = () => [
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
@@ -19,8 +21,23 @@ const data = () => [
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
 	[ 'queue', __( 'the queue history', 'open-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
+	[ 'records', __( 'the per-image records', 'open-optimizer' ) ],
+	/* translators: Part of a list of what deleting the plugin removes or keeps. */
 	[ 'originals', __( 'the originals', 'open-optimizer' ) ],
 ];
+
+/**
+ * The choices as flags: each data name, `originals` when they are deleted,
+ * and `restore` when the images are put back first.
+ *
+ * @param {Object} choices Choices: `images` and the data booleans.
+ * @return {Object<string, boolean>} Flags.
+ */
+const flags = ( choices ) => ( {
+	...choices,
+	originals: choices.images !== 'keep',
+	restore: choices.images === 'restore',
+} );
 
 /**
  * Items joined with the site language's "and".
@@ -37,53 +54,97 @@ const list = ( items ) =>
 	).format( items );
 
 /**
- * @param {Object<string, boolean>} uninstall      Choices, by name.
- * @param {?number}                 originalsBytes Space the originals use, null while unknown.
- * @return {string} What deleting the plugin does with these choices.
+ * What happens to the data.
+ *
+ * @param {Object<string, boolean>} uninstall Flags, by name.
+ * @return {string} Sentence.
  */
-export default function deletionSummary( uninstall, originalsBytes ) {
+function removal( uninstall ) {
 	const kept = data().filter( ( [ name ] ) => ! uninstall[ name ] );
+	const restore = uninstall.restore;
 	if ( ! kept.length ) {
+		return restore
+			? __(
+					'Deleting the plugin puts the original images back, then removes all its data.',
+					'open-optimizer'
+				)
+			: __(
+					'Deleting the plugin removes all its data. Optimized images stay in the Media Library.',
+					'open-optimizer'
+				);
+	}
+	const removed = data().filter( ( [ name ] ) => uninstall[ name ] );
+	if ( ! removed.length ) {
 		return __(
-			'Deleting the plugin removes all its data. Optimized images stay in the Media Library.',
+			'Deleting the plugin keeps all its data, and reinstalling carries on where it left off.',
 			'open-optimizer'
 		);
 	}
+	const removedList = list( removed.map( ( [ , text ] ) => text ) );
+	const keptList = list( kept.map( ( [ , text ] ) => text ) );
+	return restore
+		? sprintf(
+				/* translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept. */
+				__(
+					'Deleting the plugin puts the original images back, removes %1$s, and keeps %2$s.',
+					'open-optimizer'
+				),
+				removedList,
+				keptList
+			)
+		: sprintf(
+				/* translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept. */
+				__(
+					'Deleting the plugin removes %1$s, and keeps %2$s.',
+					'open-optimizer'
+				),
+				removedList,
+				keptList
+			);
+}
 
-	const removed = data().filter( ( [ name ] ) => uninstall[ name ] );
+/**
+ * @param {Object}  choices        Choices: `images` and the data booleans.
+ * @param {?number} originalsBytes Space the originals use, null while unknown.
+ * @return {string} What deleting the plugin does with these choices.
+ */
+export default function deletionSummary( choices, originalsBytes ) {
+	const uninstall = flags( choices );
+	const nothing = ! data().some( ( [ name ] ) => uninstall[ name ] );
 	const size = originalsBytes > 0 ? formatBytes( originalsBytes ) : null;
-	if ( ! removed.length ) {
-		return size
-			? sprintf(
+	if ( nothing && size ) {
+		return sprintf(
+			/* translators: %s: storage size, e.g. "12 MB". */
+			__(
+				'Deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using %s on the server.',
+				'open-optimizer'
+			),
+			size
+		);
+	}
+	const parts = [ removal( uninstall ) ];
+	if ( ! nothing && ! uninstall.originals ) {
+		if ( size ) {
+			parts.push(
+				sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
 					__(
-						'Nothing is checked, so deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using %s on the server.',
+						'The originals keep using %s on the server.',
 						'open-optimizer'
 					),
 					size
 				)
-			: __(
-					'Nothing is checked, so deleting the plugin keeps all its data, and reinstalling carries on where it left off.',
-					'open-optimizer'
-				);
-	}
-	const summary = sprintf(
-		/* translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept. */
-		__(
-			'Deleting the plugin removes %1$s, and keeps %2$s.',
-			'open-optimizer'
-		),
-		list( removed.map( ( [ , text ] ) => text ) ),
-		list( kept.map( ( [ , text ] ) => text ) )
-	);
-	return size && ! uninstall.originals
-		? `${ summary } ${ sprintf(
-				/* translators: %s: storage size, e.g. "12 MB". */
+			);
+		}
+		// Restore only overwrites files a record says the plugin wrote.
+		if ( uninstall.records ) {
+			parts.push(
 				__(
-					'The originals keep using %s on the server.',
+					"Without the records, a reinstalled plugin can't put the originals back.",
 					'open-optimizer'
-				),
-				size
-			) }`
-		: summary;
+				)
+			);
+		}
+	}
+	return parts.join( ' ' );
 }

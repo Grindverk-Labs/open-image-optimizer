@@ -78,7 +78,15 @@ Open Tools › Site Health › Info and choose "Copy site info to clipboard". Th
 
 = What happens when I delete the plugin? =
 
-By default nothing is removed: the settings, the log, queue history and the originals of your images stay, so reinstalling carries on where it left off, but the originals keep taking up disk space. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose which of these are removed; the card says what deleting the plugin would remove and keep, and how much space the originals use. Removing the settings also removes each user's browser report for Site Health. Optimized images always stay in the Media Library. Deactivating the plugin never removes anything.
+By default nothing is removed: the settings, the log, queue history, each image's optimization record and the originals of your images stay, so reinstalling carries on where it left off, but the originals keep taking up disk space. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose:
+
+* **Keep everything** (the default).
+* **Leave no trace**: the original images are put back, then everything the plugin added is removed.
+* **Custom**: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals (which are then deleted); and any of the settings, the log, the queue history and the per-image records are removed.
+
+The card says what deleting the plugin would do, and how much space the originals use.
+
+The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" on the same card before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 

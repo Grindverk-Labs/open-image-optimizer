@@ -102,10 +102,16 @@ const moveText = ( { location, folder, subfolder } ) => {
 };
 
 /**
- * @param {Object}                  props
- * @param {(bytes: number) => void} props.onBytes Called with the space the originals use, when it is known or changes.
+ * @typedef {Object} OriginalsUsage
+ * @property {number} bytes      Space the originals use.
+ * @property {number} restorable Images still optimized that have originals.
  */
-export default function OriginalsStatus( { onBytes } ) {
+
+/**
+ * @param {Object}                          props
+ * @param {(usage: OriginalsUsage) => void} props.onUsage Called when the usage is known or changes.
+ */
+export default function OriginalsStatus( { onUsage } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
@@ -114,11 +120,12 @@ export default function OriginalsStatus( { onBytes } ) {
 	const question = useId();
 
 	const bytes = usage?.bytes;
+	const restorable = usage?.restorable;
 	useEffect( () => {
 		if ( bytes !== undefined ) {
-			onBytes?.( bytes );
+			onUsage?.( { bytes, restorable } );
 		}
-	}, [ bytes, onBytes ] );
+	}, [ bytes, restorable, onUsage ] );
 
 	useEffect( () => {
 		apiFetch( { path: `${ USAGE }?check=1` } )
@@ -134,7 +141,11 @@ export default function OriginalsStatus( { onBytes } ) {
 				path: '/open-optimizer/v1/originals',
 				method: 'DELETE',
 			} );
-			setUsage( ( current ) => ( { ...current, bytes: result.bytes } ) );
+			setUsage( ( current ) => ( {
+				...current,
+				bytes: result.bytes,
+				restorable: 0,
+			} ) );
 			setConfirming( false );
 		} catch ( e ) {
 			setError( e.message );

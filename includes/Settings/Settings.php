@@ -77,10 +77,11 @@ final class Settings {
 				'view_all_logs' => 'manage_options',
 			),
 			'uninstall'      => array(
-				'settings'  => false,
-				'logs'      => false,
-				'queue'     => false,
-				'originals' => false,
+				'images'   => 'keep',
+				'settings' => false,
+				'logs'     => false,
+				'queue'    => false,
+				'records'  => false,
 			),
 		);
 	}
@@ -197,7 +198,9 @@ final class Settings {
 			$s['capabilities'][ $name ] = sanitize_key( (string) $cap );
 		}
 		foreach ( $s['uninstall'] as $name => $remove ) {
-			$s['uninstall'][ $name ] = (bool) $remove;
+			$s['uninstall'][ $name ] = 'images' === $name
+				? ( in_array( $remove, array( 'keep', 'delete', 'restore' ), true ) ? $remove : 'keep' )
+				: (bool) $remove;
 		}
 
 		return $s;
