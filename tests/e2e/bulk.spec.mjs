@@ -364,6 +364,38 @@ test( 'a run waits for the settings to be confirmed', async ( { page } ) => {
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
 } );
 
+test( 'without a selection, the page says the whole library is optimized', async ( {
+	page,
+} ) => {
+	const supported = Number(
+		wp(
+			'eval',
+			'echo OpenOptimizer\\Bulk\\BulkRepository::supported_count();'
+		)
+	);
+	await page.goto( BULK_PAGE );
+	// Nothing to choose: a sentence, not a lone radio.
+	await expect( page.getByRole( 'radio' ) ).toHaveCount( 0 );
+	await expect(
+		page.getByText(
+			supported === 1
+				? 'The 1 supported image in the Media Library will be optimized.'
+				: `All ${ supported } supported images in the Media Library will be optimized.`
+		)
+	).toBeVisible();
+
+	// With a selection, both choices.
+	const [ id ] = importFixtures( 'photo.jpg' );
+	await page.goto( `${ BULK_PAGE }&ids=${ id }` );
+	await expect( page.getByRole( 'radio' ) ).toHaveCount( 2 );
+	await expect(
+		page.getByLabel( 'The 1 image selected in the Media Library' )
+	).toBeChecked();
+	await expect(
+		page.getByLabel( `All supported images (${ supported + 1 })` )
+	).not.toBeChecked();
+} );
+
 test( 'without originals, the page says what a run can’t do', async ( {
 	page,
 } ) => {

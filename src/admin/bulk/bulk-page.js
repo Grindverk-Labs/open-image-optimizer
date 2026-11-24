@@ -162,6 +162,29 @@ export default function BulkPage( { config } ) {
 }
 
 /**
+ * What a run over the whole library covers.
+ *
+ * @param {number} supported Supported images in the library.
+ * @return {string} Sentence.
+ */
+const wholeLibrary = ( supported ) =>
+	supported
+		? sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'The %d supported image in the Media Library will be optimized.',
+					'All %d supported images in the Media Library will be optimized.',
+					supported,
+					'open-optimizer'
+				),
+				supported
+			)
+		: __(
+				'There are no supported images in the Media Library.',
+				'open-optimizer'
+			);
+
+/**
  * The form that starts a run, once the settings are confirmed.
  *
  * @param {Object}                                                        props
@@ -268,12 +291,17 @@ function StartForm( {
 			) }
 			{ confirmed && (
 				<>
-					<RadioControl
-						label={ __( 'Images', 'open-optimizer' ) }
-						selected={ scope }
-						options={ options }
-						onChange={ setScope }
-					/>
+					{ options.length > 1 ? (
+						<RadioControl
+							label={ __( 'Images', 'open-optimizer' ) }
+							selected={ scope }
+							options={ options }
+							onChange={ setScope }
+						/>
+					) : (
+						// Without a selection there is nothing to choose.
+						<p>{ wholeLibrary( supported ) }</p>
+					) }
 					<CheckboxControl
 						__nextHasNoMarginBottom
 						label={ __(
