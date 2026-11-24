@@ -15,6 +15,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
+use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_UnitTestCase;
@@ -43,6 +44,13 @@ class BulkControllerTest extends WP_UnitTestCase {
 			$this->users[ $role ] = self::factory()->user->create( array( 'role' => $role ) );
 		}
 		$this->users['admin2'] = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		// Confirmed, without optimizing the test uploads on their own.
+		Settings::update(
+			array(
+				'setup_complete' => true,
+				'automatic'      => false,
+			)
+		);
 	}
 
 	/**
@@ -87,6 +95,27 @@ class BulkControllerTest extends WP_UnitTestCase {
 		} finally {
 			remove_filter( 'open_optimizer_capability_map', $map );
 		}
+	}
+
+	public function test_a_run_waits_for_the_settings_to_be_confirmed(): void {
+		$id = $this->upload( 'photo.jpg' );
+		Settings::update( array( 'setup_complete' => false ) );
+		$refused = $this->as( 'administrator', 'POST', '/bulk', array( 'scope' => 'all' ) );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'open_optimizer_setup_incomplete', $refused->get_data()['code'] );
+		$this->assertNull( BulkRepository::active_run() );
+
+		Settings::update( array( 'setup_complete' => true ) );
+		$started = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $id ),
+			)
+		);
+		$this->assertSame( 201, $started->get_status() );
 	}
 
 	public function test_start_advance_and_run_actions(): void {

@@ -64,7 +64,7 @@ class SetupTest extends WP_UnitTestCase {
 
 		// Elsewhere the reminder stays.
 		set_current_screen( 'dashboard' );
-		$this->assertStringContainsString( 'will not optimize anything until its settings are confirmed', $this->notices() );
+		$this->assertStringContainsString( 'will not optimize new uploads or start a bulk optimization until its settings are confirmed', $this->notices() );
 	}
 
 	public function test_core_removes_the_arg_from_the_address(): void {

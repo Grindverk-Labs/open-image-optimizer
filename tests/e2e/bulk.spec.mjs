@@ -324,6 +324,46 @@ test( 'cancelling a run keeps finished files and stops the rest', async ( {
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
 } );
 
+test( 'a run waits for the settings to be confirmed', async ( { page } ) => {
+	const confirm = ( on ) =>
+		wp(
+			'eval',
+			`$s = get_option( 'open_optimizer_settings' ); $s['setup_complete'] = ${
+				on ? 'true' : 'false'
+			}; update_option( 'open_optimizer_settings', $s );`
+		);
+	confirm( false );
+	try {
+		await page.goto( BULK_PAGE );
+		const card = page.getByRole( 'region', {
+			name: 'Bulk image operations',
+		} );
+		await expect( card ).toContainText(
+			'Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want.'
+		);
+		await expect(
+			card.getByRole( 'link', { name: 'Review settings' } )
+		).toHaveAttribute(
+			'href',
+			/options-general\.php\?page=open-optimizer-setup$/
+		);
+		await expect(
+			page.getByRole( 'button', { name: 'Start' } )
+		).toHaveCount( 0 );
+		await expect( page.getByRole( 'radio' ) ).toHaveCount( 0 );
+		// The reminder at the top says the same.
+		await expect(
+			page.getByText(
+				'will not optimize new uploads or start a bulk optimization until its settings are confirmed'
+			)
+		).toBeVisible();
+	} finally {
+		confirm( true );
+	}
+	await page.reload();
+	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible();
+} );
+
 test( 'without originals, the page says what a run can’t do', async ( {
 	page,
 } ) => {
