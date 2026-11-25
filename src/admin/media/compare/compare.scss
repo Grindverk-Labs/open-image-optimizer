@@ -1,0 +1,197 @@
+// Above the Attachment details modal (core: 160000, 560000 in the
+// Customizer), which would otherwise cover it.
+.open-optimizer-compare-overlay {
+	z-index: 160100;
+}
+
+.wp-customizer .open-optimizer-compare-overlay {
+	z-index: 560100;
+}
+
+.open-optimizer-compare {
+
+	// size="fill": the view takes the height the rest leaves.
+	.components-modal__content {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.components-modal__content > :last-child {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	&__sizes {
+		margin-top: 0;
+	}
+
+	&__controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 8px;
+	}
+
+	&__modes,
+	&__switch,
+	&__zoom {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	&__level {
+		min-width: 4em;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+
+	&__help {
+		margin: 0 0 12px;
+		color: #757575;
+	}
+
+	&__view {
+		display: grid;
+		flex: 1 1 auto;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		gap: 12px;
+		min-height: 240px;
+
+		> .components-spinner {
+			place-self: center;
+		}
+
+		// Two panes of the same size, so one view fits both.
+		&.is-side-by-side {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	&__pane {
+		position: relative;
+		overflow: hidden;
+		border: 1px solid #ddd;
+		background: #f0f0f0;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+
+		&.is-dragging {
+			cursor: grabbing;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+			outline-offset: 2px;
+		}
+	}
+
+	&__layer {
+		position: absolute;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: 0;
+	}
+
+	// Slider: each image shows on its side of the divider.
+	&__layer.is-first {
+		clip-path: inset(0 calc(100% - var(--oo-split, 50%)) 0 0);
+	}
+
+	&__layer.is-second {
+		clip-path: inset(0 0 0 var(--oo-split, 50%));
+	}
+
+	// Every image reads the one shared view (compare-view.js).
+	&__image {
+		position: absolute;
+		top: 0;
+		left: 0;
+		max-width: none;
+		max-height: none;
+		transform: translate(var(--oo-x, 0), var(--oo-y, 0)) scale(var(--oo-scale, 1));
+		transform-origin: 0 0;
+	}
+
+	// Above 100%, show the pixels as they are: smoothing hides artifacts.
+	&__view.is-pixelated &__image {
+		image-rendering: pixelated;
+	}
+
+	&__label {
+		position: absolute;
+		top: 8px;
+		left: 8px;
+		padding: 2px 8px;
+		border-radius: 2px;
+		background: rgba(0, 0, 0, 0.75);
+		color: #fff;
+		pointer-events: none;
+
+		&.is-end {
+			right: 8px;
+			left: auto;
+		}
+	}
+
+	// The divider: a wide, invisible hit area around a thin line.
+	&__split {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: var(--oo-split, 50%);
+		width: 24px;
+		margin-left: -12px;
+		cursor: ew-resize;
+		touch-action: none;
+
+		&::before {
+			content: "";
+			position: absolute;
+			top: 0;
+			bottom: 0;
+			left: 11px;
+			width: 2px;
+			background: #fff;
+			box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+		}
+
+		&:focus {
+			outline: none;
+		}
+
+		&:focus-visible .open-optimizer-compare__grip {
+			outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+			outline-offset: 2px;
+		}
+	}
+
+	&__grip {
+		display: flex;
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		margin: -16px 0 0 -16px;
+		border: 1px solid rgba(0, 0, 0, 0.4);
+		border-radius: 50%;
+		background: #fff;
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+		color: #1e1e1e;
+	}
+
+	&__actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 16px;
+	}
+}
