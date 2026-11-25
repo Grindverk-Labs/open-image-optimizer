@@ -164,8 +164,9 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	expect( progress.violations ).toEqual( [] );
 
 	const run = await finished( page );
+	// Images by the outcome their log records get.
 	await expect( page.locator( '#open-optimizer-bulk' ) ).toContainText(
-		'3 of 3'
+		/3 of 3 \(\d optimized, \d skipped, 0 failed\)/
 	);
 	expect( run.status ).toBe( 'done' );
 	expect( Number( run.files_done ) ).toBeGreaterThan( 0 );

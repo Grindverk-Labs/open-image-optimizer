@@ -749,6 +749,7 @@ function RunTable( { runs, bulkUrl, caption, busy = null, act } ) {
 					const finished =
 						run.images.done +
 						run.images.skipped +
+						run.images.failed +
 						run.images.cancelled;
 					const button = ( action, label, variant = 'secondary' ) => (
 						<Button

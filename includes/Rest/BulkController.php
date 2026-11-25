@@ -197,6 +197,7 @@ final class BulkController {
 				'queued'    => $counts['queued'],
 				'done'      => $counts['done'],
 				'skipped'   => $counts['skipped'],
+				'failed'    => $counts['failed'],
 				'cancelled' => $counts['cancelled'],
 			),
 			'files'         => array(

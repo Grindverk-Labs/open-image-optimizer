@@ -255,7 +255,7 @@ final class BulkRepository {
 	 * statement, so whoever sees the image final also sees its counts.
 	 *
 	 * @param array<string, mixed> $item    Image row (status queued).
-	 * @param string               $status  done, skipped or cancelled.
+	 * @param string               $status  done, skipped, failed or cancelled.
 	 * @param int                  $done    Files replaced.
 	 * @param int                  $skipped Files skipped.
 	 * @param int                  $failed  Files failed.
@@ -355,7 +355,7 @@ final class BulkRepository {
 		global $wpdb;
 		$table  = self::table( 'oo_bulk_items' );
 		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS n FROM {$table} WHERE run_id = %d GROUP BY status", $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
-		$counts = array_fill_keys( array( 'waiting', 'preparing', 'queued', 'done', 'skipped', 'cancelled' ), 0 );
+		$counts = array_fill_keys( array( 'waiting', 'preparing', 'queued', 'done', 'skipped', 'failed', 'cancelled' ), 0 );
 		foreach ( (array) $rows as $row ) {
 			$counts[ $row['status'] ] = (int) $row['n'];
 		}

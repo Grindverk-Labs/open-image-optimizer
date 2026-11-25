@@ -213,7 +213,7 @@ final class BulkService {
 			return;
 		}
 		if ( ! get_post( $attachment_id ) ) {
-			self::settle_deleted( $run, $item );
+			self::settle_skipped( $run, $item, 'deleted' );
 			return;
 		}
 
@@ -246,7 +246,7 @@ final class BulkService {
 		if ( $job instanceof WP_Error ) {
 			$reason = self::SKIP_REASONS[ $job->get_error_code() ] ?? null;
 			if ( $reason ) {
-				self::settle( $item, 'skipped', $reason );
+				self::settle_skipped( $run, $item, $reason );
 			} else {
 				// Locked or not saved: try again on a later advance.
 				BulkRepository::update_item( $item['id'], 'preparing', array( 'status' => 'waiting' ) );
@@ -296,46 +296,31 @@ final class BulkService {
 	}
 
 	/**
-	 * Finishes an image without a job.
+	 * Settles an image skipped before it got a job, and logs it with why (a
+	 * job would have logged it otherwise), so the run's skipped images are
+	 * all in the log.
 	 *
+	 * @param array<string, mixed> $run    Run row.
 	 * @param array<string, mixed> $item   Image row.
-	 * @param string               $status skipped or cancelled.
-	 * @param string               $reason Why.
+	 * @param string               $reason Why, e.g. deleted or nothing-to-do.
 	 */
-	private static function settle( array $item, string $status, string $reason ): void {
-		BulkRepository::update_item(
-			$item['id'],
-			(string) $item['status'],
-			array(
-				'status' => $status,
-				'reason' => $reason,
-			)
-		);
-	}
-
-	/**
-	 * Settles an image whose attachment was deleted before it got a job, and
-	 * logs it (a job would have logged it otherwise).
-	 *
-	 * @param array<string, mixed> $run  Run row.
-	 * @param array<string, mixed> $item Image row.
-	 */
-	private static function settle_deleted( array $run, array $item ): void {
+	private static function settle_skipped( array $run, array $item, string $reason ): void {
 		if ( BulkRepository::update_item(
 			$item['id'],
 			(string) $item['status'],
 			array(
 				'status' => 'skipped',
-				'reason' => 'deleted',
+				'reason' => $reason,
 			)
 		) ) {
-			Logger::log_bulk_skip( $run, $item['attachment_id'], 'deleted' );
+			Logger::log_bulk_skip( $run, $item['attachment_id'], $reason );
 		}
 	}
 
 	/**
-	 * Settles a run's image when its job finishes (open_optimizer_job_completed):
-	 * done when a file was optimized, skipped when none was, or cancelled.
+	 * Settles a run's image when its job finishes (open_optimizer_job_completed),
+	 * with the outcome its log record gets: done when a file was optimized,
+	 * failed when none was and one failed, skipped otherwise, or cancelled.
 	 *
 	 * @param int    $job_id Job ID.
 	 * @param string $status done or cancelled.
@@ -355,9 +340,13 @@ final class BulkService {
 				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
 			}
 		}
-		// An image none of whose files was optimized was skipped, as far as
-		// the run's image count goes; its files say why.
-		$final = 'done' === $status ? ( $counts['done'] ? 'done' : 'skipped' ) : 'cancelled';
+		if ( 'done' !== $status ) {
+			$final = 'cancelled';
+		} elseif ( $counts['done'] ) {
+			$final = 'done';
+		} else {
+			$final = $counts['failed'] ? 'failed' : 'skipped';
+		}
 		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
@@ -509,7 +498,7 @@ final class BulkService {
 			}
 			// A job that was made but not linked logs the image itself.
 			if ( 'preparing' !== $item['status'] || ! self::link_existing( $run, $item ) ) {
-				self::settle_deleted( $run, $item );
+				self::settle_skipped( $run, $item, 'deleted' );
 			}
 			self::maybe_finish( $item['run_id'] );
 		}

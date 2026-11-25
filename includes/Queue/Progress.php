@@ -97,7 +97,7 @@ final class Progress {
 		$counts = BulkRepository::counts( $run['id'] );
 		return array(
 			'total'    => $run['total'],
-			'finished' => $counts['done'] + $counts['skipped'] + $counts['cancelled'],
+			'finished' => $counts['done'] + $counts['skipped'] + $counts['failed'] + $counts['cancelled'],
 			'status'   => (string) $run['status'],
 		);
 	}

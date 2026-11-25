@@ -13,6 +13,7 @@ use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Bulk\Regenerator;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
@@ -68,13 +69,13 @@ class BulkTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Settles every queued file of a job: skipped, or the first one
-	 * optimized when asked.
+	 * Settles every queued file of a job: skipped, but the first one as asked.
 	 *
-	 * @param int  $job_id   Job ID.
-	 * @param bool $optimize Replace the first file with a smaller one.
+	 * @param int    $job_id Job ID.
+	 * @param string $first  The first file's outcome: skipped, optimized
+	 *                       (replaced with a smaller one) or failed.
 	 */
-	private function finish_job( int $job_id, bool $optimize = false ): void {
+	private function finish_job( int $job_id, string $first = 'skipped' ): void {
 		foreach ( JobRepository::items( $job_id ) as $n => $item ) {
 			if ( 'queued' !== $item['status'] ) {
 				continue;
@@ -82,7 +83,7 @@ class BulkTest extends WP_UnitTestCase {
 			$this->assertIsArray( JobService::claim_item( $item ) );
 			$item   = (array) JobRepository::item( $item['id'] );
 			$upload = null;
-			if ( $optimize && 0 === $n ) {
+			if ( 'optimized' === $first && 0 === $n ) {
 				$path   = (string) FileSet::path_for( $item['file_key'] );
 				$editor = wp_get_image_editor( $path );
 				$this->assertNotWPError( $editor );
@@ -92,12 +93,20 @@ class BulkTest extends WP_UnitTestCase {
 				$this->assertIsArray( $saved );
 				$upload = $saved['path'];
 			}
-			$report = $upload
-				? array( 'outcome' => 'optimized' )
-				: array(
+			if ( $upload ) {
+				$report = array( 'outcome' => 'optimized' );
+			} elseif ( 'failed' === $first && 0 === $n ) {
+				// A reason that isn't retried.
+				$report = array(
+					'outcome' => 'failed',
+					'reason'  => 'upload-too-large',
+				);
+			} else {
+				$report = array(
 					'outcome' => 'skipped',
 					'reason'  => 'test',
 				);
+			}
 			$this->assertNotWPError( JobService::record( $item, $report, $upload ) );
 		}
 	}
@@ -254,17 +263,20 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $finished[2]['skipped'], 'Nothing optimized: skipped, though their jobs are done.' );
 	}
 
-	public function test_an_image_counts_as_done_once_a_file_is_optimized(): void {
-		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.jpg' ) );
+	public function test_images_count_with_the_outcome_their_log_records_get(): void {
+		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.jpg' ), $this->upload( 'photo.jpg' ) );
 		$run = $this->start( 'selected', $ids );
 		BulkService::advance( $this->admin );
 
-		$this->finish_job( JobRepository::active_job_for( $ids[0] )['id'], true );
+		$this->finish_job( JobRepository::active_job_for( $ids[0] )['id'], 'optimized' );
 		$this->finish_job( JobRepository::active_job_for( $ids[1] )['id'] );
+		$this->finish_job( JobRepository::active_job_for( $ids[2] )['id'], 'failed' );
 
 		$counts = BulkRepository::counts( $run['id'] );
-		$this->assertSame( 1, $counts['done'] );
-		$this->assertSame( 1, $counts['skipped'] );
+		$this->assertSame( array( 1, 1, 1 ), array( $counts['done'], $counts['skipped'], $counts['failed'] ) );
+		foreach ( array( 'optimized', 'skipped', 'failed' ) as $n => $outcome ) {
+			$this->assertSame( $outcome, Logger::for_attachment( $ids[ $n ] )[0]['outcome'] );
+		}
 		$finished = BulkRepository::run( $run['id'] );
 		$this->assertSame( 'done', $finished['status'] );
 		$this->assertSame( 1, $finished['files_done'] );

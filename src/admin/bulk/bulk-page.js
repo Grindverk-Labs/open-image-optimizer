@@ -378,7 +378,7 @@ function StartForm( {
  * @return {string} Message.
  */
 function endMessage( run ) {
-	const images = run.images.done + run.images.skipped;
+	const images = run.images.done + run.images.skipped + run.images.failed;
 	const saved = formatBytes( run.bytesSaved );
 	return run.status === 'done'
 		? sprintf(
@@ -409,10 +409,13 @@ function endMessage( run ) {
  * Images finished in a run.
  *
  * @param {Object} run Run summary.
- * @return {number} Done, skipped or cancelled.
+ * @return {number} Optimized, skipped, failed or cancelled.
  */
 const finishedImages = ( run ) =>
-	run.images.done + run.images.skipped + run.images.cancelled;
+	run.images.done +
+	run.images.skipped +
+	run.images.failed +
+	run.images.cancelled;
 
 /**
  * The run's numbers.
@@ -425,11 +428,16 @@ function Counts( { run } ) {
 		[
 			__( 'Images', 'open-optimizer' ),
 			sprintf(
-				/* translators: 1: images finished, 2: all images, 3: images skipped. */
-				__( '%1$d of %2$d (%3$d skipped)', 'open-optimizer' ),
+				/* translators: 1: images finished, 2: all images, 3: images optimized, 4: images skipped, 5: images failed. */
+				__(
+					'%1$d of %2$d (%3$d optimized, %4$d skipped, %5$d failed)',
+					'open-optimizer'
+				),
 				finishedImages( run ),
 				run.total,
-				run.images.skipped
+				run.images.done,
+				run.images.skipped,
+				run.images.failed
 			),
 		],
 		[
