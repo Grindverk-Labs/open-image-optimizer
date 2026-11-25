@@ -112,3 +112,12 @@ Files:
   only in Toggle. Each image sits in a layer that is clipped, so the clip stays in pane coordinates while the image
   inside is transformed. The slider pane is named "Original and Optimized". The divider is a 24 px hit area around
   a 2 px line with a round grip (Dashicons `leftright`); its keys stop at the divider, so they don't pan the image.
+- Step 5: side by side as planned; the first pane sizes the view, the second is the same size. The old modal and
+  styles were already gone (step 3). E2E compares views within layout rounding, since WebKit lays out in 1/64 px.
+  Checked with `OO_BROWSERS=all`. No changelog entry in `readme.txt`: entries are written in the release commit, as
+  for #50 and #52.
+
+Summary: the compare window opens full size at Fit, in a slider mode with a draggable, keyboard-operable divider,
+or side by side, or one image at a time. One zoom and position drives every pane through CSS custom properties, so
+the panes can't drift. Zoom with the wheel, buttons or keys, from Fit to 1600%, pixelated above 100%; pan by
+dragging or with the arrow keys. Nothing is spoken while using the view. No PHP or REST changes.

@@ -162,6 +162,19 @@ const drawn = ( pane ) =>
 		};
 	} );
 
+/**
+ * Two views are the same, within layout rounding (WebKit lays out in 1/64 px).
+ *
+ * @param {Object} actual
+ * @param {Object} expected
+ */
+function expectSameView( actual, expected ) {
+	for ( const key of [ 'x', 'y', 'width', 'height' ] ) {
+		expect( actual[ key ] ).toBeCloseTo( expected[ key ], 1 );
+	}
+	expect( actual.scale ).toBeCloseTo( expected.scale, 4 );
+}
+
 test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 	page,
 } ) => {
@@ -302,7 +315,7 @@ test( 'the slider moves with the pointer and the keys, apart from the image', as
 	await expect( slider ).toHaveAttribute( 'aria-valuenow', '0' );
 	await page.keyboard.press( 'End' );
 	await expect( slider ).toHaveAttribute( 'aria-valuenow', '100' );
-	expect( await drawn( pane ) ).toEqual( view );
+	expectSameView( await drawn( pane ), view );
 
 	// Each image is clipped to its side.
 	await page.keyboard.press( 'Home' );
@@ -332,9 +345,80 @@ test( 'the slider moves with the pointer and the keys, apart from the image', as
 	const moved = Number( await slider.getAttribute( 'aria-valuenow' ) );
 	expect( moved ).toBeGreaterThanOrEqual( 74 );
 	expect( moved ).toBeLessThanOrEqual( 76 );
-	expect( await drawn( pane ) ).toEqual( view );
+	expectSameView( await drawn( pane ), view );
 
 	expect( ( await spoken( page ) ).slice( said ) ).toEqual( [] );
+} );
+
+test( 'side by side, both panes move and zoom together', async ( { page } ) => {
+	await recordSpeech( page );
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const { dialog, previewButton } = await openPreview( page, id );
+	await dialog.getByRole( 'button', { name: 'Side by side' } ).click();
+	const left = dialog.getByRole( 'region', { name: 'Original' } );
+	const right = dialog.getByRole( 'region', { name: 'Optimized' } );
+	await expect( left ).toBeVisible();
+	await expect( right ).toBeVisible();
+	const said = ( await spoken( page ) ).length;
+
+	// Opens at Fit in each pane, the same in both.
+	const fitted = await drawn( left );
+	expect( fitted.width ).toBeCloseTo( ( await drawn( right ) ).width, 0 );
+	expect( fitted.scale ).toBeCloseTo(
+		Math.min( fitted.width / 1600, fitted.height / 900, 1 ),
+		3
+	);
+	expectSameView( await drawn( right ), fitted );
+
+	const axe = await new AxeBuilder( { page } )
+		.include( '.open-optimizer-compare' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// The wheel over one pane zooms both.
+	const box = await right.boundingBox();
+	await page.mouse.move( box.x + box.width / 3, box.y + box.height / 3 );
+	await page.mouse.wheel( 0, -400 );
+	await expect
+		.poll( async () => ( await drawn( left ) ).scale )
+		.toBeGreaterThan( fitted.scale * 2 );
+	expectSameView( await drawn( right ), await drawn( left ) );
+
+	// Dragging one pane moves both.
+	const zoomed = await drawn( left );
+	await page.mouse.move( box.x + box.width / 2, box.y + box.height / 2 );
+	await page.mouse.down();
+	await page.mouse.move(
+		box.x + box.width / 2 + 50,
+		box.y + box.height / 2 + 30,
+		{ steps: 4 }
+	);
+	await page.mouse.up();
+	const moved = await drawn( left );
+	expect( moved ).not.toEqual( zoomed );
+	expectSameView( await drawn( right ), moved );
+
+	// Keys on either pane move both.
+	await left.focus();
+	await page.keyboard.press( 'ArrowDown' );
+	const keyed = await drawn( right );
+	expect( keyed ).not.toEqual( moved );
+	expectSameView( await drawn( left ), keyed );
+
+	// Back to the slider: the view keeps its zoom.
+	await dialog.getByRole( 'button', { name: 'Slider' } ).click();
+	const slider = dialog.getByRole( 'region', {
+		name: 'Original and Optimized',
+	} );
+	await expect( slider ).toBeVisible();
+	expect( ( await drawn( slider ) ).scale ).toBeCloseTo( keyed.scale, 3 );
+
+	expect( ( await spoken( page ) ).slice( said ) ).toEqual( [] );
+
+	// Closing returns focus, as before.
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
+	await expect( previewButton ).toBeFocused();
 } );
 
 test( 'leaving the page during a preview cancels its held job', async ( {

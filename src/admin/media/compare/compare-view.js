@@ -286,14 +286,16 @@ export default function CompareView( { sides } ) {
 	 * @param {string}  name     Accessible name.
 	 * @param {Element} children Layers, labels and handle.
 	 * @param {Object}  style    Inline style.
+	 * @param {boolean} measured The pane the view is sized by; side by side,
+	 *                           both are the same size.
 	 */
-	const pane = ( key, name, children, style ) => (
+	const pane = ( key, name, children, style, measured = true ) => (
 		// A labelled region, like the scrollable one it replaces: focusable,
 		// and its keys move and zoom the image as scrolling keys would.
 		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
 		<div
 			key={ key }
-			ref={ setPaneEl }
+			ref={ measured ? setPaneEl : undefined }
 			className={ `${ PANE }${ dragging ? ' is-dragging' : '' }` }
 			style={ style }
 			tabIndex={ 0 }
@@ -329,6 +331,19 @@ export default function CompareView( { sides } ) {
 				</>,
 				{ '--oo-split': `${ split }%` }
 			),
+		sideBySide: () =>
+			sides.map( ( side, index ) =>
+				pane(
+					side.key,
+					side.label,
+					<>
+						{ layer( index ) }
+						{ label( side ) }
+					</>,
+					undefined,
+					index === 0
+				)
+			),
 		toggle: () =>
 			pane(
 				sides[ shownIndex ].key,
@@ -353,6 +368,7 @@ export default function CompareView( { sides } ) {
 
 	const modeLabels = {
 		slider: __( 'Slider', 'open-optimizer' ),
+		sideBySide: __( 'Side by side', 'open-optimizer' ),
 		toggle: __( 'Toggle', 'open-optimizer' ),
 	};
 
@@ -442,9 +458,13 @@ export default function CompareView( { sides } ) {
 			</p>
 			<div
 				ref={ viewEl }
-				className={ `open-optimizer-compare__view${
-					scale > 1.001 ? ' is-pixelated' : ''
-				}` }
+				className={ [
+					'open-optimizer-compare__view',
+					mode === 'sideBySide' && 'is-side-by-side',
+					scale > 1.001 && 'is-pixelated',
+				]
+					.filter( Boolean )
+					.join( ' ' ) }
 			>
 				{ content }
 			</div>
