@@ -1,0 +1,120 @@
+// Above the Attachment details modal (core: 160000, 560000 in the
+// Customizer), which would otherwise cover it.
+.open-optimizer-compare-overlay {
+	z-index: 160100;
+}
+
+.wp-customizer .open-optimizer-compare-overlay {
+	z-index: 560100;
+}
+
+.open-optimizer-compare {
+
+	// size="fill": the view takes the height the rest leaves.
+	.components-modal__content {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.components-modal__content > :last-child {
+		display: flex;
+		flex: 1 1 auto;
+		flex-direction: column;
+		min-height: 0;
+	}
+
+	&__sizes {
+		margin-top: 0;
+	}
+
+	&__controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 8px;
+	}
+
+	&__switch,
+	&__zoom {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+	}
+
+	&__level {
+		min-width: 4em;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+
+	&__help {
+		margin: 0 0 12px;
+		color: #757575;
+	}
+
+	&__view {
+		display: grid;
+		flex: 1 1 auto;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+		gap: 12px;
+		min-height: 240px;
+
+		> .components-spinner {
+			place-self: center;
+		}
+	}
+
+	&__pane {
+		position: relative;
+		overflow: hidden;
+		border: 1px solid #ddd;
+		background: #f0f0f0;
+		cursor: grab;
+		touch-action: none;
+		user-select: none;
+
+		&.is-dragging {
+			cursor: grabbing;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+			outline-offset: 2px;
+		}
+	}
+
+	// Every image reads the one shared view (compare-view.js).
+	&__image {
+		position: absolute;
+		top: 0;
+		left: 0;
+		max-width: none;
+		max-height: none;
+		transform: translate(var(--oo-x, 0), var(--oo-y, 0)) scale(var(--oo-scale, 1));
+		transform-origin: 0 0;
+	}
+
+	// Above 100%, show the pixels as they are: smoothing hides artifacts.
+	&__view.is-pixelated &__image {
+		image-rendering: pixelated;
+	}
+
+	&__label {
+		position: absolute;
+		top: 8px;
+		left: 8px;
+		padding: 2px 8px;
+		border-radius: 2px;
+		background: rgba(0, 0, 0, 0.75);
+		color: #fff;
+		pointer-events: none;
+	}
+
+	&__actions {
+		display: flex;
+		gap: 8px;
+		margin-top: 16px;
+	}
+}

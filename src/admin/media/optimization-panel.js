@@ -31,7 +31,7 @@ import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { announcedHere } from '../runner/run-summary';
-import CompareModal from './compare-modal';
+import CompareModal from './compare/compare-modal';
 import { fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';

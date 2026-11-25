@@ -19,6 +19,7 @@ import {
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
+import { recordSpeech, spoken } from './speech.mjs';
 import { wp, wpJson } from './wp.mjs';
 
 const SAMPLES = process.env.OO_SAMPLE_IMAGES;
@@ -81,13 +82,9 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await expect( dialog ).toContainText(
 		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
-	const shown = dialog.locator( '.open-optimizer-compare__scroll img' );
+	const shown = dialog.locator( '.open-optimizer-compare__image' );
 	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
 	await expect( shown ).toHaveJSProperty( 'complete', true );
-	// 100% zoom: drawn at the file's own width (1600 px).
-	expect(
-		await shown.evaluate( ( img ) => [ img.naturalWidth, img.width ] )
-	).toEqual( [ 1600, 1600 ] );
 
 	// Focus is inside the dialog; the switch works from the keyboard.
 	expect(
@@ -100,11 +97,8 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await page.keyboard.press( 'Space' );
 	await expect( original ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( shown ).toHaveAttribute( 'alt', 'Original' );
-
-	await dialog.getByLabel( 'Side by side' ).check();
-	await expect( dialog.locator( 'figure' ) ).toHaveCount( 2 );
 	await expect(
-		dialog.getByRole( 'region', { name: 'Optimized' } )
+		dialog.getByRole( 'region', { name: 'Original' } )
 	).toHaveAttribute( 'tabindex', '0' );
 
 	const axe = await new AxeBuilder( { page } )
@@ -125,6 +119,126 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 		`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`
 	);
 	expect( log.outcome ).toBe( 'cancelled' );
+} );
+
+/**
+ * Where the pane draws its image: the top-left corner in the pane and the
+ * scale (1 is 100%).
+ *
+ * @param {import('@playwright/test').Locator} pane
+ * @return {Promise<Object>} { x, y, scale, width, height } (pane size).
+ */
+const drawn = ( pane ) =>
+	pane.evaluate( ( el ) => {
+		const img = el.querySelector( 'img' );
+		const box = el.getBoundingClientRect();
+		const rect = img.getBoundingClientRect();
+		// The modal's opening animation scales everything for a moment.
+		const k = box.width / el.offsetWidth;
+		return {
+			x: ( rect.left - box.left ) / k - el.clientLeft,
+			y: ( rect.top - box.top ) / k - el.clientTop,
+			scale: rect.width / k / img.naturalWidth,
+			width: el.clientWidth,
+			height: el.clientHeight,
+		};
+	} );
+
+test( 'the view zooms and pans with the mouse and the keyboard', async ( {
+	page,
+} ) => {
+	await recordSpeech( page );
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const { dialog } = await openPreview( page, id );
+	const pane = dialog.getByRole( 'region', { name: 'Optimized' } );
+	const level = dialog.locator( '.open-optimizer-compare__level' );
+	const button = ( name ) =>
+		dialog.getByRole( 'button', { name, exact: true } );
+	await expect( pane ).toBeVisible();
+	const said = ( await spoken( page ) ).length;
+
+	// Opens at Fit: the whole 1600 by 900 image, centered.
+	let view = await drawn( pane );
+	const fit = Math.min( view.width / 1600, view.height / 900, 1 );
+	await expect( level ).toHaveText( `${ Math.round( fit * 100 ) }%` );
+	expect( view.scale ).toBeCloseTo( fit, 3 );
+	expect( view.x ).toBeCloseTo( ( view.width - 1600 * fit ) / 2, 0 );
+	expect( view.y ).toBeCloseTo( ( view.height - 900 * fit ) / 2, 0 );
+	await expect( button( 'Zoom out' ) ).toHaveAttribute(
+		'aria-disabled',
+		'true'
+	);
+
+	// 100% around the center, then a step each way.
+	await button( '100%' ).click();
+	await expect( level ).toHaveText( '100%' );
+	view = await drawn( pane );
+	expect( view.scale ).toBeCloseTo( 1, 3 );
+	expect( view.width / 2 - view.x ).toBeCloseTo( 800, 0 );
+	await expect( pane.locator( 'img' ) ).toHaveCSS(
+		'image-rendering',
+		'auto'
+	);
+	await button( 'Zoom in' ).click();
+	await expect( level ).toHaveText( '200%' );
+	// Above 100%, pixels are drawn as they are.
+	await expect( pane.locator( 'img' ) ).toHaveCSS(
+		'image-rendering',
+		'pixelated'
+	);
+	await button( 'Zoom out' ).click();
+	await expect( level ).toHaveText( '100%' );
+
+	// The wheel zooms at the cursor: the pixel under it stays.
+	const box = await pane.boundingBox();
+	const at = { x: box.x + 120, y: box.y + 90 };
+	view = await drawn( pane );
+	const under = ( v ) => [
+		( at.x - box.x - 1 - v.x ) / v.scale,
+		( at.y - box.y - 1 - v.y ) / v.scale,
+	];
+	const before = under( view );
+	await page.mouse.move( at.x, at.y );
+	await page.mouse.wheel( 0, -200 );
+	await expect
+		.poll( async () => ( await drawn( pane ) ).scale )
+		.toBeGreaterThan( 1.5 );
+	const after = under( await drawn( pane ) );
+	expect( after[ 0 ] ).toBeCloseTo( before[ 0 ], 0 );
+	expect( after[ 1 ] ).toBeCloseTo( before[ 1 ], 0 );
+
+	// Dragging moves the image with the pointer.
+	view = await drawn( pane );
+	await page.mouse.move( box.x + box.width / 2, box.y + box.height / 2 );
+	await page.mouse.down();
+	await page.mouse.move(
+		box.x + box.width / 2 - 60,
+		box.y + box.height / 2 - 40,
+		{ steps: 4 }
+	);
+	await page.mouse.up();
+	const dragged = await drawn( pane );
+	expect( dragged.x ).toBeCloseTo( view.x - 60, 0 );
+	expect( dragged.y ).toBeCloseTo( view.y - 40, 0 );
+
+	// Keys, with the image focused.
+	await pane.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	expect( ( await drawn( pane ) ).x ).toBeCloseTo(
+		dragged.x - dragged.width / 10,
+		0
+	);
+	await page.keyboard.press( '0' );
+	await expect( level ).toHaveText( `${ Math.round( fit * 100 ) }%` );
+	await page.keyboard.press( '1' );
+	await expect( level ).toHaveText( '100%' );
+	await page.keyboard.press( '+' );
+	await expect( level ).toHaveText( '200%' );
+	await page.keyboard.press( '-' );
+	await expect( level ).toHaveText( '100%' );
+
+	// Zoom and pan stay visible; nothing is spoken.
+	expect( ( await spoken( page ) ).slice( said ) ).toEqual( [] );
 } );
 
 test( 'leaving the page during a preview cancels its held job', async ( {
@@ -245,7 +359,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	const { panel, dialog } = await openPreview( page, id );
 
 	const previewed = await dialog
-		.locator( '.open-optimizer-compare__scroll img' )
+		.locator( '.open-optimizer-compare__image' )
 		.evaluate( async ( img ) =>
 			Array.from(
 				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
@@ -273,19 +387,18 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await expect( dialog ).toContainText(
 		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
-	await dialog.getByLabel( 'Side by side' ).check();
-	const shown = await dialog
-		.locator( '.open-optimizer-compare__scroll img' )
-		.evaluateAll( ( imgs ) =>
-			Promise.all(
-				imgs.map( async ( img ) => [
-					img.alt,
+	const shown = {};
+	for ( const name of [ 'Original', 'Optimized' ] ) {
+		await dialog.getByRole( 'button', { name, exact: true } ).click();
+		shown[ name ] = await dialog
+			.getByRole( 'img', { name } )
+			.evaluate(
+				async ( img ) =>
 					( await ( await fetch( img.src ) ).arrayBuffer() )
-						.byteLength,
-				] )
-			)
-		);
-	expect( Object.fromEntries( shown ) ).toEqual( {
+						.byteLength
+			);
+	}
+	expect( shown ).toEqual( {
 		Original: before[ 0 ].bytes,
 		Optimized: after[ 0 ].bytes,
 	} );

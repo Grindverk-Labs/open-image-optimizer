@@ -98,4 +98,13 @@ Files:
 
 ## Outcome
 
-(Filled in as the steps land.)
+- Step 2 as planned. `image-layer.js` holds a `useDecodedImage( blob )` hook (decode, swap, revoke) beside the
+  `ImageLayer` component, so the view keeps both sides decoded while modes mount and unmount panes.
+- Step 3: the modal moved to `compare/` and its styles to `compare.scss` here rather than in step 5, since the new
+  modal replaces the old one outright. The position is written to the CSS properties in the pointer and wheel
+  handlers, not in a `requestAnimationFrame`: browsers already deliver those events once per frame. Added a line of
+  help under the controls ("Scroll to zoom, drag to move. ...") that each pane names with `aria-describedby`, since
+  the keys can't be discovered otherwise. Zoom out is disabled at Fit and zoom in at 1600%, with
+  `accessibleWhenDisabled` as elsewhere in the plugin (WordPress 6.6 ignores it, so focus then moves to the image).
+  E2E measures the image relative to its pane and divides out the modal's opening animation, which scales
+  `getBoundingClientRect` for a moment.
