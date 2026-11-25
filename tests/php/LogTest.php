@@ -260,6 +260,21 @@ class LogTest extends WP_UnitTestCase {
 		$this->assertNotNull( JobRepository::job( $manual['id'] ), 'The other job is left alone.' );
 	}
 
+	public function test_a_taken_over_run_logs_its_skips_for_both_owners(): void {
+		$first  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$busy   = $this->upload( 'photo.jpg' );
+		$manual = JobService::start( $busy, $this->admin );
+		$run    = BulkService::start( $first, 'selected', array( $busy ), array() );
+		BulkRepository::reassign_run( $run['id'], $this->admin );
+		BulkService::advance( $this->admin );
+
+		$log = array_values( array_filter( Logger::for_attachment( $busy ), static fn( $row ) => $row['run_id'] === $run['id'] ) );
+		$this->assertCount( 1, $log );
+		$this->assertSame( array( 'busy', $this->admin, $first ), array( $log[0]['reason'], $log[0]['user_id'], $log[0]['taken_over_from'] ) );
+		$this->assertSame( array( $log[0]['id'] ), $this->seen( $first, false ), 'The first owner still sees it.' );
+		$this->assertNotNull( JobRepository::job( $manual['id'] ) );
+	}
+
 	public function test_a_deleted_image_with_an_unlinked_job_is_logged_once_and_counted(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$run  = BulkService::start( $this->admin, 'selected', array( $id ), array() );

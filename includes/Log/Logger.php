@@ -44,7 +44,8 @@ final class Logger {
 	 * Logs a bulk image that was skipped without a job: already optimized
 	 * with these settings, busy, unsupported, sharing its files, or deleted
 	 * while it waited. Its main file is recorded while it is still known
-	 * (during `delete_attachment`), so the record can name it.
+	 * (during `delete_attachment`), so the record can name it. A run taken
+	 * over records its previous owner too, as job records do.
 	 *
 	 * @param array<string, mixed> $run           Run row.
 	 * @param int                  $attachment_id Attachment ID.
@@ -64,14 +65,15 @@ final class Logger {
 		$wpdb->insert(
 			JobRepository::table( 'oo_log' ),
 			array(
-				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
-				'run_id'        => (int) $run['id'],
-				'attachment_id' => $attachment_id,
-				'user_id'       => (int) $run['owner_id'],
-				'outcome'       => 'skipped',
-				'reason'        => $reason,
-				'settings'      => wp_json_encode( $run['options'] ),
-				'files'         => wp_json_encode( $files ),
+				'created_at'      => gmdate( 'Y-m-d H:i:s' ),
+				'run_id'          => (int) $run['id'],
+				'attachment_id'   => $attachment_id,
+				'user_id'         => (int) $run['owner_id'],
+				'taken_over_from' => (int) ( $run['taken_over_from'] ?? 0 ),
+				'outcome'         => 'skipped',
+				'reason'          => $reason,
+				'settings'        => wp_json_encode( $run['options'] ),
+				'files'           => wp_json_encode( $files ),
 			)
 		);
 		return (int) $wpdb->insert_id;
