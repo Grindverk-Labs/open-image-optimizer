@@ -108,3 +108,7 @@ Files:
   `accessibleWhenDisabled` as elsewhere in the plugin (WordPress 6.6 ignores it, so focus then moves to the image).
   E2E measures the image relative to its pane and divides out the modal's opening animation, which scales
   `getBoundingClientRect` for a moment.
+- Step 4 as planned. The mode buttons are a "View" group (Slider, Toggle); the Original / Optimized switch shows
+  only in Toggle. Each image sits in a layer that is clipped, so the clip stays in pane coordinates while the image
+  inside is transformed. The slider pane is named "Original and Optimized". The divider is a 24 px hit area around
+  a 2 px line with a round grip (Dashicons `leftright`); its keys stop at the divider, so they don't pan the image.

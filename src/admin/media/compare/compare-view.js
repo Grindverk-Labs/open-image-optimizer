@@ -13,11 +13,12 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 import { refocusIfLost } from '../../common/confirm-focus';
 import { formatPercent } from '../format';
 import ImageLayer, { useDecodedImage } from './image-layer';
+import SplitHandle from './split-handle';
 import {
 	MAX_SCALE,
 	center,
@@ -51,7 +52,19 @@ export default function CompareView( { sides } ) {
 	);
 	const ready = sides.every( ( side, i ) => decoded[ i ].image );
 	const failed = decoded.some( ( d ) => d.failed );
-	const image = decoded[ shownIndex ].image;
+	// Both images share one view only when they have the same size, which
+	// optimizing guarantees; otherwise they are shown one at a time.
+	const [ first, second ] = decoded.map( ( d ) => d.image );
+	const matched = Boolean(
+		ready &&
+		second &&
+		first.width === second.width &&
+		first.height === second.height
+	);
+	const [ chosenMode, setMode ] = useState( 'slider' );
+	const mode = matched ? chosenMode : 'toggle';
+	const image = decoded[ mode === 'toggle' ? shownIndex : 0 ].image;
+	const [ split, setSplit ] = useState( 50 );
 
 	const [ scale, setScale ] = useState( 1 );
 	const [ fitted, setFitted ] = useState( true );
@@ -243,40 +256,88 @@ export default function CompareView( { sides } ) {
 		}
 	};
 
-	const label = ( side ) => (
-		<span className="open-optimizer-compare__label" aria-hidden="true">
+	const label = ( side, end ) => (
+		<span
+			className={ `open-optimizer-compare__label${
+				end ? ' is-end' : ''
+			}` }
+			aria-hidden="true"
+		>
 			<strong>{ side.label }</strong> { side.detail }
 		</span>
 	);
 
-	const pane = ( index ) => {
-		const side = sides[ index ];
-		return (
-			// A labelled region, like the scrollable one it replaces: focusable,
-			// and its keys move and zoom the image as scrolling keys would.
-			// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-			<div
-				key={ side.key }
-				ref={ setPaneEl }
-				className={ `${ PANE }${ dragging ? ' is-dragging' : '' }` }
-				tabIndex={ 0 }
-				role="region"
-				aria-label={ side.label }
-				aria-describedby={ HELP }
-				onKeyDown={ onKeyDown }
-				onPointerDown={ onPointerDown }
-				onPointerMove={ onPointerMove }
-				onPointerUp={ endDrag }
-				onPointerCancel={ endDrag }
-			>
-				<ImageLayer
-					image={ decoded[ index ].image }
-					alt={ side.label }
-					className="open-optimizer-compare__image"
-				/>
-				{ label( side ) }
-			</div>
-		);
+	const layer = ( index, position = '' ) => (
+		<div
+			className={ `open-optimizer-compare__layer${
+				position ? ` is-${ position }` : ''
+			}` }
+		>
+			<ImageLayer
+				image={ decoded[ index ].image }
+				alt={ sides[ index ].label }
+				className="open-optimizer-compare__image"
+			/>
+		</div>
+	);
+
+	/**
+	 * @param {string}  key      React key.
+	 * @param {string}  name     Accessible name.
+	 * @param {Element} children Layers, labels and handle.
+	 * @param {Object}  style    Inline style.
+	 */
+	const pane = ( key, name, children, style ) => (
+		// A labelled region, like the scrollable one it replaces: focusable,
+		// and its keys move and zoom the image as scrolling keys would.
+		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+		<div
+			key={ key }
+			ref={ setPaneEl }
+			className={ `${ PANE }${ dragging ? ' is-dragging' : '' }` }
+			style={ style }
+			tabIndex={ 0 }
+			role="region"
+			aria-label={ name }
+			aria-describedby={ HELP }
+			onKeyDown={ onKeyDown }
+			onPointerDown={ onPointerDown }
+			onPointerMove={ onPointerMove }
+			onPointerUp={ endDrag }
+			onPointerCancel={ endDrag }
+		>
+			{ children }
+		</div>
+	);
+
+	const modes = {
+		slider: () =>
+			pane(
+				'slider',
+				sprintf(
+					/* translators: 1: "Original", 2: "Optimized". */
+					__( '%1$s and %2$s', 'open-optimizer' ),
+					sides[ 0 ].label,
+					sides[ 1 ].label
+				),
+				<>
+					{ layer( 0, 'first' ) }
+					{ layer( 1, 'second' ) }
+					{ label( sides[ 0 ] ) }
+					{ label( sides[ 1 ], true ) }
+					<SplitHandle value={ split } onChange={ setSplit } />
+				</>,
+				{ '--oo-split': `${ split }%` }
+			),
+		toggle: () =>
+			pane(
+				sides[ shownIndex ].key,
+				sides[ shownIndex ].label,
+				<>
+					{ layer( shownIndex ) }
+					{ label( sides[ shownIndex ] ) }
+				</>
+			),
 	};
 
 	let content = <Spinner />;
@@ -287,13 +348,40 @@ export default function CompareView( { sides } ) {
 			</p>
 		);
 	} else if ( ready ) {
-		content = pane( shownIndex );
+		content = modes[ mode ]();
 	}
+
+	const modeLabels = {
+		slider: __( 'Slider', 'open-optimizer' ),
+		toggle: __( 'Toggle', 'open-optimizer' ),
+	};
 
 	return (
 		<>
 			<div className="open-optimizer-compare__controls">
-				{ sides.length > 1 && (
+				{ matched && (
+					<div
+						role="group"
+						aria-label={ __( 'View', 'open-optimizer' ) }
+						className="open-optimizer-compare__modes"
+					>
+						{ Object.entries( modeLabels ).map(
+							( [ key, text ] ) => (
+								<Button
+									key={ key }
+									variant={
+										mode === key ? 'primary' : 'secondary'
+									}
+									aria-pressed={ mode === key }
+									onClick={ () => setMode( key ) }
+								>
+									{ text }
+								</Button>
+							)
+						) }
+					</div>
+				) }
+				{ sides.length > 1 && mode === 'toggle' && (
 					<div
 						role="group"
 						aria-label={ __( 'Image shown', 'open-optimizer' ) }

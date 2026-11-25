@@ -82,16 +82,34 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await expect( dialog ).toContainText(
 		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
-	const shown = dialog.locator( '.open-optimizer-compare__image' );
-	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
-	await expect( shown ).toHaveJSProperty( 'complete', true );
+	// Opens in slider mode: both images, split in the middle.
+	await expect(
+		dialog.getByRole( 'region', { name: 'Original and Optimized' } )
+	).toBeVisible();
+	await expect(
+		dialog.getByRole( 'slider', { name: 'Split position' } )
+	).toHaveAttribute( 'aria-valuenow', '50' );
+	await expect(
+		dialog.getByRole( 'button', { name: 'Slider' } )
+	).toHaveAttribute( 'aria-pressed', 'true' );
 
-	// Focus is inside the dialog; the switch works from the keyboard.
+	let axe = await new AxeBuilder( { page } )
+		.include( '.open-optimizer-compare' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// Focus is inside the dialog; the modes and the switch work from the
+	// keyboard.
 	expect(
 		await dialog.evaluate( ( el ) =>
 			el.contains( el.ownerDocument.activeElement )
 		)
 	).toBe( true );
+	await dialog.getByRole( 'button', { name: 'Toggle' } ).focus();
+	await page.keyboard.press( 'Enter' );
+	const shown = dialog.locator( '.open-optimizer-compare__image' );
+	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
+	await expect( shown ).toHaveJSProperty( 'complete', true );
 	const original = dialog.getByRole( 'button', { name: 'Original' } );
 	await original.focus();
 	await page.keyboard.press( 'Space' );
@@ -101,7 +119,7 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 		dialog.getByRole( 'region', { name: 'Original' } )
 	).toHaveAttribute( 'tabindex', '0' );
 
-	const axe = await new AxeBuilder( { page } )
+	axe = await new AxeBuilder( { page } )
 		.include( '.open-optimizer-compare' )
 		.analyze();
 	expect( axe.violations ).toEqual( [] );
@@ -150,7 +168,9 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 	await recordSpeech( page );
 	const id = await uploadClassic( page, 'photo.jpg' );
 	const { dialog } = await openPreview( page, id );
-	const pane = dialog.getByRole( 'region', { name: 'Optimized' } );
+	const pane = dialog.getByRole( 'region', {
+		name: 'Original and Optimized',
+	} );
 	const level = dialog.locator( '.open-optimizer-compare__level' );
 	const button = ( name ) =>
 		dialog.getByRole( 'button', { name, exact: true } );
@@ -175,14 +195,14 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 	view = await drawn( pane );
 	expect( view.scale ).toBeCloseTo( 1, 3 );
 	expect( view.width / 2 - view.x ).toBeCloseTo( 800, 0 );
-	await expect( pane.locator( 'img' ) ).toHaveCSS(
+	await expect( pane.locator( 'img' ).last() ).toHaveCSS(
 		'image-rendering',
 		'auto'
 	);
 	await button( 'Zoom in' ).click();
 	await expect( level ).toHaveText( '200%' );
 	// Above 100%, pixels are drawn as they are.
-	await expect( pane.locator( 'img' ) ).toHaveCSS(
+	await expect( pane.locator( 'img' ).last() ).toHaveCSS(
 		'image-rendering',
 		'pixelated'
 	);
@@ -209,13 +229,11 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 
 	// Dragging moves the image with the pointer.
 	view = await drawn( pane );
-	await page.mouse.move( box.x + box.width / 2, box.y + box.height / 2 );
+	// Away from the divider in the middle.
+	const start = { x: box.x + box.width / 4, y: box.y + box.height / 2 };
+	await page.mouse.move( start.x, start.y );
 	await page.mouse.down();
-	await page.mouse.move(
-		box.x + box.width / 2 - 60,
-		box.y + box.height / 2 - 40,
-		{ steps: 4 }
-	);
+	await page.mouse.move( start.x - 60, start.y - 40, { steps: 4 } );
 	await page.mouse.up();
 	const dragged = await drawn( pane );
 	expect( dragged.x ).toBeCloseTo( view.x - 60, 0 );
@@ -238,6 +256,84 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 	await expect( level ).toHaveText( '100%' );
 
 	// Zoom and pan stay visible; nothing is spoken.
+	expect( ( await spoken( page ) ).slice( said ) ).toEqual( [] );
+} );
+
+test( 'the slider moves with the pointer and the keys, apart from the image', async ( {
+	page,
+} ) => {
+	await recordSpeech( page );
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const { dialog } = await openPreview( page, id );
+	const pane = dialog.getByRole( 'region', {
+		name: 'Original and Optimized',
+	} );
+	const slider = dialog.getByRole( 'slider', { name: 'Split position' } );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '50' );
+	await expect( slider ).toHaveAttribute( 'aria-valuetext', '50%' );
+	const said = ( await spoken( page ) ).length;
+	await dialog.getByRole( 'button', { name: '100%' } ).click();
+	const view = await drawn( pane );
+
+	// Where the divider is drawn, as a share of the pane.
+	const at = () =>
+		pane.evaluate( ( el ) => {
+			const box = el.getBoundingClientRect();
+			const handle = el
+				.querySelector( '[role="slider"]' )
+				.getBoundingClientRect();
+			return Math.round(
+				( ( handle.left + handle.width / 2 - box.left ) / box.width ) *
+					100
+			);
+		} );
+
+	// Keys move the divider, not the image.
+	await slider.focus();
+	await page.keyboard.press( 'ArrowRight' );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '51' );
+	await page.keyboard.press( 'PageUp' );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '61' );
+	await page.keyboard.press( 'ArrowLeft' );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '60' );
+	expect( await at() ).toBeGreaterThanOrEqual( 59 );
+	expect( await at() ).toBeLessThanOrEqual( 61 );
+	await page.keyboard.press( 'Home' );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '0' );
+	await page.keyboard.press( 'End' );
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '100' );
+	expect( await drawn( pane ) ).toEqual( view );
+
+	// Each image is clipped to its side.
+	await page.keyboard.press( 'Home' );
+	await page.keyboard.press( 'PageUp' );
+	await page.keyboard.press( 'PageUp' );
+	await page.keyboard.press( 'PageUp' );
+	expect(
+		await pane.evaluate( ( el ) =>
+			[ ...el.querySelectorAll( '.open-optimizer-compare__layer' ) ].map(
+				( layer ) => window.getComputedStyle( layer ).clipPath
+			)
+		)
+	).toEqual( [ 'inset(0px 70% 0px 0px)', 'inset(0px 0px 0px 30%)' ] );
+
+	// Dragging the divider moves it, not the image.
+	const box = await pane.boundingBox();
+	const handle = await slider.boundingBox();
+	await page.mouse.move(
+		handle.x + handle.width / 2,
+		handle.y + handle.height / 2
+	);
+	await page.mouse.down();
+	await page.mouse.move( box.x + box.width * 0.75, box.y + box.height / 2, {
+		steps: 4,
+	} );
+	await page.mouse.up();
+	const moved = Number( await slider.getAttribute( 'aria-valuenow' ) );
+	expect( moved ).toBeGreaterThanOrEqual( 74 );
+	expect( moved ).toBeLessThanOrEqual( 76 );
+	expect( await drawn( pane ) ).toEqual( view );
+
 	expect( ( await spoken( page ) ).slice( said ) ).toEqual( [] );
 } );
 
@@ -359,7 +455,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	const { panel, dialog } = await openPreview( page, id );
 
 	const previewed = await dialog
-		.locator( '.open-optimizer-compare__image' )
+		.getByRole( 'img', { name: 'Optimized' } )
 		.evaluate( async ( img ) =>
 			Array.from(
 				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
@@ -387,6 +483,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await expect( dialog ).toContainText(
 		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
 	);
+	await dialog.getByRole( 'button', { name: 'Toggle' } ).click();
 	const shown = {};
 	for ( const name of [ 'Original', 'Optimized' ] ) {
 		await dialog.getByRole( 'button', { name, exact: true } ).click();
