@@ -30,13 +30,14 @@ export function fitScale( image, pane ) {
  * @param {number} offset   Position of the image's edge.
  * @param {number} length   Drawn length of the image.
  * @param {number} paneSize Length of the pane.
- * @return {number} Centered when the image fits, else no gap at either end.
+ * @return {number} Inside the pane when the image is shorter, else no gap at
+ *                  either end. A shorter image is not centered here, so that
+ *                  zooming keeps the pixel under the pointer (see fitView).
  */
 function clampAxis( offset, length, paneSize ) {
-	if ( length <= paneSize ) {
-		return ( paneSize - length ) / 2;
-	}
-	return Math.min( 0, Math.max( paneSize - length, offset ) );
+	const lower = Math.min( 0, paneSize - length );
+	const upper = Math.max( 0, paneSize - length );
+	return Math.min( upper, Math.max( lower, offset ) );
 }
 
 /**
@@ -69,8 +70,14 @@ export function clampView( view, image, pane ) {
  * @param {Object} pane
  * @return {Object} The whole image, centered.
  */
-export const fitView = ( image, pane ) =>
-	clampView( { scale: fitScale( image, pane ), x: 0, y: 0 }, image, pane );
+export function fitView( image, pane ) {
+	const scale = fitScale( image, pane );
+	return {
+		scale,
+		x: ( pane.width - image.width * scale ) / 2,
+		y: ( pane.height - image.height * scale ) / 2,
+	};
+}
 
 /**
  * @param {Object} view
@@ -93,6 +100,10 @@ export const isFitted = ( view, image, pane ) =>
  */
 export function zoomAt( view, scale, point, image, pane ) {
 	const next = clampScale( scale, image, pane );
+	// Back at Fit, the whole image, centered again.
+	if ( isFitted( { scale: next }, image, pane ) ) {
+		return fitView( image, pane );
+	}
 	const imageX = ( point.x - view.x ) / view.scale;
 	const imageY = ( point.y - view.y ) / view.scale;
 	return clampView(
@@ -118,10 +129,21 @@ export const center = ( pane ) => ( { x: pane.width / 2, y: pane.height / 2 } );
  * @param {number} dy
  * @param {Object} image
  * @param {Object} pane
- * @return {Object} The view moved by (dx, dy), kept in the pane.
+ * @return {Object} The view moved by (dx, dy), kept in the pane. Only a
+ *                  direction where the image is larger than the pane moves.
  */
-export const panBy = ( view, dx, dy, image, pane ) =>
-	clampView( { ...view, x: view.x + dx, y: view.y + dy }, image, pane );
+export function panBy( view, dx, dy, image, pane ) {
+	const moves = ( length, paneSize ) => length * view.scale > paneSize;
+	return clampView(
+		{
+			...view,
+			x: view.x + ( moves( image.width, pane.width ) ? dx : 0 ),
+			y: view.y + ( moves( image.height, pane.height ) ? dy : 0 ),
+		},
+		image,
+		pane
+	);
+}
 
 /**
  * @param {number} scale     Current scale.

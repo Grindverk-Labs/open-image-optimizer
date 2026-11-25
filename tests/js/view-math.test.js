@@ -65,11 +65,17 @@ describe( 'clampView', () => {
 		).toEqual( { scale: 1, x: 0, y: -400 } );
 	} );
 
-	it( 'centers an axis that fits', () => {
+	it( 'keeps a shorter image inside the pane, where it is', () => {
 		// 1000 px wide, 500 px high at 50%: wider than the pane, not taller.
 		expect(
-			clampView( { scale: 0.5, x: -100, y: 0 }, image, pane )
-		).toEqual( { scale: 0.5, x: -100, y: 50 } );
+			clampView( { scale: 0.5, x: -100, y: 30 }, image, pane )
+		).toEqual( { scale: 0.5, x: -100, y: 30 } );
+		expect(
+			clampView( { scale: 0.5, x: -100, y: -20 }, image, pane ).y
+		).toBe( 0 );
+		expect(
+			clampView( { scale: 0.5, x: -100, y: 150 }, image, pane ).y
+		).toBe( 100 );
 	} );
 } );
 
@@ -82,6 +88,23 @@ describe( 'zoomAt', () => {
 		// Image pixel (1000, 500) stays at (400, 300).
 		expect( ( point.x - next.x ) / next.scale ).toBe( 1000 );
 		expect( ( point.y - next.y ) / next.scale ).toBe( 500 );
+	} );
+
+	it( 'keeps the pixel under the point from Fit, where the image is shorter than the pane', () => {
+		// At Fit (40%) the image is 400 px high in a 600 px pane.
+		const point = { x: 400, y: 150 };
+		const next = zoomAt( fitView( image, pane ), 0.5, point, image, pane );
+		// Image pixel (1000, 125) stays at (400, 150); not centered (y 50).
+		expect( ( point.x - next.x ) / next.scale ).toBe( 1000 );
+		expect( ( point.y - next.y ) / next.scale ).toBe( 125 );
+		expect( next.y ).toBe( 87.5 );
+	} );
+
+	it( 'centers the image again back at Fit', () => {
+		const view = { scale: 0.5, x: -100, y: 0 };
+		expect( zoomAt( view, 0.3, { x: 0, y: 0 }, image, pane ) ).toEqual(
+			fitView( image, pane )
+		);
 	} );
 
 	it( 'clamps the scale and position', () => {
@@ -97,6 +120,15 @@ describe( 'zoomAt', () => {
 } );
 
 describe( 'panBy', () => {
+	it( 'moves only where the image is larger than the pane', () => {
+		const view = { scale: 0.5, x: -100, y: 30 };
+		expect( panBy( view, -50, 50, image, pane ) ).toEqual( {
+			scale: 0.5,
+			x: -150,
+			y: 30,
+		} );
+	} );
+
 	it( 'moves and stops at the edges', () => {
 		const view = { scale: 1, x: -100, y: -100 };
 		expect( panBy( view, -50, 20, image, pane ) ).toEqual( {

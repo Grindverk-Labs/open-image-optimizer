@@ -22,7 +22,6 @@ import SplitHandle from './split-handle';
 import {
 	MAX_SCALE,
 	center,
-	clampView,
 	fitScale,
 	fitView,
 	isFitted,
@@ -137,13 +136,16 @@ export default function CompareView( { sides } ) {
 			}
 			event.preventDefault();
 			const rect = pane.getBoundingClientRect();
+			// In pane pixels, also while the modal's opening animation
+			// scales it.
+			const k = rect.width / pane.offsetWidth || 1;
 			apply(
 				zoomAt(
 					now.view,
 					wheelScale( now.view.scale, event ),
 					{
-						x: event.clientX - rect.left - pane.clientLeft,
-						y: event.clientY - rect.top - pane.clientTop,
+						x: ( event.clientX - rect.left ) / k - pane.clientLeft,
+						y: ( event.clientY - rect.top ) / k - pane.clientTop,
 					},
 					now.image,
 					now.pane
@@ -237,12 +239,10 @@ export default function CompareView( { sides } ) {
 		}
 		const now = current.current;
 		apply(
-			clampView(
-				{
-					...from.view,
-					x: from.view.x + event.clientX - from.x,
-					y: from.view.y + event.clientY - from.y,
-				},
+			panBy(
+				from.view,
+				event.clientX - from.x,
+				event.clientY - from.y,
 				now.image,
 				now.pane
 			)

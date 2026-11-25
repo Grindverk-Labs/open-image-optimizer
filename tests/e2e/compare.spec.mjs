@@ -52,6 +52,15 @@ async function openPreview( page, id, whileLoading ) {
 		name: 'Compare before and after',
 	} );
 	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	// Let the modal finish opening: its animation scales what is measured.
+	await dialog.evaluate( ( el ) =>
+		Promise.all(
+			el
+				.closest( '.components-modal__screen-overlay' )
+				.getAnimations( { subtree: true } )
+				.map( ( animation ) => animation.finished )
+		)
+	);
 	return { panel, dialog, previewButton };
 }
 
@@ -201,6 +210,40 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 		'aria-disabled',
 		'true'
 	);
+
+	// From Fit, the wheel zooms at the cursor too, while the image is still
+	// narrower or shorter than the pane: a quarter of the way into it.
+	{
+		const box = await pane.boundingBox();
+		const at = {
+			x: box.x + 1 + view.x + 1600 * fit * 0.25,
+			y: box.y + 1 + view.y + 900 * fit * 0.25,
+		};
+		const pixel = ( v ) => [
+			( at.x - box.x - 1 - v.x ) / v.scale,
+			( at.y - box.y - 1 - v.y ) / v.scale,
+		];
+		const before = pixel( await drawn( pane ) );
+		await page.mouse.move( at.x, at.y );
+		await page.mouse.wheel( 0, -60 );
+		await expect
+			.poll( async () => ( await drawn( pane ) ).scale )
+			.toBeGreaterThan( fit * 1.1 );
+		const zoomed = await drawn( pane );
+		// Still smaller than the pane one way, yet the pixel stays.
+		expect(
+			1600 * zoomed.scale < zoomed.width ||
+				900 * zoomed.scale < zoomed.height
+		).toBe( true );
+		const after = pixel( zoomed );
+		expect( after[ 0 ] ).toBeCloseTo( before[ 0 ], 0 );
+		expect( after[ 1 ] ).toBeCloseTo( before[ 1 ], 0 );
+
+		// Fit centers the whole image again.
+		await button( 'Fit' ).click();
+		await expect( level ).toHaveText( `${ Math.round( fit * 100 ) }%` );
+		expectSameView( await drawn( pane ), view );
+	}
 
 	// 100% around the center, then a step each way.
 	await button( '100%' ).click();

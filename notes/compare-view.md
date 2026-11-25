@@ -116,6 +116,13 @@ Files:
   styles were already gone (step 3). E2E compares views within layout rounding, since WebKit lays out in 1/64 px.
   Checked with `OO_BROWSERS=all`. No changelog entry in `readme.txt`: entries are written in the release commit, as
   for #50 and #52.
+- After the PR opened (2026-11-25), from the user's testing: the wheel zoomed at the cursor only once the image
+  was larger than the pane both ways. At Fit a landscape photo fills the pane's height but not its width, and the
+  clamp kept it centered across, so for most of the first zoom the image grew from the middle. Now a direction where
+  the image is smaller than the pane keeps the zoom point too, held inside the pane instead of centered; Fit (and
+  zooming back down to it) centers it again, and panning moves only a direction where the image is larger. The
+  wheel handler measures the pane in its own pixels, so a turn during the modal's opening animation lands right.
+  E2E waits for that animation before measuring.
 
 Summary: the compare window opens full size at Fit, in a slider mode with a draggable, keyboard-operable divider,
 or side by side, or one image at a time. One zoom and position drives every pane through CSS custom properties, so
