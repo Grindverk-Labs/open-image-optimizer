@@ -21,6 +21,7 @@ import ImageLayer, { useDecodedImage } from './image-layer';
 import SplitHandle from './split-handle';
 import {
 	MAX_SCALE,
+	ZOOM_KEYS,
 	center,
 	fitScale,
 	fitView,
@@ -199,19 +200,12 @@ export default function CompareView( { sides } ) {
 			ArrowUp: [ 0, dy ],
 			ArrowDown: [ 0, -dy ],
 		};
-		const zooms = {
-			'+': 'in',
-			'=': 'in',
-			'-': 'out',
-			0: 'fit',
-			1: 'actual',
-		};
 		if ( event.key in pans ) {
 			apply(
 				panBy( now.view, ...pans[ event.key ], now.image, now.pane )
 			);
-		} else if ( event.key in zooms ) {
-			zoom( zooms[ event.key ] );
+		} else if ( event.key in ZOOM_KEYS ) {
+			zoom( ZOOM_KEYS[ event.key ] );
 		} else {
 			return;
 		}

@@ -231,3 +231,15 @@ export function splitForKey( value, key ) {
 	}
 	return Math.min( 100, Math.max( 0, value + moves[ key ] ) );
 }
+
+/**
+ * The image pane's zoom keys (KeyboardEvent.key): zoom in, zoom out, Fit
+ * and 100%. Only the pane takes them; the split divider stops them.
+ */
+export const ZOOM_KEYS = {
+	'+': 'in',
+	'=': 'in',
+	'-': 'out',
+	0: 'fit',
+	1: 'actual',
+};

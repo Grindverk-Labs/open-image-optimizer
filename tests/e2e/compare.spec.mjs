@@ -360,6 +360,17 @@ test( 'the slider moves with the pointer and the keys, apart from the image', as
 	await expect( slider ).toHaveAttribute( 'aria-valuenow', '100' );
 	expectSameView( await drawn( pane ), view );
 
+	// The image's zoom keys work with the image focused, not on the divider.
+	for ( const key of [ '+', '=', '-', '0', '1' ] ) {
+		await page.keyboard.press( key );
+	}
+	await expect( slider ).toBeFocused();
+	await expect( slider ).toHaveAttribute( 'aria-valuenow', '100' );
+	await expect(
+		dialog.locator( '.open-optimizer-compare__level' )
+	).toHaveText( '100%' );
+	expectSameView( await drawn( pane ), view );
+
 	// Each image is clipped to its side.
 	await page.keyboard.press( 'Home' );
 	await page.keyboard.press( 'PageUp' );

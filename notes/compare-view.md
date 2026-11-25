@@ -123,6 +123,9 @@ Files:
   zooming back down to it) centers it again, and panning moves only a direction where the image is larger. The
   wheel handler measures the pane in its own pixels, so a turn during the modal's opening animation lands right.
   E2E waits for that animation before measuring.
+- Copilot's second review: with the divider focused, `+`, `-`, `0` and `1` reached the pane and zoomed the image.
+  The divider now stops them (the list is `ZOOM_KEYS` in `view-math.js`, shared with the pane), so the zoom keys
+  work with the image focused, as the help says; Tab and Escape go on as usual.
 
 Summary: the compare window opens full size at Fit, in a slider mode with a draggable, keyboard-operable divider,
 or side by side, or one image at a time. One zoom and position drives every pane through CSS custom properties, so

@@ -6,7 +6,7 @@ import { useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 import { formatPercent } from '../format';
-import { splitForKey } from './view-math';
+import { ZOOM_KEYS, splitForKey } from './view-math';
 
 /**
  * @param {Object}                  props
@@ -49,6 +49,11 @@ export default function SplitHandle( { value, onChange } ) {
 	const onKeyDown = ( event ) => {
 		const next = splitForKey( Math.round( value ), event.key );
 		if ( next === null ) {
+			// The image's zoom keys work with the image focused, not here.
+			// Other keys (Tab, Escape) go on as usual.
+			if ( event.key in ZOOM_KEYS ) {
+				event.stopPropagation();
+			}
 			return;
 		}
 		// The pane's own arrow keys would pan the image.
