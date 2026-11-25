@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Open Image Optimizer 0.9.4\n"
+"Project-Id-Version: Open Image Optimizer 0.9.5\n"
 "Report-Msgid-Bugs-To: https://github.com/schnoggo/open-optimizer/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-24T01:12:23+00:00\n"
+"POT-Creation-Date: 2026-11-25T03:06:17+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -230,43 +230,44 @@ msgstr ""
 msgid "Open Image Optimizer Settings"
 msgstr ""
 
-#: includes/Admin/Setup.php:119
+#: includes/Admin/Setup.php:120
 msgid "Settings confirmed. New uploads will be optimized as configured."
 msgstr ""
 
-#: includes/Admin/Setup.php:121
+#: includes/Admin/Setup.php:122
 msgid "Go to the Media Library"
 msgstr ""
 
-#: includes/Admin/Setup.php:136
-msgid "Open Image Optimizer will not optimize anything until its settings are confirmed."
+#: includes/Admin/Setup.php:137
+msgid "Open Image Optimizer will not optimize new uploads or start a bulk optimization until its settings are confirmed."
 msgstr ""
 
-#: includes/Admin/Setup.php:138
+#: includes/Admin/Setup.php:139
+#: build/bulk.js:11
 msgid "Review settings"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:187
+#: includes/Admin/Setup.php:188
 #, php-format
 msgid "%s (administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:189
+#: includes/Admin/Setup.php:190
 #, php-format
 msgid "%s (editors and administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:191
-#: includes/Admin/Setup.php:193
+#: includes/Admin/Setup.php:192
+#: includes/Admin/Setup.php:194
 #, php-format
 msgid "%s (authors, editors and administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:195
+#: includes/Admin/Setup.php:196
 #, php-format
 msgid "%s (contributors and above)"
 msgstr ""
@@ -365,18 +366,18 @@ msgid "The bulk optimization could not be saved. Try again."
 msgstr ""
 
 #. translators: %d: number of images.
-#: includes/Bulk/BulkService.php:487
+#: includes/Bulk/BulkService.php:480
 #, php-format
 msgid "%d image was busy and was not updated. Try again."
 msgid_plural "%d images were busy and were not updated. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Bulk/BulkService.php:523
+#: includes/Bulk/BulkService.php:516
 msgid "This bulk optimization does not exist."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:539
+#: includes/Bulk/BulkService.php:532
 msgid "This bulk optimization has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -436,6 +437,10 @@ msgstr ""
 
 #: includes/Queue/Lock.php:76
 msgid "This image is busy. Try again in a moment."
+msgstr ""
+
+#: includes/Rest/BulkController.php:125
+msgid "Confirm the plugin’s settings before a bulk run."
 msgstr ""
 
 #: includes/Rest/MediaController.php:277
@@ -548,7 +553,7 @@ msgid "%d ms"
 msgstr ""
 
 #: build/bulk.js:5
-#: build/bulk.js:11
+#: build/bulk.js:12
 #: build/logs.js:7
 #: build/logs.js:16
 #: build/queue.js:6
@@ -560,7 +565,7 @@ msgstr ""
 
 #. translators: 1: optimized, 2: skipped, 3: failed.
 #: build/bulk.js:6
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/queue.js:7
 #: build/runner.js:15
 #, js-format
@@ -568,7 +573,7 @@ msgid "%1$d optimized, %2$d skipped, %3$d failed"
 msgstr ""
 
 #: build/bulk.js:6
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/logs.js:7
 #: build/queue.js:7
 #: build/runner.js:15
@@ -594,135 +599,151 @@ msgstr[1] ""
 #. translators: %d: number of images.
 #: build/bulk.js:9
 #, js-format
+msgid "The %d supported image in the Media Library will be optimized."
+msgid_plural "All %d supported images in the Media Library will be optimized."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/bulk.js:9
+msgid "There are no supported images in the Media Library."
+msgstr ""
+
+#. translators: %d: number of images.
+#: build/bulk.js:10
+#, js-format
 msgid "All supported images (%d)"
 msgid_plural "All supported images (%d)"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/bulk.js:10
+#: build/bulk.js:11
 #, js-format
 msgid "The %d image selected in the Media Library"
 msgid_plural "The %d images selected in the Media Library"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Bulk image operations"
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
+msgid "Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want."
+msgstr ""
+
+#: build/bulk.js:11
 #: build/queue.js:18
 #: build/setup.js:22
 msgid "Images"
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Generate missing image sizes first"
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 #: build/media.js:18
 msgid "Use lossy PNG compression"
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Bulk optimization started."
 msgstr ""
 
-#: build/bulk.js:10
+#: build/bulk.js:11
 msgid "Start"
 msgstr ""
 
-#. translators: 1: images finished, 2: all images, 3: images skipped.
-#: build/bulk.js:11
+#. translators: 1: images finished, 2: all images, 3: images optimized, 4: images skipped, 5: images failed.
+#: build/bulk.js:12
 #, js-format
-msgid "%1$d of %2$d (%3$d skipped)"
+msgid "%1$d of %2$d (%3$d optimized, %4$d skipped, %5$d failed)"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/queue.js:7
 msgid "Bulk optimization paused."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/queue.js:7
 msgid "Bulk optimization resumed."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/queue.js:7
 msgid "Bulk optimization taken over. This browser will run it."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 #: build/runner.js:6
 msgid "Bulk optimization paused"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 msgid "Bulk optimization in progress"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:13
 msgid "Images finished"
 msgstr ""
 
 #. translators: %s: user name.
-#: build/bulk.js:13
+#: build/bulk.js:14
 #, js-format
 msgid "Running in %s’s browser."
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 msgid "Keep an admin page open in this browser to make progress. You can leave this page."
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/queue.js:18
 msgid "Confirm cancelling"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 msgid "Cancel the bulk optimization? Files already optimized stay optimized."
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/media.js:18
 msgid "Cancel optimization"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 msgid "Keep going"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/queue.js:15
 #: build/queue.js:20
 msgid "Pause"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/media.js:18
 #: build/queue.js:15
 #: build/queue.js:20
@@ -730,39 +751,39 @@ msgstr ""
 msgid "Resume"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/queue.js:15
 #: build/queue.js:20
 msgid "Take over"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 msgid "Cancel…"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 #: build/runner.js:6
 #: build/runner.js:10
 msgid "Open the queue"
 msgstr ""
 
-#: build/bulk.js:13
+#: build/bulk.js:14
 msgid "Last bulk optimization"
 msgstr ""
 
 #. translators: %s: date and time.
-#: build/bulk.js:14
+#: build/bulk.js:15
 #, js-format
 msgid "Finished %s."
 msgstr ""
 
 #. translators: %s: date and time.
-#: build/bulk.js:15
+#: build/bulk.js:16
 #, js-format
 msgid "Cancelled %s."
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:16
 msgid "View its log"
 msgstr ""
 
