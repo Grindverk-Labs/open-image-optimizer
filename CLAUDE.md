@@ -21,7 +21,8 @@
 - Narrow while fixing: `bin/check php`, `bin/check js`, `bin/check e2e`, or single checks
   (`phpunit phpunit-ms phpcs phpstan vitest eslint stylelint build playwright`). `--fail-fast` stops early.
 - Read the full log only when the excerpt isn't enough. Opt-in: set `OO_SAMPLE_IMAGES` to run
-  the real-photo suites, and `OO_BROWSERS=all` to run e2e in Firefox and WebKit too (about three
+  the real-photo suites, `OO_LARGE_IMAGES` for real photos over the size limits (large-images.spec),
+  and `OO_BROWSERS=all` to run e2e in Firefox and WebKit too (about three
   times as long; `npx playwright install firefox webkit` once). Use it for changes to the runner,
   worker or admin UI.
 - Oldest WordPress and multisite: `bin/compat setup <dir>` (outside the repo) makes throwaway
