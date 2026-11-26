@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.5
+Stable tag: 0.9.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,6 +133,10 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.6 =
+* Media Library: the "Compare before and after" window opens full size with the whole image in view. Zoom at the pointer with the mouse wheel or a trackpad pinch, with the Fit, 100%, zoom out and zoom in buttons, or with the keys + and -, 0 (Fit) and 1 (100%), up to 1600%. Drag the image, or use the arrow keys, to move around it. Above 100% the pixels are shown as they are, without smoothing.
+* The compare window opens with a slider: the original on the left of a divider, the optimized image on the right. Drag the divider, or focus it and use the arrow keys, Page Up and Page Down, Home and End. Side by side shows the two images in panes that move and zoom together, and Toggle shows one at a time.
 
 = 0.9.5 =
 * A bulk optimization can't start until the settings are confirmed: before that, Media › Bulk Optimize says so and links to Settings › Image Optimizer. The reminder at the top of admin screens says that new uploads and bulk optimization wait for the confirmation. Optimizing a single image from the Media Library still works.
