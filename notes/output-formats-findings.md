@@ -1,8 +1,7 @@
 # Output formats: findings and recommendations
 
 Investigation for the 1.0 "choose the output format" item (`notes/output-format-selection.md`). Written
-2026-11-25. Nothing here is decided; the questions at the end need answers before a plan
-(`notes/output-formats.md`) is written. No code has changed.
+2026-11-25. Questions answered 2026-11-26 (see the table at the end); the plan is `notes/output-formats.md`.
 
 ## Summary
 
@@ -315,10 +314,14 @@ What's needed:
   served. Small sizes (thumbnails) sometimes lose.
 - **Uploaded AVIF sources.** Out of scope: optimizing AVIF files that users upload is a different feature (it
   would need the AVIF decoder and our own AVIF metadata writer).
-- **Messaging.** readme, project definition, CLAUDE.md, the setup screen and Site Health all say "never converts";
-  each needs wording that stays true ("never replaces your files with another format" under Option A).
+- **Messaging.** CLAUDE.md ("Never convert formats") and the project definition ("It preserves the input format")
+  state the rule; the readme, setup screen and Site Health don't mention conversion. Under Option A the rule
+  becomes: a file keeps its name, format and URL (optimizing still rewrites it in its own format); other formats
+  are only extra copies beside it. Wording in `notes/output-formats.md`, decision 24.
 
 ## Questions
+
+Answered 2026-11-26: Q1 to Q9 as recommended; Q10, ship in 1.0.
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -331,7 +334,7 @@ What's needed:
 | Q7 | Ultra HDR images: skip copies (keep HDR) or make SDR copies? | Skip, with a logged reason |
 | Q8 | Offloaded media: excluded in the first version? | Yes |
 | Q9 | If Performance Lab's Modern Image Formats is active: step aside, warn, or ignore? | Warn and don't serve copies |
-| Q10 | Ship in 1.0, or release 1.0 without it and add it in 1.1? | Your call; A is 9 to 11 steps |
+| Q10 | Ship in 1.0, or release 1.0 without it and add it in 1.1? | Your call; A is 9 to 11 steps. Decided: 1.0 |
 
 ## Sources
 
