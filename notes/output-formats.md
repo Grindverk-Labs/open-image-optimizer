@@ -117,6 +117,15 @@ Design (proposed here, for approval with the plan):
     The readme gains an FAQ entry in the same words (step 10). The setup screen and Site Health don't mention
     conversion today and need nothing.
 
+After measuring WebP and AVIF (2026-11-26, see Outcome):
+
+25. **WebP stays first**, as planned; AVIF stays step 11.
+26. **AVIF copies carry metadata and color like WebP copies:** step 11 adds our own writer for AVIF's ICC
+    (`colr`), EXIF and XMP boxes, since `@jsquash/avif` writes none.
+27. **AVIF default quality 65.**
+28. WebP's default quality for copies (80, today's WebP setting, or a separate value) is still open; decided before
+    step 5.
+
 ## Files
 
 - `src/worker/pipeline.js`: `targets`, one result per target, verification by header, never-larger per target.
@@ -169,10 +178,10 @@ Design (proposed here, for approval with the plan):
 10. **Docs and wording.** Hooks in `docs/hooks.md`, readme FAQ (what the copies are, how to turn them off, what
     isn't rewritten), CLAUDE.md constraint and project definition (decision 24). `bin/check` with
     `OO_BROWSERS=all`.
-11. **AVIF.** Add `@jsquash/avif` (single-thread encoder only), measure it in the browser worker (size, time,
-    memory at 24 MP), decide its default quality and whether it needs a metadata writer before it ships; then the
-    setting, a second `<source>` before WebP, and WebP sources as AVIF candidates. Can be released separately if
-    the measurements disappoint.
+11. **AVIF.** Add `@jsquash/avif` (single-thread encoder only; measured, see Outcome), default quality 65
+    (decision 27), and a metadata writer for AVIF's ICC, EXIF and XMP boxes (decision 26); then the setting, a
+    second `<source>` before WebP, and WebP sources as AVIF candidates. May split into two commits (codec and
+    writer, then setting and delivery).
 
 ## Outcome
 
@@ -201,3 +210,33 @@ Design (proposed here, for approval with the plan):
   q90. So the 41% in the findings was mostly lower quality: at the same quality, WebP copies save little over the
   JPEGs the plugin already writes. Luma SSIM is a crude metric (no color, no perceptual weighting), so this shows
   direction more than exact numbers. The default is left to decide before step 5.
+- **AVIF measurement (2026-11-26, after step 2, the user's choice):** `@jsquash/avif` 2.1.1 in headless Chromium,
+  not cross-origin isolated (so the single-thread encoder, as in wp-admin), speed 6 (its default), 4:2:0, same
+  13 JPEGs and metric. A scratch page, not committed.
+
+  | Image | MP | AVIF vs MozJPEG q82, equal SSIM | WebP, equal SSIM |
+  |---|---|---|---|
+  | Photo | 7.1 | -59% | -45% |
+  | Photo | 9.4 | -43% | -14% |
+  | Mountain | 17.9 | -30% | -19% |
+  | Phone, small | 0.5 | -20% | -3% |
+  | Phone | 9.1 | above q80 (q80: -32%, SSIM 0.0006 lower) | -8% |
+  | Phone | 9.1 | -37% | -10% |
+  | Phone | 9.1 | -37% | -11% |
+  | Screenshot | 0.8 | -65% | -43% |
+  | Stock | 3.5 | -43% | -29% |
+  | Stock, sharp | 22.9 | above q80 (q80: -55%, SSIM 0.001 lower) | above q90 |
+  | Stock, sharp | 24.0 | above q80 (q80: -22%, SSIM 0.001 lower) | above q90 |
+  | Stock | 12.5 | -29% | -13% |
+  | Stock | 16.7 | -37% | -16% |
+
+  - At equal SSIM, AVIF was a median 37% smaller than the JPEGs (WebP: 14%). The quality that matched varied
+    from under 50 to over 80, median about 60. At a fixed q60: 37% smaller in total, at or above the JPEG's SSIM
+    on 6 of 13; q70: 19% smaller, 10 of 13.
+  - Time: about 1.0 s per megapixel (MozJPEG: 0.17 s, so about 6 times slower): a 24 MP file 37 s, a 2560 px
+    `-scaled` file (4.9 MP) about 5 s. No failures at 24 MP; memory not measured.
+  - Weight: the single-thread encoder is 3.3 MB of WebAssembly, downloaded once per browser (the 1.1 MB decoder is
+    only needed to read AVIF, which browsers do natively).
+  - No metadata or color: the encoder takes pixels and quality options only, so EXIF, XMP and the ICC profile
+    would need our own writer for AVIF's boxes. Without one, a copy of an image in a wide-gamut profile (Display
+    P3) would show wrong colors; such files would have to be skipped until the writer exists.
