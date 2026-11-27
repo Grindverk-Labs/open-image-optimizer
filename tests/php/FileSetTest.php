@@ -60,6 +60,27 @@ class FileSetTest extends WP_UnitTestCase {
 		$this->assertSame( 1600, $last['width'] );
 	}
 
+	public function test_an_upload_over_the_default_threshold_is_scaled(): void {
+		// No filter: core's own 2560 px threshold.
+		foreach ( array( 'jpg', 'png' ) as $ext ) {
+			$id    = $this->upload( "gen/large.$ext" );
+			$files = FileSet::for_attachment( $id );
+
+			$first = reset( $files );
+			$this->assertStringEndsWith( "-scaled.$ext", $first['key'], $ext );
+			$this->assertSame( array( 'full' ), $first['size_names'], $ext );
+			$this->assertSame( array( 2560, 1920 ), array( $first['width'], $first['height'] ), $ext );
+
+			$last = end( $files );
+			$this->assertSame( array( 'original_image' ), $last['size_names'], $ext );
+			$this->assertSame( array( 4000, 3000 ), array( $last['width'], $last['height'] ), $ext );
+
+			foreach ( $files as $key => $file ) {
+				$this->assertTrue( $file['eligible'], $key );
+			}
+		}
+	}
+
 	public function test_files_shared_by_several_sizes_are_listed_once(): void {
 		add_filter(
 			'intermediate_image_sizes_advanced',

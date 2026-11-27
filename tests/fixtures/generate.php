@@ -478,6 +478,40 @@ file_put_contents( OUT . '/animated.webp', $anim->getImagesBlob() );
 
 file_put_contents( OUT . '/not-supported.gif', encode( $base, 'gif' ) );
 
+/* ------------------------------------------------------------ large images */
+
+// 4000×3000 (12 MP): over WordPress's big image threshold (2560 px), so an
+// upload gets a "-scaled" main file and keeps the upload as original_image.
+// Each must leave the plugin something to remove from WordPress's own scaled
+// file, not only from the upload, or the main file is skipped as not smaller.
+//
+// JPEG: a photo-like texture (seeded plasma, made small and enlarged) with
+// enough detail that MozJPEG beats WordPress's encoder; a smoother one doesn't.
+Imagick::setSeed( 1 );
+$large = new Imagick();
+$large->newPseudoImage( 700, 525, 'plasma:#30a050-#f0e0a0' );
+$large->resizeImage( 4000, 3000, Imagick::FILTER_LANCZOS, 1 );
+$large->setImageColorspace( Imagick::COLORSPACE_SRGB );
+file_put_contents( OUT . '/large.jpg', jpeg( $large, 85 ) );
+
+// PNG: a flat-color graphic, saved with fast compression as many exporters
+// do. WordPress writes its scaled copy as truecolor; oxipng can use a palette.
+// (The gradient test card is already as small as oxipng makes it.)
+$flat = new Imagick();
+$flat->newImage( 4000, 3000, '#f0e0a0' );
+$draw = new ImagickDraw();
+$draw->setFillColor( '#d02020' );
+$draw->rectangle( 0, 0, 1000, 750 );
+$draw->setFillColor( '#30a050' );
+$draw->rectangle( 1333, 1000, 2666, 2000 );
+$draw->setFillColor( '#2040d0' );
+$draw->rectangle( 3000, 2250, 3999, 2999 );
+$draw->setFillColor( '#202020' );
+$draw->circle( 2000, 1500, 2375, 1500 );
+$flat->drawImage( $draw );
+$flat->setImageColorspace( Imagick::COLORSPACE_SRGB );
+file_put_contents( OUT . '/large.png', encode( $flat, 'png24', array( 'png:compression-level' => 1 ) ) );
+
 foreach ( glob( OUT . '/*' ) as $file ) {
 	printf( "%-24s %7d\n", basename( $file ), filesize( $file ) );
 }
