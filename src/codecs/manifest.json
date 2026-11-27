@@ -4,6 +4,7 @@
 	"webp_dec.wasm": "@jsquash/webp/codec/dec/webp_dec.wasm",
 	"webp_enc.wasm": "@jsquash/webp/codec/enc/webp_enc.wasm",
 	"webp_enc_simd.wasm": "@jsquash/webp/codec/enc/webp_enc_simd.wasm",
+	"squoosh_png_bg.wasm": "@jsquash/png/codec/pkg/squoosh_png_bg.wasm",
 	"squoosh_oxipng_bg.wasm": "@jsquash/oxipng/codec/pkg/squoosh_oxipng_bg.wasm",
 	"libimagequant_wasm_bg.wasm": "libimagequant-wasm/wasm/libimagequant_wasm_bg.wasm"
 }

@@ -62,7 +62,8 @@ Caveats:
 
 - **Not equal quality.** WebP q80 and MozJPEG q82 are different scales; these numbers show direction, not a fair
   comparison. The plan should calibrate the WebP default against a perceptual metric (SSIMULACRA2 or
-  Butteraugli) on the sample set so "WebP" doesn't quietly mean "lower quality".
+  Butteraugli) on the sample set so "WebP" doesn't quietly mean "lower quality". Measured in step 2 (luma SSIM,
+  `notes/output-formats.md`, Outcome): at equal SSIM, WebP was a median 14% smaller, not 40%.
 - \* **Part of that saving is lost HDR.** Today's JPEG keeps the Ultra HDR gain map; WebP has no gain-map support
   in our encoder, so the WebP is SDR only. See "Other issues".
 - **AVIF was not measured.** Running the downloaded `@jsquash/avif` package was blocked in this session. It

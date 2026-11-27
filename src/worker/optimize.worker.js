@@ -4,13 +4,23 @@
  *
  * Request:  { type: 'optimize', id, source: ArrayBuffer, codecBase, options }
  * Response: { type: 'result', id, ...OptimizeResult } with `output` as a
- *           transferred ArrayBuffer when the outcome is 'optimized'.
+ *           transferred ArrayBuffer when the outcome is 'optimized', and
+ *           each copy's `output` the same way.
  */
 import { createCodecs } from '../codecs';
 import { loadWasm } from '../codecs/wasm';
 import { optimize } from './pipeline';
 
 const codecsByBase = new Map();
+
+/**
+ * @param {Uint8Array} out Output bytes.
+ * @return {ArrayBuffer} Exactly those bytes, in a buffer that can be transferred.
+ */
+const exactBuffer = ( out ) =>
+	out.byteOffset === 0 && out.byteLength === out.buffer.byteLength
+		? out.buffer
+		: out.slice().buffer;
 
 const codecsFor = ( base ) => {
 	if ( ! codecsByBase.has( base ) ) {
@@ -34,14 +44,14 @@ self.addEventListener( 'message', async ( { data } ) => {
 			codecsFor( codecBase )
 		);
 		const transfer = [];
-		if ( result.output ) {
-			// Send exactly the output bytes, transferring its buffer.
-			const out = result.output;
-			result.output =
-				out.byteOffset === 0 && out.byteLength === out.buffer.byteLength
-					? out.buffer
-					: out.slice().buffer;
-			transfer.push( result.output );
+		for ( const holder of [
+			result,
+			...Object.values( result.copies || {} ),
+		] ) {
+			if ( holder.output ) {
+				holder.output = exactBuffer( holder.output );
+				transfer.push( holder.output );
+			}
 		}
 		self.postMessage( { type: 'result', id, ...result }, transfer );
 	} catch ( error ) {

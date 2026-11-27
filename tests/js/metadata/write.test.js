@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { inspect } from '../../../src/formats/inspect';
 import { parsePng } from '../../../src/formats/png';
 import { entryNumber, parseTiff } from '../../../src/metadata/exif';
+import { carryMetadata } from '../../../src/metadata';
 import { collectMetadata } from '../../../src/metadata/policy';
 import { writeMetadata } from '../../../src/metadata/write';
 import { optimize } from '../../../src/worker/pipeline';
@@ -194,5 +195,59 @@ describe( 'WebP round trip', () => {
 		expect( inspect( result.output ).container.chunks[ 0 ].fourcc ).toBe(
 			'VP8 '
 		);
+	} );
+} );
+
+describe( 'into a WebP copy', () => {
+	const intoWebp = async ( name, metadata = {} ) => {
+		const source = fixture( name );
+		const info = inspect( source );
+		const encoded = await codecs.encodeWebp(
+			await codecs.decode( source, info.format ),
+			{ quality: 60 }
+		);
+		return carryMetadata(
+			info,
+			encoded,
+			options( metadata ).metadata,
+			'webp'
+		);
+	};
+
+	it( 'carries EXIF, XMP and ICC from a JPEG; IPTC is unretainable', async () => {
+		const { bytes, report } = await intoWebp( 'meta-be.jpg' );
+		expect( inspect( bytes ).format ).toBe( 'webp' );
+
+		const out = await contents( bytes );
+		expect( orientation( out.exif ) ).toBe( 6 );
+		expect( parseTiff( out.exif ).gps ).toEqual( [] );
+		expect( new TextDecoder().decode( out.xmp ) ).toContain(
+			'Copyright Test Co'
+		);
+		expect( out.icc.length ).toBeGreaterThan( 128 );
+
+		expect( report.unretainable ).toContain( 'iptc:CopyrightNotice' );
+		expect(
+			report.unretainable.every( ( k ) => k.startsWith( 'iptc:' ) )
+		).toBe( true );
+		expect( report.kept.some( ( k ) => k.startsWith( 'iptc:' ) ) ).toBe(
+			false
+		);
+	} );
+
+	it( 'carries the ICC profile from a PNG; text chunks are unretainable', async () => {
+		const { bytes, report } = await intoWebp( 'meta.png' );
+		const out = await contents( bytes );
+		expect( out.icc.length ).toBeGreaterThan( 128 );
+		expect( new TextDecoder().decode( out.xmp ) ).toContain( 'dc:rights' );
+		expect( report.kept ).toContain( 'icc' );
+		expect( report.unretainable ).toEqual( [
+			'png:pHYs',
+			'exif:Copyright',
+			'exif:Artist',
+		] );
+
+		const all = await intoWebp( 'meta.png', { mode: 'all' } );
+		expect( all.report.unretainable ).toContain( 'png:Comment' );
 	} );
 } );

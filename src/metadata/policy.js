@@ -32,7 +32,10 @@ const HDR_PREFIXES = [ 'hdrgm', 'Container', 'Item' ];
 const PNG_COLOR = new Set( [ 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCV', 'cLLI' ] );
 
 /** PNG text keywords that map onto EXIF whitelist keys. */
-const PNG_TEXT_KEYS = { Copyright: 'exif:Copyright', Author: 'exif:Artist' };
+export const PNG_TEXT_KEYS = {
+	Copyright: 'exif:Copyright',
+	Author: 'exif:Artist',
+};
 
 /**
  * @typedef {Object} MetadataBundle
@@ -40,7 +43,7 @@ const PNG_TEXT_KEYS = { Copyright: 'exif:Copyright', Author: 'exif:Artist' };
  * @property {Uint8Array|null}                         xmp         XMP packet bytes.
  * @property {Uint8Array[]}                            xmpExtended Verbatim JPEG Extended XMP payloads ("all" mode only).
  * @property {Uint8Array|null}                         iptc        JPEG APP13 payload.
- * @property {Uint8Array|null}                         icc         ICC profile bytes (JPEG, WebP).
+ * @property {Uint8Array|null}                         icc         ICC profile bytes (JPEG, WebP; for PNG, the inflated iCCP profile, written only into another format).
  * @property {Uint8Array[]}                            isoGainMap  ISO 21496-1 APP2 payloads kept with a gain map.
  * @property {Uint8Array|null}                         mpf         MPF APP2 payload, set when a gain map is kept.
  * @property {Uint8Array[]}                            jpegOther   Verbatim other APPn/COM segments, marker+length included ("all" mode).
@@ -310,6 +313,7 @@ export async function collectMetadata( info, options ) {
 					type: 'iCCP',
 					data: icc.chunk.data,
 				} );
+				bundle.icc = icc.profile;
 			} else {
 				bundle.icc = icc;
 			}

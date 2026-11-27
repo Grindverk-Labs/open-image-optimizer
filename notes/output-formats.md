@@ -176,4 +176,28 @@ Design (proposed here, for approval with the plan):
 
 ## Outcome
 
-Not started.
+- Step 2: `optimize()` takes `targets` and returns `copies.webp` beside the optimized file (outcome, reason,
+  output, encoding, metadata report, notes). Codecs gained `decode()` (JPEG, PNG through `@jsquash/png`, now in
+  the worker build, WebP) and `encodeWebp()` from pixels; a JPEG is decoded once for both encodes, and the
+  optimized JPEG is byte-identical with or without a copy. PNG copies are lossless without `exact` (RGB under
+  fully transparent pixels may change, which is invisible). A 16-bit PNG's copy is 8-bit, with a note.
+  Metadata: `carryMetadata()` takes the target format; `retarget()` moves the bundle into WebP: EXIF, XMP and ICC
+  (a PNG's inflated iCCP) carry over; IPTC, JPEG comments and APPn ("all" mode), Extended XMP parts ("all" mode),
+  PNG text chunks, `pHYs` and HDR color chunks are reported as unretainable; `sRGB`, and `gAMA`/`cHRM` beside a
+  profile, are implied. The worker transfers each copy's buffer. Skip reasons: `gain-map`, `orientation`,
+  `too-large-for-webp`, `not-smaller`; failures as for files, without failing the file.
+- **Measurement (decision 20, open):** WebP against MozJPEG q82 on 13 sample JPEGs (0.5 to 24 MP), SSIM on luma
+  (8x8 windows, stride 4) against the decoded source, with the plugin's own codecs. A scratch script, not
+  committed; no SSIMULACRA2 or Butteraugli was available locally.
+
+  | WebP quality | Total size vs MozJPEG q82 | Images at or above MozJPEG's SSIM |
+  |---|---|---|
+  | 80 (today's WebP setting) | -17% | 5 of 13 |
+  | 85 | +5% | 10 of 13 |
+  | 90 | +39% | 11 of 13 |
+
+  At equal SSIM (interpolated per image), WebP was smaller by a median of 14% (from -3% to -45%; the screenshot and
+  a soft 7 MP photo -43% and -45%); two sharp high-SSIM photos (23 and 24 MP) didn't reach MozJPEG's SSIM below
+  q90. So the 41% in the findings was mostly lower quality: at the same quality, WebP copies save little over the
+  JPEGs the plugin already writes. Luma SSIM is a crude metric (no color, no perceptual weighting), so this shows
+  direction more than exact numbers. The default is left to decide before step 5.

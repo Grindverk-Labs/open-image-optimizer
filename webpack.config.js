@@ -20,6 +20,7 @@ const codecGlueRule = {
 		path.dirname( require.resolve( '@jsquash/jpeg/package.json' ) ),
 		path.dirname( require.resolve( '@jsquash/webp/package.json' ) ),
 		path.dirname( require.resolve( '@jsquash/oxipng/package.json' ) ),
+		path.dirname( require.resolve( '@jsquash/png/package.json' ) ),
 		path.dirname(
 			require.resolve( 'libimagequant-wasm/wasm/libimagequant_wasm.js' )
 		),
