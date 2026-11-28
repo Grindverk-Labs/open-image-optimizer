@@ -25,8 +25,8 @@ function fakeApi( replies = {} ) {
 	return {
 		posted,
 		source: vi.fn( async () => new Uint8Array( [ 1, 2, 3 ] ).buffer ),
-		result: vi.fn( async ( id, token, report, file ) => {
-			posted.push( { id, token, report, file } );
+		result: vi.fn( async ( id, token, report, file, copies = {} ) => {
+			posted.push( { id, token, report, file, copies } );
 			const status =
 				replies[ id ]?.shift() ??
 				( report.outcome === 'optimized' ? 'done' : report.outcome );
@@ -113,6 +113,7 @@ describe( 'runItem', () => {
 		] );
 		expect( worker.optimize.mock.calls[ 0 ][ 1 ] ).toEqual( {
 			quality: { jpeg: 70 },
+			targets: [],
 		} );
 		expect( api.posted[ 0 ].token ).toBe( 't1' );
 		expect( api.posted[ 0 ].file.type ).toBe( 'image/jpeg' );
@@ -385,6 +386,108 @@ describe( 'runItem HTTP errors', () => {
 			outcome: 'skipped',
 			reason: 'upload-too-large',
 		} );
+	} );
+} );
+
+describe( 'copies in other formats', () => {
+	const withCopy = ( fileBytes, copyBytes, outcome = 'optimized' ) => ( {
+		optimize: vi.fn( async () => ( {
+			outcome,
+			reason: outcome === 'optimized' ? undefined : 'not-smaller',
+			mime: 'image/jpeg',
+			output: new ArrayBuffer( fileBytes ),
+			copies: {
+				webp: {
+					outcome: 'optimized',
+					output: new ArrayBuffer( copyBytes ),
+					encoding: { mime: 'image/webp', lossy: true, quality: 80 },
+				},
+			},
+		} ) ),
+	} );
+	const jobWithTargets = ( targets ) => {
+		const payload = job( [ 'queued' ] );
+		payload.items[ 0 ].targets = targets;
+		return payload;
+	};
+
+	it( "asks the worker for the item's targets and posts the copy beside the file", async () => {
+		const api = fakeApi();
+		const worker = withCopy( 3, 2 );
+		await runJob( jobWithTargets( [ 'webp' ] ), {
+			api,
+			worker,
+			support: supported,
+		} );
+		expect( worker.optimize.mock.calls[ 0 ][ 1 ].targets ).toEqual( [
+			'webp',
+		] );
+		const [ posted ] = api.posted;
+		expect( posted.file.size ).toBe( 3 );
+		expect( posted.copies.webp.size ).toBe( 2 );
+		expect( posted.copies.webp.type ).toBe( 'image/webp' );
+		expect( posted.report.copies ).toEqual( {
+			webp: {
+				outcome: 'optimized',
+				encoding: { mime: 'image/webp', lossy: true, quality: 80 },
+			},
+		} );
+	} );
+
+	it( 'posts a copy when the file itself was not smaller', async () => {
+		const api = fakeApi();
+		await runJob( jobWithTargets( [ 'webp' ] ), {
+			api,
+			worker: withCopy( 3, 2, 'skipped' ),
+			support: supported,
+		} );
+		expect( api.posted[ 0 ].file ).toBeNull();
+		expect( api.posted[ 0 ].copies.webp.size ).toBe( 2 );
+	} );
+
+	it( 'leaves the copies out when they would push the request over the limit', async () => {
+		const api = fakeApi();
+		await runJob(
+			{ ...jobWithTargets( [ 'webp' ] ), maxUploadBytes: 100 * 1024 },
+			{
+				api,
+				worker: withCopy( 30 * 1024, 20 * 1024 ),
+				support: supported,
+			}
+		);
+		const [ posted ] = api.posted;
+		expect( posted.file.size ).toBe( 30 * 1024 );
+		expect( posted.copies ).toEqual( {} );
+		expect( posted.report.outcome ).toBe( 'optimized' );
+		expect( posted.report.copies.webp ).toMatchObject( {
+			outcome: 'skipped',
+			reason: 'upload-too-large',
+		} );
+	} );
+
+	it( "previews with the item's targets and posts the previewed copies", async () => {
+		const api = fakeApi();
+		const worker = withCopy( 3, 2 );
+		const payload = job( [ 'queued' ] );
+		payload.items[ 0 ].targets = [ 'webp' ];
+		const preview = await previewFirst( payload, {
+			api,
+			worker,
+			key: '2026/11/f0.jpg',
+		} );
+		expect( worker.optimize.mock.calls[ 0 ][ 1 ].targets ).toEqual( [
+			'webp',
+		] );
+		expect( preview.copies.webp.size ).toBe( 2 );
+
+		await runJob( payload, {
+			api,
+			worker,
+			support: supported,
+			prepared: new Map( [ [ 1, preview ] ] ),
+		} );
+		expect( worker.optimize ).toHaveBeenCalledTimes( 1 );
+		expect( api.posted[ 0 ].copies.webp ).toBe( preview.copies.webp );
 	} );
 } );
 

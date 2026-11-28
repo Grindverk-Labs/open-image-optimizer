@@ -10,6 +10,7 @@ namespace OpenOptimizer\Rest;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
@@ -312,7 +313,8 @@ final class MediaController {
 
 	/**
 	 * POST /items/{id}/result (multipart): `leaseToken`, `report` (JSON) and,
-	 * when optimized, `file`.
+	 * when optimized, `file`; copies in other formats under their format
+	 * (`webp`), with their reports in `report.copies`.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -340,7 +342,16 @@ final class MediaController {
 			) + $report;
 		}
 
-		$result = JobService::record( $item, $report, $upload );
+		// Copies in other formats, one field per format ("webp").
+		$copies = array();
+		foreach ( array_keys( Copies::FORMATS ) as $format ) {
+			$copy = $files[ $format ] ?? null;
+			if ( UPLOAD_ERR_OK === ( $copy['error'] ?? null ) && is_readable( (string) $copy['tmp_name'] ) ) {
+				$copies[ $format ] = (string) $copy['tmp_name'];
+			}
+		}
+
+		$result = JobService::record( $item, $report, $upload, $copies );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -525,6 +536,10 @@ final class MediaController {
 				'reason'      => $file['reason'],
 				'optimized'   => $file['optimized'],
 				'hasOriginal' => (bool) $file['original'],
+				'copies'      => (object) array_map(
+					static fn( array $copy ): array => array_intersect_key( $copy, array_flip( array( 'bytes', 'lossy', 'quality' ) ) ),
+					$file['copies']
+				),
 			);
 		}
 

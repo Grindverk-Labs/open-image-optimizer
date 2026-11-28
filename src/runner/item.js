@@ -69,18 +69,86 @@ const sleep = ( ms ) =>
 	new Promise( ( resolve ) => globalThis.setTimeout( resolve, ms ) );
 
 /**
- * Splits a worker result into the report the server logs and the file.
+ * Splits a worker result into the report the server logs, the file and its
+ * copies in other formats.
  *
  * @param {Object} result Worker message.
- * @return {{ report: Object, file: Blob|null }} Report and optimized bytes.
+ * @return {{ report: Object, file: Blob|null, copies: Object<string, Blob> }} Report, optimized bytes and copies by format.
  */
 export function splitResult( result ) {
-	const { output, type, id, ...report } = result;
+	const { output, type, id, copies: made, ...report } = result;
 	const file =
 		report.outcome === 'optimized' && output
 			? new Blob( [ output ], { type: report.mime || '' } )
 			: null;
-	return { report, file };
+	const copies = {};
+	if ( made ) {
+		report.copies = {};
+		for ( const [ format, copy ] of Object.entries( made ) ) {
+			const { output: bytes, ...copyReport } = copy;
+			report.copies[ format ] = copyReport;
+			if ( copy.outcome === 'optimized' && bytes ) {
+				copies[ format ] = new Blob( [ bytes ], {
+					type: `image/${ format }`,
+				} );
+			}
+		}
+	}
+	return { report, file, copies };
+}
+
+/**
+ * The worker options for one item: the job's, with the copy formats the
+ * server asks for this file (none for `original_image`).
+ *
+ * @param {Object} options Job options.
+ * @param {Object} item    Lease payload.
+ * @return {Object} Worker options.
+ */
+export const itemOptions = ( options, item ) => ( {
+	...options,
+	targets: item.targets ?? [],
+} );
+
+/**
+ * Drops what would push the request over the server's upload limit: the
+ * copies first, then the file.
+ *
+ * @param {Object}               report
+ * @param {Blob|null}            file
+ * @param {Object<string, Blob>} copies
+ * @param {number}               [maxUploadBytes]
+ * @return {{ report: Object, file: Blob|null, copies: Object<string, Blob> }} What fits.
+ */
+export function fitUpload( report, file, copies, maxUploadBytes ) {
+	if ( ! maxUploadBytes ) {
+		return { report, file, copies };
+	}
+	const room = maxUploadBytes - UPLOAD_OVERHEAD;
+	const fileBytes = file?.size ?? 0;
+	const total = Object.values( copies ).reduce(
+		( sum, blob ) => sum + blob.size,
+		fileBytes
+	);
+	if ( total > room && Object.keys( copies ).length ) {
+		const tooLarge = { outcome: 'skipped', reason: 'upload-too-large' };
+		report = {
+			...report,
+			copies: Object.fromEntries(
+				Object.entries( report.copies ).map( ( [ format, copy ] ) => [
+					format,
+					copies[ format ] ? { ...copy, ...tooLarge } : copy,
+				] )
+			),
+		};
+		copies = {};
+	}
+	if ( fileBytes > room ) {
+		// PHP would refuse it, or drop the whole request.
+		report = { ...report, outcome: 'skipped', reason: 'upload-too-large' };
+		file = null;
+	}
+	return { report, file, copies };
 }
 
 /**
@@ -92,7 +160,7 @@ export function splitResult( result ) {
  * @param {Object}                        deps.worker           From createWorkerClient().
  * @param {Object}                        [deps.api]            REST calls (restApi).
  * @param {Object}                        deps.support          browserSupport() result.
- * @param {Object}                        [deps.prepared]       { report, file } to post instead of optimizing.
+ * @param {Object}                        [deps.prepared]       { report, file, copies } to post instead of optimizing.
  * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
  * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
  * @param {AbortSignal}                   [deps.signal]         Aborted when the runner stops: the item is dropped.
@@ -120,8 +188,9 @@ export async function runItem(
 		}
 		let report;
 		let file = null;
+		let copies = {};
 		if ( prepared && round === 0 ) {
-			( { report, file } = prepared );
+			( { report, file, copies = {} } = prepared );
 		} else if ( ! support.supported ) {
 			report = {
 				outcome: 'skipped',
@@ -165,8 +234,11 @@ export async function runItem(
 			}
 			if ( source ) {
 				try {
-					( { report, file } = splitResult(
-						await worker.optimize( source, options )
+					( { report, file, copies } = splitResult(
+						await worker.optimize(
+							source,
+							itemOptions( options, item )
+						)
 					) );
 				} catch ( error ) {
 					report = {
@@ -177,19 +249,12 @@ export async function runItem(
 				}
 			}
 		}
-		if (
-			file &&
-			maxUploadBytes &&
-			file.size > maxUploadBytes - UPLOAD_OVERHEAD
-		) {
-			// PHP would refuse it, or drop the whole request.
-			report = {
-				...report,
-				outcome: 'skipped',
-				reason: 'upload-too-large',
-			};
-			file = null;
-		}
+		( { report, file, copies } = fitUpload(
+			report,
+			file,
+			copies,
+			maxUploadBytes
+		) );
 		// Also covers a worker ended by stop() mid-encode ("worker-error").
 		if ( signal?.aborted ) {
 			return CLOSED;
@@ -197,7 +262,14 @@ export async function runItem(
 		let response;
 		try {
 			response = await whileBusy(
-				() => api.result( item.id, item.leaseToken, report, file ),
+				() =>
+					api.result(
+						item.id,
+						item.leaseToken,
+						report,
+						file,
+						copies
+					),
 				wait,
 				signal
 			);

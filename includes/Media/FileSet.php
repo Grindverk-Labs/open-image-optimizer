@@ -20,6 +20,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * Order (S4): the full file first, then sizes from small to large, then
  * `original_image`.
+ *
+ * Each record also lists the file's copies in other formats that are
+ * recorded and on disk (`copies`: format => record, see State).
  */
 final class FileSet {
 
@@ -37,6 +40,7 @@ final class FileSet {
 		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
 			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints );
 			$files[ $key ]['size_names'] = $names;
+			$files[ $key ]['copies']     = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}
@@ -55,8 +59,10 @@ final class FileSet {
 			return null;
 		}
 		list( $names, $path ) = $paths[ $key ];
-		$file                 = self::describe( $key, $names[0], $path, State::get( $attachment_id )['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint );
+		$state                = State::get( $attachment_id );
+		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint );
 		$file['size_names']   = $names;
+		$file['copies']       = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
 		return $file;
 	}
 

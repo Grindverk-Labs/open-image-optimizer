@@ -9,6 +9,7 @@ namespace OpenOptimizer\Queue;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\SharedFiles;
@@ -58,6 +59,8 @@ final class JobService {
 				'maxBytes'      => (int) $s['limits']['max_bytes'],
 				'maxMegapixels' => (int) $s['limits']['max_megapixels'],
 			),
+			// Copy formats; each item gets the ones that apply to its file.
+			'targets'  => Copies::enabled(),
 		);
 	}
 
@@ -122,10 +125,13 @@ final class JobService {
 
 	/**
 	 * The hash recorded with each optimized file: which worker options made it.
+	 * Copy formats are left out: they don't change the file, so turning one on
+	 * doesn't make bulk optimize the files again.
 	 *
 	 * @param array<string, mixed> $options Worker options.
 	 */
 	public static function settings_hash( array $options ): string {
+		unset( $options['targets'] );
 		return md5( (string) wp_json_encode( $options ) );
 	}
 
@@ -295,7 +301,7 @@ final class JobService {
 					'runId'        => $job['run_id'],
 				);
 			}
-			$items[] = self::lease_payload( $row, $jobs[ $row['job_id'] ]['runId'] );
+			$items[] = self::lease_payload( $row, $jobs[ $row['job_id'] ]['runId'], $jobs[ $row['job_id'] ]['options'] );
 		}
 		return array(
 			'items'          => $items,
@@ -321,18 +327,22 @@ final class JobService {
 		if ( ! $leased ) {
 			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
-		return self::lease_payload( $leased, (int) ( JobRepository::job( $leased['job_id'] )['run_id'] ?? 0 ) );
+		$job = (array) JobRepository::job( $leased['job_id'] );
+		return self::lease_payload( $leased, (int) ( $job['run_id'] ?? 0 ), (array) ( $job['options'] ?? array() ) );
 	}
 
 	/**
 	 * A leased item as sent to its runner. The bulk run lets the page that
 	 * announces a run's end tell its files apart from other work.
 	 *
-	 * @param array<string, mixed> $item   Leased item row.
-	 * @param int                  $run_id The job's bulk run, or 0.
+	 * `targets` are the copy formats the runner makes for this file.
+	 *
+	 * @param array<string, mixed> $item    Leased item row.
+	 * @param int                  $run_id  The job's bulk run, or 0.
+	 * @param array<string, mixed> $options The job's options.
 	 * @return array<string, mixed>
 	 */
-	private static function lease_payload( array $item, int $run_id ): array {
+	private static function lease_payload( array $item, int $run_id, array $options ): array {
 		return array(
 			'id'           => $item['id'],
 			'jobId'        => $item['job_id'],
@@ -343,6 +353,7 @@ final class JobService {
 			'width'        => $item['width'],
 			'height'       => $item['height'],
 			'leaseToken'   => $item['lease_token'],
+			'targets'      => Copies::targets_for( $options, (int) $item['attachment_id'], (string) $item['file_key'] ),
 		);
 	}
 
@@ -350,16 +361,17 @@ final class JobService {
 	 * Records a worker result for an item, replacing the file when it was
 	 * optimized. A failed item is queued again once.
 	 *
-	 * @param array<string, mixed> $item   Job item (already authorized).
-	 * @param array<string, mixed> $report Worker result, without the bytes.
-	 * @param string|null          $upload Path of the optimized file, if any.
+	 * @param array<string, mixed>  $item    Job item (already authorized).
+	 * @param array<string, mixed>  $report  Worker result, without the bytes.
+	 * @param string|null           $upload  Path of the optimized file, if any.
+	 * @param array<string, string> $copies  Paths of the uploaded copies, by format.
 	 * @return array<string, mixed>|WP_Error The item's result, or 409 when the item closed meanwhile.
 	 */
-	public static function record( array $item, array $report, ?string $upload ) {
+	public static function record( array $item, array $report, ?string $upload, array $copies = array() ) {
 		// A cancel must not slip in between the active check and the file write.
 		return Lock::with(
 			(int) $item['attachment_id'],
-			static function () use ( $item, $report, $upload ) {
+			static function () use ( $item, $report, $upload, $copies ) {
 				$fresh = (array) JobRepository::item( (int) $item['id'] );
 				$job   = JobRepository::job( (int) $fresh['job_id'] );
 				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $fresh['status'] ) {
@@ -369,7 +381,7 @@ final class JobService {
 				if ( ! hash_equals( (string) $fresh['lease_token'], (string) $item['lease_token'] ) ) {
 					return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
 				}
-				return self::record_locked( $fresh, $job, $report, $upload );
+				return self::record_locked( $fresh, $job, $report, $upload, $copies );
 			}
 		);
 	}
@@ -377,13 +389,14 @@ final class JobService {
 	/**
 	 * Records a result; runs under the attachment's lock.
 	 *
-	 * @param array<string, mixed> $item   Fresh item row.
-	 * @param array<string, mixed> $job    Its active job.
-	 * @param array<string, mixed> $report Worker result.
-	 * @param string|null          $upload Optimized file, if any.
+	 * @param array<string, mixed>  $item   Fresh item row.
+	 * @param array<string, mixed>  $job    Its active job.
+	 * @param array<string, mixed>  $report Worker result.
+	 * @param string|null           $upload Optimized file, if any.
+	 * @param array<string, string> $copies Uploaded copies, by format.
 	 * @return array<string, mixed>
 	 */
-	private static function record_locked( array $item, array $job, array $report, ?string $upload ): array {
+	private static function record_locked( array $item, array $job, array $report, ?string $upload, array $copies ): array {
 		$result = self::clean_report( $report );
 
 		if ( 'optimized' === $result['outcome'] ) {
@@ -400,6 +413,11 @@ final class JobService {
 			);
 		}
 		$result = array_merge( $result, $outcome );
+		// Settled after the file; a rejected copy leaves the file's outcome alone.
+		$result['copies'] = Copies::settle( $item, Copies::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $copies );
+		if ( ! $result['copies'] ) {
+			unset( $result['copies'] );
+		}
 
 		$retry = 'failed' === $outcome['status'] && 'failed' === $result['outcome']
 			&& $item['attempts'] < 1 && ! in_array( $result['reason'], self::FINAL_REASONS, true );
@@ -664,6 +682,10 @@ final class JobService {
 			if ( 'done' === $item['status'] ) {
 				$changed[ $item['attachment_id'] ][] = $item['file_key'];
 			}
+			// Copies written or deleted.
+			foreach ( array_keys( (array) ( $item['result']['copies'] ?? array() ) ) as $format ) {
+				$changed[ $item['attachment_id'] ][] = $item['file_key'] . '.' . $format;
+			}
 		}
 		foreach ( $changed as $attachment_id => $keys ) {
 			Disk::purge_cache( (int) $attachment_id, $keys );
@@ -685,6 +707,26 @@ final class JobService {
 	 * @return array<string, mixed>
 	 */
 	private static function clean_report( array $report ): array {
+		$clean  = self::clean_outcome( $report );
+		$copies = array();
+		foreach ( is_array( $report['copies'] ?? null ) ? $report['copies'] : array() as $format => $copy ) {
+			if ( isset( Copies::FORMATS[ $format ] ) && is_array( $copy ) ) {
+				$copies[ $format ] = self::clean_outcome( $copy );
+			}
+		}
+		if ( $copies ) {
+			$clean['copies'] = $copies;
+		}
+		return $clean;
+	}
+
+	/**
+	 * The known fields of a worker result for a file or one of its copies.
+	 *
+	 * @param array<string, mixed> $report Worker result.
+	 * @return array<string, mixed>
+	 */
+	private static function clean_outcome( array $report ): array {
 		$strings  = static fn( $values ): array => array_values( array_map( 'sanitize_text_field', array_filter( is_array( $values ) ? $values : array(), 'is_scalar' ) ) );
 		$outcome  = in_array( $report['outcome'] ?? '', array( 'optimized', 'skipped', 'failed' ), true ) ? $report['outcome'] : 'failed';
 		$metadata = is_array( $report['metadata'] ?? null ) ? $report['metadata'] : array();

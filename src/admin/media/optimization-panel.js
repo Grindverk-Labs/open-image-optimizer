@@ -343,7 +343,7 @@ export default function OptimizationPanel( {
 
 	// Posts the previewed file, then lets the runner do the rest.
 	const replaceFromPreview = () => {
-		const { job, item, report, file } = preview;
+		const { job, item, report, file, copies } = preview;
 		setPreview( null );
 		setFocusAfterModal( summary );
 		perform( 'replace', async () => {
@@ -352,7 +352,7 @@ export default function OptimizationPanel( {
 				const result = await runItem( item, job.options, {
 					worker,
 					support: browserSupport(),
-					prepared: { report, file },
+					prepared: { report, file, copies },
 					maxUploadBytes: job.maxUploadBytes,
 				} );
 				if ( result !== CLOSED ) {

@@ -31,6 +31,10 @@ final class Settings {
 				'webp'      => 80,
 				'png_lossy' => 80,
 			),
+			// Copies in other formats beside each file (not in the settings screen yet).
+			'formats'        => array(
+				'webp' => false,
+			),
 			'metadata'       => array(
 				'mode'            => 'whitelist',
 				'keep_icc'        => true,
@@ -182,6 +186,10 @@ final class Settings {
 
 		foreach ( array( 'jpeg', 'webp', 'png_lossy' ) as $format ) {
 			$s['quality'][ $format ] = $quality( $s['quality'][ $format ] );
+		}
+
+		foreach ( $s['formats'] as $format => $on ) {
+			$s['formats'][ $format ] = (bool) $on;
 		}
 
 		$mode                              = $s['metadata']['mode'];

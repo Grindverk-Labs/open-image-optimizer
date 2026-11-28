@@ -94,6 +94,7 @@ final class OriginalStore {
 		$before   = State::get( $to );
 		$state    = array(
 			'files'       => $giver['files'] + $before['files'],
+			'copies'      => $giver['copies'] + $before['copies'],
 			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
 		);
 		if ( $state !== $before ) {

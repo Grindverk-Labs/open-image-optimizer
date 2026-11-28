@@ -3,7 +3,7 @@
  * held job without posting the result.
  */
 import { restApi } from './api';
-import { splitResult, withRetry } from './item';
+import { itemOptions, splitResult, withRetry } from './item';
 
 /**
  * Optimizes the main (full/scaled) file of a job without posting the
@@ -14,7 +14,7 @@ import { splitResult, withRetry } from './item';
  * @param {Object} deps.worker From createWorkerClient().
  * @param {string} deps.key    File key of the main file.
  * @param {Object} [deps.api]  REST calls (restApi).
- * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null }>} Preview.
+ * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null, copies: Object<string, Blob> }>} Preview.
  */
 export async function previewFirst( job, { worker, key, api = restApi } ) {
 	const item = job.items.find(
@@ -28,9 +28,9 @@ export async function previewFirst( job, { worker, key, api = restApi } ) {
 	);
 	// Keep a copy to show: the worker takes ownership of `source`.
 	const copy = source.slice( 0 );
-	const { report, file } = splitResult(
-		await worker.optimize( source, job.options )
+	const { report, file, copies } = splitResult(
+		await worker.optimize( source, itemOptions( job.options, item ) )
 	);
 	const original = new Blob( [ copy ], { type: report.mime || '' } );
-	return { item, original, report, file };
+	return { item, original, report, file, copies };
 }

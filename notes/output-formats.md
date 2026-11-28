@@ -240,3 +240,26 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - No metadata or color: the encoder takes pixels and quality options only, so EXIF, XMP and the ICC profile
     would need our own writer for AVIF's boxes. Without one, a copy of an image in a wide-gamut profile (Display
     P3) would show wrong colors; such files would have to be skipped until the writer exists.
+- Step 3: the server accepts copies with the file's result.
+  - **Requested per file.** Job options gain `targets` (the formats turned on, `Copies::enabled()`); each lease
+    payload carries the item's own `targets`, empty for `original_image`, and the runner passes them to the
+    worker (`itemOptions()`), so the largest file is never encoded for nothing. `settings_hash` leaves `targets`
+    out: turning a format on doesn't make bulk optimize every file again (step 9 makes the missing copies).
+  - **Setting stored, not shown.** `formats: { webp: false }` is in the settings now, without UI (step 5).
+    `delivery` waits for step 6.
+  - **Posting.** The runner posts each copy as a multipart field named after its format (`webp`), with its
+    report in `report.copies`. If the file and its copies together would pass the upload limit, the copies are
+    left out first (reported as `upload-too-large`) and the file is posted alone.
+  - **Accepting (`Copies::settle()` and `accept()`).** Copies are only considered when the file stands as served:
+    replaced now, or kept because the optimized file wasn't smaller (the copy may still beat it). Then each
+    target format ends with this run's accepted copy or none: a copy the worker skipped, or the server rejected,
+    also deletes an older copy of that file. Checks as for files: source JPEG or PNG, WebP by header, same
+    dimensions, not animated, smaller than the file now on disk, inside uploads; written atomically
+    (`Disk::replace()`). A rejected copy never changes the file's outcome. The job's cache purge includes the
+    copy URLs it wrote or deleted.
+  - **Deviation from decision 17: where copies are recorded.** In `_open_optimizer` under `copies: { key:
+    { webp: { created, bytes, sha1, lossy, quality } } }`, beside `files` rather than inside each file's record:
+    a record in `files` means "this file was optimized" (FileSet and Restore rely on it), and a kept file can
+    still have a copy. FileSet lists each file's `copies` (recorded and on disk); `GET /media/{id}` returns them
+    per file (`bytes`, `lossy`, `quality`). Attachment metadata is unchanged. Shared files handed to another
+    attachment on delete take their copy records along.
