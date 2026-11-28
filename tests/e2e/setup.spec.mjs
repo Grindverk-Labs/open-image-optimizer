@@ -643,24 +643,25 @@ test.describe( 'setup screen', () => {
 				'--porcelain'
 			)
 		);
-		const sha1s = () =>
-			wpJson(
-				`echo wp_json_encode( array_map( fn( $f ) => sha1_file( $f['path'] ), OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) ) );`
-			);
-		const before = sha1s();
-		// Optimized as far as Restore can tell: originals kept, files
-		// rewritten, and a record of what was written.
-		wp(
-			'eval',
-			`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) as $key => $f ) {
-				OpenOptimizer\\Originals\\OriginalStore::keep( ${ id }, $f );
-				file_put_contents( $f['path'], 'optimized ' . $key );
-				OpenOptimizer\\Media\\State::record_file( ${ id }, $key, array( 'optimized_sha1' => sha1_file( $f['path'] ) ) );
-			}`
-		);
-		expect( sha1s() ).not.toEqual( before );
-
+		// Cleaned up from here on, whatever fails.
 		try {
+			const sha1s = () =>
+				wpJson(
+					`echo wp_json_encode( array_map( fn( $f ) => sha1_file( $f['path'] ), OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) ) );`
+				);
+			const before = sha1s();
+			// Optimized as far as Restore can tell: originals kept, files
+			// rewritten, and a record of what was written.
+			wp(
+				'eval',
+				`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) as $key => $f ) {
+					OpenOptimizer\\Originals\\OriginalStore::keep( ${ id }, $f );
+					file_put_contents( $f['path'], 'optimized ' . $key );
+					OpenOptimizer\\Media\\State::record_file( ${ id }, $key, array( 'optimized_sha1' => sha1_file( $f['path'] ) ) );
+				}`
+			);
+			expect( sha1s() ).not.toEqual( before );
+
 			await page.goto( SETUP );
 			const card = deletionCard( page );
 			await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
