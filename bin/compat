@@ -52,6 +52,9 @@ install_site() {
 	wp core download --path="$path" --version="$version" --skip-content
 	wp config create --path="$path" --dbname="$db" --dbuser=root --dbpass=root --dbhost=localhost --skip-check
 	wp config set --path="$path" WP_ENVIRONMENT_TYPE local
+	# New installs update themselves to the next major version (cron runs on
+	# the tests' page loads), which would quietly stop the oldest site being 6.6.
+	wp config set --path="$path" AUTOMATIC_UPDATER_DISABLED true --raw
 	mkdir -p "$path/wp-content/plugins" "$path/wp-content/themes"
 	# Any bundled theme will do; take the newest one the main site has.
 	if [ ! -e "$path/wp-content/themes/twentytwentyfour" ]; then
