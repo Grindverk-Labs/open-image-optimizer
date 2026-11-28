@@ -213,7 +213,7 @@ test( 'an administrator deletes all records after confirming', async ( {
 	page,
 } ) => {
 	const id = importAs( ADMIN(), 'gen/animated.webp' );
-	// The dev site's own records must survive: there a stub answers.
+	// The dev site's own records must survive, so on the dev site a stub answers.
 	const guard = await guardSiteWide( page, '/open-optimizer/v1/logs', {
 		deleted: 3,
 	} );
