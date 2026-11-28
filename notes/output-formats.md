@@ -123,8 +123,9 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
 26. **AVIF copies carry metadata and color like WebP copies:** step 11 adds our own writer for AVIF's ICC
     (`colr`), EXIF and XMP boxes, since `@jsquash/avif` writes none.
 27. **AVIF default quality 65.**
-28. WebP's default quality for copies (80, today's WebP setting, or a separate value) is still open; decided before
-    step 5.
+28. **WebP copies use the existing WebP quality setting (`quality.webp`), default 80** (decided 2026-11-27): one
+    value for WebP files and WebP copies, the aggressive choice (17% smaller in total than the JPEGs, at some cost
+    in quality on 8 of the 13 photos measured). It can split later if copies need their own value.
 
 ## Files
 
@@ -263,3 +264,26 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     still have a copy. FileSet lists each file's `copies` (recorded and on disk); `GET /media/{id}` returns them
     per file (`bytes`, `lossy`, `quality`). Attachment metadata is unchanged. Shared files handed to another
     attachment on delete take their copy records along.
+- Step 4: copies go when their file changes or goes.
+  - **Restore** (one image, "Put the original images back now", uninstall's restore) deletes the image's copies,
+    except those of a file that couldn't be put back (still optimized); one purge for the restored files and the
+    deleted copies.
+  - **Attachment deletion** deletes every recorded copy; when another attachment keeps the shared files, it
+    takes the copy records along (step 3).
+  - **WordPress writing a file again** (`StaleGuard`: regenerating sizes) and **a file rewritten behind our back**
+    (found when a job starts) go through `OriginalStore::forget_file()`, which now also deletes the file's copies,
+    including a file that only has a copy.
+  - **Renamed files** (`reconcile()`): the copy moves with the record to the new name; if something holds its new
+    place, it is deleted. A name with only a copy record is reconciled too.
+  - **Image edits** write new files under new names; the old files stay on disk (WordPress keeps them for its own
+    "Restore original image"), so their copies stay valid for content that still links them, and go with the
+    attachment.
+  - **"Remove all" in decision 18:** no such action exists; the nearest is "Delete all originals", which leaves
+    the files as they are, so copies stay. Turning the format off and "Delete WebP copies" come with step 5.
+  - **Uninstall (deviation from decision 18):** copies are deleted when the images choice deletes or restores the
+    originals, and also when the per-image records are removed: copies are only served by the plugin, and
+    without records nothing could find them again. They are kept only when both stay. The deletion summary in the
+    settings doesn't mention copies yet (step 5).
+  - **Purge:** every deletion fires `open_optimizer_purge_cache` with the copy URLs (settle's deletions purge with
+    the job). The hook's documentation (in code and `docs/hooks.md`) now says page caches should also purge the
+    pages showing the attachment when copies are deleted.

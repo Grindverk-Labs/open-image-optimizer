@@ -120,7 +120,8 @@ final class Copies {
 				$outcome = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $report['encoding'] ?? null );
 			}
 			if ( 'done' !== $outcome['status'] ) {
-				self::delete( $attachment_id, $key, $format );
+				// The job purges the copy URLs when it finishes.
+				self::delete( $attachment_id, $key, $format, false );
 			}
 			$settled[ $format ] = $outcome + $copy;
 		}
@@ -190,14 +191,17 @@ final class Copies {
 	}
 
 	/**
-	 * Deletes a file's copy in one format, or in every format, and its record.
+	 * Deletes a file's copy in one format, or in every format, and its
+	 * record. The record goes even if the file can't be deleted: a copy of
+	 * a file that changed must never be served.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Copy format, or null for all.
+	 * @param bool        $purge         Fire the cache purge for the deleted copies (false when the caller purges).
 	 * @return string[] Keys of the copies deleted from disk.
 	 */
-	public static function delete( int $attachment_id, string $key, ?string $format = null ): array {
+	public static function delete( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
 		$path    = FileSet::path_for( $key );
 		$deleted = array();
 		foreach ( null === $format ? array_keys( self::FORMATS ) : array( $format ) as $name ) {
@@ -210,24 +214,61 @@ final class Copies {
 			}
 		}
 		State::forget_copies( $attachment_id, $key, $format );
+		if ( $purge ) {
+			Disk::purge_cache( $attachment_id, $deleted );
+		}
 		return $deleted;
 	}
 
 	/**
-	 * Keys of the copies accepted in a set of results, for purging caches.
+	 * Deletes every recorded copy of an attachment's files, except those of
+	 * the files listed.
 	 *
-	 * @param array<string, array<string, mixed>> $copies Format => copy result (settle()).
-	 * @param string                              $key    File key.
-	 * @return string[]
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $except        File keys whose copies stay.
+	 * @param bool     $purge         Fire the cache purge (false when the caller purges).
+	 * @return string[] Keys of the copies deleted from disk.
 	 */
-	public static function accepted_keys( array $copies, string $key ): array {
-		$keys = array();
-		foreach ( $copies as $format => $copy ) {
-			if ( 'done' === ( $copy['status'] ?? '' ) ) {
-				$keys[] = $key . '.' . $format;
+	public static function delete_all( int $attachment_id, array $except = array(), bool $purge = true ): array {
+		$deleted = array();
+		foreach ( array_keys( State::get( $attachment_id )['copies'] ) as $key ) {
+			if ( ! in_array( (string) $key, $except, true ) ) {
+				$deleted = array_merge( $deleted, self::delete( $attachment_id, (string) $key, null, false ) );
 			}
 		}
-		return $keys;
+		if ( $purge ) {
+			Disk::purge_cache( $attachment_id, $deleted );
+		}
+		return $deleted;
+	}
+
+	/**
+	 * Moves a file's copies and their records to the name the file was
+	 * renamed to. A copy that can't move (something holds its new place)
+	 * is deleted.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $from          Old file key.
+	 * @param string $to            New file key.
+	 */
+	public static function move( int $attachment_id, string $from, string $to ): void {
+		$records = State::get( $attachment_id )['copies'][ $from ] ?? array();
+		$old     = FileSet::path_for( $from );
+		$new     = FileSet::path_for( $to );
+		foreach ( $records as $format => $record ) {
+			$format = (string) $format;
+			if ( ! isset( self::FORMATS[ $format ] ) || null === $old || null === $new ) {
+				continue;
+			}
+			$source = self::path( $old, $format );
+			$target = self::path( $new, $format );
+			if ( is_file( $source ) && ! file_exists( $target ) && @rename( $source, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- Failure is handled below; a rename inside uploads.
+				State::forget_copies( $attachment_id, $from, $format );
+				State::record_copy( $attachment_id, $to, $format, $record );
+			}
+		}
+		// Whatever couldn't move goes.
+		self::delete( $attachment_id, $from );
 	}
 
 	/**

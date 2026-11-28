@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Settings\Settings;
@@ -28,6 +29,10 @@ defined( 'ABSPATH' ) || exit;
  * originals, and when the originals are deleted, any image whose originals
  * are still there (that one, or a copy that couldn't be deleted) keeps its
  * record, so a reinstall can still put it back.
+ *
+ * Copies in other formats (WebP) are only served by the plugin, so they are
+ * deleted with the originals or the records; they are kept only when both
+ * stay, for a reinstall to serve them again.
  */
 final class Uninstaller {
 
@@ -74,6 +79,10 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
+		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
+			self::remove_copies();
+		}
+
 		$left = array();
 		if ( 'keep' !== $remove['images'] ) {
 			self::remove_originals( $failed );
@@ -110,6 +119,17 @@ final class Uninstaller {
 		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
 		foreach ( array_diff( $ids, $except ) as $id ) {
 			delete_post_meta( $id, State::META );
+		}
+	}
+
+	/**
+	 * Deletes every image's copies in other formats, and their records.
+	 */
+	private static function remove_copies(): void {
+		global $wpdb;
+		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
+		foreach ( $ids as $id ) {
+			Copies::delete_all( $id, array(), false );
 		}
 	}
 

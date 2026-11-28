@@ -64,11 +64,11 @@ final class State {
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
 	 * @param string               $format        Copy format.
-	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality? }.
+	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality?, created? } (created defaults to now).
 	 */
 	public static function record_copy( int $attachment_id, string $key, string $format, array $record ): void {
 		$state                              = self::get( $attachment_id );
-		$state['copies'][ $key ][ $format ] = array( 'created' => time() ) + $record;
+		$state['copies'][ $key ][ $format ] = $record + array( 'created' => time() );
 		update_post_meta( $attachment_id, self::META, $state );
 	}
 
