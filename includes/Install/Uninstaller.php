@@ -80,7 +80,7 @@ final class Uninstaller {
 		}
 
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
-			self::remove_copies();
+			Copies::delete_everywhere( false );
 		}
 
 		$left = array();
@@ -119,17 +119,6 @@ final class Uninstaller {
 		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
 		foreach ( array_diff( $ids, $except ) as $id ) {
 			delete_post_meta( $id, State::META );
-		}
-	}
-
-	/**
-	 * Deletes every image's copies in other formats, and their records.
-	 */
-	private static function remove_copies(): void {
-		global $wpdb;
-		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
-		foreach ( $ids as $id ) {
-			Copies::delete_all( $id, array(), false );
 		}
 	}
 

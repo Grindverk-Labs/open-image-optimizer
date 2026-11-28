@@ -15,6 +15,7 @@ use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Settings\Settings;
+use WP_REST_Request;
 use WP_UnitTestCase;
 
 /**
@@ -315,5 +316,92 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $off['targets'] );
 		$this->assertSame( array( 'webp' ), $on['targets'] );
 		$this->assertSame( JobService::settings_hash( $off ), JobService::settings_hash( $on ) );
+	}
+
+	/**
+	 * Gives every file of an attachment a planted WebP copy and its record.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return string[] Copy paths.
+	 */
+	private function planted_copies( int $id ): array {
+		$paths = array();
+		foreach ( FileSet::for_attachment( $id, false ) as $key => $file ) {
+			$path = Copies::path( $file['path'], 'webp' );
+			file_put_contents( $path, str_repeat( 'w', 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+			State::record_copy( $id, (string) $key, 'webp', array( 'bytes' => 100 ) );
+			$paths[] = $path;
+		}
+		return $paths;
+	}
+
+	/**
+	 * Dispatches a request to the plugin's REST API as a role.
+	 *
+	 * @param string $role   Role.
+	 * @param string $method HTTP method.
+	 * @param string $route  Route after the namespace.
+	 */
+	private function rest( string $role, string $method, string $route ): \WP_REST_Response {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		return rest_get_server()->dispatch( new WP_REST_Request( $method, '/open-optimizer/v1' . $route ) );
+	}
+
+	public function test_the_settings_count_and_delete_every_copy(): void {
+		$first  = $this->upload( 'photo.jpg' );
+		$second = $this->upload( 'photo.png' );
+		$paths  = array_merge( $this->planted_copies( $first ), $this->planted_copies( $second ) );
+
+		$this->assertSame( 403, $this->rest( 'author', 'GET', '/copies' )->get_status() );
+		$usage = $this->rest( 'administrator', 'GET', '/copies' )->get_data();
+		$this->assertSame(
+			array(
+				'bytes'  => 100 * count( $paths ),
+				'files'  => count( $paths ),
+				'images' => 2,
+			),
+			$usage
+		);
+
+		// Not while a job could write new copies behind the deletion.
+		$job = JobService::start( $first, get_current_user_id() );
+		$this->assertIsArray( $job );
+		$this->assertSame( 409, $this->rest( 'administrator', 'DELETE', '/copies' )->get_status() );
+		$this->assertFileExists( $paths[0] );
+		JobService::cancel( (int) $job['id'] );
+
+		$this->assertSame( 403, $this->rest( 'editor', 'DELETE', '/copies' )->get_status() );
+		$deleted = $this->rest( 'administrator', 'DELETE', '/copies' )->get_data();
+		$this->assertSame(
+			array(
+				'deleted' => 2,
+				'bytes'   => 0,
+				'files'   => 0,
+				'images'  => 0,
+			),
+			$deleted
+		);
+		foreach ( $paths as $path ) {
+			$this->assertFileDoesNotExist( $path );
+		}
+		$this->assertSame( array(), State::get( $first )['copies'] );
+		// The files themselves stay.
+		$this->assertFileExists( (string) get_attached_file( $first ) );
+	}
+
+	public function test_no_copies_while_modern_image_formats_is_active(): void {
+		$this->assertFalse( Copies::blocked() );
+		$this->assertSame( array( 'webp' ), JobService::worker_options()['targets'] );
+
+		add_filter( 'open_optimizer_copies_blocked', '__return_true' );
+		$this->assertSame( array(), Copies::enabled() );
+		$this->assertSame( array(), JobService::worker_options()['targets'] );
+	}
+
+	public function test_delivery_is_picture_or_swap(): void {
+		$this->assertSame( 'picture', Settings::get()['delivery'] );
+		$this->assertSame( 'swap', Settings::update( array( 'delivery' => 'swap' ) )['delivery'] );
+		$this->assertSame( 'picture', Settings::update( array( 'delivery' => 'other' ) )['delivery'] );
+		$this->assertTrue( Settings::update( array( 'formats' => array( 'webp' => '1' ) ) )['formats']['webp'] );
 	}
 }

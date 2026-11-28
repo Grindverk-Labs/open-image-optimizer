@@ -9,6 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -161,15 +162,17 @@ final class Setup {
 			$handle,
 			'window.openOptimizerSetup = ' . wp_json_encode(
 				array(
-					'settings'     => Settings::stored(),
-					'defaults'     => array(
+					'settings'       => Settings::stored(),
+					'defaults'       => array(
 						'embedded'        => Settings::defaults()['metadata']['embedded'],
 						'attachment_meta' => Settings::defaults()['metadata']['attachment_meta'],
 					),
-					'capabilities' => self::capability_choices(),
+					'capabilities'   => self::capability_choices(),
+					// Performance Lab's Modern Image Formats makes its own WebP files.
+					'formatsBlocked' => Copies::blocked(),
 					// Where to go after a save, like core's options.php redirect.
-					'savedUrl'     => add_query_arg( 'updated', '1', self::url() ),
-					'confirmedUrl' => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),
+					'savedUrl'       => add_query_arg( 'updated', '1', self::url() ),
+					'confirmedUrl'   => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),
 				)
 			) . ';',
 			'before'

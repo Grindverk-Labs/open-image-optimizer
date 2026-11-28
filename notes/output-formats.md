@@ -287,3 +287,24 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - **Purge:** every deletion fires `open_optimizer_purge_cache` with the copy URLs (settle's deletions purge with
     the job). The hook's documentation (in code and `docs/hooks.md`) now says page caches should also purge the
     pages showing the attachment when copies are deleted.
+- Step 5: settings.
+  - **"Modern formats" card** after Quality: what the copies are and that the files keep their addresses; "Also
+    create WebP copies" (off by default); when on, "How browsers get the copies" (picture element, recommended,
+    or replaced addresses without fallback), stored as `delivery`; the space the copies use and "Delete WebP
+    copies…" with a confirmation, as for the originals (focus goes to the usage line afterwards). Copies use the
+    WebP quality above (decision 28), so no slider of their own.
+  - **REST:** `GET /copies` (bytes, files, images, from the records) and `DELETE /copies` (every image; refused
+    while a job is active, as "Delete all originals" is; answers `deleted` and the usage left). Managers only.
+  - **Modern Image Formats (decision 9):** detected by `WEBP_UPLOADS_VERSION`, which its main file defines
+    (read in version 2.7.1 from wordpress.org, not guessed). While it is active the card warns, and jobs request
+    no copies at all (not only none served): its own WebP files would make ours redundant. Added the filter
+    `open_optimizer_copies_blocked` (in docs/hooks.md) so a site can say the same for another converter, or
+    override it; it also lets the test turn the check on without defining that plugin's constant.
+  - **Deletion summary:** names "the WebP copies" when there are some, removed with the originals or the records
+    (step 4's rule), kept otherwise.
+  - **Jobs request copies when on:** already true since step 3 (`worker_options()['targets']`).
+  - **E2E** (`webp-copies.spec.mjs`): an upload with copies on gets a copy for each file that is smaller, served
+    as `image/webp` and smaller than its file, and a recorded outcome for every file; the settings turn copies
+    off (saved) and "Delete WebP copies" works with its confirmation and focus. The deletion request is stubbed
+    (it reaches every image on the dev site; PHPUnit covers the deletion itself). The setup spec now stubs the
+    copies' usage, so its deletion-summary assertions don't depend on the site having copies.

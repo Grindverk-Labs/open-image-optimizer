@@ -25,11 +25,32 @@ final class Copies {
 	private const SOURCE_MIMES = array( 'image/jpeg', 'image/png' );
 
 	/**
-	 * The formats turned on in the settings.
+	 * Whether Performance Lab's Modern Image Formats plugin is active: it
+	 * makes WebP or AVIF files itself (and can serve them), so this plugin
+	 * makes and serves no copies meanwhile. Its main file defines this
+	 * constant (checked against version 2.7.1). Read at run time: it loads
+	 * after this plugin.
+	 */
+	public static function blocked(): bool {
+		/**
+		 * Filters whether the plugin makes and serves no copies in other
+		 * formats because another plugin makes modern formats.
+		 *
+		 * @param bool $blocked True while Modern Image Formats is active.
+		 */
+		return (bool) apply_filters( 'open_optimizer_copies_blocked', defined( 'WEBP_UPLOADS_VERSION' ) );
+	}
+
+	/**
+	 * The formats turned on in the settings; none while Modern Image Formats
+	 * is active.
 	 *
 	 * @return string[]
 	 */
 	public static function enabled(): array {
+		if ( self::blocked() ) {
+			return array();
+		}
 		$formats = (array) ( Settings::get()['formats'] ?? array() );
 		$on      = array();
 		foreach ( array_keys( self::FORMATS ) as $format ) {
@@ -240,6 +261,80 @@ final class Copies {
 			Disk::purge_cache( $attachment_id, $deleted );
 		}
 		return $deleted;
+	}
+
+	/**
+	 * Space the recorded copies use, from their records.
+	 *
+	 * @return array{bytes: int, files: int, images: int}
+	 */
+	public static function usage(): array {
+		$usage = array(
+			'bytes'  => 0,
+			'files'  => 0,
+			'images' => 0,
+		);
+		self::each_with_copies(
+			static function ( int $id, array $copies ) use ( &$usage ): void {
+				++$usage['images'];
+				foreach ( $copies as $formats ) {
+					foreach ( (array) $formats as $record ) {
+						++$usage['files'];
+						$usage['bytes'] += (int) ( $record['bytes'] ?? 0 );
+					}
+				}
+			}
+		);
+		return $usage;
+	}
+
+	/**
+	 * Deletes every image's copies and their records.
+	 *
+	 * @param bool $purge Fire the cache purge for each image.
+	 * @return int Images whose copies were deleted.
+	 */
+	public static function delete_everywhere( bool $purge = true ): int {
+		$images = 0;
+		self::each_with_copies(
+			static function ( int $id ) use ( &$images, $purge ): void {
+				self::delete_all( $id, array(), $purge );
+				++$images;
+			}
+		);
+		return $images;
+	}
+
+	/**
+	 * Calls back for each attachment with recorded copies, in ID order, a
+	 * page at a time.
+	 *
+	 * @param callable $callback Called with the attachment ID (int) and its copy records by file key (array).
+	 */
+	private static function each_with_copies( callable $callback ): void {
+		global $wpdb;
+		$after = 0;
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Admin action over this plugin's meta, paged by ID.
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d AND meta_value LIKE %s AND meta_value NOT LIKE %s ORDER BY post_id LIMIT 200",
+					State::META,
+					$after,
+					'%' . $wpdb->esc_like( 's:6:"copies";a:' ) . '%',
+					'%' . $wpdb->esc_like( 's:6:"copies";a:0:{}' ) . '%'
+				)
+			);
+			$full = 200 === count( $rows );
+			foreach ( $rows as $row ) {
+				$after  = (int) $row->post_id;
+				$state  = maybe_unserialize( $row->meta_value );
+				$copies = is_array( $state ) && is_array( $state['copies'] ?? null ) ? $state['copies'] : array();
+				if ( $copies ) {
+					$callback( $after, $copies );
+				}
+			}
+		} while ( $full );
 	}
 
 	/**

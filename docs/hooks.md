@@ -16,6 +16,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_bulk_attachment_ids` | `int[] $ids, array $options` | The images a bulk run over the whole library includes (supported attachments outside the originals folder, oldest first), taken once when the run starts. `$options` has `regenerate` and `pngLossy`. |
 | `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
 | `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
+| `open_optimizer_copies_blocked` | `bool $blocked` | Whether the plugin makes and serves no WebP copies because another plugin makes modern formats. `true` while Performance Lab's Modern Image Formats is active (it defines `WEBP_UPLOADS_VERSION`); the settings then say so. Return `true` for another converter, or `false` to make copies anyway. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 
 ## Actions

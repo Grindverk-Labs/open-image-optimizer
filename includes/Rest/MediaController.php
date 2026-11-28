@@ -189,6 +189,22 @@ final class MediaController {
 				),
 			)
 		);
+		register_rest_route(
+			$ns,
+			'/copies',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'copies_usage' ),
+					'permission_callback' => array( $this, 'can_manage' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'delete_copies' ),
+					'permission_callback' => array( $this, 'can_manage' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -449,6 +465,29 @@ final class MediaController {
 				'bytes'  => OriginalStore::usage(),
 			)
 		);
+	}
+
+	/**
+	 * GET /copies: the space the copies in other formats use.
+	 */
+	public function copies_usage(): WP_REST_Response {
+		return new WP_REST_Response( Copies::usage() );
+	}
+
+	/**
+	 * DELETE /copies: deletes every image's copies in other formats. The
+	 * files themselves stay as they are. Answers with the number of images
+	 * whose copies were deleted and the usage left.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function delete_copies() {
+		if ( JobRepository::has_active_jobs() ) {
+			// A running job would write new copies behind the deletion.
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		$deleted = Copies::delete_everywhere();
+		return new WP_REST_Response( array( 'deleted' => $deleted ) + Copies::usage() );
 	}
 
 	/**
