@@ -6,13 +6,31 @@
  * `bin/compat test` sets OO_DISPOSABLE_SITE=1 for its sites, which
  * `bin/compat destroy` drops. Set by hand, it is refused for the dev site.
  */
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { WP_PATH } from './wp.mjs';
 
+/**
+ * A path with its symbolic links resolved, so a link to the dev site is
+ * recognized; the plain path when it doesn't exist.
+ *
+ * @param {string} where Path.
+ * @return {string} Canonical path.
+ */
+const canonical = ( where ) => {
+	try {
+		return fs.realpathSync( where );
+	} catch {
+		return path.resolve( where );
+	}
+};
+
 /** The dev site, never disposable. */
 const DEV_HOST = 'oio.local';
-const DEV_PATH = path.resolve( import.meta.dirname, '../../../../..' );
+const DEV_PATH = canonical(
+	path.resolve( import.meta.dirname, '../../../../..' )
+);
 
 /**
  * Whether the site under test is a throwaway one.
@@ -26,7 +44,7 @@ export function disposableSite() {
 	}
 	const base = process.env.WP_BASE_URL;
 	const host = base ? new URL( base ).hostname : DEV_HOST;
-	if ( host === DEV_HOST || path.resolve( WP_PATH ) === DEV_PATH ) {
+	if ( host === DEV_HOST || canonical( WP_PATH ) === DEV_PATH ) {
 		throw new Error(
 			'OO_DISPOSABLE_SITE is set, but the tests point at the dev site. Run them through bin/compat test.'
 		);
