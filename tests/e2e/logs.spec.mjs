@@ -10,6 +10,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
 import path from 'node:path';
 
+import { guardSiteWide } from './disposable.mjs';
 import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';
 import { authCookies, wp, wpJson } from './wp.mjs';
 
@@ -211,28 +212,11 @@ test( 'a slow answer for an earlier filter is not shown', async ( {
 test( 'an administrator deletes all records after confirming', async ( {
 	page,
 } ) => {
-	importAs( ADMIN(), 'gen/animated.webp' );
-	// The dev site's own records must survive: anything but a read is
-	// answered by a stub. apiFetch sends DELETE as a POST with an
-	// X-HTTP-Method-Override header, so the method alone can't tell.
-	let deleted = false;
-	await page.route(
-		( url ) => decodeURIComponent( url.toString() ).includes( '/logs' ),
-		( route ) => {
-			const request = route.request();
-			if ( request.method() !== 'GET' ) {
-				deleted =
-					request.method() === 'DELETE' ||
-					request.headers()[ 'x-http-method-override' ] === 'DELETE';
-				return route.fulfill( {
-					status: 200,
-					contentType: 'application/json',
-					body: JSON.stringify( { deleted: 3 } ),
-				} );
-			}
-			return route.continue();
-		}
-	);
+	const id = importAs( ADMIN(), 'gen/animated.webp' );
+	// The dev site's own records must survive: there a stub answers.
+	const guard = await guardSiteWide( page, '/open-optimizer/v1/logs', {
+		deleted: 3,
+	} );
 
 	await page.goto( LOGS );
 	await expect( page.getByLabel( 'User' ) ).toBeVisible();
@@ -242,12 +226,14 @@ test( 'an administrator deletes all records after confirming', async ( {
 	const confirm = page.getByRole( 'group', { name: 'Confirm deleting' } );
 	await expect( confirm ).toContainText( 'This cannot be undone.' );
 	await confirm.getByRole( 'button', { name: 'Keep them' } ).click();
-	expect( deleted ).toBe( false );
+	expect( guard.sent ).toEqual( [] );
 
 	await page
 		.getByRole( 'button', { name: 'Delete all log records…' } )
 		.click();
 	await confirm.getByRole( 'button', { name: 'Delete records' } ).click();
 	await expect( confirm ).toHaveCount( 0 );
-	expect( deleted ).toBe( true );
+	expect( guard.sent ).toEqual( [ 'DELETE' ] );
+	// On a throwaway site the records are really gone; the dev site keeps them.
+	expect( recordCount( id ) ).toBe( guard.real ? 0 : 1 );
 } );

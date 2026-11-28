@@ -13,8 +13,9 @@ import { expect, test } from './test.mjs';
 
 import path from 'node:path';
 
+import { guardSiteWide } from './disposable.mjs';
 import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';
-import { wp } from './wp.mjs';
+import { wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -22,12 +23,15 @@ cleanUpAfterAll();
 settingsDuringAll( { setup_complete: true } );
 
 // One image, so the Media list has the plugin's column to check.
+let imageId;
 test.beforeAll( () => {
-	wp(
-		'media',
-		'import',
-		path.resolve( import.meta.dirname, '../fixtures/photo.jpg' ),
-		'--porcelain'
+	imageId = Number(
+		wp(
+			'media',
+			'import',
+			path.resolve( import.meta.dirname, '../fixtures/photo.jpg' ),
+			'--porcelain'
+		)
 	);
 } );
 
@@ -183,17 +187,9 @@ test( 'the widget toggle and panel are large enough', async ( { page } ) => {
 test( 'deleting all log records: focus follows the confirmation', async ( {
 	page,
 } ) => {
-	await page.route(
-		( url ) => decodeURIComponent( url.toString() ).includes( '/logs' ),
-		( route ) =>
-			route.request().method() === 'GET'
-				? route.continue()
-				: route.fulfill( {
-						status: 200,
-						contentType: 'application/json',
-						body: JSON.stringify( { deleted: 0 } ),
-					} )
-	);
+	const guard = await guardSiteWide( page, '/open-optimizer/v1/logs', {
+		deleted: 0,
+	} );
 	await page.goto( '/wp-admin/upload.php?page=open-optimizer-logs' );
 	await page.locator( '.open-optimizer-logs__total' ).waitFor();
 	const ask = page.getByRole( 'button', { name: 'Delete all log records…' } );
@@ -208,25 +204,32 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 	).toHaveAccessibleDescription( /cannot be undone/ );
 	await page.keyboard.press( 'Enter' );
 	await expect( ask ).toBeFocused();
+	expect( guard.sent ).toEqual( [] );
 } );
 
 test( 'deleting all originals: focus follows the confirmation', async ( {
 	page,
 } ) => {
-	await page.route(
-		( url ) =>
-			decodeURIComponent( url.toString() ).includes(
-				'/open-optimizer/v1/originals'
-			),
-		( route ) =>
-			route.request().method() === 'GET'
-				? route.continue()
-				: route.fulfill( {
-						status: 200,
-						contentType: 'application/json',
-						body: JSON.stringify( { purged: 0, bytes: 0 } ),
-					} )
+	// The test image's originals, so there is something to delete.
+	const originals = () =>
+		wpJson(
+			`echo wp_json_encode( count( OpenOptimizer\\Media\\State::originals( ${ imageId } ) ) );`
+		);
+	wp(
+		'eval',
+		`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ imageId } ) as $f ) { OpenOptimizer\\Originals\\OriginalStore::keep( ${ imageId }, $f ); }`
 	);
+	expect( originals() ).toBeGreaterThan( 0 );
+	// Its automatic upload job would make the server refuse (a job may be
+	// reading an original). Only this image's: the dev site's are its owner's.
+	wp(
+		'eval',
+		`$job = OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ imageId } ); if ( $job ) { OpenOptimizer\\Queue\\JobService::cancel( (int) $job['id'] ); }`
+	);
+	const guard = await guardSiteWide( page, '/open-optimizer/v1/originals', {
+		purged: 0,
+		bytes: 0,
+	} );
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
@@ -236,7 +239,6 @@ test( 'deleting all originals: focus follows the confirmation', async ( {
 	const ask = page.getByRole( 'button', {
 		name: 'Delete all originals…',
 	} );
-	test.skip( ! ( await ask.count() ), 'There are no originals.' );
 
 	await ask.focus();
 	await page.keyboard.press( 'Enter' );
@@ -245,7 +247,7 @@ test( 'deleting all originals: focus follows the confirmation', async ( {
 	await page.keyboard.press( 'Enter' );
 	await expect( ask ).toBeFocused();
 
-	// Confirming (stubbed) removes the button: focus goes to the usage line.
+	// Confirming removes the button: focus goes to the usage line.
 	await page.keyboard.press( 'Enter' );
 	await page
 		.getByRole( 'button', {
@@ -256,4 +258,8 @@ test( 'deleting all originals: focus follows the confirmation', async ( {
 	await expect(
 		page.getByText( /^Original images currently use / )
 	).toBeFocused();
+	expect( guard.sent ).toEqual( [ 'DELETE' ] );
+	// On a throwaway site they are really gone; the dev site keeps them
+	// (the test image's go with it after the run).
+	expect( originals() === 0 ).toBe( guard.real );
 } );

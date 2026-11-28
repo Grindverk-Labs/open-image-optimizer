@@ -7,7 +7,8 @@
 #
 #   bin/compat setup <dir>            download, install, activate (once)
 #   bin/compat serve <dir> <site>     serve a site in the foreground
-#   bin/compat test <dir> <site> ...  run Playwright against a served site
+#   bin/compat test <dir> <site> ...  run Playwright against a served site;
+#                                     site-wide deletions run for real there
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
 # Sites: oldest (http://localhost:8866), multisite (http://localhost:8867).
@@ -102,7 +103,8 @@ case "$cmd" in
 		export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
 		# shellcheck disable=SC1091
 		[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
-		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$site")" OO_COMPAT_SITE="$site" \
+		# Throwaway sites: site-wide deletions reach the server (tests/e2e/disposable.mjs).
+		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$site")" OO_COMPAT_SITE="$site" OO_DISPOSABLE_SITE=1 \
 			npx playwright test "$@"
 		;;
 	destroy)

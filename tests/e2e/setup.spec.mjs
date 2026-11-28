@@ -1,8 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
 
+import path from 'node:path';
+
+import { disposableSite } from './disposable.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
-import { wp } from './wp.mjs';
+import { wp, wpJson } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
 const INTRO = /^Images are optimized in your browser/;
@@ -623,6 +626,56 @@ test.describe( 'setup screen', () => {
 				'Putting the original images back.',
 				'Wait for running optimizations to finish or cancel them first.',
 			] );
+	} );
+
+	test( 'puts every image back for real on a throwaway site', async ( {
+		page,
+	} ) => {
+		test.skip(
+			! disposableSite(),
+			'Site-wide: only on a throwaway site (bin/compat test).'
+		);
+		const id = Number(
+			wp(
+				'media',
+				'import',
+				path.resolve( import.meta.dirname, '../fixtures/photo.jpg' ),
+				'--porcelain'
+			)
+		);
+		const sha1s = () =>
+			wpJson(
+				`echo wp_json_encode( array_map( fn( $f ) => sha1_file( $f['path'] ), OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) ) );`
+			);
+		const before = sha1s();
+		// Optimized as far as Restore can tell: originals kept, files
+		// rewritten, and a record of what was written.
+		wp(
+			'eval',
+			`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) as $key => $f ) {
+				OpenOptimizer\\Originals\\OriginalStore::keep( ${ id }, $f );
+				file_put_contents( $f['path'], 'optimized ' . $key );
+				OpenOptimizer\\Media\\State::record_file( ${ id }, $key, array( 'optimized_sha1' => sha1_file( $f['path'] ) ) );
+			}`
+		);
+		expect( sha1s() ).not.toEqual( before );
+
+		try {
+			await page.goto( SETUP );
+			const card = deletionCard( page );
+			await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
+			await card
+				.getByRole( 'button', {
+					name: 'Put the original images back now',
+				} )
+				.click();
+			await expect(
+				card.getByText( /^Original images put back: \d+ images?\.$/ )
+			).toBeVisible();
+			expect( sha1s() ).toEqual( before );
+		} finally {
+			wp( 'post', 'delete', String( id ), '--force' );
+		}
 	} );
 
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {

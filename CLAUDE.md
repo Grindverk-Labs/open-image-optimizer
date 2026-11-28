@@ -27,7 +27,9 @@
   worker or admin UI.
 - Oldest WordPress and multisite: `bin/compat setup <dir>` (outside the repo) makes throwaway
   6.6 and multisite sites; `bin/compat serve <dir> <site>` and `bin/compat test <dir> <site>` run
-  the e2e suite there. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
+  the e2e suite there. `bin/compat test` sets `OO_DISPOSABLE_SITE=1`, so site-wide deletions
+  (all logs, all originals, put every image back) reach the server and are checked for real;
+  on the dev site `guardSiteWide()` (tests/e2e/disposable.mjs) stubs them, and the flag is refused. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
 
 ## Constraints
 - Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;
