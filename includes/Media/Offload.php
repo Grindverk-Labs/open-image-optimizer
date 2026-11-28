@@ -112,6 +112,28 @@ final class Offload {
 	}
 
 	/**
+	 * Whether Offload Media puts this image's files in its bucket: the image
+	 * is already there, or every upload is copied there (`copy-to-s3`).
+	 * Copies in other formats stay local and its URLs point to the bucket,
+	 * so such an image gets no copies and none are served. Checked against
+	 * Offload Media 3.4.4 (`$as3cf`).
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function offloads( int $attachment_id ): bool {
+		global $as3cf;
+		if ( ! class_exists( 'Amazon_S3_And_CloudFront', false ) || ! is_object( $as3cf ) ) {
+			return false;
+		}
+		if ( method_exists( $as3cf, 'get_setting' ) && $as3cf->get_setting( 'copy-to-s3' ) ) {
+			return true;
+		}
+		// Offloaded, whether or not its URLs are rewritten right now.
+		return method_exists( $as3cf, 'is_attachment_served_by_provider' )
+			&& (bool) $as3cf->is_attachment_served_by_provider( $attachment_id, true );
+	}
+
+	/**
 	 * Whether an image has an unfinished job, or is about to get one from
 	 * automatic optimization.
 	 *

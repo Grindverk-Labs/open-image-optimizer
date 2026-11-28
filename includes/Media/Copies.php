@@ -80,6 +80,15 @@ final class Copies {
 	}
 
 	/**
+	 * Why an image gets no copies at all, or null.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function skip_reason( int $attachment_id ): ?string {
+		return Offload::offloads( $attachment_id ) ? 'offloaded' : null;
+	}
+
+	/**
 	 * Path of a file's copy.
 	 *
 	 * @param string $path   Path of the file.
@@ -128,7 +137,12 @@ final class Copies {
 		$key           = (string) $item['file_key'];
 		$reports       = (array) ( $result['copies'] ?? array() );
 		$settled       = array();
+		$skip          = self::skip_reason( $attachment_id );
 		foreach ( $targets as $format ) {
+			if ( null !== $skip ) {
+				$settled[ $format ] = self::outcome( 'skipped', $skip );
+				continue;
+			}
 			$report = (array) ( $reports[ $format ] ?? array() );
 			$copy   = array_intersect_key( $report, array_flip( array( 'reason', 'detail', 'metadata', 'notes', 'encoding' ) ) );
 			if ( ! $report ) {

@@ -19,6 +19,7 @@ use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
+use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\Offload;
@@ -73,6 +74,8 @@ final class Plugin {
 		add_action( 'open_optimizer_purge_cache', array( MediaIntegration::class, 'remember_cache_notice' ) );
 		Offload::register();
 		Caches::register();
+		// Front-end image tags; does nothing unless WebP copies are on.
+		Delivery::register();
 
 		// Heartbeat runs through admin-ajax.php, which is_admin() covers too.
 		Runner::register();

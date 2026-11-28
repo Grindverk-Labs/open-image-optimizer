@@ -353,7 +353,7 @@ final class JobService {
 			'width'        => $item['width'],
 			'height'       => $item['height'],
 			'leaseToken'   => $item['lease_token'],
-			'targets'      => Copies::targets_for( $options, (int) $item['attachment_id'], (string) $item['file_key'] ),
+			'targets'      => null === Copies::skip_reason( (int) $item['attachment_id'] ) ? Copies::targets_for( $options, (int) $item['attachment_id'], (string) $item['file_key'] ) : array(),
 		);
 	}
 

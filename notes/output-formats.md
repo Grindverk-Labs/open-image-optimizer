@@ -308,3 +308,33 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     off (saved) and "Delete WebP copies" works with its confirmation and focus. The deletion request is stubbed
     (it reaches every image on the dev site; PHPUnit covers the deletion itself). The setup spec now stubs the
     copies' usage, so its deletion-summary assertions don't depend on the site having copies.
+- Step 6: front-end delivery (`includes/Front/Delivery.php`, registered in every request; does nothing unless
+  WebP copies are on).
+  - **Picture mode** wraps the `<img>` in `<picture class="open-optimizer-picture" style="display: contents;">`
+    with one `<source type="image/webp">`: its `srcset` maps each of the image's candidates (or its `src`) to the
+    copy, by file name, leaving out files without a copy; `sizes` is copied. `display: contents` (as Performance
+    Lab's Modern Image Formats does) means the wrapper adds no box: the image lays out exactly as before, which
+    the e2e test checks. **Swap mode** points `src` and each `srcset` URL that has a copy to it.
+  - **Wrapped once.** Block themes run `wp_filter_content_tags()` again over the whole template (context
+    `template`), so a content image comes back to `wp_content_img_tag` already wrapped. The wrapped `<img>` carries
+    `data-open-optimizer-picture` and is skipped (the same approach as Modern Image Formats' `data-wp-picture-wrapped`);
+    swap mode is naturally idempotent. This is the one attribute added to the `<img>` (decision 21 said
+    "untouched").
+  - **Already inside a `<picture>`** (another plugin's, or hand-written): read from the content just before
+    WordPress filters its image tags (`the_content`, `the_excerpt`, widget content, priority 11), and skipped.
+    Not detected in the `template` pass, where a hand-written `<picture>` in a template is rare.
+  - **Not rewritten:** the admin, feeds, embeds, REST responses (`wp_is_serving_rest_request()`), images without an
+    attachment ID, while copies are off or Modern Image Formats is active, and per image through
+    `open_optimizer_deliver_copies` (docs/hooks.md). Before the main query exists, nothing is rewritten.
+  - **Offloaded attachments (decision 8):** `Offload::offloads()` asks WP Offload Media (3.4.4, read from its
+    source): its `copy-to-s3` setting, or `is_attachment_served_by_provider( $id, true )`. Such images get no
+    copies (empty `targets`; each copy logged as skipped, `offloaded`) and none are sent: their URLs point to the
+    bucket, where the copies aren't.
+  - Only recorded copies whose file exists are sent; no per-request cache beyond WordPress's meta cache and PHP's
+    stat cache.
+  - **Tests:** PHPUnit on the HTML (content image, missing copy left out, no copies, featured image, gallery,
+    wrapped once through the template pass, already in a picture, swap, feed, admin, off, blocked, opted out,
+    offloaded). E2E on a published post in Chromium, Firefox and WebKit: the content and featured images load the
+    WebP (response type `image/webp`), the content image's box is identical with and without copies, core's
+    lightbox opens and closes, and swap mode loads the copy without a `<picture>`. In WebKit, Escape doesn't close
+    core's lightbox even without copies, so the test uses its Close button.
