@@ -90,6 +90,53 @@ test( 'an upload gets WebP copies beside its files', async ( {
 	}
 } );
 
+test( 'the panel and the log show each copy, or why there is none', async ( {
+	page,
+} ) => {
+	const list = copiesOf( id );
+	const copied = list.filter( ( file ) => file.copy ).length;
+	const skipped = list.filter(
+		( file ) => file.outcome.status === 'skipped'
+	).length;
+	const size = /WebP copy: [\d.]+ [kM]B \(−\d+%\), lossy, quality \d+/g;
+
+	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
+	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
+	await panel.getByText( 'Sizes', { exact: true } ).click();
+	const sizes = panel.locator( '.open-optimizer-panel__files li' );
+	await expect( sizes ).toHaveCount( list.length );
+	await expect( panel.locator( '.open-optimizer-panel__copy' ) ).toHaveCount(
+		copied + skipped
+	);
+	const text = ( await sizes.allTextContents() ).join( '\n' );
+	expect( text.match( size ) ?? [] ).toHaveLength( copied );
+	expect(
+		text.match( /No WebP copy: not smaller than the file/g ) ?? []
+	).toHaveLength( skipped );
+
+	await page.goto(
+		`/wp-admin/upload.php?page=open-optimizer-logs&attachment=${ id }`
+	);
+	const row = page
+		.getByRole( 'table', { name: 'Optimization log records' } )
+		.locator( 'tbody > tr' )
+		.first();
+	await expect( row ).toContainText( 'WebP copies' );
+	await row.getByRole( 'button', { name: /^Show \d+ files?$/ } ).click();
+	const files = page.getByRole( 'table', { name: 'Files' } );
+	await expect(
+		files.getByRole( 'columnheader', { name: 'WebP copy' } )
+	).toBeVisible();
+	await expect(
+		files.getByRole( 'cell', { name: /^[\d.]+ [kM]B \(−\d+%\)/ } )
+	).toHaveCount( copied );
+	await expect(
+		files.getByRole( 'cell', {
+			name: /^Skipped: not smaller than the file/,
+		} )
+	).toHaveCount( skipped );
+} );
+
 test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	// Deleting reaches every image on the site: stubbed on the dev site,
 	// real on a throwaway one.

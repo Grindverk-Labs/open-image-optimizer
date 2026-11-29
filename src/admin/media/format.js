@@ -121,6 +121,112 @@ export function reasonText( reason ) {
 }
 
 /**
+ * Why a file has no copy in another format.
+ *
+ * @param {string} reason Reason code from the server or worker.
+ * @return {string} Explanation.
+ */
+export function copyReasonText( reason ) {
+	const texts = {
+		'not-smaller': __( 'not smaller than the file', 'open-optimizer' ),
+		'gain-map': __(
+			'HDR images with a gain map get no copies',
+			'open-optimizer'
+		),
+		orientation: __(
+			'the file is stored rotated, with a rotation tag',
+			'open-optimizer'
+		),
+		'too-large-for-webp': sprintf(
+			/* translators: %s: the largest width or height WebP allows, e.g. "16,383". */
+			__(
+				'over %s pixels wide or high, the most WebP allows',
+				'open-optimizer'
+			),
+			new Intl.NumberFormat().format( 16383 )
+		),
+		offloaded: __(
+			'the image is served from cloud storage',
+			'open-optimizer'
+		),
+		'missing-copy': __( 'no copy was received', 'open-optimizer' ),
+		'outside-uploads': __(
+			'the copy would be outside the uploads folder',
+			'open-optimizer'
+		),
+		'upload-too-large': __(
+			'the file and its copy are larger than this server accepts as an upload',
+			'open-optimizer'
+		),
+	};
+	return texts[ reason ] || reasonText( reason );
+}
+
+/**
+ * A copy's size and what it saves against the file before optimization,
+ * e.g. "400 kB (−60%)", the same base as the file's own percentage.
+ *
+ * @param {number} bytes Copy size.
+ * @param {number} base  The file's size before optimization.
+ * @return {string} Size and saving.
+ */
+export const copySize = ( bytes, base ) =>
+	base > bytes
+		? sprintf(
+				/* translators: 1: copy size, e.g. "400 kB", 2: percentage. */
+				__( '%1$s (−%2$s)', 'open-optimizer' ),
+				formatBytes( bytes ),
+				formatPercent( base - bytes, base )
+			)
+		: formatBytes( bytes );
+
+/**
+ * The WebP copy of a file, for the details list: its size and saving, or
+ * why the last run made none. Empty when there is nothing to say.
+ *
+ * @param {Object} file   From GET /media/{id}.
+ * @param {Object} [last] This file's result from the last run, or its state
+ *                        in the active job.
+ * @return {string} Copy text.
+ */
+export function copyText( file, last ) {
+	if ( last?.status === 'waiting' || last?.status === 'working' ) {
+		return '';
+	}
+	const outcome = last?.copies?.webp;
+	if ( outcome && outcome.status !== 'done' ) {
+		return sprintf(
+			/* translators: %s: reason, e.g. "not smaller than the file". */
+			__( 'No WebP copy: %s', 'open-optimizer' ),
+			copyReasonText( outcome.reason )
+		);
+	}
+	const copy = file.copies?.webp;
+	if ( ! copy ) {
+		return '';
+	}
+	const size = copySize(
+		copy.bytes,
+		file.optimized?.source_bytes ?? file.bytes
+	);
+	const encoding = encodingText(
+		typeof copy.lossy === 'boolean' ? copy : undefined
+	);
+	return encoding
+		? sprintf(
+				/* translators: 1: size, e.g. "400 kB (−60%)", 2: encoding, e.g. "lossless". */
+				__( 'WebP copy: %1$s, %2$s', 'open-optimizer' ),
+				size,
+				encoding
+			)
+		: sprintf(
+				/* translators: %s: size, e.g. "400 kB (−60%)". */
+				__( 'WebP copy: %s', 'open-optimizer' ),
+				size
+			);
+}
+
+/**
  * How a file was encoded, for the file details and the compare view.
  *
  * @param {Object|undefined} encoding { mime, lossy, quality } from the file's record.

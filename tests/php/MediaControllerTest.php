@@ -575,8 +575,61 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'done', $result['copies']['webp']['status'] );
 		$this->assertFileExists( $path . '.webp' );
 
-		$listed = $this->as( 'author', 'GET', "/media/$id" )->get_data()['files'];
+		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
+		$listed = $status['files'];
 		$this->assertSame( filesize( $copy['path'] ), $listed[0]['copies']->webp['bytes'] );
 		$this->assertEquals( (object) array(), $listed[1]['copies'] );
+		// The copy's outcome in the job, and after it, for the panel.
+		$done = array(
+			'webp' => array(
+				'status' => 'done',
+				'reason' => '',
+			),
+		);
+		$this->assertSame( $done, $status['activeJob']['files']->{$item['fileKey']}['copies'] );
+		$this->assertArrayNotHasKey( 'copies', $status['activeJob']['files']->{$listed[1]['key']} );
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+		$last = (array) $this->as( 'author', 'GET', "/media/$id" )->get_data()['lastRun'];
+		$this->assertSame( $done, $last[ $item['fileKey'] ]['copies'] );
+	}
+
+	public function test_the_panel_hears_why_a_file_got_no_copy(): void {
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $this->leased( 'author', $job['items'][0] );
+		$this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode(
+					array(
+						'outcome' => 'skipped',
+						'reason'  => 'not-smaller',
+						'copies'  => array(
+							'webp' => array(
+								'outcome' => 'skipped',
+								'reason'  => 'gain-map',
+							),
+						),
+					)
+				),
+			)
+		);
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+
+		$last = (array) $this->as( 'author', 'GET', "/media/$id" )->get_data()['lastRun'];
+		$this->assertSame(
+			array(
+				'webp' => array(
+					'status' => 'skipped',
+					'reason' => 'gain-map',
+				),
+			),
+			$last[ $item['fileKey'] ]['copies']
+		);
+		$this->assertFileDoesNotExist( get_attached_file( $id ) . '.webp' );
 	}
 }

@@ -338,3 +338,23 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     WebP (response type `image/webp`), the content image's box is identical with and without copies, core's
     lightbox opens and closes, and swap mode loads the copy without a `<picture>`. In WebKit, Escape doesn't close
     core's lightbox even without copies, so the test uses its Close button.
+- Step 7: copies in the media panel and the Logs page.
+  - **Panel.** Each size in "Sizes" gains a line for its copy: "WebP copy: 400 kB (−60%), lossy, quality 80"
+    (lossless for PNG copies), or, when the last run made none, "No WebP copy:" and the reason. The percentage
+    is against the file before optimization, the same base as the file's own "1 MB → 600 kB (−40%)", so the two
+    read side by side (a file kept as it was is measured against its current size). Nothing is shown while a
+    size waits or is being optimized. The panel's one-line summary is unchanged.
+  - **Copy reasons** have their own wording (`copyReasonText()`): `not-smaller` ("not smaller than the file"),
+    `gain-map`, `orientation`, `too-large-for-webp`, `offloaded`, `missing-copy`, `outside-uploads`,
+    `upload-too-large`; other reasons (encoder failures) fall back to the files' texts.
+  - **REST.** `lastRun` and the active job's `files` in `GET /media/{id}` carry each file's copy outcomes
+    (`copies: { webp: { status, reason } }`) once it has them. Log rows already stored them since step 3 (the
+    item's result goes into the record); `GET /logs` now returns them per file (`status`, `reason`, `detail`,
+    `bytes`, the metadata the copy could not keep) and the formats the job asked for (`settings.copies`).
+  - **Logs page.** The Settings column says "WebP copies" when the job asked for them; the file table gains a
+    "WebP copy" column, only for records with a copy outcome: the copy's size and saving (same base as the
+    panel), or "Skipped:"/"Failed:" and the reason, with its detail (such as "EXIF orientation 6") and what the
+    copy could not keep (IPTC).
+  - **Tests:** vitest for the copy texts; PHPUnit for the copy outcomes in `lastRun`, the active job and the log
+    rows; e2e on a real upload: the panel's line for each size and the Logs page's column agree with what the
+    server recorded.

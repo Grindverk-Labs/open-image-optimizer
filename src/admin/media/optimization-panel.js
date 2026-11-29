@@ -32,7 +32,7 @@ import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { announcedHere } from '../runner/run-summary';
 import CompareModal from './compare/compare-modal';
-import { fileText, hasLossyPng, summaryText } from './format';
+import { copyText, fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
 
@@ -816,6 +816,7 @@ export default function OptimizationPanel( {
 							const last =
 								lastRun[ file.key ] ??
 								activeJob?.files?.[ file.key ];
+							const copy = copyText( file, last );
 							return (
 								<li key={ file.key }>
 									<strong>
@@ -826,6 +827,14 @@ export default function OptimizationPanel( {
 										<Spinner className="open-optimizer-panel__spinner" />
 									) }
 									{ fileText( file, last ) }
+									{ copy && (
+										<>
+											<br />
+											<span className="open-optimizer-panel__copy">
+												{ copy }
+											</span>
+										</>
+									) }
 								</li>
 							);
 						} ) }

@@ -593,10 +593,7 @@ final class MediaController {
 		$last_run = array();
 		if ( $last_id && ! $job ) {
 			foreach ( JobRepository::items( $last_id ) as $item ) {
-				$last_run[ $item['file_key'] ] = array(
-					'status' => $item['status'],
-					'reason' => (string) ( $item['result']['reason'] ?? '' ),
-				);
+				$last_run[ $item['file_key'] ] = self::item_state( $item, $item['status'] );
 			}
 		}
 
@@ -632,12 +629,36 @@ final class MediaController {
 				$leased = '' !== $item['lease_token'] && (string) $item['lease_expires'] >= $now;
 				$status = $leased ? 'working' : 'waiting';
 			}
-			$states[ $item['file_key'] ] = array(
-				'status' => $status,
-				'reason' => (string) ( $item['result']['reason'] ?? '' ),
-			);
+			$states[ $item['file_key'] ] = self::item_state( $item, $status );
 		}
 		return (object) $states;
+	}
+
+	/**
+	 * A file's state in a job for the panel: its status and reason, and its
+	 * copies' (by format) once it has them.
+	 *
+	 * @param array<string, mixed> $item   Job item.
+	 * @param string               $status Status to show.
+	 * @return array<string, mixed>
+	 */
+	private static function item_state( array $item, string $status ): array {
+		$result = is_array( $item['result'] ) ? $item['result'] : array();
+		$state  = array(
+			'status' => $status,
+			'reason' => (string) ( $result['reason'] ?? '' ),
+		);
+		$copies = array();
+		foreach ( is_array( $result['copies'] ?? null ) ? $result['copies'] : array() as $format => $copy ) {
+			$copies[ $format ] = array(
+				'status' => (string) ( $copy['status'] ?? '' ),
+				'reason' => (string) ( $copy['reason'] ?? '' ),
+			);
+		}
+		if ( $copies ) {
+			$state['copies'] = $copies;
+		}
+		return $state;
 	}
 
 	/**

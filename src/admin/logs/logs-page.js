@@ -18,7 +18,13 @@ import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus from '../common/confirm-focus';
 import Pager from '../common/pager';
-import { formatBytes, formatPercent, reasonText } from '../media/format';
+import {
+	copyReasonText,
+	copySize,
+	formatBytes,
+	formatPercent,
+	reasonText,
+} from '../media/format';
 
 const BASE = '/open-optimizer/v1';
 
@@ -513,6 +519,9 @@ function SettingsCell( { settings } ) {
 			? __( 'PNG lossy', 'open-optimizer' )
 			: __( 'PNG lossless', 'open-optimizer' )
 	);
+	if ( settings.copies?.includes( 'webp' ) ) {
+		parts.push( __( 'WebP copies', 'open-optimizer' ) );
+	}
 	return (
 		<>
 			{ parts.join( ', ' ) }
@@ -539,6 +548,8 @@ function SettingsCell( { settings } ) {
  * @param {Object[]} props.files
  */
 function FileTable( { files } ) {
+	// A column for the copies when any file has an outcome for one.
+	const copies = files.some( ( file ) => file.copies?.webp );
 	return (
 		<table className="open-optimizer-logs__file-table">
 			<caption className="screen-reader-text">
@@ -550,6 +561,11 @@ function FileTable( { files } ) {
 					<th scope="col">{ __( 'Result', 'open-optimizer' ) }</th>
 					<th scope="col">{ __( 'Before', 'open-optimizer' ) }</th>
 					<th scope="col">{ __( 'After', 'open-optimizer' ) }</th>
+					{ copies && (
+						<th scope="col">
+							{ __( 'WebP copy', 'open-optimizer' ) }
+						</th>
+					) }
 					<th scope="col">{ __( 'Time', 'open-optimizer' ) }</th>
 					<th scope="col">{ __( 'Metadata', 'open-optimizer' ) }</th>
 				</tr>
@@ -589,6 +605,14 @@ function FileTable( { files } ) {
 								? formatBytes( file.optimizedBytes )
 								: '' }
 						</td>
+						{ copies && (
+							<td>
+								<CopyCell
+									copy={ file.copies?.webp }
+									base={ file.sourceBytes }
+								/>
+							</td>
+						) }
 						<td>
 							{ file.elapsedMs ? duration( file.elapsedMs ) : '' }
 						</td>
@@ -599,6 +623,55 @@ function FileTable( { files } ) {
 				) ) }
 			</tbody>
 		</table>
+	);
+}
+
+/**
+ * A file's copy in one format: its size and saving, or why there is none.
+ *
+ * @param {Object}           props
+ * @param {Object|undefined} props.copy { status, reason, detail, bytes, unretainable }.
+ * @param {number}           props.base The file's size before optimization.
+ */
+function CopyCell( { copy, base } ) {
+	if ( ! copy ) {
+		return '';
+	}
+	return (
+		<>
+			{ copy.status === 'done'
+				? copySize( copy.bytes, base )
+				: sprintf(
+						/* translators: 1: Skipped or Failed, 2: reason. */
+						_x(
+							'%1$s: %2$s',
+							'copy status and reason',
+							'open-optimizer'
+						),
+						FILE_STATUSES[ copy.status ] ?? copy.status,
+						copyReasonText( copy.reason )
+					) }
+			{ copy.detail && (
+				<>
+					<br />
+					<span className="open-optimizer-logs__reason">
+						{ copy.detail }
+					</span>
+				</>
+			) }
+			{ copy.unretainable.length > 0 && (
+				<>
+					<br />
+					<span className="open-optimizer-logs__reason">
+						{ sprintf(
+							/* translators: %s: list of metadata. */
+							__( 'Could not keep: %s', 'open-optimizer' ),
+							copy.unretainable.join( ', ' )
+						) }
+					</span>
+				</>
+			) }
+		</>
 	);
 }
 
