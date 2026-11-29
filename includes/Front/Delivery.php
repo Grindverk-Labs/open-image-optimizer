@@ -42,8 +42,10 @@ final class Delivery {
 	private const CONTENT_FILTERS = array( 'the_content', 'the_excerpt', 'widget_text_content', 'widget_block_content' );
 
 	/**
-	 * `src` values of the images inside a `<picture>` in the content being
-	 * filtered, read just before WordPress filters its image tags.
+	 * `src` values of the images inside a `<picture>` in the content
+	 * filtered so far in this request, read just before WordPress filters
+	 * its image tags. Kept for the whole request: a block theme's template
+	 * pass sees that content again, after any later content filter.
 	 *
 	 * @var array<string, true>
 	 */
@@ -68,7 +70,6 @@ final class Delivery {
 	 * @return mixed
 	 */
 	public static function note_pictures( $content ) {
-		self::$in_picture = array();
 		if ( ! is_string( $content ) || false === stripos( $content, '<picture' ) || ! self::active() ) {
 			return $content;
 		}
@@ -142,7 +143,11 @@ final class Delivery {
 			return $html;
 		}
 		$src = $img->get_attribute( 'src' );
-		if ( ! is_string( $src ) || '' === $src || isset( self::$in_picture[ $src ] ) ) {
+		if ( ! is_string( $src ) || '' === $src ) {
+			return $html;
+		}
+		// A tag WordPress just built can't be inside content's <picture>.
+		if ( 'wp_get_attachment_image' !== $context && isset( self::$in_picture[ $src ] ) ) {
 			return $html;
 		}
 		$copies = self::copies( $attachment_id );

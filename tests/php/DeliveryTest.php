@@ -50,6 +50,10 @@ class DeliveryTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		unset( $GLOBALS['as3cf'] );
+		// The images noted inside a <picture> last a request; here, a test.
+		$noted = new \ReflectionProperty( Delivery::class, 'in_picture' );
+		$noted->setAccessible( true );
+		$noted->setValue( null, array() );
 		$this->uploads_tear_down();
 	}
 
@@ -194,6 +198,29 @@ class DeliveryTest extends WP_UnitTestCase {
 		$filtered = apply_filters( 'the_content', $html );
 		$this->assertCount( 1, $this->tags( $filtered, 'picture' ) );
 		$this->assertCount( 1, $this->tags( $filtered, 'source' ) );
+	}
+
+	public function test_the_template_pass_leaves_a_picture_alone_after_later_content(): void {
+		$this->with_copies();
+		$src  = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		$html = apply_filters( 'the_content', sprintf( '<picture><source type="image/avif" srcset="x.avif"><img src="%s" alt="" class="wp-image-%d"></picture>', $src, $this->id ) );
+		// Another post's excerpt, or a widget, filtered after it.
+		apply_filters( 'the_excerpt', 'An excerpt.' );
+
+		$page = wp_filter_content_tags( $html, 'template' );
+		$this->assertCount( 1, $this->tags( $page, 'picture' ) );
+		$this->assertCount( 1, $this->tags( $page, 'source' ) );
+	}
+
+	public function test_an_image_wordpress_builds_gets_its_copy_beside_a_picture_in_content(): void {
+		$this->with_copies();
+		$src = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		apply_filters( 'the_content', sprintf( '<picture><source type="image/avif" srcset="x.avif"><img src="%s" alt="" class="wp-image-%d"></picture>', $src, $this->id ) );
+
+		// The same file as a featured image or in a sidebar, outside that picture.
+		$built = wp_get_attachment_image( $this->id, 'large' );
+		$this->assertCount( 1, $this->tags( $built, 'picture' ) );
+		$this->assertStringContainsString( '.webp', (string) $this->tags( $built, 'source' )[0]['srcset'] );
 	}
 
 	public function test_swap_points_the_urls_to_the_copies(): void {
