@@ -62,8 +62,10 @@ final class Copies {
 	}
 
 	/**
-	 * The formats a job's file gets copies in: the job's targets, except for
-	 * `original_image`, which WordPress never serves.
+	 * The formats a job's file gets copies in: the job's targets, for JPEG
+	 * and PNG files only (by the file's own name: WordPress can write sizes
+	 * in another format than the upload), except `original_image`, which
+	 * WordPress never serves.
 	 *
 	 * @param array<string, mixed> $options       Job options.
 	 * @param int                  $attachment_id Attachment ID.
@@ -72,7 +74,7 @@ final class Copies {
 	 */
 	public static function targets_for( array $options, int $attachment_id, string $key ): array {
 		$targets = array_values( array_intersect( (array) ( $options['targets'] ?? array() ), array_keys( self::FORMATS ) ) );
-		if ( ! $targets ) {
+		if ( ! $targets || ! in_array( wp_check_filetype( wp_basename( $key ) )['type'], self::SOURCE_MIMES, true ) ) {
 			return array();
 		}
 		$names = FileSet::size_names( $attachment_id )[ $key ] ?? array();

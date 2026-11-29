@@ -308,6 +308,32 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( FileSet::path_for( $original ) . '.webp' );
 	}
 
+	public function test_only_jpeg_and_png_files_are_asked_for_copies(): void {
+		$options = array( 'targets' => array( 'webp' ) );
+		$webp    = $this->upload( 'photo.webp' );
+		$key     = (string) FileSet::key_for( (string) get_attached_file( $webp ) );
+		$this->assertSame( array(), Copies::targets_for( $options, $webp, $key ) );
+		// By each file's own name: a JPEG upload's sizes may be written as WebP.
+		$jpeg = $this->upload( 'photo.jpg' );
+		$main = (string) FileSet::key_for( (string) get_attached_file( $jpeg ) );
+		$this->assertSame( array( 'webp' ), Copies::targets_for( $options, $jpeg, $main ) );
+		$this->assertSame( array(), Copies::targets_for( $options, $jpeg, preg_replace( '/\.jpg$/', '-300x200.webp', $main ) ) );
+
+		// Nothing asked, so nothing reported as missing.
+		list( $item, $lease ) = $this->lease( $webp );
+		$this->assertSame( array(), $lease['targets'] );
+		$result = $this->record(
+			$item,
+			null,
+			null,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'not-smaller',
+			)
+		);
+		$this->assertArrayNotHasKey( 'copies', $result );
+	}
+
 	public function test_accept_checks_the_file_it_was_made_from(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$path = (string) get_attached_file( $id );
