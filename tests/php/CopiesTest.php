@@ -180,6 +180,22 @@ class CopiesTest extends WP_UnitTestCase {
 		return (array) JobRepository::item( $item['id'] );
 	}
 
+	public function test_a_kept_file_that_changed_since_the_lease_gets_no_copy(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$copy         = $this->encoded( $path, 'image/webp', 20 );
+		// Another plugin rewrites it at the same dimensions while the browser works.
+		copy( $this->encoded( $path, 'image/jpeg', 50 ), $path );
+		$this->assertNotSame( $item['fingerprint'], sha1_file( $path ) );
+
+		$result = $this->record( $item, null, $copy );
+
+		$this->assertSame( array( 'skipped', 'stale' ), array( $result['copies']['webp']['status'], $result['copies']['webp']['reason'] ) );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
 	public function test_a_copy_can_beat_a_file_that_was_kept(): void {
 		$id           = $this->upload( 'photo.jpg' );
 		list( $item ) = $this->lease( $id );

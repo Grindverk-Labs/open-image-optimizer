@@ -119,8 +119,9 @@ final class Copies {
 	 * Settles the copies of a file once its result is recorded: each target
 	 * format ends with this run's accepted copy or none. Copies are only
 	 * considered when the file stands as served: replaced now, or kept
-	 * because the optimized file wasn't smaller. A rejected copy never
-	 * changes the file's outcome.
+	 * because the optimized file wasn't smaller. A kept file must still be
+	 * the one the job leased (a replaced one was checked by Replacer). A
+	 * rejected copy never changes the file's outcome.
 	 *
 	 * @param array<string, mixed>  $item    Job item.
 	 * @param string[]              $targets Requested formats (targets_for()).
@@ -129,7 +130,8 @@ final class Copies {
 	 * @return array<string, array<string, mixed>> Format => copy result.
 	 */
 	public static function settle( array $item, array $targets, array $result, array $uploads ): array {
-		$served = 'done' === $result['status'] || ( 'skipped' === $result['status'] && 'not-smaller' === $result['reason'] );
+		$replaced = 'done' === $result['status'];
+		$served   = $replaced || ( 'skipped' === $result['status'] && 'not-smaller' === $result['reason'] );
 		if ( ! $targets || ! $served ) {
 			return array();
 		}
@@ -152,7 +154,8 @@ final class Copies {
 			} elseif ( ! isset( $uploads[ $format ] ) ) {
 				$outcome = self::outcome( 'failed', 'missing-file' );
 			} else {
-				$outcome = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $report['encoding'] ?? null );
+				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
+				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $report['encoding'] ?? null, $fingerprint );
 			}
 			if ( 'done' !== $outcome['status'] ) {
 				// The job purges the copy URLs when it finishes.
@@ -172,12 +175,18 @@ final class Copies {
 	 * @param string                    $format        Copy format.
 	 * @param string                    $upload        Path of the uploaded copy.
 	 * @param array<string, mixed>|null $encoding      How the browser encoded it ({ mime, lossy, quality }).
+	 * @param string|null               $fingerprint   The file's checksum when the job leased it, for a file
+	 *                                                 left as it was; null when this run just wrote it.
 	 * @return array{status: string, reason?: string, bytes?: int}
 	 */
-	public static function accept( int $attachment_id, string $key, string $format, string $upload, ?array $encoding = null ): array {
-		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key, false ) : null;
+	public static function accept( int $attachment_id, string $key, string $format, string $upload, ?array $encoding = null, ?string $fingerprint = null ): array {
+		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key, null !== $fingerprint ) : null;
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return self::outcome( 'failed', 'missing' );
+		}
+		// Made from the pixels the job read: a file changed since gets none.
+		if ( null !== $fingerprint && $file['fingerprint'] !== $fingerprint ) {
+			return self::outcome( 'skipped', 'stale' );
 		}
 		if ( ! in_array( $file['mime'], self::SOURCE_MIMES, true ) ) {
 			return self::outcome( 'failed', 'unsupported-format' );
