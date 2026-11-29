@@ -361,3 +361,17 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - **Tests:** vitest for the copy texts; PHPUnit for the copy outcomes in `lastRun`, the active job and the log
     rows; e2e on a real upload: the panel's line for each size and the Logs page's column agree with what the
     server recorded.
+- Review of PR #59 (steps 1-7):
+  - **A kept file must still be the leased one.** When the optimized file wasn't smaller, the copy was accepted
+    without checking that the file was unchanged since the job read it (a replaced file is checked by
+    `Replacer`). `Copies::accept()` now takes the lease's fingerprint for a kept file and refuses the copy if
+    the file changed (`skipped`, `stale`); an older copy goes, as for any copy not accepted.
+  - **Copies only for JPEG and PNG files.** `targets_for()` asked WebP files for WebP copies, which the worker
+    rightly never makes, so each was recorded as `failed`, `missing-copy`. It now checks each file's own type by
+    name (WordPress can write sizes in another format than the upload).
+  - **The `<picture>` list.** Images WordPress builds (`wp_get_attachment_image()`) no longer consult the list
+    of images found inside a `<picture>` in content, so a featured image of the same file still gets its copy.
+    The list now builds up over the request instead of emptying at each content filter, so the template pass of
+    a block theme never wraps a content `<picture>`'s image after a later excerpt or widget was filtered.
+  - Restore already deletes the copies of files it skipped or found original (only files it couldn't put back
+    keep theirs); a test now pins it.

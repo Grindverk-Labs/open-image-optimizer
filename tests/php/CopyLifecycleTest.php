@@ -130,6 +130,27 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( array( $stuck ), array_keys( State::get( $id )['copies'] ) );
 	}
 
+	public function test_restore_deletes_the_copies_of_files_it_skipped_or_found_original(): void {
+		list( $id, $copies ) = $this->optimized_image();
+		$keys                = array_keys( $copies );
+		// Rewritten by another plugin since: restore leaves it alone.
+		$changed = (string) $keys[0];
+		file_put_contents( (string) FileSet::path_for( $changed ), 'rewritten elsewhere' );
+		// Already the original again.
+		$original = (string) $keys[1];
+		copy( OriginalStore::path( $original ), (string) FileSet::path_for( $original ) );
+
+		$result = OriginalStore::restore( $id );
+
+		$this->assertSame( array( $changed ), $result['skipped'] );
+		$this->assertNotContains( $original, array_merge( $result['restored'], $result['failed'], $result['skipped'] ) );
+		foreach ( array( $changed, $original ) as $key ) {
+			$this->assertFileDoesNotExist( $copies[ $key ], $key );
+			$this->assertContains( $this->url( $copies[ $key ] ), $this->purged, $key );
+		}
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
 	public function test_restoring_every_image_deletes_their_copies(): void {
 		list( $id, $copies ) = $this->optimized_image();
 
