@@ -34,7 +34,8 @@
 ## Constraints
 - Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;
   the one exception is the Site Health loopback probe to the site itself.
-- Never convert formats; output must be smaller with identical dimensions.
+- Optimizing rewrites a file in its own format, at the same path: smaller, identical dimensions. Other formats are
+  only separate copies beside the file; a file's name, format and URL never change.
 - PHP 8.0 compatible (no array_is_list, etc.). WordPress Coding Standards, PHPStan level 6.
 - Browser APIs: Baseline Widely Available only.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in docs/hooks.md.

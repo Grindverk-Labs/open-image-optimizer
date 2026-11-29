@@ -355,6 +355,9 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     "WebP copy" column, only for records with a copy outcome: the copy's size and saving (same base as the
     panel), or "Skipped:"/"Failed:" and the reason, with its detail (such as "EXIF orientation 6") and what the
     copy could not keep (IPTC).
+  - **Decision 24's wording, moved up from step 10:** CLAUDE.md and the project definition are updated with the PR
+    for steps 1-7, so main never says "never convert formats" while it makes WebP copies. The project definition
+    leaves out "(and AVIF)" until step 11; the readme FAQ stays in step 10.
   - **Tests:** vitest for the copy texts; PHPUnit for the copy outcomes in `lastRun`, the active job and the log
     rows; e2e on a real upload: the panel's line for each size and the Logs page's column agree with what the
     server recorded.
