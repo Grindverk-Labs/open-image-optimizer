@@ -4,6 +4,7 @@
  */
 import { expect, test } from './test.mjs';
 
+import { guardSiteWide } from './disposable.mjs';
 import {
 	cleanUpAfterAll,
 	settingsDuringAll,
@@ -90,24 +91,14 @@ test( 'an upload gets WebP copies beside its files', async ( {
 } );
 
 test( 'the settings turn copies off and delete them', async ( { page } ) => {
-	// Deleting reaches every image on the site: stubbed, as the site's data
-	// isn't the test's (PHPUnit covers the deletion itself).
-	let deletes = 0;
-	await page.route(
-		( url ) =>
-			decodeURIComponent( url.toString() ).includes(
-				'/open-optimizer/v1/copies'
-			),
-		( route ) => {
-			if ( route.request().method() === 'GET' ) {
-				return route.continue();
-			}
-			deletes++;
-			return route.fulfill( {
-				json: { deleted: 1, bytes: 0, files: 0, images: 0 },
-			} );
-		}
-	);
+	// Deleting reaches every image on the site: stubbed on the dev site,
+	// real on a throwaway one.
+	const guard = await guardSiteWide( page, '/open-optimizer/v1/copies', {
+		deleted: 1,
+		bytes: 0,
+		files: 0,
+		images: 0,
+	} );
 	await page.goto( SETUP );
 	const card = page
 		.locator( '.components-card' )
@@ -155,7 +146,9 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	await expect( usage ).toBeFocused();
 	await expect( usage ).toHaveText( /^WebP copies currently use 0/ );
 	await expect( ask ).toHaveCount( 0 );
-	expect( deletes ).toBe( 1 );
-	// The stub kept the site's copies.
-	expect( copiesOf( id ).some( ( file ) => file.onDisk ) ).toBe( true );
+	expect( guard.sent ).toEqual( [ 'DELETE' ] );
+	// Gone for real, or kept by the stub.
+	expect( copiesOf( id ).some( ( file ) => file.onDisk ) ).toBe(
+		! guard.real
+	);
 } );
