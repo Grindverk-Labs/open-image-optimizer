@@ -23,10 +23,56 @@ function open_optimizer_local_db_host(): string {
 	return 'localhost';
 }
 
-define( 'DB_NAME', getenv( 'WP_TESTS_DB_NAME' ) ?: 'local_tests' );
+/*
+ * Each checkout (the main one, at the site's plugins folder, or a git
+ * worktree elsewhere) and each mode (single site, multisite) gets its own
+ * database, uploads folder and temporary folder, so PHPUnit runs can overlap without touching
+ * each other's tables or files (bin/check runs both modes at once).
+ */
+$open_optimizer_run = '';
+if ( realpath( dirname( __DIR__ ) ) !== realpath( ABSPATH . 'wp-content/plugins/open-optimizer' ) ) {
+	$open_optimizer_run .= '_' . substr( md5( (string) realpath( dirname( __DIR__ ) ) ), 0, 8 );
+}
+if ( getenv( 'WP_MULTISITE' ) ) {
+	$open_optimizer_run .= '_ms';
+}
+// The uploads folder of this run, inside the site's (see tests/bootstrap.php).
+define( 'OPEN_OPTIMIZER_TESTS_UPLOADS', 'oo-phpunit' . $open_optimizer_run );
+// Its temporary folder too: tests use fixed names there (get_temp_dir()).
+define( 'WP_TEMP_DIR', rtrim( sys_get_temp_dir(), '/' ) . '/oo-phpunit' . $open_optimizer_run );
+if ( ! is_dir( WP_TEMP_DIR ) ) {
+	mkdir( WP_TEMP_DIR, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Before WordPress loads.
+}
+
+define( 'DB_NAME', getenv( 'WP_TESTS_DB_NAME' ) ?: 'local_tests' . $open_optimizer_run );
 define( 'DB_USER', getenv( 'WP_TESTS_DB_USER' ) ?: 'root' );
 define( 'DB_PASSWORD', getenv( 'WP_TESTS_DB_PASSWORD' ) ?: 'root' );
 define( 'DB_HOST', getenv( 'WP_TESTS_DB_HOST' ) ?: open_optimizer_local_db_host() );
+
+/**
+ * Creates the run's database if it doesn't exist yet: the test suite only
+ * empties and fills one.
+ */
+function open_optimizer_create_db(): void {
+	$host   = DB_HOST;
+	$socket = null;
+	$port   = null;
+	if ( preg_match( '/^([^:]*):(.+)$/', $host, $m ) ) {
+		$host = $m[1];
+		if ( ctype_digit( $m[2] ) ) {
+			$port = (int) $m[2];
+		} else {
+			$socket = $m[2];
+		}
+	}
+	mysqli_report( MYSQLI_REPORT_OFF );
+	$link = mysqli_connect( $host, DB_USER, DB_PASSWORD, '', $port, $socket ); // phpcs:ignore WordPress.DB.RestrictedFunctions -- Before WordPress loads.
+	if ( $link ) {
+		mysqli_query( $link, 'CREATE DATABASE IF NOT EXISTS `' . str_replace( '`', '', DB_NAME ) . '`' ); // phpcs:ignore WordPress.DB.RestrictedFunctions -- Before WordPress loads.
+		mysqli_close( $link ); // phpcs:ignore WordPress.DB.RestrictedFunctions -- Before WordPress loads.
+	}
+}
+open_optimizer_create_db();
 define( 'DB_CHARSET', 'utf8mb4' );
 define( 'DB_COLLATE', '' );
 

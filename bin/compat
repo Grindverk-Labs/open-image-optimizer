@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
 #
 # Throwaway WordPress sites for compatibility runs, outside the repository:
-# the oldest supported WordPress (single site) and the current WordPress as a
-# subdirectory multisite, each with its own database on the local MySQL
-# server, served by PHP's built-in server, with this plugin symlinked in.
+# the oldest supported WordPress (single site), the current WordPress as a
+# subdirectory multisite, and optionally the current WordPress as a single
+# site; each with its own database on the local MySQL server, served by PHP's
+# built-in server, with this checkout of the plugin symlinked in.
 #
-#   bin/compat setup <dir>            download, install, activate (once)
+#   bin/compat setup <dir> [site...]  download, install, activate (once);
+#                                     default sites: oldest multisite
 #   bin/compat serve <dir> <site>     serve a site in the foreground
 #   bin/compat test <dir> <site> ...  run Playwright against a served site;
 #                                     site-wide deletions run for real there
+#   bin/compat url <dir> <site>       print a site's address
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
-# Sites: oldest (http://localhost:8866), multisite (http://localhost:8867).
+# Sites: oldest, multisite, current. Ports and database names come from <dir>,
+# so several sets (one per worktree) can run at once; OO_COMPAT_PORT sets the
+# first port (oldest; multisite and current follow). A worktree's e2e runs here.
 # Needs wp-cli, mysql and php on PATH (Local's .envrc), MySQL user root/root.
 
 set -euo pipefail
@@ -33,21 +38,33 @@ envrc() {
 	done
 }
 
+# A number from the directory: the same for every command on it.
+dir_id() {
+	printf '%s' "$(cd "$1" 2>/dev/null && pwd -P || echo "$1")" | cksum | cut -d' ' -f1
+}
+
 port() {
-	case "$1" in
-		oldest) echo 8866 ;;
-		multisite) echo 8867 ;;
+	local base=${OO_COMPAT_PORT:-$((8866 + ($(dir_id "$1") % 40) * 3))}
+	case "$2" in
+		oldest) echo "$base" ;;
+		multisite) echo $((base + 1)) ;;
+		current) echo $((base + 2)) ;;
 		*)
-			echo "compat: unknown site '$1' (oldest, multisite)" >&2
+			echo "compat: unknown site '$2' (oldest, multisite, current)" >&2
 			exit 2
 			;;
 	esac
 }
 
+db_name() {
+	echo "oo_compat_$2_$(($(dir_id "$1") % 100000))"
+}
+
 install_site() {
 	local dir=$1 name=$2 version=$3
-	local path="$dir/$name" db="oo_compat_$name" url
-	url="http://localhost:$(port "$name")"
+	local path="$dir/$name" db url
+	db=$(db_name "$dir" "$name")
+	url="http://localhost:$(port "$dir" "$name")"
 	mysql -uroot -proot -e "CREATE DATABASE IF NOT EXISTS \`$db\`" 2>/dev/null
 	wp core download --path="$path" --version="$version" --skip-content
 	wp config create --path="$path" --dbname="$db" --dbuser=root --dbpass=root --dbhost=localhost --skip-check
@@ -91,14 +108,25 @@ esac
 case "$cmd" in
 	setup)
 		mkdir -p "$dir"
-		install_site "$dir" oldest "$OLDEST"
-		install_site "$dir" multisite "$CURRENT"
+		shift 2
+		sites=${*:-oldest multisite}
+		for site in $sites; do
+			port "$dir" "$site" >/dev/null
+			case "$site" in
+				oldest) install_site "$dir" oldest "$OLDEST" ;;
+				*) install_site "$dir" "$site" "$CURRENT" ;;
+			esac
+			echo "compat: $site at http://localhost:$(port "$dir" "$site")"
+		done
+		;;
+	url)
+		echo "http://localhost:$(port "$dir" "${3:?site}")"
 		;;
 	serve)
 		site=${3:?site}
 		# Several workers: the runner fetches and posts files in parallel. The
 		# router serves a subdirectory multisite's paths, as rewrites would.
-		PHP_CLI_SERVER_WORKERS=4 php -S "localhost:$(port "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
+		PHP_CLI_SERVER_WORKERS=4 php -S "localhost:$(port "$dir" "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
 		;;
 	test)
 		site=${3:?site}
@@ -107,15 +135,17 @@ case "$cmd" in
 		# shellcheck disable=SC1091
 		[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
 		# Throwaway sites: site-wide deletions reach the server (tests/e2e/disposable.mjs).
-		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$site")" OO_COMPAT_SITE="$site" OO_DISPOSABLE_SITE=1 \
+		# Its own proxy port too, for OO_BROWSERS=all beside another run.
+		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$dir" "$site")" OO_COMPAT_SITE="$site" OO_DISPOSABLE_SITE=1 \
+			OO_PROXY_PORT=${OO_PROXY_PORT:-$((47680 + $(port "$dir" "$site") - 8800))} \
 			npx playwright test "$@"
 		;;
 	destroy)
-		for name in oldest multisite; do
-			mysql -uroot -proot -e "DROP DATABASE IF EXISTS \`oo_compat_$name\`" 2>/dev/null
+		for name in oldest multisite current; do
+			mysql -uroot -proot -e "DROP DATABASE IF EXISTS \`$(db_name "$dir" "$name")\`" 2>/dev/null
 		done
 		# Only what setup made.
-		rm -rf "$dir/oldest" "$dir/multisite"
+		rm -rf "$dir/oldest" "$dir/multisite" "$dir/current"
 		rmdir "$dir" 2>/dev/null || true
 		;;
 	*)
