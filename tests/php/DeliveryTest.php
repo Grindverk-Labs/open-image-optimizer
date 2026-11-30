@@ -143,7 +143,7 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#^<figure[^>]*><picture[^>]*><source[^>]*><img[^>]*></picture></figure>$#', trim( $html ) );
 	}
 
-	public function test_files_without_a_copy_are_left_out_of_the_source(): void {
+	public function test_files_without_a_copy_keep_their_own_url_in_the_source(): void {
 		$this->with_copies( array( 'medium', 'large' ) );
 		// A recorded copy whose file is gone isn't sent either.
 		$meta = wp_get_attachment_metadata( $this->id );
@@ -151,9 +151,17 @@ class DeliveryTest extends WP_UnitTestCase {
 
 		$html   = apply_filters( 'the_content', $this->block() );
 		$source = $this->tags( $html, 'source' )[0];
+		$img    = $this->tags( $html, 'img' )[0];
+		$medium = (string) wp_get_attachment_image_url( $this->id, 'medium' );
+		// Every width of the image is offered, so none is lost to a browser
+		// that takes WebP; only medium points to its copy.
 		$this->assertSame(
-			array( wp_get_attachment_image_url( $this->id, 'medium' ) . '.webp' ),
-			$this->urls( (string) $source['srcset'] )
+			array_map( static fn( string $c ): string => (string) preg_replace( '/\s+/', ' ', trim( $c ) ), explode( ',', (string) $img['srcset'] ) ),
+			array_map( static fn( string $c ): string => (string) preg_replace( '/\s+/', ' ', str_replace( $medium . '.webp ', $medium . ' ', trim( $c ) ) ), explode( ',', (string) $source['srcset'] ) )
+		);
+		$this->assertSame(
+			array( $medium . '.webp' ),
+			array_values( array_filter( $this->urls( (string) $source['srcset'] ), static fn( string $url ): bool => str_ends_with( $url, '.webp' ) ) )
 		);
 	}
 

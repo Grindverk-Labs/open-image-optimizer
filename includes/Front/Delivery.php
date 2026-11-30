@@ -185,15 +185,18 @@ final class Delivery {
 	 * @param int                   $attachment_id Attachment ID.
 	 */
 	private static function picture( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies, int $attachment_id ): string {
+		// The source offers every width the <img> does: a browser that takes
+		// it never falls back to the <img>'s srcset. A file without a copy
+		// keeps its own URL; browsers decode an image by its content.
 		$candidates = array();
+		$copied     = false;
 		foreach ( null === $srcset ? array( $src ) : self::split_srcset( $srcset ) as $candidate ) {
-			$parts = preg_split( '/\s+/', $candidate, 2 );
-			$copy  = self::copy_url( (string) $parts[0], $copies );
-			if ( null !== $copy ) {
-				$candidates[] = trim( $copy . ' ' . ( $parts[1] ?? '' ) );
-			}
+			$parts        = preg_split( '/\s+/', $candidate, 2 );
+			$copy         = self::copy_url( (string) $parts[0], $copies );
+			$copied       = $copied || null !== $copy;
+			$candidates[] = trim( ( $copy ?? (string) $parts[0] ) . ' ' . ( $parts[1] ?? '' ) );
 		}
-		if ( ! $candidates ) {
+		if ( ! $copied ) {
 			return $img->get_updated_html();
 		}
 		$sizes  = $img->get_attribute( 'sizes' );
