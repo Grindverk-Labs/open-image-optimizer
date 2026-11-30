@@ -23,11 +23,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 PLUGIN=$(pwd -P)
+# The main checkout, inside the Local site, when this is a git worktree
+# elsewhere: Local's .envrc and the site's themes are found from it.
+MAIN=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+MAIN=${MAIN%/.git}
+MAIN=${MAIN:-$PLUGIN}
 OLDEST=6.6
 CURRENT=${OO_COMPAT_CURRENT:-latest}
 
 envrc() {
-	local dir=$PLUGIN
+	local dir=$MAIN
 	while [ "$dir" != "/" ]; do
 		if [ -f "$dir/.envrc" ]; then
 			# shellcheck disable=SC1091
@@ -75,7 +80,7 @@ install_site() {
 	mkdir -p "$path/wp-content/plugins" "$path/wp-content/themes"
 	# Any bundled theme will do; take the newest one the main site has.
 	if [ ! -e "$path/wp-content/themes/twentytwentyfour" ]; then
-		cp -R "$PLUGIN/../../themes/twentytwentyfour" "$path/wp-content/themes/"
+		cp -R "$MAIN/../../themes/twentytwentyfour" "$path/wp-content/themes/"
 	fi
 	ln -sfn "$PLUGIN" "$path/wp-content/plugins/open-optimizer"
 	if [ "$name" = multisite ]; then

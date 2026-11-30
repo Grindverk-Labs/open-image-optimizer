@@ -31,18 +31,22 @@ function open_optimizer_local_db_host(): string {
  */
 $open_optimizer_run = '';
 if ( realpath( dirname( __DIR__ ) ) !== realpath( ABSPATH . 'wp-content/plugins/open-optimizer' ) ) {
-	$open_optimizer_run .= '_' . substr( md5( (string) realpath( dirname( __DIR__ ) ) ), 0, 8 );
+	// Short: it lengthens every upload's URL, which core caps at 255 characters.
+	$open_optimizer_run .= '_' . substr( md5( (string) realpath( dirname( __DIR__ ) ) ), 0, 4 );
 }
 if ( getenv( 'WP_MULTISITE' ) ) {
 	$open_optimizer_run .= '_ms';
 }
 // The uploads folder of this run, inside the site's (see tests/bootstrap.php).
-define( 'OPEN_OPTIMIZER_TESTS_UPLOADS', 'oo-phpunit' . $open_optimizer_run );
+define( 'OPEN_OPTIMIZER_TESTS_UPLOADS', 'oot' . $open_optimizer_run );
 // Its temporary folder too: tests use fixed names there (get_temp_dir()).
 define( 'WP_TEMP_DIR', rtrim( sys_get_temp_dir(), '/' ) . '/oo-phpunit' . $open_optimizer_run );
 if ( ! is_dir( WP_TEMP_DIR ) ) {
 	mkdir( WP_TEMP_DIR, 0777, true ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Before WordPress loads.
 }
+// None of the site's must-use plugins: e2e installs its hook recorder there
+// while it runs, which may overlap a PHPUnit run (bin/check runs both at once).
+define( 'WPMU_PLUGIN_DIR', WP_TEMP_DIR . '/mu-plugins' );
 
 define( 'DB_NAME', getenv( 'WP_TESTS_DB_NAME' ) ?: 'local_tests' . $open_optimizer_run );
 define( 'DB_USER', getenv( 'WP_TESTS_DB_USER' ) ?: 'root' );

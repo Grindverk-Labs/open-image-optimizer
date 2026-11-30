@@ -15,7 +15,7 @@
 - Build before e2e: `npm run build` (`bin/check e2e` does both).
 
 ## Checks (run all before committing)
-- `bin/check` runs them all at once (build, then Playwright, in turn) and prints one line per
+- `bin/check` runs them all at once (after the build) and prints one line per
   check, in a fixed order; a failing check shows only its failure excerpt and the path to the
   full log in `.check-logs/`. It sources Local's .envrc and runs `nvm use` itself. Use it
   instead of calling the tools directly. `OO_CHECK_SERIAL=1` runs one check at a time. Never
@@ -36,7 +36,7 @@
 
 ## Parallel work
 - PHPUnit gets its own database (`local_tests`, `local_tests_ms`, plus a suffix per worktree) and
-  its own uploads and temporary folders (`wp-content/uploads/oo-phpunit*`, `$TMPDIR/oo-phpunit*`)
+  its own uploads and temporary folders (`wp-content/uploads/oot*`, `$TMPDIR/oo-phpunit*`)
   per checkout and mode, so runs overlap safely. Database names and the folder are set in tests/wp-tests-config.php.
 - The dev site (`oio.local`) serves only the main checkout. A git worktree (kept outside the site,
   e.g. in the scratchpad; `git worktree add <dir> <ref>`, then `composer install` and `npm ci` there)

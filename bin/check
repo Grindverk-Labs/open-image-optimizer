@@ -10,8 +10,8 @@
 #
 # Checks: phpunit phpunit-ms phpcs phpstan outbound vitest eslint stylelint
 # build playwright. outbound lists code that could reach another server.
-# They run at the same time (build, then playwright, in turn); the lines still
-# come in this order. OO_CHECK_SERIAL=1 runs them one at a time.
+# They run at the same time, after the build; the lines still come in this
+# order. OO_CHECK_SERIAL=1 runs them one at a time.
 # Full logs go to .check-logs/<check>.log. OO_SAMPLE_IMAGES is passed through
 # to Vitest and Playwright. OO_CHECK_LINES caps each excerpt (default 60).
 #
@@ -215,23 +215,27 @@ selected_has() {
 rm -f "$LOGS"/*.status "$LOGS"/*.secs
 if [ "$FAIL_FAST" -eq 0 ] && [ -z "${OO_CHECK_SERIAL:-}" ]; then
 	parallel=1
+	# The build first (seconds): Playwright runs it, and PHPUnit reads its
+	# script assets. Then everything else at once.
+	built=0
+	if selected_has build; then
+		record build && built=1
+	fi
 	for name in $selected; do
 		case "$name" in
-			build | playwright) ;;
+			build) ;;
+			playwright)
+				if selected_has build && [ "$built" -eq 0 ]; then
+					echo "not run: the build failed" >"$LOGS/playwright.log"
+					echo 0 >"$LOGS/playwright.secs"
+					echo 1 >"$LOGS/playwright.status"
+				else
+					record playwright &
+				fi
+				;;
 			*) record "$name" & ;;
 		esac
 	done
-	# Playwright needs the build, so they run in turn.
-	if selected_has build || selected_has playwright; then
-		(
-			if selected_has build && ! record build; then
-				selected_has playwright && { echo "not run: the build failed" >"$LOGS/playwright.log"; echo 0 >"$LOGS/playwright.secs"; echo 1 >"$LOGS/playwright.status"; }
-				exit 0
-			fi
-			selected_has playwright && record playwright
-			exit 0
-		) &
-	fi
 else
 	parallel=0
 fi
