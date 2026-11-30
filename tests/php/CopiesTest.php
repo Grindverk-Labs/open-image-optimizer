@@ -332,9 +332,10 @@ class CopiesTest extends WP_UnitTestCase {
 	 * Optimizes an image's main file with copies off, then turns them on
 	 * and starts a bulk job for it.
 	 *
+	 * @param array<string, mixed> $changes Other settings changed with them.
 	 * @return array{0: int, 1: string, 2: array<string, mixed>} Attachment ID, main file key, the job.
 	 */
-	private function optimized_then_bulk(): array {
+	private function optimized_then_bulk( array $changes = array() ): array {
 		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
 		$id           = $this->upload( 'photo.jpg' );
 		list( $item ) = $this->lease( $id );
@@ -342,7 +343,7 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( 'done', $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null )['status'] );
 		JobService::cancel( $item['job_id'] );
 
-		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) + $changes );
 		$job = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4242 );
 		$this->assertIsArray( $job );
 		return array( $id, (string) $item['file_key'], $job );
@@ -395,9 +396,16 @@ class CopiesTest extends WP_UnitTestCase {
 
 	public function test_without_an_original_copies_are_made_from_the_file_and_say_so(): void {
 		Settings::update( array( 'keep_originals' => false ) );
-		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		// Settings changed since: the file isn't optimized again, but gets its copy.
+		$quality                = array(
+			'jpeg'      => 70,
+			'webp'      => 80,
+			'png_lossy' => 80,
+		);
+		list( $id, $key, $job ) = $this->optimized_then_bulk( array( 'quality' => $quality ) );
 		$path                   = (string) FileSet::path_for( $key );
 		$this->assertSame( 'no-original', FileSet::file( $id, $key )['reason'] );
+		$this->assertNotSame( JobService::settings_hash( $job['options'] ), State::get( $id )['files'][ $key ]['settings_hash'] );
 		$this->assertSame( array( $key ), $job['options']['copiesOnly'] );
 
 		list( $item, $lease ) = $this->lease_file( $job, $key );

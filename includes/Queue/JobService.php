@@ -231,8 +231,10 @@ final class JobService {
 	}
 
 	/**
-	 * Whether a file already optimized with these settings is missing a
-	 * copy the settings ask for: bulk then makes only its copies.
+	 * Whether a file bulk leaves alone is missing a copy the settings ask
+	 * for: bulk then makes only its copies. That is a file optimized with
+	 * these settings, or one without an original whatever its settings (it
+	 * isn't optimized again); other files are optimized, copies included.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          From FileSet::for_attachment().
@@ -241,8 +243,9 @@ final class JobService {
 	 */
 	private static function misses_copies( int $attachment_id, array $file, array $options, string $hash ): bool {
 		// Without an original a file isn't optimized again, but can get copies.
-		$usable = $file['eligible'] || 'no-original' === $file['reason'];
-		if ( ! $usable || ( $file['optimized']['settings_hash'] ?? null ) !== $hash || null !== Copies::skip_reason( $attachment_id ) ) {
+		$left = 'no-original' === $file['reason']
+			|| ( $file['eligible'] && ( $file['optimized']['settings_hash'] ?? null ) === $hash );
+		if ( ! $left || null !== Copies::skip_reason( $attachment_id ) ) {
 			return false;
 		}
 		return (bool) array_diff( Copies::targets_for( $options, $attachment_id, (string) $file['key'] ), array_keys( $file['copies'] ) );
