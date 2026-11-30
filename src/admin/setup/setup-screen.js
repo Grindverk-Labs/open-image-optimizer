@@ -21,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import ChoiceRadios from './choice-radios';
 import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
@@ -838,7 +839,7 @@ function KeepList( { label, help, keys, defaults, onChange } ) {
 				variant="secondary"
 				size="compact"
 				disabled={ isDefault }
-				accessibleWhenDisabled
+				{ ...FOCUSABLE_WHEN_DISABLED }
 				aria-label={ sprintf(
 					/* translators: %s: the list's label. */
 					__( 'Restore defaults: %s', 'open-optimizer' ),

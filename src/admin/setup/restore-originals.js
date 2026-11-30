@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { refocusIfLost } from '../common/confirm-focus';
+import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import resultText from './restore-result';
 
 const RESTORE = '/open-optimizer/v1/originals/restore';
@@ -129,7 +130,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 					onClick={ run }
 					isBusy={ running }
 					disabled={ running }
-					accessibleWhenDisabled
+					{ ...FOCUSABLE_WHEN_DISABLED }
 					__next40pxDefaultSize
 				>
 					{ __(
