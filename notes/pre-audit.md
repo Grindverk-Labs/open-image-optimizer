@@ -123,3 +123,11 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   - `MediaController::can_cancel_job` checks only `may_run()`, `QueueController::can_change_job` also the
     optimize capability;
   - an empty catch in `src/metadata/index.js` drops an Ultra HDR gain map that fails to carry over: is it logged?
+- **Step 3, bulk retry cost** (`pre-audit/copy-retry`): a copy made but not kept (not smaller than the file) is
+  recorded in the image's state, apart from its copies: `declined[key][format] = { reason, source_sha1,
+  settings_hash, at }`, with the file as served (just written, or as leased) and the job's settings hash (it
+  covers the qualities, metadata and PNG choices, and lossless copies have no quality). A bulk run leaves the
+  file out while both still match; a copy kept later clears the entry; an entry that no longer matches is
+  ignored and overwritten. Delivery, usage and deletion never read it; complete removal deletes it with the
+  rest of the meta. **Deviation:** PHPUnit only, no bulk e2e: a WebP copy reliably not smaller in a bulk run
+  needs fragile quality settings, and the runner side didn't change.
