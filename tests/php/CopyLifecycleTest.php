@@ -287,11 +287,15 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 				)
 			);
 
+			$this->purged = array();
+
 			Uninstaller::site();
 
 			$label = "$images, records " . ( $records ? 'removed' : 'kept' );
 			foreach ( $copies as $path ) {
 				$this->assertSame( $kept, file_exists( $path ), $label );
+				// Cached pages that name a deleted copy are purged.
+				$this->assertSame( ! $kept, in_array( $this->url( $path ), $this->purged, true ), $label );
 			}
 			$this->assertSame( $kept, (bool) State::get( $id )['copies'], $label );
 			Installer::install();

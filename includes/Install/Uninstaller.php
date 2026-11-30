@@ -80,7 +80,9 @@ final class Uninstaller {
 		}
 
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
-			Copies::delete_everywhere( false );
+			// Cached pages name the copies; a browser doesn't fall back from a missing one.
+			Caches::register();
+			Copies::delete_everywhere();
 		}
 
 		$left = array();
