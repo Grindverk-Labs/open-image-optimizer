@@ -558,6 +558,32 @@ final class JobService {
 	}
 
 	/**
+	 * Sets the qualities of a held (preview) job: chosen in the compare view,
+	 * they apply to this run only (decision 5 of the output formats plan).
+	 *
+	 * @param int                $job_id  Job ID.
+	 * @param array<string, int> $quality Any of jpeg, webp, png_lossy: 1 to 100.
+	 * @return array<string, mixed>|WP_Error The job's options, or an error when it isn't held.
+	 */
+	public static function set_quality( int $job_id, array $quality ) {
+		$options = null;
+		$error   = self::locked_change(
+			$job_id,
+			static function ( array $job ) use ( $job_id, $quality, &$options ): ?WP_Error {
+				if ( 'held' !== $job['status'] ) {
+					return self::not_changed();
+				}
+				$options = $job['options'];
+				foreach ( array_intersect_key( $quality, array_flip( array( 'jpeg', 'webp', 'png_lossy' ) ) ) as $format => $value ) {
+					$options['quality'][ $format ] = max( 1, min( 100, (int) $value ) );
+				}
+				return JobRepository::set_held_options( $job_id, $options ) ? null : self::not_changed();
+			}
+		);
+		return $error ?? (array) $options;
+	}
+
+	/**
 	 * Gives an active job to the current user. Live leases are revoked, so
 	 * the previous owner's runner drops its items.
 	 *

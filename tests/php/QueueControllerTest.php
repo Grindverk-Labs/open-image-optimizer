@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_UnitTestCase;
@@ -158,6 +159,33 @@ class QueueControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'queued', $this->as( 'author', 'POST', "/jobs/$job/release" )->get_data()['status'] );
 		$this->assertCount( count( $items ) - 1, $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data()['items'] );
+	}
+
+	public function test_a_held_preview_sets_the_qualities_of_its_run(): void {
+		$job   = $this->job_for( 'author', 'held' );
+		$set   = fn( string $user, array $quality ): WP_REST_Response => $this->as( $user, 'POST', "/jobs/$job/quality", array( 'quality' => $quality ) );
+		$jpeg  = array( 'jpeg' => 70 );
+		$items = JobRepository::items( $job );
+
+		$this->assertSame( 403, $set( 'author2', $jpeg )->get_status() );
+		$this->assertSame( 400, $set( 'author', array( 'jpeg' => 0 ) )->get_status() );
+		$this->assertSame( 400, $set( 'author', array( 'avif' => 50 ) )->get_status() );
+		$options = $set(
+			'author',
+			array(
+				'jpeg' => 70,
+				'webp' => 65,
+			)
+		)->get_data()['options'];
+		$this->assertSame( array( 70, 65, 80 ), array_values( $options['quality'] ) );
+
+		// The run uses them; the settings stay as they were.
+		$this->assertSame( 'queued', $this->as( 'author', 'POST', "/jobs/$job/release" )->get_data()['status'] );
+		$claim = $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data();
+		$this->assertSame( 70, ( (array) $claim['jobs'] )[ $job ]['options']['quality']['jpeg'] );
+		$this->assertCount( count( $items ), $claim['items'] );
+		$this->assertSame( 82, Settings::get()['quality']['jpeg'] );
+		$this->assertSame( 409, $set( 'author', $jpeg )->get_status(), 'Only while held.' );
 	}
 
 	public function test_a_held_job_left_behind_can_be_continued_or_taken_over(): void {
