@@ -99,7 +99,8 @@ export function splitResult( result ) {
 
 /**
  * The worker options for one item: the job's, with the copy formats the
- * server asks for this file (none for `original_image`).
+ * server asks for this file (none for `original_image`), and whether the
+ * file only needs them (a bulk run, `copiesOnly`).
  *
  * @param {Object} options Job options.
  * @param {Object} item    Lease payload.
@@ -108,6 +109,8 @@ export function splitResult( result ) {
 export const itemOptions = ( options, item ) => ( {
 	...options,
 	targets: item.targets ?? [],
+	copiesOnly: Boolean( item.copiesOnly ),
+	servedBytes: item.servedBytes ?? 0,
 } );
 
 /**

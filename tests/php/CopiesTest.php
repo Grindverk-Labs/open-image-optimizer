@@ -11,6 +11,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\MediaController;
@@ -325,6 +326,116 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $path . '.webp' );
 		$this->assertSame( array(), State::get( $id )['copies'] );
 		$this->assertContains( $url, $purged );
+	}
+
+	/**
+	 * Optimizes an image's main file with copies off, then turns them on
+	 * and starts a bulk job for it.
+	 *
+	 * @param array<string, mixed> $changes Other settings changed with them.
+	 * @return array{0: int, 1: string, 2: array<string, mixed>} Attachment ID, main file key, the job.
+	 */
+	private function optimized_then_bulk( array $changes = array() ): array {
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$this->assertSame( 'done', $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null )['status'] );
+		JobService::cancel( $item['job_id'] );
+
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) + $changes );
+		$job = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4242 );
+		$this->assertIsArray( $job );
+		return array( $id, (string) $item['file_key'], $job );
+	}
+
+	/**
+	 * Leases a job's item for a file.
+	 *
+	 * @param array<string, mixed> $job Job, from JobService::start().
+	 * @param string               $key File key.
+	 * @return array{0: array<string, mixed>, 1: array<string, mixed>} Item row and lease payload.
+	 */
+	private function lease_file( array $job, string $key ): array {
+		$main  = current( array_filter( $job['items'], static fn( $i ): bool => $i['fileKey'] === $key ) );
+		$lease = JobService::claim_item( (array) JobRepository::item( $main['id'] ) );
+		$this->assertIsArray( $lease );
+		return array( (array) JobRepository::item( $main['id'] ), $lease );
+	}
+
+	public function test_a_bulk_run_makes_only_the_copies_an_optimized_file_is_missing(): void {
+		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		$path                   = (string) FileSet::path_for( $key );
+		$optimized              = sha1_file( $path );
+
+		// Already optimized with these settings: only its copy is asked for.
+		$this->assertSame( array( $key ), $job['options']['copiesOnly'] );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options() ), JobService::settings_hash( $job['options'] ), 'Not a change of settings.' );
+		list( $item, $lease ) = $this->lease_file( $job, $key );
+		$this->assertTrue( $lease['copiesOnly'] );
+		$this->assertSame( filesize( $path ), $lease['servedBytes'] );
+
+		// Made from the original; the file stays as it is, even if a runner sends one.
+		$copy   = $this->encoded( OriginalStore::path( $key ), 'image/webp', 20 );
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 30 ), $copy );
+
+		$this->assertSame( array( 'skipped', 'copies-only' ), array( $result['status'], $result['reason'] ) );
+		$this->assertSame( $optimized, sha1_file( $path ) );
+		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertSame( sha1_file( $copy ), sha1_file( $path . '.webp' ) );
+		$this->assertSame( (int) State::originals( $id )[ $key ]['bytes'], $result['source_bytes'] );
+		$this->assertNotContains( 'made from the optimized file: no original kept', $result['copies']['webp']['notes'] );
+		$this->assertSame( $optimized, State::get( $id )['files'][ $key ]['optimized_sha1'], 'Still the file optimized before.' );
+
+		// With its copy, a later run leaves the file out.
+		JobService::cancel( $job['id'] );
+		$again = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4243 );
+		$this->assertIsArray( $again );
+		$this->assertNotContains( $key, $again['options']['copiesOnly'] ?? array() );
+	}
+
+	public function test_a_copy_only_file_skipped_before_its_copies_keeps_its_reason(): void {
+		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		list( $item )           = $this->lease_file( $job, $key );
+		$result                 = JobService::record(
+			$item,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'browser-unsupported',
+				'detail'  => 'OffscreenCanvas',
+			),
+			null,
+			array()
+		);
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'skipped', 'browser-unsupported' ), array( $result['status'], $result['reason'] ) );
+		$this->assertArrayNotHasKey( 'copies', $result, 'No copy was tried, so none failed.' );
+		$this->assertFileDoesNotExist( FileSet::path_for( $key ) . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
+	public function test_without_an_original_copies_are_made_from_the_file_and_say_so(): void {
+		Settings::update( array( 'keep_originals' => false ) );
+		// Settings changed since: the file isn't optimized again, but gets its copy.
+		$quality                = array(
+			'jpeg'      => 70,
+			'webp'      => 80,
+			'png_lossy' => 80,
+		);
+		list( $id, $key, $job ) = $this->optimized_then_bulk( array( 'quality' => $quality ) );
+		$path                   = (string) FileSet::path_for( $key );
+		$this->assertSame( 'no-original', FileSet::file( $id, $key )['reason'] );
+		$this->assertNotSame( JobService::settings_hash( $job['options'] ), State::get( $id )['files'][ $key ]['settings_hash'] );
+		$this->assertSame( array( $key ), $job['options']['copiesOnly'] );
+
+		list( $item, $lease ) = $this->lease_file( $job, $key );
+		$request              = new WP_REST_Request( 'GET', "/open-optimizer/v1/items/{$item['id']}/source" );
+		$request->set_param( 'leaseToken', $lease['leaseToken'] );
+		$this->assertSame( 200, rest_get_server()->dispatch( $request )->get_status(), 'The file itself is the source.' );
+
+		$result = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertContains( 'made from the optimized file: no original kept', $result['copies']['webp']['notes'] );
 	}
 
 	public function test_copies_are_ignored_when_not_requested_or_the_file_was_not_settled(): void {

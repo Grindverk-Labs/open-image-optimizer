@@ -114,6 +114,8 @@ describe( 'runItem', () => {
 		expect( worker.optimize.mock.calls[ 0 ][ 1 ] ).toEqual( {
 			quality: { jpeg: 70 },
 			targets: [],
+			copiesOnly: false,
+			servedBytes: 0,
 		} );
 		expect( api.posted[ 0 ].token ).toBe( 't1' );
 		expect( api.posted[ 0 ].file.type ).toBe( 'image/jpeg' );

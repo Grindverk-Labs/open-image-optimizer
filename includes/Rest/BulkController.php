@@ -206,6 +206,7 @@ final class BulkController {
 				'failed'  => $run['files_failed'],
 			),
 			'bytesSaved'    => $run['bytes_saved'],
+			'copiesMade'    => $run['copies_made'],
 			'createdAt'     => mysql_to_rfc3339( (string) $run['created_at'] ),
 			'finishedAt'    => $run['finished_at'] ? mysql_to_rfc3339( (string) $run['finished_at'] ) : null,
 			'can'           => array(

@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Settings\Settings;
 
@@ -120,6 +121,8 @@ final class BulkPage {
 					'queueUrl'      => QueuePage::url(),
 					'logsUrl'       => LogsPage::url(),
 					'keepOriginals' => (bool) Settings::get()['keep_originals'],
+					// Missing copies are made for images already optimized.
+					'webpCopies'    => in_array( 'webp', Copies::enabled(), true ),
 					'confirmed'     => Settings::is_setup_complete(),
 					'settingsUrl'   => Setup::url(),
 				)

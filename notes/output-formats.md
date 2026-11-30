@@ -438,3 +438,35 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     - A failed `/quality` (job taken over, network) ran before the `try/finally` that marks the preview closed.
       It is inside now: the error shows and the held job waits for Cancel, or Continue once its lease lapses,
       as when posting the file fails. e2e covers it.
+- Step 9: bulk makes the copies optimized images miss.
+  - **No separate action (deviation from "Create WebP copies").** A bulk run already leaves files optimized with
+    the current settings alone; with copies on, those that miss a copy the settings ask for now get a copy-only
+    item in the image's job, so one run both optimizes what needs it and makes the missing copies. Turning WebP
+    on for an optimized library means starting one bulk run. The Bulk page says so when copies are on.
+  - **Copy-only items.** The job's options list them (`copiesOnly`, left out of the settings hash like
+    `targets`); their lease carries `copiesOnly` and `servedBytes` (the file's size now). The worker skips the
+    file's own encode and makes only the copies, from the source it is given (the original copy when kept, as
+    for re-optimizing), each kept only if smaller than `servedBytes`; its outcome is `skipped`, `copies-only`.
+    The server never replaces such a file, whatever the runner posts, and settles its copies like a kept file's
+    (the lease's fingerprint must still match). The result carries `source_bytes` for the copy's saving.
+  - **Without an original** a file isn't optimized again (`no-original`), but can still get copies: the source
+    route serves the file itself for a copy-only item, and each copy's notes say "made from the optimized file:
+    no original kept" (decision 22's second generation).
+  - **Counts.** Runs gain `copies_made` (schema 7), summed from the copies each image's files got; the Bulk page
+    shows "WebP copies: N made" and the end message adds "N WebP copies made." An image that only got copies
+    still counts as skipped (no file was optimized), with the file reason "already optimized; only its missing
+    copies were made".
+  - **Known cost:** a file whose copy isn't smaller has no record of that, so each later bulk run tries again.
+  - **Tests:** Vitest (the worker makes only copies, measured against `servedBytes`); PHPUnit (copy-only items,
+    a runner's file ignored, the no-original source and note, the run's count); e2e in `bulk.spec.mjs` (files
+    unchanged, copies made, counts and the exact speech).
+  - **Review of PR #61:**
+    - `open_optimizer_bulk_finished` now passes `copies_made` with the other run totals (docs/hooks.md
+      updated); BulkTest asserts it.
+    - A file without an original, optimized with other settings than today's, got no copy: copy-only work
+      required today's settings hash and normal work an original. Such a file is now copy-only whatever its
+      hash (the hash still decides for files that can be optimized again).
+    - A copy-only file skipped before its copies were tried (browser unsupported) was relabelled
+      `copies-only` and its copy logged as `failed/missing-copy`. Only a result that carries copy reports (or
+      an optimized file, from a runner that ignored `copiesOnly`) becomes `copies-only` now; other skips keep
+      their reason.
