@@ -418,8 +418,8 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     a newer request drops an older one's result. "Optimize this image" waits while encoding.
   - **Results so far** is a select listing every result (each output's encoding and size); choosing one shows it
     without encoding.
-  - **The run's qualities.** New route `POST /jobs/{id}/quality` (held jobs only, owner or manager, 1 to 100 per
-    key) sets them on the job before the main file is posted; the other files are optimized with them and the
+  - **The run's qualities.** New route `POST /jobs/{id}/quality` (held jobs only, their owner only, 1 to 100
+    per key) sets them on the job before the main file is posted; the other files are optimized with them and the
     settings stay as they were (decision 5). As with lossy PNG today, the job's settings hash then differs from
     the settings', so a later bulk run optimizes such an image again with the settings' qualities.
   - **Announcements:** one polite message when a requested result is shown, in the words of the sizes line
@@ -430,3 +430,11 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - **Tests:** Vitest for the helpers (outputs, quality keys, result text); PHPUnit for the route; e2e
     `compare-formats.spec.mjs` (copies on): both outputs, a copy that isn't smaller, results so far, the exact
     speech, axe, and the run's qualities on every file and copy.
+  - **Review of PR #60:**
+    - The client skipped `/quality` when the chosen qualities matched the job's options as the preview opened,
+      so a manager changing them meanwhile (by a hand-made request: no screen does) would have mixed the run's
+      qualities. Only the job's owner may set them now (403 for anyone else, managers too), and the client always
+      sends them and runs with the options the server returns.
+    - A failed `/quality` (job taken over, network) ran before the `try/finally` that marks the preview closed.
+      It is inside now: the error shows and the held job waits for Cancel, or Continue once its lease lapses,
+      as when posting the file fails. e2e covers it.

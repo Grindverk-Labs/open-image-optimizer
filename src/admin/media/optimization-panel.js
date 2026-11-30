@@ -375,13 +375,10 @@ export default function OptimizationPanel( {
 		setPreview( null );
 		setFocusAfterModal( summary );
 		perform( 'replace', async () => {
-			const options = Object.entries( quality ).some(
-				( [ name, value ] ) => job.options.quality[ name ] !== value
-			)
-				? ( await restApi.setQuality( job.id, quality ) ).options
-				: job.options;
 			const worker = createWorkerClient( config );
 			try {
+				// Always sent: the run's other files use what the server keeps.
+				const { options } = await restApi.setQuality( job.id, quality );
 				const result = await runItem( item, options, {
 					worker,
 					support: browserSupport(),

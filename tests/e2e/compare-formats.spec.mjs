@@ -167,3 +167,72 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 		)
 	).toMatchObject( { jpeg: 82, webp: 80 } );
 } );
+
+test( 'a quality update that fails leaves the preview for Continue or Cancel', async ( {
+	page,
+} ) => {
+	await recordSpeech( page );
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+
+	// Taken over meanwhile: the job is no longer held.
+	const message =
+		'This job has changed meanwhile. Reload to see its current state.';
+	await page.route( '**/jobs/*/quality*', ( route ) =>
+		route.fulfill( {
+			status: 409,
+			contentType: 'application/json',
+			body: JSON.stringify( {
+				code: 'open_optimizer_job_state',
+				message,
+				data: { status: 409 },
+			} ),
+		} )
+	);
+	const before = ( await spoken( page ) ).length;
+	await dialog.getByRole( 'button', { name: 'Optimize this image' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect(
+		panel.locator(
+			'.components-notice.is-error .components-notice__content'
+		)
+	).toHaveText( message );
+	expect( await said( page, before, 1 ) ).toEqual( [ message ] );
+	await page.unroute( '**/jobs/*/quality*' );
+
+	// Nothing was posted; the preview is no longer open in this page.
+	await expect(
+		panel.getByRole( 'button', { name: 'Cancel optimization' } )
+	).toBeEnabled();
+	const job = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } ) );`
+	);
+	expect( job.status ).toBe( 'held' );
+
+	// Once the preview's lease lapses, the run can be continued, at the
+	// settings' qualities.
+	wpJson(
+		`foreach ( OpenOptimizer\\Queue\\JobRepository::items( ${ job.id } ) as $item ) { OpenOptimizer\\Queue\\JobRepository::update_item( $item['id'], array( 'lease_expires' => OpenOptimizer\\Queue\\JobRepository::now( -1 ) ) ); } echo 'null';`
+	);
+	await page.reload();
+	await panel.getByRole( 'button', { name: 'Continue optimizing' } ).click();
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	const state = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Media\\State::get( ${ id } ) );`
+	);
+	expect(
+		new Set(
+			Object.values( state.files ).map(
+				( file ) => file.encoding?.quality
+			)
+		)
+	).toEqual( new Set( [ 82 ] ) );
+} );

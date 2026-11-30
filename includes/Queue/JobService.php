@@ -560,16 +560,21 @@ final class JobService {
 	/**
 	 * Sets the qualities of a held (preview) job: chosen in the compare view,
 	 * they apply to this run only (decision 5 of the output formats plan).
+	 * Only its owner, whose compare view is open, may: the file shown there is
+	 * posted with these qualities, and the run's other files must match it.
 	 *
 	 * @param int                $job_id  Job ID.
 	 * @param array<string, int> $quality Any of jpeg, webp, png_lossy: 1 to 100.
-	 * @return array<string, mixed>|WP_Error The job's options, or an error when it isn't held.
+	 * @return array<string, mixed>|WP_Error The job's options, or an error when it isn't held or isn't the user's.
 	 */
 	public static function set_quality( int $job_id, array $quality ) {
 		$options = null;
 		$error   = self::locked_change(
 			$job_id,
 			static function ( array $job ) use ( $job_id, $quality, &$options ): ?WP_Error {
+				if ( get_current_user_id() !== $job['owner_id'] ) {
+					return new WP_Error( 'open_optimizer_not_owner', __( 'Only the user previewing this image can change its qualities.', 'open-optimizer' ), array( 'status' => 403 ) );
+				}
 				if ( 'held' !== $job['status'] ) {
 					return self::not_changed();
 				}

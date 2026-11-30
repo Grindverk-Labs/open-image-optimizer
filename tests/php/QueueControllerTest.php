@@ -168,6 +168,7 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$items = JobRepository::items( $job );
 
 		$this->assertSame( 403, $set( 'author2', $jpeg )->get_status() );
+		$this->assertSame( 403, $set( 'administrator', $jpeg )->get_status(), 'Not even a manager: the preview is the owner\'s.' );
 		$this->assertSame( 400, $set( 'author', array( 'jpeg' => 0 ) )->get_status() );
 		$this->assertSame( 400, $set( 'author', array( 'avif' => 50 ) )->get_status() );
 		$options = $set(
