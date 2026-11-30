@@ -132,7 +132,7 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
 - **Step 2, WordPress 6.6** (compat sites from a worktree, at b800698): 100 passed, 5 failed.
   - Disabled buttons lost focus: 6.6's Button reads `__experimentalIsFocusable`, not `accessibleWhenDisabled`
     (read from 6.7). The plugin's fallbacks (focus to the image or the result) worked, but the intended behavior
-    is that focus stays. Default chosen: `FOCUSABLE_WHEN_DISABLED` (`src/admin/common/focusable.js`) passes both;
+    is that focus stays. Default chosen (approved by the user 2026-11-30): `FOCUSABLE_WHEN_DISABLED` (`src/admin/common/focusable.js`) passes both;
     7.1 maps the old prop to the new one without a deprecation notice. Drop the old prop once 6.7 is the oldest.
   - WordPress scales large PNGs only from 6.8 (6.6 and 6.7 skip them, core #48736): the PNG case of
     `large-images.spec` skips there (new `wpAtLeast()` in tests/e2e/wp.mjs). **Matters for step 6:** a size
@@ -146,3 +146,11 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   capability, kept (stopping your own work is harmless); the gain-map catch is fine: the fallback records
   `dropped: gain-map` and the note "HDR gain map removed"; `notes/implementation.md` is out of date (step 7 marks
   it historical in the brief).
+- **Step 3, bulk retry cost** (`pre-audit/copy-retry`): a copy made but not kept (not smaller than the file) is
+  recorded in the image's state, apart from its copies: `declined[key][format] = { reason, source_sha1,
+  settings_hash, at }`, with the file as served (just written, or as leased) and the job's settings hash (it
+  covers the qualities, metadata and PNG choices, and lossless copies have no quality). A bulk run leaves the
+  file out while both still match; a copy kept later clears the entry; an entry that no longer matches is
+  ignored and overwritten. Delivery, usage and deletion never read it; complete removal deletes it with the
+  rest of the meta. **Deviation:** PHPUnit only, no bulk e2e: a WebP copy reliably not smaller in a bulk run
+  needs fragile quality settings, and the runner side didn't change.

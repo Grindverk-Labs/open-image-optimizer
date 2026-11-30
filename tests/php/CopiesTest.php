@@ -414,6 +414,43 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), State::get( $id )['copies'] );
 	}
 
+	public function test_bulk_does_not_make_again_a_copy_that_was_not_smaller(): void {
+		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		$path                   = (string) FileSet::path_for( $key );
+		list( $item )           = $this->lease_file( $job, $key );
+		$not_smaller            = array(
+			'outcome'  => 'skipped',
+			'reason'   => 'not-smaller',
+			'encoding' => array(
+				'mime'    => 'image/webp',
+				'lossy'   => true,
+				'quality' => 80,
+			),
+		);
+		$result                 = $this->record( $item, null, null, $not_smaller );
+		$this->assertSame( array( 'skipped', 'not-smaller' ), array( $result['copies']['webp']['status'], $result['copies']['webp']['reason'] ) );
+		$declined = State::get( $id )['declined'][ $key ]['webp'];
+		$this->assertSame( sha1_file( $path ), $declined['source_sha1'], 'The file as served.' );
+		$this->assertSame( JobService::settings_hash( $job['options'] ), $declined['settings_hash'] );
+
+		// Same file, same settings: the next run leaves it out.
+		JobService::cancel( $job['id'] );
+		$again = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4243 );
+		$this->assertIsArray( $again );
+		$this->assertNotContains( $key, $again['options']['copiesOnly'] ?? array() );
+
+		// Made with other settings, it is tried again; a copy kept then clears it.
+		JobService::cancel( $again['id'] );
+		State::record_declined( $id, $key, 'webp', array( 'settings_hash' => 'other' ) + $declined );
+		$retry = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4244 );
+		$this->assertIsArray( $retry );
+		$this->assertContains( $key, $retry['options']['copiesOnly'] );
+		list( $item ) = $this->lease_file( $retry, $key );
+		$result       = $this->record( $item, null, $this->encoded( OriginalStore::path( $key ), 'image/webp', 20 ) );
+		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertArrayNotHasKey( 'declined', array_filter( State::get( $id ) ) );
+	}
+
 	public function test_without_an_original_copies_are_made_from_the_file_and_say_so(): void {
 		Settings::update( array( 'keep_originals' => false ) );
 		// Settings changed since: the file isn't optimized again, but gets its copy.

@@ -98,6 +98,7 @@ final class OriginalStore {
 		$state    = array(
 			'files'       => $giver['files'] + $before['files'],
 			'copies'      => $giver['copies'] + $before['copies'],
+			'declined'    => $giver['declined'] + $before['declined'],
 			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
 		);
 		if ( $state !== $before ) {
