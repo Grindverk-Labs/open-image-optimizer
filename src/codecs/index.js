@@ -1,12 +1,15 @@
 /**
  * Format codecs. Each returns new bytes in the source's format with the
  * same pixel dimensions and pixel order. Metadata is handled separately.
+ * decode() and encodeWebp() let the pipeline decode a file once and encode
+ * it in several formats (copies in another format).
  *
  * Codecs are created with a loader that returns compiled WebAssembly
  * modules by file name (see manifest.json), so the same code runs in the
  * worker (fetching from build/codecs/) and in Node tests (reading files).
  */
 import decodeJpeg, { init as initJpegDec } from '@jsquash/jpeg/decode';
+import decodePng, { init as initPngDec } from '@jsquash/png/decode';
 import encodeJpeg, { init as initJpegEnc } from '@jsquash/jpeg/encode';
 import decodeWebp, { init as initWebpDec } from '@jsquash/webp/decode';
 import encodeWebp, { init as initWebpEnc } from '@jsquash/webp/encode';
@@ -53,7 +56,7 @@ async function stage( reason, step ) {
 
 /**
  * @param {(file: string) => Promise<WebAssembly.Module>} load
- * @return {{ jpeg: Codec, webp: Codec, png: Codec }} Codec functions.
+ * @return {{ jpeg: Codec, webp: Codec, png: Codec, decode: (source: Uint8Array, format: string) => Promise<ImageData>, encodeWebp: (pixels: ImageData, options: Object) => Promise<Uint8Array> }} Codec functions.
  */
 export function createCodecs( load ) {
 	const ready = new Map();
@@ -66,24 +69,82 @@ export function createCodecs( load ) {
 		return ready.get( name );
 	};
 
-	return {
+	const jpegReady = () =>
+		once( 'jpeg', async () => {
+			await initJpegDec( await load( 'mozjpeg_dec.wasm' ) );
+			await initJpegEnc( await load( 'mozjpeg_enc.wasm' ) );
+		} );
+	const webpReady = () =>
+		once( 'webp', async () => {
+			await initWebpDec( await load( 'webp_dec.wasm' ) );
+			const encoder = ( await simd() )
+				? 'webp_enc_simd.wasm'
+				: 'webp_enc.wasm';
+			await initWebpEnc( await load( encoder ) );
+		} );
+
+	const codecs = {
 		/**
-		 * @param {Uint8Array}                             source
-		 * @param {{quality: number, grayscale?: boolean}} options
+		 * Decodes to 8-bit RGBA in stored pixel order.
+		 *
+		 * @param {Uint8Array}          source
+		 * @param {'jpeg'|'png'|'webp'} format
+		 * @return {Promise<ImageData>} Pixels.
+		 */
+		async decode( source, format ) {
+			if ( format === 'jpeg' ) {
+				await jpegReady();
+				// preserveOrientation: false keeps the stored pixel order;
+				// the Orientation tag is carried over by the metadata pass.
+				return stage( 'decode-failed', () =>
+					decodeJpeg( source.slice().buffer, {
+						preserveOrientation: false,
+					} )
+				);
+			}
+			if ( format === 'png' ) {
+				await once( 'png', async () =>
+					initPngDec( await load( 'squoosh_png_bg.wasm' ) )
+				);
+				return stage( 'decode-failed', () =>
+					decodePng( source.slice().buffer )
+				);
+			}
+			await webpReady();
+			return stage( 'decode-failed', () =>
+				decodeWebp( source.slice().buffer )
+			);
+		},
+
+		/**
+		 * @param {ImageData}                             pixels
+		 * @param {{quality: number, lossless?: boolean}} options
+		 * @return {Promise<Uint8Array>} WebP.
+		 */
+		async encodeWebp( pixels, { quality, lossless = false } ) {
+			await webpReady();
+			// Lossless: quality is effort. Unlike re-encoding a lossless
+			// WebP, RGB under fully transparent pixels may change (not
+			// `exact`): invisible, and smaller.
+			const options = lossless
+				? { lossless: 1, quality: 100, method: 4 }
+				: { quality };
+			const out = await stage( 'encode-failed', () =>
+				encodeWebp( pixels, options )
+			);
+			return new Uint8Array( out );
+		},
+
+		/**
+		 * @param {Uint8Array}                                                 source
+		 * @param {{quality: number, grayscale?: boolean, pixels?: ImageData}} options
+		 *                                                                             `pixels`: the source already decoded by decode().
 		 * @return {Promise<Uint8Array>} Re-encoded JPEG.
 		 */
-		async jpeg( source, { quality, grayscale = false } ) {
-			await once( 'jpeg', async () => {
-				await initJpegDec( await load( 'mozjpeg_dec.wasm' ) );
-				await initJpegEnc( await load( 'mozjpeg_enc.wasm' ) );
-			} );
-			// preserveOrientation: false keeps the stored pixel order; the
-			// Orientation tag is carried over by the metadata pass.
-			const pixels = await stage( 'decode-failed', () =>
-				decodeJpeg( source.slice().buffer, {
-					preserveOrientation: false,
-				} )
-			);
+		async jpeg( source, { quality, grayscale = false, pixels } ) {
+			if ( ! pixels ) {
+				pixels = await codecs.decode( source, 'jpeg' );
+			}
 			const out = await stage( 'encode-failed', () =>
 				encodeJpeg( pixels, {
 					quality,
@@ -99,16 +160,7 @@ export function createCodecs( load ) {
 		 * @return {Promise<Uint8Array>} Re-encoded WebP.
 		 */
 		async webp( source, { quality, lossless = false } ) {
-			await once( 'webp', async () => {
-				await initWebpDec( await load( 'webp_dec.wasm' ) );
-				const encoder = ( await simd() )
-					? 'webp_enc_simd.wasm'
-					: 'webp_enc.wasm';
-				await initWebpEnc( await load( encoder ) );
-			} );
-			const pixels = await stage( 'decode-failed', () =>
-				decodeWebp( source.slice().buffer )
-			);
+			const pixels = await codecs.decode( source, 'webp' );
 			// Lossless sources stay lossless; `exact` keeps RGB under
 			// transparent pixels, and quality is effort in lossless mode.
 			const options = lossless
@@ -160,4 +212,5 @@ export function createCodecs( load ) {
 			);
 		},
 	};
+	return codecs;
 }

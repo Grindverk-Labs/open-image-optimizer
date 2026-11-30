@@ -2,7 +2,8 @@
 
 Investigation of limiting the size of uploaded images: very large photos are never shown anywhere near full
 resolution, cost disk space, and can fail the site's upload limit. Written 2026-11-25. Separate from the
-output-formats work (`notes/output-formats-findings.md`). Nothing decided; no code changed.
+output-formats work (`notes/output-formats-findings.md`). Questions answered 2026-11-26 (see the end); no code
+changed.
 
 ## Summary
 
@@ -132,6 +133,17 @@ Ultra HDR gain map must be resized too or dropped.
 | M2 | Start with option 1 (threshold setting, optional removal of the full-size upload)? | Yes |
 | M3 | Is permanently discarding full resolution acceptable as an opt-in? | Opt-in, clearly worded |
 | M4 | Before 1.0, after 1.0, or not at all? | After output formats |
+
+Answered 2026-11-26:
+
+- M1: disk space. Note on memory: deleting the full-size upload saves the later work on it (Open Image Optimizer's
+  own pass over `original_image`, and regenerating sizes, which reads `original_image` when it exists, through
+  `wp_get_original_image_path()`), but not the first decode: WordPress, or the browser under 7.1's client-side
+  processing, still opens the full upload once to make the `-scaled` file. Only pre-upload scaling (option 3)
+  avoids that.
+- M2: yes, start with option 1.
+- M3: yes, opt-in, as Imsanity does.
+- M4: before 1.0, after output formats.
 
 ## Sources
 

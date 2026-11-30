@@ -31,6 +31,12 @@ final class Settings {
 				'webp'      => 80,
 				'png_lossy' => 80,
 			),
+			// Copies in other formats beside each file.
+			'formats'        => array(
+				'webp' => false,
+			),
+			// How copies are served: picture (with the file as fallback) or swap (URLs replaced).
+			'delivery'       => 'picture',
 			'metadata'       => array(
 				'mode'            => 'whitelist',
 				'keep_icc'        => true,
@@ -183,6 +189,11 @@ final class Settings {
 		foreach ( array( 'jpeg', 'webp', 'png_lossy' ) as $format ) {
 			$s['quality'][ $format ] = $quality( $s['quality'][ $format ] );
 		}
+
+		foreach ( $s['formats'] as $format => $on ) {
+			$s['formats'][ $format ] = (bool) $on;
+		}
+		$s['delivery'] = in_array( $s['delivery'], array( 'picture', 'swap' ), true ) ? $s['delivery'] : 'picture';
 
 		$mode                              = $s['metadata']['mode'];
 		$s['metadata']['mode']             = in_array( $mode, array( 'whitelist', 'all', 'strip' ), true ) ? $mode : 'whitelist';

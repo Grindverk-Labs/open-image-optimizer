@@ -7,8 +7,9 @@ Media Library images without third-party image-processing services, accounts,
 or licenses. It uses browser-based WebAssembly codecs running in Web Workers,
 so image optimization happens on the administrator's device.
 
-The plugin supports JPEG, PNG, and WebP files. It preserves the input format:
-it does not convert images to another format.
+The plugin supports JPEG, PNG, and WebP files. It preserves each file's format:
+a JPEG stays a JPEG at the same URL. Optionally, it adds WebP copies next to the
+files and serves them to browsers.
 
 ## Distribution and Compatibility
 

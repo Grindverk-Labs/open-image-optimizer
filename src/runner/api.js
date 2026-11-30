@@ -61,18 +61,22 @@ export const restApi = {
 	},
 
 	/**
-	 * @param {number}    itemId
-	 * @param {string}    leaseToken
-	 * @param {Object}    report     Worker result without its bytes.
-	 * @param {Blob|null} file       Optimized file.
+	 * @param {number}               itemId
+	 * @param {string}               leaseToken
+	 * @param {Object}               report     Worker result without its bytes.
+	 * @param {Blob|null}            file       Optimized file.
+	 * @param {Object<string, Blob>} [copies]   Copies in other formats, by format.
 	 * @return {Promise<{ item: Object, jobStatus: string }>} Server outcome.
 	 */
-	result( itemId, leaseToken, report, file ) {
+	result( itemId, leaseToken, report, file, copies = {} ) {
 		const body = new FormData();
 		body.append( 'leaseToken', leaseToken );
 		body.append( 'report', JSON.stringify( report ) );
 		if ( file ) {
 			body.append( 'file', file, 'optimized' );
+		}
+		for ( const [ format, copy ] of Object.entries( copies ) ) {
+			body.append( format, copy, `copy.${ format }` );
 		}
 		return apiFetch( {
 			path: `${ BASE }/items/${ itemId }/result`,

@@ -20,6 +20,9 @@ defined( 'ABSPATH' ) || exit;
  *
  * Order (S4): the full file first, then sizes from small to large, then
  * `original_image`.
+ *
+ * Each record also lists the file's copies in other formats that are
+ * recorded and on disk (`copies`: format => record, see State).
  */
 final class FileSet {
 
@@ -35,8 +38,9 @@ final class FileSet {
 		$originals = State::originals( $attachment_id );
 		$files     = array();
 		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
-			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints );
+			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints, $state['copies'][ $key ] ?? array() );
 			$files[ $key ]['size_names'] = $names;
+			$files[ $key ]['copies']     = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}
@@ -55,8 +59,10 @@ final class FileSet {
 			return null;
 		}
 		list( $names, $path ) = $paths[ $key ];
-		$file                 = self::describe( $key, $names[0], $path, State::get( $attachment_id )['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint );
+		$state                = State::get( $attachment_id );
+		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint, $state['copies'][ $key ] ?? array() );
 		$file['size_names']   = $names;
+		$file['copies']       = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
 		return $file;
 	}
 
@@ -162,9 +168,10 @@ final class FileSet {
 	 * @param array<string, mixed>|null $optimized Record from State, if optimized.
 	 * @param array<string, mixed>|null $original  Manifest entry of its original copy, if any.
 	 * @param bool                      $hash      Compute the fingerprint.
+	 * @param array<string, mixed>      $copies    Recorded copies in other formats, by format.
 	 * @return array<string, mixed>
 	 */
-	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $original, bool $hash ): array {
+	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $original, bool $hash, array $copies = array() ): array {
 		$file = array(
 			'key'         => $key,
 			'size_names'  => array( $name ),
@@ -192,7 +199,7 @@ final class FileSet {
 		$file['width']       = (int) ( $size[0] ?? 0 );
 		$file['height']      = (int) ( $size[1] ?? 0 );
 		$file['fingerprint'] = $hash ? (string) sha1_file( $path ) : '';
-		$file['changed']     = $hash && self::is_changed( $file );
+		$file['changed']     = $hash && self::is_changed( $file, $copies );
 		$file['reason']      = self::ineligible_reason( $file );
 		$file['eligible']    = null === $file['reason'];
 		return $file;
@@ -204,14 +211,24 @@ final class FileSet {
 	 * regenerated it under the same name). Its record and copy then describe
 	 * an older picture.
 	 *
-	 * @param array<string, mixed> $file File record, with its fingerprint.
+	 * @param array<string, mixed> $file   File record, with its fingerprint.
+	 * @param array<string, mixed> $copies Recorded copies in other formats, by format.
 	 */
-	private static function is_changed( array $file ): bool {
+	private static function is_changed( array $file, array $copies ): bool {
 		if ( $file['optimized'] ) {
 			return ( $file['optimized']['optimized_sha1'] ?? null ) !== $file['fingerprint'];
 		}
 		// Restored, or not replaced: the copy holds the current file.
-		return $file['original'] && $file['original']['sha1'] !== $file['fingerprint'];
+		if ( $file['original'] ) {
+			return $file['original']['sha1'] !== $file['fingerprint'];
+		}
+		// Kept as it was, with copies made from it.
+		foreach ( $copies as $copy ) {
+			if ( is_array( $copy ) && isset( $copy['source_sha1'] ) && $copy['source_sha1'] !== $file['fingerprint'] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

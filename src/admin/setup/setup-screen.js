@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 import ChoiceRadios from './choice-radios';
+import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
 import deletionSummary from './deletion-summary';
 import OriginalsStatus from './originals-status';
@@ -114,6 +115,7 @@ export default function SetupScreen( {
 	initialSettings,
 	defaults,
 	capabilities,
+	formatsBlocked,
 	savedUrl,
 	confirmedUrl,
 } ) {
@@ -125,6 +127,8 @@ export default function SetupScreen( {
 		bytes: null,
 		restorable: null,
 	} );
+	// The Modern formats card loads this; the deletion card names the copies.
+	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
 
@@ -159,7 +163,7 @@ export default function SetupScreen( {
 	const chooseUninstall = ( changes ) => {
 		const next = { ...settings.uninstall, ...changes };
 		set( 'uninstall', next );
-		speak( deletionSummary( next, originals.bytes ) );
+		speak( deletionSummary( next, originals.bytes, copiesBytes ) );
 	};
 
 	/**
@@ -196,6 +200,8 @@ export default function SetupScreen( {
 					automatic: settings.automatic,
 					keep_originals: settings.keep_originals,
 					quality: settings.quality,
+					formats: settings.formats,
+					delivery: settings.delivery,
 					metadata: {
 						mode: settings.metadata.mode,
 						keep_icc: settings.metadata.keep_icc,
@@ -328,6 +334,77 @@ export default function SetupScreen( {
 									'open-optimizer'
 								) }
 							</p>
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<h2>{ __( 'Modern formats', 'open-optimizer' ) }</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									"The plugin can also make a WebP copy of each JPEG and PNG file, with the WebP quality above, and send it to browsers instead when it's smaller. The JPEG or PNG file stays where it is, at the same address, so posts, links and other plugins keep working, and turning this off returns the site to them.",
+									'open-optimizer'
+								) }
+							</p>
+							{ formatsBlocked && (
+								<Notice
+									status="warning"
+									isDismissible={ false }
+								>
+									{ __(
+										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP copies while it is active.",
+										'open-optimizer'
+									) }
+								</Notice>
+							) }
+							<ToggleControl
+								__nextHasNoMarginBottom
+								label={ __(
+									'Also create WebP copies',
+									'open-optimizer'
+								) }
+								help={ __(
+									'Images get their copies when they are optimized. A copy is kept only if it is smaller than the file it stands in for. Turning this off stops sending the copies; delete them below to free the space.',
+									'open-optimizer'
+								) }
+								checked={ settings.formats.webp }
+								onChange={ ( value ) =>
+									set( 'formats.webp', value )
+								}
+							/>
+							{ settings.formats.webp && (
+								<RadioControl
+									label={ __(
+										'How browsers get the copies',
+										'open-optimizer'
+									) }
+									selected={ settings.delivery }
+									options={ [
+										{
+											value: 'picture',
+											label: __(
+												'A picture element, with the JPEG or PNG file for browsers without WebP (recommended)',
+												'open-optimizer'
+											),
+										},
+										{
+											value: 'swap',
+											label: __(
+												'Image addresses replaced by the copies, without a fallback (for themes that break with picture elements)',
+												'open-optimizer'
+											),
+										},
+									] }
+									onChange={ ( value ) =>
+										set( 'delivery', value )
+									}
+								/>
+							) }
+							<CopiesStatus onUsage={ setCopiesBytes } />
 						</Flex>
 					</CardBody>
 				</Card>
@@ -696,7 +773,8 @@ export default function SetupScreen( {
 							<p>
 								{ deletionSummary(
 									settings.uninstall,
-									originals.bytes
+									originals.bytes,
+									copiesBytes
 								) }
 							</p>
 						</Flex>

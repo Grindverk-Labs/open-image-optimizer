@@ -32,7 +32,7 @@ import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { announcedHere } from '../runner/run-summary';
 import CompareModal from './compare/compare-modal';
-import { fileText, hasLossyPng, summaryText } from './format';
+import { copyText, fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
 
@@ -343,7 +343,7 @@ export default function OptimizationPanel( {
 
 	// Posts the previewed file, then lets the runner do the rest.
 	const replaceFromPreview = () => {
-		const { job, item, report, file } = preview;
+		const { job, item, report, file, copies } = preview;
 		setPreview( null );
 		setFocusAfterModal( summary );
 		perform( 'replace', async () => {
@@ -352,7 +352,7 @@ export default function OptimizationPanel( {
 				const result = await runItem( item, job.options, {
 					worker,
 					support: browserSupport(),
-					prepared: { report, file },
+					prepared: { report, file, copies },
 					maxUploadBytes: job.maxUploadBytes,
 				} );
 				if ( result !== CLOSED ) {
@@ -816,6 +816,7 @@ export default function OptimizationPanel( {
 							const last =
 								lastRun[ file.key ] ??
 								activeJob?.files?.[ file.key ];
+							const copy = copyText( file, last );
 							return (
 								<li key={ file.key }>
 									<strong>
@@ -826,6 +827,14 @@ export default function OptimizationPanel( {
 										<Spinner className="open-optimizer-panel__spinner" />
 									) }
 									{ fileText( file, last ) }
+									{ copy && (
+										<>
+											<br />
+											<span className="open-optimizer-panel__copy">
+												{ copy }
+											</span>
+										</>
+									) }
 								</li>
 							);
 						} ) }

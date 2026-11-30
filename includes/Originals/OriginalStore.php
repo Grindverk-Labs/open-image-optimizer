@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\SharedFiles;
@@ -62,9 +63,9 @@ final class OriginalStore {
 	private static array $deleting = array();
 
 	/**
-	 * Removes a deleted attachment's original copies, unless another
-	 * attachment keeps using its files: that one takes over its records and
-	 * copies.
+	 * Removes a deleted attachment's original copies and its copies in other
+	 * formats, unless another attachment keeps using its files: that one
+	 * takes over its records and copies.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
@@ -77,6 +78,8 @@ final class OriginalStore {
 			return;
 		}
 		self::purge( $attachment_id );
+		// WordPress deletes the files it knows; their copies are ours.
+		Copies::delete_all( $attachment_id );
 	}
 
 	/**
@@ -94,6 +97,7 @@ final class OriginalStore {
 		$before   = State::get( $to );
 		$state    = array(
 			'files'       => $giver['files'] + $before['files'],
+			'copies'      => $giver['copies'] + $before['copies'],
 			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
 		);
 		if ( $state !== $before ) {
@@ -463,7 +467,8 @@ final class OriginalStore {
 
 	/**
 	 * Puts every copied file back. The copies are kept (S8), so the item can
-	 * be optimized again from them.
+	 * be optimized again from them. Copies in other formats are deleted,
+	 * except those of a file that couldn't be put back.
 	 *
 	 * A file is only overwritten while it is still the one this plugin wrote
 	 * (same checksum as recorded). Anything else, such as a size WordPress
@@ -511,8 +516,11 @@ final class OriginalStore {
 				unset( $state['files'][ $key ] );
 			}
 			update_post_meta( $attachment_id, State::META, $state );
-			Disk::purge_cache( $attachment_id, $result['restored'] );
 		}
+		// Copies in other formats go with the optimization, except those of
+		// a file still optimized because it couldn't be put back.
+		$copies = Copies::delete_all( $attachment_id, $result['failed'], false );
+		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $copies ) );
 
 		/**
 		 * Fires after an attachment's originals were restored.
@@ -546,7 +554,7 @@ final class OriginalStore {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
-		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest ) );
+		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['copies'] ) );
 		$old      = array_diff( $known, $current );
 		if ( ! $old ) {
 			return;
@@ -577,7 +585,8 @@ final class OriginalStore {
 	/**
 	 * The current file a gone name was renamed to: one nothing is recorded
 	 * for that holds the bytes last known under the old name (what this
-	 * plugin wrote, or the original after a restore).
+	 * plugin wrote, the original after a restore, or the file a copy in
+	 * another format was made from).
 	 *
 	 * @param string                              $key       Old file key.
 	 * @param array<string, mixed>                $state     Optimization state.
@@ -588,6 +597,11 @@ final class OriginalStore {
 	private static function renamed_to( string $key, array $state, array $manifest, array &$unclaimed ): ?string {
 		$entry = $manifest[ $key ] ?? null;
 		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
+		if ( ! $sha1 ) {
+			// A file kept as it was is known by the copies made from it.
+			$sources = array_filter( array_column( (array) ( $state['copies'][ $key ] ?? array() ), 'source_sha1' ) );
+			$sha1    = $sources ? (string) reset( $sources ) : null;
+		}
 		if ( ! $sha1 ) {
 			return null;
 		}
@@ -606,7 +620,8 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Moves a file's record and copy to the name it was renamed to.
+	 * Moves a file's record, original copy and copies in other formats to
+	 * the name it was renamed to.
 	 *
 	 * The record always moves, so the renamed file is never optimized a
 	 * second time. A copy that can't move (something already holds its new
@@ -633,6 +648,7 @@ final class OriginalStore {
 			unset( $state['files'][ $from ] );
 			update_post_meta( $attachment_id, State::META, $state );
 		}
+		Copies::move( $attachment_id, $from, $to );
 		// A copy left under the old name (stale, or unable to move) goes.
 		self::forget_file( $attachment_id, $from );
 	}
@@ -668,8 +684,9 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Forgets one file's optimization: deletes its original copy and drops its
-	 * record. Used when WordPress rewrote the file, so neither matches it.
+	 * Forgets one file's optimization: deletes its original copy and its
+	 * copies in other formats, and drops its record. Used when WordPress
+	 * rewrote the file, so none of them matches it.
 	 *
 	 * A copy that can't be deleted keeps its entry, marked stale: it is
 	 * then neither a source nor restored, and isn't adopted as the new
@@ -680,10 +697,14 @@ final class OriginalStore {
 	 * @return bool Whether there was anything to forget.
 	 */
 	public static function forget_file( int $attachment_id, string $key ): bool {
+		$copied = isset( State::get( $attachment_id )['copies'][ $key ] );
+		if ( $copied ) {
+			Copies::delete( $attachment_id, $key );
+		}
 		$manifest = State::originals( $attachment_id, true );
 		$state    = State::get( $attachment_id );
 		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
-			return false;
+			return $copied;
 		}
 		if ( isset( $manifest[ $key ] ) ) {
 			if ( self::delete_copy( $key ) ) {

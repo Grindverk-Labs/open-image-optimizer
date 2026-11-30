@@ -15,6 +15,7 @@ if ( container ) {
 			initialSettings={ window.openOptimizerSetup.settings }
 			defaults={ window.openOptimizerSetup.defaults }
 			capabilities={ window.openOptimizerSetup.capabilities }
+			formatsBlocked={ window.openOptimizerSetup.formatsBlocked }
 			savedUrl={ window.openOptimizerSetup.savedUrl }
 			confirmedUrl={ window.openOptimizerSetup.confirmedUrl }
 		/>

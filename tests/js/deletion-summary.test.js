@@ -82,6 +82,22 @@ describe( 'deletionSummary', () => {
 			'Deleting the plugin puts the original images back, removes the originals, and keeps the settings, the log, the queue history, and the per-image records.'
 		);
 	} );
+
+	it( 'names the WebP copies when there are some: they go with the originals or the records', () => {
+		const mb = 1024 * 1024;
+		expect( deletionSummary( choices(), null, 0 ) ).toBe(
+			deletionSummary( choices(), null )
+		);
+		expect( deletionSummary( choices( [ 'logs' ] ), null, mb ) ).toBe(
+			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, the originals, and the WebP copies.'
+		);
+		expect( deletionSummary( choices( [ 'records' ] ), null, mb ) ).toBe(
+			"Deleting the plugin removes the per-image records and the WebP copies, and keeps the settings, the log, the queue history, and the originals. Without the records, a reinstalled plugin can't put the originals back."
+		);
+		expect( deletionSummary( choices( [], 'delete' ), null, mb ) ).toBe(
+			'Deleting the plugin removes the originals and the WebP copies, and keeps the settings, the log, the queue history, and the per-image records.'
+		);
+	} );
 } );
 
 describe( 'resultText', () => {

@@ -10,6 +10,7 @@ namespace OpenOptimizer\Rest;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
@@ -188,6 +189,22 @@ final class MediaController {
 				),
 			)
 		);
+		register_rest_route(
+			$ns,
+			'/copies',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'copies_usage' ),
+					'permission_callback' => array( $this, 'can_manage' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'delete_copies' ),
+					'permission_callback' => array( $this, 'can_manage' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -312,7 +329,8 @@ final class MediaController {
 
 	/**
 	 * POST /items/{id}/result (multipart): `leaseToken`, `report` (JSON) and,
-	 * when optimized, `file`.
+	 * when optimized, `file`; copies in other formats under their format
+	 * (`webp`), with their reports in `report.copies`.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -340,7 +358,16 @@ final class MediaController {
 			) + $report;
 		}
 
-		$result = JobService::record( $item, $report, $upload );
+		// Copies in other formats, one field per format ("webp").
+		$copies = array();
+		foreach ( array_keys( Copies::FORMATS ) as $format ) {
+			$copy = $files[ $format ] ?? null;
+			if ( UPLOAD_ERR_OK === ( $copy['error'] ?? null ) && is_readable( (string) $copy['tmp_name'] ) ) {
+				$copies[ $format ] = (string) $copy['tmp_name'];
+			}
+		}
+
+		$result = JobService::record( $item, $report, $upload, $copies );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -441,6 +468,29 @@ final class MediaController {
 	}
 
 	/**
+	 * GET /copies: the space the copies in other formats use.
+	 */
+	public function copies_usage(): WP_REST_Response {
+		return new WP_REST_Response( Copies::usage() );
+	}
+
+	/**
+	 * DELETE /copies: deletes every image's copies in other formats. The
+	 * files themselves stay as they are. Answers with the number of images
+	 * whose copies were deleted and the usage left.
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function delete_copies() {
+		if ( JobRepository::has_active_jobs() ) {
+			// A running job would write new copies behind the deletion.
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		$deleted = Copies::delete_everywhere();
+		return new WP_REST_Response( array( 'deleted' => $deleted ) + Copies::usage() );
+	}
+
+	/**
 	 * POST /originals/restore: puts the next batch of images' originals back,
 	 * after the attachment ID `after` (0 to start). The answer says where to
 	 * carry on, whether that was the last batch, and how many images were
@@ -525,6 +575,10 @@ final class MediaController {
 				'reason'      => $file['reason'],
 				'optimized'   => $file['optimized'],
 				'hasOriginal' => (bool) $file['original'],
+				'copies'      => (object) array_map(
+					static fn( array $copy ): array => array_intersect_key( $copy, array_flip( array( 'bytes', 'lossy', 'quality' ) ) ),
+					$file['copies']
+				),
 			);
 		}
 
@@ -539,10 +593,7 @@ final class MediaController {
 		$last_run = array();
 		if ( $last_id && ! $job ) {
 			foreach ( JobRepository::items( $last_id ) as $item ) {
-				$last_run[ $item['file_key'] ] = array(
-					'status' => $item['status'],
-					'reason' => (string) ( $item['result']['reason'] ?? '' ),
-				);
+				$last_run[ $item['file_key'] ] = self::item_state( $item, $item['status'] );
 			}
 		}
 
@@ -578,12 +629,36 @@ final class MediaController {
 				$leased = '' !== $item['lease_token'] && (string) $item['lease_expires'] >= $now;
 				$status = $leased ? 'working' : 'waiting';
 			}
-			$states[ $item['file_key'] ] = array(
-				'status' => $status,
-				'reason' => (string) ( $item['result']['reason'] ?? '' ),
-			);
+			$states[ $item['file_key'] ] = self::item_state( $item, $status );
 		}
 		return (object) $states;
+	}
+
+	/**
+	 * A file's state in a job for the panel: its status and reason, and its
+	 * copies' (by format) once it has them.
+	 *
+	 * @param array<string, mixed> $item   Job item.
+	 * @param string               $status Status to show.
+	 * @return array<string, mixed>
+	 */
+	private static function item_state( array $item, string $status ): array {
+		$result = is_array( $item['result'] ) ? $item['result'] : array();
+		$state  = array(
+			'status' => $status,
+			'reason' => (string) ( $result['reason'] ?? '' ),
+		);
+		$copies = array();
+		foreach ( is_array( $result['copies'] ?? null ) ? $result['copies'] : array() as $format => $copy ) {
+			$copies[ $format ] = array(
+				'status' => (string) ( $copy['status'] ?? '' ),
+				'reason' => (string) ( $copy['reason'] ?? '' ),
+			);
+		}
+		if ( $copies ) {
+			$state['copies'] = $copies;
+		}
+		return $state;
 	}
 
 	/**

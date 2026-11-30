@@ -91,7 +91,8 @@ final class Disk {
 	}
 
 	/**
-	 * Tells caches that an attachment's files changed at the same URLs.
+	 * Tells caches that an attachment's files changed at the same URLs, or
+	 * that its copies in other formats were written or deleted.
 	 *
 	 * @param int      $attachment_id Attachment ID.
 	 * @param string[] $keys          Changed file keys.
@@ -102,7 +103,12 @@ final class Disk {
 		}
 		/**
 		 * Fires once per attachment after its files were replaced in place
-		 * (optimized or restored). Page caches and CDNs should purge these URLs.
+		 * (optimized or restored), or its copies in other formats (`.webp`
+		 * beside the file) were written or deleted. Page caches and CDNs
+		 * should purge these URLs. Page caches should also purge the pages
+		 * that show the attachment when copies are deleted: their `<picture>`
+		 * markup names the copies, and a browser doesn't fall back from a
+		 * missing one.
 		 *
 		 * @param int      $attachment_id Attachment ID.
 		 * @param string[] $urls          Changed file URLs.

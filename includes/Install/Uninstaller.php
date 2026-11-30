@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Settings\Settings;
@@ -28,6 +29,10 @@ defined( 'ABSPATH' ) || exit;
  * originals, and when the originals are deleted, any image whose originals
  * are still there (that one, or a copy that couldn't be deleted) keeps its
  * record, so a reinstall can still put it back.
+ *
+ * Copies in other formats (WebP) are only served by the plugin, so they are
+ * deleted with the originals or the records; they are kept only when both
+ * stay, for a reinstall to serve them again.
  */
 final class Uninstaller {
 
@@ -72,6 +77,12 @@ final class Uninstaller {
 		}
 		if ( ! empty( $remove['logs'] ) ) {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
+		}
+
+		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
+			// Cached pages name the copies; a browser doesn't fall back from a missing one.
+			Caches::register();
+			Copies::delete_everywhere();
 		}
 
 		$left = array();

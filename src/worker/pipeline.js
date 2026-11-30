@@ -2,16 +2,24 @@
  * Optimizes one image file: inspect → limits → encode → metadata →
  * verify → never-larger check. Pure apart from the codecs it is given, so
  * it runs the same in the worker and in Node tests.
+ *
+ * With `targets`, it also makes a copy of a JPEG or PNG in each target
+ * format (WebP) from the same decoded pixels, verified the same way, and
+ * kept only if smaller than the file that would be served without it.
  */
 import { CodecError } from '../codecs';
 import { inspect } from '../formats/inspect';
-import { carryMetadata } from '../metadata';
+import { carryMetadata, orientationOf } from '../metadata';
+
+/** WebP's largest width or height. */
+export const WEBP_MAX_SIDE = 16383;
 
 export const DEFAULT_OPTIONS = {
 	quality: { jpeg: 82, webp: 80, png_lossy: 80 },
 	pngLossy: false,
 	metadata: { mode: 'whitelist', keepIcc: true, embedded: [] },
 	limits: { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 },
+	targets: [],
 };
 
 /**
@@ -42,6 +50,22 @@ export function withDefaults( options = {} ) {
  * @property {number}                         elapsedMs   Processing time.
  * @property {Object}                         metadata    { kept, dropped, unretainable }.
  * @property {Encoding}                       [encoding]  How the output was encoded (once encoded).
+ * @property {string[]}                       notes       Extra log notes.
+ * @property {Object<string, CopyResult>}     [copies]    Per target format, when `targets` were asked for
+ *                                                        and the source can have copies (JPEG, PNG).
+ */
+
+/**
+ * @typedef {Object} CopyResult
+ * @property {'optimized'|'skipped'|'failed'} outcome     'optimized': `output` is the copy to keep.
+ * @property {string}                         [reason]    Why it was skipped or failed.
+ * @property {string}                         [detail]    Human-readable detail for logs.
+ * @property {Uint8Array}                     [output]    The copy (outcome 'optimized').
+ * @property {string}                         mime        The copy's MIME type.
+ * @property {number}                         outputBytes Copy size (0 when none).
+ * @property {number}                         elapsedMs   Encoding time.
+ * @property {Object}                         metadata    { kept, dropped, unretainable }.
+ * @property {Encoding}                       [encoding]  How the copy was encoded (once encoded).
  * @property {string[]}                       notes       Extra log notes.
  */
 
@@ -126,6 +150,12 @@ export async function optimize(
 		);
 	}
 
+	const targets = copyTargets( info, opts.targets );
+	// Decoded once, for the optimized file (JPEG) and every copy.
+	let pixels = null;
+	const decoded = async () =>
+		( pixels ??= await codecs.decode( source, info.format ) );
+
 	let encoded;
 	let lossy;
 	let quality = null;
@@ -136,6 +166,7 @@ export async function optimize(
 			encoded = await codecs.jpeg( source, {
 				quality: opts.quality.jpeg,
 				grayscale: info.grayscale,
+				pixels: targets.length ? await decoded() : undefined,
 			} );
 		} else if ( info.format === 'webp' ) {
 			lossy = ! info.lossless;
@@ -194,7 +225,22 @@ export async function optimize(
 	}
 
 	result.outputBytes = bytes.length;
-	if ( bytes.length >= source.length ) {
+	const smaller = bytes.length < source.length;
+
+	// A copy replaces the file that would be served without it.
+	if ( targets.length ) {
+		result.copies = {};
+		const served = smaller ? bytes.length : source.length;
+		for ( const target of targets ) {
+			result.copies[ target ] = await makeCopy(
+				target,
+				{ info, served, decoded, opts, codecs },
+				now
+			);
+		}
+	}
+
+	if ( ! smaller ) {
 		return finish(
 			'skipped',
 			'not-smaller',
@@ -202,5 +248,136 @@ export async function optimize(
 		);
 	}
 	result.output = bytes;
+	return finish( 'optimized' );
+}
+
+/**
+ * @param {Object}   info    inspect() result.
+ * @param {string[]} targets Requested formats.
+ * @return {string[]} The formats this file gets copies in: JPEG and PNG
+ *                    only, never its own format.
+ */
+function copyTargets( info, targets = [] ) {
+	if ( info.format !== 'jpeg' && info.format !== 'png' ) {
+		return [];
+	}
+	return [ ...new Set( targets ) ].filter( ( t ) => t === 'webp' );
+}
+
+/**
+ * @param {string}                   target          Format of the copy ('webp').
+ * @param {Object}                   context
+ * @param {Object}                   context.info    inspect() result for the source.
+ * @param {number}                   context.served  Bytes of the file served without the copy.
+ * @param {() => Promise<ImageData>} context.decoded Returns the decoded source.
+ * @param {Object}                   context.opts    Options with defaults.
+ * @param {Object}                   context.codecs  From createCodecs().
+ * @param {() => number}             now             Clock in milliseconds.
+ * @return {Promise<CopyResult>} The copy, or why there is none.
+ */
+async function makeCopy(
+	target,
+	{ info, served, decoded, opts, codecs },
+	now
+) {
+	const started = now();
+	const copy = {
+		outcome: 'optimized',
+		mime: 'image/webp',
+		outputBytes: 0,
+		elapsedMs: 0,
+		metadata: { kept: [], dropped: [], unretainable: [] },
+		notes: [],
+	};
+	const finish = ( outcome, reason, detail ) => {
+		Object.assign( copy, { outcome, elapsedMs: now() - started } );
+		if ( reason ) {
+			copy.reason = reason;
+		}
+		if ( detail ) {
+			copy.detail = detail;
+		}
+		return copy;
+	};
+
+	// The JPEG keeps its HDR; a WebP copy would be SDR only.
+	if ( info.gainMap ) {
+		return finish( 'skipped', 'gain-map' );
+	}
+	// WordPress rotates uploads; a file still carrying a rotation is left
+	// to the browser's handling of the original format.
+	const orientation = orientationOf( info );
+	if ( orientation !== 1 ) {
+		return finish(
+			'skipped',
+			'orientation',
+			`EXIF orientation ${ orientation }`
+		);
+	}
+	if ( Math.max( info.width, info.height ) > WEBP_MAX_SIDE ) {
+		return finish(
+			'skipped',
+			'too-large-for-webp',
+			`${ info.width }×${ info.height } exceeds ${ WEBP_MAX_SIDE } px`
+		);
+	}
+
+	// PNG copies are lossless unless the run is lossy (as for PNG itself).
+	const lossless = info.format === 'png' && ! opts.pngLossy;
+	const quality = lossless ? null : opts.quality.webp;
+	let encoded;
+	try {
+		encoded = await codecs.encodeWebp( await decoded(), {
+			quality: opts.quality.webp,
+			lossless,
+		} );
+	} catch ( error ) {
+		return finish(
+			'failed',
+			error instanceof CodecError ? error.reason : 'encode-failed',
+			error.message
+		);
+	}
+	copy.encoding = { mime: copy.mime, lossy: ! lossless, quality };
+	if ( info.format === 'png' && info.container.ihdr.bitDepth === 16 ) {
+		copy.notes.push( '16-bit PNG stored at 8 bits per channel' );
+	}
+
+	let carried;
+	try {
+		carried = await carryMetadata( info, encoded, opts.metadata, target );
+	} catch ( error ) {
+		return finish( 'failed', 'metadata-failed', error.message );
+	}
+	const { bytes, report } = carried;
+	copy.metadata = report;
+
+	let check;
+	try {
+		check = inspect( bytes );
+	} catch ( error ) {
+		return finish( 'failed', 'verify-failed', error.message );
+	}
+	if (
+		check.format !== target ||
+		check.width !== info.width ||
+		check.height !== info.height
+	) {
+		return finish(
+			'failed',
+			'verify-failed',
+			`expected ${ target } ${ info.width }×${ info.height }, got ${ check.format } ${ check.width }×${ check.height }`
+		);
+	}
+
+	copy.outputBytes = bytes.length;
+	if ( bytes.length >= served ) {
+		return finish(
+			'skipped',
+			'not-smaller',
+			`${ bytes.length } ≥ ${ served } bytes`
+		);
+	}
+	copy.output = bytes;
 	return finish( 'optimized' );
 }

@@ -1,0 +1,507 @@
+<?php
+/**
+ * Copies in other formats: accepting and recording them with a file's result.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Rest\MediaController;
+use OpenOptimizer\Settings\Settings;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+/**
+ * @covers \OpenOptimizer\Media\Copies
+ * @covers \OpenOptimizer\Queue\JobService
+ * @covers \OpenOptimizer\Media\State
+ */
+class CopiesTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install(); // Temporary tables, dropped after each test.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+	}
+
+	/**
+	 * A re-encoded copy of a file, standing in for the browser's output.
+	 *
+	 * @param string   $path    Source file.
+	 * @param string   $mime    Output format.
+	 * @param int      $quality Quality.
+	 * @param int|null $width   Resize to this width.
+	 * @return string Temp path.
+	 */
+	private function encoded( string $path, string $mime, int $quality, ?int $width = null ): string {
+		$editor = wp_get_image_editor( $path );
+		$this->assertNotWPError( $editor );
+		if ( $width ) {
+			$editor->resize( $width, null );
+		}
+		$editor->set_quality( $quality );
+		$saved = $editor->save( $this->temp_path( 'encoded.' . wp_get_default_extension_for_mime_type( $mime ) ), $mime );
+		$this->assertIsArray( $saved );
+		return $saved['path'];
+	}
+
+	/**
+	 * Starts a job and leases its item for a file.
+	 *
+	 * @param int    $id  Attachment ID.
+	 * @param string $key File key, or '' for the first.
+	 * @return array{0: array<string, mixed>, 1: array<string, mixed>} Item row and lease payload.
+	 */
+	private function lease( int $id, string $key = '' ): array {
+		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertIsArray( $job );
+		$items = $job['items'];
+		$item  = '' === $key ? $items[0] : current( array_filter( $items, static fn( $i ): bool => $i['fileKey'] === $key ) );
+		$lease = JobService::claim_item( (array) JobRepository::item( $item['id'] ) );
+		$this->assertIsArray( $lease );
+		return array( (array) JobRepository::item( $item['id'] ), $lease );
+	}
+
+	/**
+	 * Records a result with a WebP copy.
+	 *
+	 * @param array<string, mixed>      $item   Leased item.
+	 * @param string|null               $file   Optimized file, or null when the worker kept the file.
+	 * @param string|null               $copy   Uploaded copy, or null.
+	 * @param array<string, mixed>|null $report The copy's report.
+	 * @return array<string, mixed> Item result.
+	 */
+	private function record( array $item, ?string $file, ?string $copy, ?array $report = null ): array {
+		$result = JobService::record(
+			$item,
+			array(
+				'outcome' => $file ? 'optimized' : 'skipped',
+				'reason'  => $file ? '' : 'not-smaller',
+				'copies'  => array(
+					'webp' => $report ?? array(
+						'outcome'  => 'optimized',
+						'encoding' => array(
+							'mime'    => 'image/webp',
+							'lossy'   => true,
+							'quality' => 80,
+						),
+						'metadata' => array( 'unretainable' => array( 'iptc:By-line' ) ),
+					),
+				),
+			),
+			$file,
+			$copy ? array( 'webp' => $copy ) : array()
+		);
+		$this->assertIsArray( $result );
+		return $result;
+	}
+
+	public function test_a_copy_is_written_beside_its_file_and_recorded(): void {
+		$id                   = $this->upload( 'photo.jpg' );
+		list( $item, $lease ) = $this->lease( $id );
+		$this->assertSame( array( 'webp' ), $lease['targets'] );
+		$path   = (string) FileSet::path_for( $item['file_key'] );
+		$purged = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged = array_merge( $purged, $urls );
+			},
+			10,
+			2
+		);
+
+		$copy   = $this->encoded( $path, 'image/webp', 20 );
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), $copy );
+
+		$this->assertSame( 'done', $result['status'] );
+		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertSame( array( 'iptc:By-line' ), $result['copies']['webp']['metadata']['unretainable'] );
+		$this->assertSame( sha1_file( $copy ), sha1_file( $path . '.webp' ) );
+		$this->assertSame( 'image/webp', wp_get_image_mime( $path . '.webp' ) );
+
+		$recorded = State::get( $id )['copies'][ $item['file_key'] ]['webp'];
+		$this->assertSame( filesize( $copy ), $recorded['bytes'] );
+		$this->assertSame( array( true, 80 ), array( $recorded['lossy'], $recorded['quality'] ) );
+		$this->assertSame( sha1_file( $path ), $recorded['source_sha1'], 'Made from the file now on disk.' );
+		$this->assertSame( array( 'webp' ), array_keys( FileSet::file( $id, $item['file_key'] )['copies'] ) );
+		$listed = MediaController::status( $id )['files'][0]['copies'];
+		$this->assertSame(
+			array(
+				'bytes'   => filesize( $copy ),
+				'lossy'   => true,
+				'quality' => 80,
+			),
+			(array) $listed->webp
+		);
+
+		// The attachment still points at the JPEG; its metadata doesn't know the copy.
+		$this->assertSame( $path, get_attached_file( $id ) );
+		$this->assertStringNotContainsString( '.webp', (string) wp_json_encode( wp_get_attachment_metadata( $id ) ) );
+
+		// Every file of the job, then the job finishes and purges the copy's URL too.
+		foreach ( JobRepository::items( $item['job_id'] ) as $other ) {
+			if ( 'queued' === $other['status'] ) {
+				$this->record(
+					$this->leased( $other ),
+					null,
+					null,
+					array(
+						'outcome' => 'skipped',
+						'reason'  => 'not-smaller',
+					)
+				);
+			}
+		}
+		$this->assertContains( wp_get_attachment_url( $id ) . '.webp', $purged );
+	}
+
+	/**
+	 * An item, leased if it isn't yet.
+	 *
+	 * @param array<string, mixed> $item Item row.
+	 * @return array<string, mixed>
+	 */
+	private function leased( array $item ): array {
+		if ( '' === $item['lease_token'] ) {
+			$this->assertIsArray( JobService::claim_item( $item ) );
+		}
+		return (array) JobRepository::item( $item['id'] );
+	}
+
+	public function test_a_kept_file_that_changed_since_the_lease_gets_no_copy(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$copy         = $this->encoded( $path, 'image/webp', 20 );
+		// Another plugin rewrites it at the same dimensions while the browser works.
+		copy( $this->encoded( $path, 'image/jpeg', 50 ), $path );
+		$this->assertNotSame( $item['fingerprint'], sha1_file( $path ) );
+
+		$result = $this->record( $item, null, $copy );
+
+		$this->assertSame( array( 'skipped', 'stale' ), array( $result['copies']['webp']['status'], $result['copies']['webp']['reason'] ) );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
+	public function test_a_copy_can_beat_a_file_that_was_kept(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$before       = sha1_file( $path );
+
+		$result = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+
+		$this->assertSame( array( 'skipped', 'not-smaller' ), array( $result['status'], $result['reason'] ) );
+		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertSame( $before, sha1_file( $path ) );
+		// The size the copy's saving is measured against, as for a replaced file.
+		$this->assertSame( filesize( $path ), $result['source_bytes'] );
+		$file = FileSet::file( $id, $item['file_key'] );
+		$this->assertNull( $file['optimized'], 'The file is not recorded as optimized.' );
+		$this->assertTrue( $file['eligible'] );
+		$this->assertArrayHasKey( 'webp', $file['copies'] );
+		$this->assertSame( $before, State::get( $id )['copies'][ $item['file_key'] ]['webp']['source_sha1'] );
+	}
+
+	/**
+	 * Rejected copies: none is written, and the file's result stands.
+	 */
+	public function test_rejected_copies_leave_the_file_result_alone(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) FileSet::path_for( FileSet::key_for( (string) get_attached_file( $id ) ) );
+
+		$cases = array(
+			'mime-mismatch'      => fn(): string => $this->encoded( $path, 'image/jpeg', 20 ),
+			'dimensions-changed' => fn(): string => $this->encoded( $path, 'image/webp', 20, 800 ),
+			'not-smaller'        => fn(): string => $this->encoded( $path, 'image/webp', 100 ),
+		);
+		foreach ( $cases as $reason => $make ) {
+			list( $item ) = $this->lease( $id );
+			$optimized    = $this->encoded( $path, 'image/jpeg', 30 );
+			$copy         = $make();
+			if ( 'not-smaller' === $reason ) {
+				$this->assertGreaterThan( filesize( $optimized ), filesize( $copy ) );
+			}
+
+			$result = $this->record( $item, $optimized, $copy );
+
+			$this->assertSame( 'done', $result['status'], $reason );
+			$this->assertSame( sha1_file( $optimized ), sha1_file( $path ), $reason );
+			$this->assertSame( $reason, $result['copies']['webp']['reason'], $reason );
+			$this->assertFileDoesNotExist( $path . '.webp', $reason );
+			$this->assertArrayNotHasKey( $item['file_key'], State::get( $id )['copies'], $reason );
+			JobService::cancel( $item['job_id'] );
+		}
+	}
+
+	public function test_a_copy_the_worker_did_not_make_removes_the_earlier_one(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertFileExists( $path . '.webp' );
+		JobService::cancel( $item['job_id'] );
+
+		// Optimized again; this time the copy wasn't smaller in the browser.
+		list( $item ) = $this->lease( $id );
+		$result       = $this->record(
+			$item,
+			$this->encoded( $path, 'image/jpeg', 30 ),
+			null,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'not-smaller',
+			)
+		);
+
+		$this->assertSame( array( 'skipped', 'not-smaller' ), array( $result['copies']['webp']['status'], $result['copies']['webp']['reason'] ) );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
+	public function test_a_file_that_changed_loses_the_copies_this_run_did_not_make(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$path   = (string) get_attached_file( $id );
+		$url    = wp_get_attachment_url( $id ) . '.webp';
+		$purged = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged = array_merge( $purged, $urls );
+			},
+			10,
+			2
+		);
+		$with_copy = function () use ( $id, $path ): void {
+			list( $item ) = $this->lease( $id );
+			$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertFileExists( $path . '.webp' );
+			JobService::cancel( $item['job_id'] );
+		};
+
+		// Copies off, the file kept as it was: its copy still matches.
+		$with_copy();
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		list( $item ) = $this->lease( $id );
+		$this->record( $item, null, null );
+		$this->assertFileExists( $path . '.webp' );
+		JobService::cancel( $item['job_id'] );
+
+		// Copies off, the file replaced: the copy shows the old pixels.
+		list( $item ) = $this->lease( $id );
+		$purged       = array();
+		// Still larger than a copy, so one can be made again below.
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null );
+		$this->assertSame( 'done', $result['status'] );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+		$this->assertContains( $url, $purged );
+		JobService::cancel( $item['job_id'] );
+
+		// Copies on, the file rewritten by someone else while the browser worked.
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$with_copy();
+		list( $item ) = $this->lease( $id );
+		copy( $this->encoded( $path, 'image/jpeg', 50 ), $path );
+		$purged = array();
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 30 ), $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertSame( array( 'skipped', 'stale' ), array( $result['status'], $result['reason'] ) );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+		$this->assertContains( $url, $purged );
+	}
+
+	public function test_copies_are_ignored_when_not_requested_or_the_file_was_not_settled(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+
+		// Formats off: the job asks for none and an uploaded copy is ignored.
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		list( $item, $lease ) = $this->lease( $id );
+		$this->assertSame( array(), $lease['targets'] );
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 30 ), $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertSame( 'done', $result['status'] );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		JobService::cancel( $item['job_id'] );
+
+		// Formats on, but the file failed: its copy isn't considered.
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		list( $item ) = $this->lease( $id );
+		$result       = $this->record( $item, $this->encoded( $path, 'image/webp', 30 ), $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertSame( 'mime-mismatch', $result['reason'] );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+	}
+
+	public function test_original_image_gets_no_copy(): void {
+		add_filter( 'big_image_size_threshold', static fn() => 1000 );
+		$id       = $this->upload( 'photo.jpg' );
+		$files    = FileSet::for_attachment( $id );
+		$original = (string) array_key_last( $files );
+		$this->assertSame( array( 'original_image' ), end( $files )['size_names'] );
+
+		list( $item, $lease ) = $this->lease( $id, $original );
+		$this->assertSame( array(), $lease['targets'] );
+		$this->assertSame( array( 'webp' ), Copies::targets_for( array( 'targets' => array( 'webp' ) ), $id, (string) array_key_first( $files ) ) );
+
+		$result = $this->record( $item, null, $this->encoded( (string) FileSet::path_for( $original ), 'image/webp', 20 ) );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( FileSet::path_for( $original ) . '.webp' );
+	}
+
+	public function test_only_jpeg_and_png_files_are_asked_for_copies(): void {
+		$options = array( 'targets' => array( 'webp' ) );
+		$webp    = $this->upload( 'photo.webp' );
+		$key     = (string) FileSet::key_for( (string) get_attached_file( $webp ) );
+		$this->assertSame( array(), Copies::targets_for( $options, $webp, $key ) );
+		// By each file's own name: a JPEG upload's sizes may be written as WebP.
+		$jpeg = $this->upload( 'photo.jpg' );
+		$main = (string) FileSet::key_for( (string) get_attached_file( $jpeg ) );
+		$this->assertSame( array( 'webp' ), Copies::targets_for( $options, $jpeg, $main ) );
+		$this->assertSame( array(), Copies::targets_for( $options, $jpeg, preg_replace( '/\.jpg$/', '-300x200.webp', $main ) ) );
+
+		// Nothing asked, so nothing reported as missing.
+		list( $item, $lease ) = $this->lease( $webp );
+		$this->assertSame( array(), $lease['targets'] );
+		$result = $this->record(
+			$item,
+			null,
+			null,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'not-smaller',
+			)
+		);
+		$this->assertArrayNotHasKey( 'copies', $result );
+	}
+
+	public function test_accept_checks_the_file_it_was_made_from(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$copy = $this->encoded( $path, 'image/webp', 20 );
+
+		$this->assertSame( 'missing', Copies::accept( $id, '../../wp-config.php', 'webp', $copy )['reason'] );
+		$this->assertSame( 'missing', Copies::accept( $id, (string) FileSet::key_for( $path ), 'gif', $copy )['reason'] );
+
+		// No copy of a WebP file in WebP.
+		$webp = $this->upload( 'photo.webp' );
+		$key  = (string) FileSet::key_for( (string) get_attached_file( $webp ) );
+		$this->assertSame( 'unsupported-format', Copies::accept( $webp, $key, 'webp', $copy )['reason'] );
+		$this->assertSame( array(), State::get( $webp )['copies'] );
+	}
+
+	public function test_turning_copies_on_keeps_the_settings_hash(): void {
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		$off = JobService::worker_options();
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$on = JobService::worker_options();
+
+		$this->assertSame( array(), $off['targets'] );
+		$this->assertSame( array( 'webp' ), $on['targets'] );
+		$this->assertSame( JobService::settings_hash( $off ), JobService::settings_hash( $on ) );
+	}
+
+	/**
+	 * Gives every file of an attachment a planted WebP copy and its record.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return string[] Copy paths.
+	 */
+	private function planted_copies( int $id ): array {
+		$paths = array();
+		foreach ( FileSet::for_attachment( $id, false ) as $key => $file ) {
+			$path = Copies::path( $file['path'], 'webp' );
+			file_put_contents( $path, str_repeat( 'w', 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+			State::record_copy( $id, (string) $key, 'webp', array( 'bytes' => 100 ) );
+			$paths[] = $path;
+		}
+		return $paths;
+	}
+
+	/**
+	 * Dispatches a request to the plugin's REST API as a role.
+	 *
+	 * @param string $role   Role.
+	 * @param string $method HTTP method.
+	 * @param string $route  Route after the namespace.
+	 */
+	private function rest( string $role, string $method, string $route ): \WP_REST_Response {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+		return rest_get_server()->dispatch( new WP_REST_Request( $method, '/open-optimizer/v1' . $route ) );
+	}
+
+	public function test_the_settings_count_and_delete_every_copy(): void {
+		$first  = $this->upload( 'photo.jpg' );
+		$second = $this->upload( 'photo.png' );
+		$paths  = array_merge( $this->planted_copies( $first ), $this->planted_copies( $second ) );
+
+		$this->assertSame( 403, $this->rest( 'author', 'GET', '/copies' )->get_status() );
+		$usage = $this->rest( 'administrator', 'GET', '/copies' )->get_data();
+		$this->assertSame(
+			array(
+				'bytes'  => 100 * count( $paths ),
+				'files'  => count( $paths ),
+				'images' => 2,
+			),
+			$usage
+		);
+
+		// Not while a job could write new copies behind the deletion.
+		$job = JobService::start( $first, get_current_user_id() );
+		$this->assertIsArray( $job );
+		$this->assertSame( 409, $this->rest( 'administrator', 'DELETE', '/copies' )->get_status() );
+		$this->assertFileExists( $paths[0] );
+		JobService::cancel( (int) $job['id'] );
+
+		$this->assertSame( 403, $this->rest( 'editor', 'DELETE', '/copies' )->get_status() );
+		$deleted = $this->rest( 'administrator', 'DELETE', '/copies' )->get_data();
+		$this->assertSame(
+			array(
+				'deleted' => 2,
+				'bytes'   => 0,
+				'files'   => 0,
+				'images'  => 0,
+			),
+			$deleted
+		);
+		foreach ( $paths as $path ) {
+			$this->assertFileDoesNotExist( $path );
+		}
+		$this->assertSame( array(), State::get( $first )['copies'] );
+		// The files themselves stay.
+		$this->assertFileExists( (string) get_attached_file( $first ) );
+	}
+
+	public function test_no_copies_while_modern_image_formats_is_active(): void {
+		$this->assertFalse( Copies::blocked() );
+		$this->assertSame( array( 'webp' ), JobService::worker_options()['targets'] );
+
+		add_filter( 'open_optimizer_copies_blocked', '__return_true' );
+		$this->assertSame( array(), Copies::enabled() );
+		$this->assertSame( array(), JobService::worker_options()['targets'] );
+	}
+
+	public function test_delivery_is_picture_or_swap(): void {
+		$this->assertSame( 'picture', Settings::get()['delivery'] );
+		$this->assertSame( 'swap', Settings::update( array( 'delivery' => 'swap' ) )['delivery'] );
+		$this->assertSame( 'picture', Settings::update( array( 'delivery' => 'other' ) )['delivery'] );
+		$this->assertTrue( Settings::update( array( 'formats' => array( 'webp' => '1' ) ) )['formats']['webp'] );
+	}
+}
