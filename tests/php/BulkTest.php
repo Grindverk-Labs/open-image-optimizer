@@ -19,6 +19,7 @@ use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
+use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_UnitTestCase;
 
@@ -72,10 +73,11 @@ class BulkTest extends WP_UnitTestCase {
 	 * Settles every queued file of a job: skipped, but the first one as asked.
 	 *
 	 * @param int    $job_id Job ID.
-	 * @param string $first  The first file's outcome: skipped, optimized
-	 *                       (replaced with a smaller one) or failed.
+	 * @param string $first   The first file's outcome: skipped, optimized
+	 *                        (replaced with a smaller one) or failed.
+	 * @param int    $quality Quality of the smaller one.
 	 */
-	private function finish_job( int $job_id, string $first = 'skipped' ): void {
+	private function finish_job( int $job_id, string $first = 'skipped', int $quality = 30 ): void {
 		foreach ( JobRepository::items( $job_id ) as $n => $item ) {
 			if ( 'queued' !== $item['status'] ) {
 				continue;
@@ -87,7 +89,7 @@ class BulkTest extends WP_UnitTestCase {
 				$path   = (string) FileSet::path_for( $item['file_key'] );
 				$editor = wp_get_image_editor( $path );
 				$this->assertNotWPError( $editor );
-				$editor->set_quality( 30 );
+				$editor->set_quality( $quality );
 				$mime  = (string) wp_get_image_mime( $path );
 				$saved = $editor->save( $this->temp_path( 'optimized.' . wp_get_default_extension_for_mime_type( $mime ) ), $mime );
 				$this->assertIsArray( $saved );
@@ -281,6 +283,51 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 'done', $finished['status'] );
 		$this->assertSame( 1, $finished['files_done'] );
 		$this->assertGreaterThan( 0, $finished['bytes_saved'] );
+	}
+
+	public function test_a_run_counts_the_copies_it_made(): void {
+		// Optimized with copies off.
+		$id = $this->upload( 'photo.jpg' );
+		// Large enough for a WebP copy to beat it.
+		$this->finish_job( (int) JobService::start( $id, $this->admin )['id'], 'optimized', 70 );
+		$key = (string) array_key_first( FileSet::for_attachment( $id ) );
+		$this->assertArrayHasKey( $key, State::get( $id )['files'] );
+
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$run = $this->start( 'selected', array( $id ) );
+		BulkService::advance( $this->admin );
+		$job = (int) JobRepository::active_job_for( $id )['id'];
+		$this->assertSame( array( $key ), JobRepository::job( $job )['options']['copiesOnly'] );
+		foreach ( JobRepository::items( $job ) as $item ) {
+			$this->assertIsArray( JobService::claim_item( $item ) );
+			$item   = (array) JobRepository::item( $item['id'] );
+			$path   = (string) FileSet::path_for( $item['file_key'] );
+			$copies = array();
+			if ( $key === $item['file_key'] ) {
+				$editor = wp_get_image_editor( $path );
+				$this->assertNotWPError( $editor );
+				$editor->set_quality( 20 );
+				$copies['webp'] = $editor->save( $this->temp_path( 'copy.webp' ), 'image/webp' )['path'];
+			}
+			$report = array(
+				'outcome' => 'skipped',
+				'reason'  => 'test',
+				'copies'  => array(
+					'webp' => $copies ? array( 'outcome' => 'optimized' ) : array(
+						'outcome' => 'skipped',
+						'reason'  => 'not-smaller',
+					),
+				),
+			);
+			$this->assertNotWPError( JobService::record( $item, $report, null, $copies ) );
+		}
+
+		$finished = BulkRepository::run( $run['id'] );
+		$this->assertSame( 'done', $finished['status'] );
+		$this->assertSame( 1, $finished['copies_made'] );
+		$this->assertSame( array( 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'] ) );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'], 'No file optimized.' );
+		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {

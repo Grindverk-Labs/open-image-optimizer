@@ -332,9 +332,13 @@ final class BulkService {
 		}
 		$counts = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
 		$saved  = 0;
+		$copies = 0;
 		foreach ( JobRepository::items( $job_id ) as $file ) {
 			if ( isset( $counts[ $file['status'] ] ) ) {
 				++$counts[ $file['status'] ];
+			}
+			foreach ( (array) ( $file['result']['copies'] ?? array() ) as $copy ) {
+				$copies += 'done' === ( $copy['status'] ?? null ) ? 1 : 0;
 			}
 			if ( 'done' === $file['status'] && is_array( $file['result'] ) ) {
 				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
@@ -347,7 +351,7 @@ final class BulkService {
 		} else {
 			$final = $counts['failed'] ? 'failed' : 'skipped';
 		}
-		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved ) ) {
+		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $copies ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
 	}

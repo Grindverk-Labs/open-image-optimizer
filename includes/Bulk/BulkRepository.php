@@ -260,14 +260,15 @@ final class BulkRepository {
 	 * @param int                  $skipped Files skipped.
 	 * @param int                  $failed  Files failed.
 	 * @param int                  $saved   Bytes saved.
+	 * @param int                  $copies  Copies in other formats made.
 	 * @return bool Whether this call finished it.
 	 */
-	public static function finish_item( array $item, string $status, int $done, int $skipped, int $failed, int $saved ): bool {
+	public static function finish_item( array $item, string $status, int $done, int $skipped, int $failed, int $saved, int $copies = 0 ): bool {
 		global $wpdb;
 		$items = self::table( 'oo_bulk_items' );
 		$runs  = self::table( 'oo_bulk_runs' );
 		$now   = JobRepository::now();
-		return 0 < (int) $wpdb->query( $wpdb->prepare( "UPDATE {$items} b JOIN {$runs} r ON r.id = b.run_id SET b.status = %s, b.updated_at = %s, r.files_done = r.files_done + %d, r.files_skipped = r.files_skipped + %d, r.files_failed = r.files_failed + %d, r.bytes_saved = r.bytes_saved + %d, r.updated_at = %s WHERE b.id = %d AND b.status = 'queued'", $status, $now, $done, $skipped, $failed, $saved, $now, $item['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+		return 0 < (int) $wpdb->query( $wpdb->prepare( "UPDATE {$items} b JOIN {$runs} r ON r.id = b.run_id SET b.status = %s, b.updated_at = %s, r.files_done = r.files_done + %d, r.files_skipped = r.files_skipped + %d, r.files_failed = r.files_failed + %d, r.bytes_saved = r.bytes_saved + %d, r.copies_made = r.copies_made + %d, r.updated_at = %s WHERE b.id = %d AND b.status = 'queued'", $status, $now, $done, $skipped, $failed, $saved, $copies, $now, $item['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
 	}
 
 	/**
@@ -396,7 +397,7 @@ final class BulkRepository {
 			'regenerate' => ! empty( $options['regenerate'] ),
 			'pngLossy'   => ! empty( $options['pngLossy'] ),
 		);
-		foreach ( array( 'id', 'owner_id', 'taken_over_from', 'total', 'files_done', 'files_skipped', 'files_failed', 'bytes_saved' ) as $column ) {
+		foreach ( array( 'id', 'owner_id', 'taken_over_from', 'total', 'files_done', 'files_skipped', 'files_failed', 'bytes_saved', 'copies_made' ) as $column ) {
 			$row[ $column ] = (int) $row[ $column ];
 		}
 		return $row;

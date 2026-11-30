@@ -131,7 +131,7 @@ final class JobService {
 	 * @param array<string, mixed> $options Worker options.
 	 */
 	public static function settings_hash( array $options ): string {
-		unset( $options['targets'] );
+		unset( $options['targets'], $options['copiesOnly'] );
 		return md5( (string) wp_json_encode( $options ) );
 	}
 
@@ -187,6 +187,14 @@ final class JobService {
 				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ( $f['optimized']['settings_hash'] ?? null ) !== $hash )
 			)
 		);
+		if ( $run_id ) {
+			// ...but makes the copies they are missing, without touching them.
+			$copies_only = array_keys( array_filter( $all, static fn( $f ): bool => self::misses_copies( $attachment_id, $f, $options, $hash ) ) );
+			if ( $copies_only ) {
+				$options['copiesOnly'] = array_map( 'strval', $copies_only );
+				$files                 = array_merge( $files, array_values( array_intersect_key( $all, array_flip( $copies_only ) ) ) );
+			}
+		}
 		if ( in_array( $type, array( 'upload', 'bulk' ), true ) ) {
 			// Files that can't be optimized (animated, over a limit) are logged
 			// as skipped; files already optimized are not, so reruns stay quiet.
@@ -220,6 +228,24 @@ final class JobService {
 		}
 
 		return self::describe( $job_id );
+	}
+
+	/**
+	 * Whether a file already optimized with these settings is missing a
+	 * copy the settings ask for: bulk then makes only its copies.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $file          From FileSet::for_attachment().
+	 * @param array<string, mixed> $options       Worker options.
+	 * @param string               $hash          Their settings hash.
+	 */
+	private static function misses_copies( int $attachment_id, array $file, array $options, string $hash ): bool {
+		// Without an original a file isn't optimized again, but can get copies.
+		$usable = $file['eligible'] || 'no-original' === $file['reason'];
+		if ( ! $usable || ( $file['optimized']['settings_hash'] ?? null ) !== $hash || null !== Copies::skip_reason( $attachment_id ) ) {
+			return false;
+		}
+		return (bool) array_diff( Copies::targets_for( $options, $attachment_id, (string) $file['key'] ), array_keys( $file['copies'] ) );
 	}
 
 	/**
@@ -335,7 +361,9 @@ final class JobService {
 	 * A leased item as sent to its runner. The bulk run lets the page that
 	 * announces a run's end tell its files apart from other work.
 	 *
-	 * `targets` are the copy formats the runner makes for this file.
+	 * `targets` are the copy formats the runner makes for this file. A file
+	 * that only needs copies (`copiesOnly`) is left as it is; its copies must
+	 * beat its current size (`servedBytes`).
 	 *
 	 * @param array<string, mixed> $item    Leased item row.
 	 * @param int                  $run_id  The job's bulk run, or 0.
@@ -354,7 +382,30 @@ final class JobService {
 			'height'       => $item['height'],
 			'leaseToken'   => $item['lease_token'],
 			'targets'      => null === Copies::skip_reason( (int) $item['attachment_id'] ) ? Copies::targets_for( $options, (int) $item['attachment_id'], (string) $item['file_key'] ) : array(),
-		);
+		) + ( self::copies_only( $options, (string) $item['file_key'] ) ? array(
+			'copiesOnly'  => true,
+			'servedBytes' => (int) @filesize( (string) FileSet::path_for( (string) $item['file_key'] ) ), // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- A missing file is 0; the result says why.
+		) : array() );
+	}
+
+	/**
+	 * Whether a job item only makes its file's copies.
+	 *
+	 * @param array<string, mixed> $item Job item.
+	 */
+	public static function copies_only_item( array $item ): bool {
+		$job = JobRepository::job( (int) $item['job_id'] );
+		return $job && self::copies_only( $job['options'], (string) $item['file_key'] );
+	}
+
+	/**
+	 * Whether a job only makes a file's copies.
+	 *
+	 * @param array<string, mixed> $options Job options.
+	 * @param string               $key     File key.
+	 */
+	private static function copies_only( array $options, string $key ): bool {
+		return in_array( $key, (array) ( $options['copiesOnly'] ?? array() ), true );
 	}
 
 	/**
@@ -397,7 +448,15 @@ final class JobService {
 	 * @return array<string, mixed>
 	 */
 	private static function record_locked( array $item, array $job, array $report, ?string $upload, array $copies ): array {
-		$result = self::clean_report( $report );
+		$result      = self::clean_report( $report );
+		$copies_only = self::copies_only( $job['options'], (string) $item['file_key'] );
+		$file        = null;
+		if ( $copies_only && 'failed' !== $result['outcome'] ) {
+			// The file stays as it is, whatever the runner sent.
+			$result['outcome'] = 'skipped';
+			$result['reason']  = 'copies-only';
+			$upload            = null;
+		}
 
 		if ( 'optimized' === $result['outcome'] ) {
 			$outcome = $upload
@@ -412,7 +471,7 @@ final class JobService {
 				'reason' => $result['reason'],
 			);
 			// Kept as it was: the size a copy beside it is measured against.
-			$file = 'not-smaller' === $result['reason'] ? FileSet::file( (int) $item['attachment_id'], (string) $item['file_key'], false ) : null;
+			$file = in_array( $result['reason'], array( 'not-smaller', 'copies-only' ), true ) ? FileSet::file( (int) $item['attachment_id'], (string) $item['file_key'], false ) : null;
 			if ( $file ) {
 				$outcome['source_bytes'] = Replacer::source_bytes( $file );
 			}
@@ -422,6 +481,11 @@ final class JobService {
 		$result['copies'] = Copies::settle( $item, Copies::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $copies );
 		if ( ! $result['copies'] ) {
 			unset( $result['copies'] );
+		} elseif ( $copies_only && $file && ! $file['original'] ) {
+			// No original to start from: made from the optimized file.
+			foreach ( array_keys( $result['copies'] ) as $format ) {
+				$result['copies'][ $format ]['notes'][] = 'made from the optimized file: no original kept';
+			}
 		}
 
 		$retry = 'failed' === $outcome['status'] && 'failed' === $result['outcome']

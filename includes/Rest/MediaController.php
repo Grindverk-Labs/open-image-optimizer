@@ -308,8 +308,10 @@ final class MediaController {
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
-		// Re-checked here: original copies may have been deleted since the job started.
-		if ( ! $file['eligible'] ) {
+		// Re-checked here: original copies may have been deleted since the job
+		// started. Copies alone can still be made from the file itself.
+		$copies_only = 'no-original' === $file['reason'] && JobService::copies_only_item( $item );
+		if ( ! $file['eligible'] && ! $copies_only ) {
 			return new WP_Error(
 				'open_optimizer_ineligible',
 				__( 'This file can no longer be optimized.', 'open-optimizer' ),
@@ -319,7 +321,8 @@ final class MediaController {
 				)
 			);
 		}
-		// Never fall back to the current file: it may already be optimized.
+		// Never fall back to the current file: it may already be optimized
+		// (except for copies, from a file whose original isn't kept).
 		$path = OriginalStore::source_for( $file );
 		if ( ! is_readable( $path ) ) {
 			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
