@@ -33,7 +33,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, confirmed: whether the settings are confirmed, settingsUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, webpCopies: whether WebP copies are made, confirmed: whether the settings are confirmed, settingsUrl }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -146,6 +146,7 @@ export default function BulkPage( { config } ) {
 					supported={ data.supported }
 					selected={ config.selected ?? [] }
 					keepOriginals={ config.keepOriginals ?? true }
+					webpCopies={ config.webpCopies ?? false }
 					busy={ busy }
 					perform={ perform }
 				/>
@@ -193,6 +194,7 @@ const wholeLibrary = ( supported ) =>
  * @param {number}                                                        props.supported     Supported images in the library.
  * @param {number[]}                                                      props.selected      Images chosen in the Media list.
  * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
+ * @param {boolean}                                                       props.webpCopies    Whether WebP copies are made.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  */
@@ -202,6 +204,7 @@ function StartForm( {
 	supported,
 	selected,
 	keepOriginals,
+	webpCopies,
 	busy,
 	perform,
 } ) {
@@ -329,6 +332,12 @@ function StartForm( {
 							'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
 							'open-optimizer'
 						) }
+						{ webpCopies &&
+							' ' +
+								__(
+									'Images left alone still get the WebP copies they are missing, made from their originals when kept.',
+									'open-optimizer'
+								) }
 					</p>
 					{ ! keepOriginals && (
 						// A standing remark, not news: shown, not announced.
@@ -380,29 +389,44 @@ function StartForm( {
 function endMessage( run ) {
 	const images = run.images.done + run.images.skipped + run.images.failed;
 	const saved = formatBytes( run.bytesSaved );
-	return run.status === 'done'
-		? sprintf(
-				/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
+	const copies = run.copiesMade
+		? ' ' +
+			sprintf(
+				/* translators: %d: number of WebP copies. */
 				_n(
-					'Bulk optimization finished: %1$d image, %2$s saved.',
-					'Bulk optimization finished: %1$d images, %2$s saved.',
-					images,
+					'%d WebP copy made.',
+					'%d WebP copies made.',
+					run.copiesMade,
 					'open-optimizer'
 				),
-				images,
-				saved
+				run.copiesMade
 			)
-		: sprintf(
-				/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
-				_n(
-					'Bulk optimization cancelled after %1$d image, %2$s saved.',
-					'Bulk optimization cancelled after %1$d images, %2$s saved.',
+		: '';
+	return (
+		( run.status === 'done'
+			? sprintf(
+					/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
+					_n(
+						'Bulk optimization finished: %1$d image, %2$s saved.',
+						'Bulk optimization finished: %1$d images, %2$s saved.',
+						images,
+						'open-optimizer'
+					),
 					images,
-					'open-optimizer'
-				),
-				images,
-				saved
-			);
+					saved
+				)
+			: sprintf(
+					/* translators: 1: number of images, 2: bytes saved, e.g. "1.2 MB". */
+					_n(
+						'Bulk optimization cancelled after %1$d image, %2$s saved.',
+						'Bulk optimization cancelled after %1$d images, %2$s saved.',
+						images,
+						'open-optimizer'
+					),
+					images,
+					saved
+				) ) + copies
+	);
 }
 
 /**
@@ -455,6 +479,16 @@ function Counts( { run } ) {
 		],
 		[ __( 'Saved', 'open-optimizer' ), formatBytes( run.bytesSaved ) ],
 	];
+	if ( run.copiesMade ) {
+		rows.push( [
+			__( 'WebP copies', 'open-optimizer' ),
+			sprintf(
+				/* translators: %d: number of WebP copies. */
+				_n( '%d made', '%d made', run.copiesMade, 'open-optimizer' ),
+				run.copiesMade
+			),
+		] );
+	}
 	return (
 		<dl className="open-optimizer-bulk__counts">
 			{ rows.map( ( [ term, value ] ) => (
