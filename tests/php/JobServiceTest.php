@@ -283,6 +283,12 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( $reason, $result['reason'] );
 		$this->assertSame( $sha1, sha1_file( $path ) );
 		$this->assertSame( array(), State::originals( $id ), 'No copy without a replacement.' );
+		// A kept file says what a copy beside it is measured against.
+		if ( 'not-smaller' === $reason ) {
+			$this->assertSame( filesize( $path ), $result['source_bytes'] );
+		} else {
+			$this->assertArrayNotHasKey( 'source_bytes', $result );
+		}
 	}
 
 	public function test_changed_file_is_skipped_as_stale(): void {

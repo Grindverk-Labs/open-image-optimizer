@@ -411,6 +411,11 @@ final class JobService {
 				'status' => $result['outcome'],
 				'reason' => $result['reason'],
 			);
+			// Kept as it was: the size a copy beside it is measured against.
+			$file = 'not-smaller' === $result['reason'] ? FileSet::file( (int) $item['attachment_id'], (string) $item['file_key'], false ) : null;
+			if ( $file ) {
+				$outcome['source_bytes'] = Replacer::source_bytes( $file );
+			}
 		}
 		$result = array_merge( $result, $outcome );
 		// Settled after the file; a rejected copy leaves the file's outcome alone.

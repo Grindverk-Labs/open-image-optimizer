@@ -207,6 +207,8 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'skipped', 'not-smaller' ), array( $result['status'], $result['reason'] ) );
 		$this->assertSame( 'done', $result['copies']['webp']['status'] );
 		$this->assertSame( $before, sha1_file( $path ) );
+		// The size the copy's saving is measured against, as for a replaced file.
+		$this->assertSame( filesize( $path ), $result['source_bytes'] );
 		$file = FileSet::file( $id, $item['file_key'] );
 		$this->assertNull( $file['optimized'], 'The file is not recorded as optimized.' );
 		$this->assertTrue( $file['eligible'] );

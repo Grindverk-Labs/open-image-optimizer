@@ -46,7 +46,7 @@ final class Replacer {
 			return self::outcome( 'skipped', (string) $file['reason'] );
 		}
 
-		$source_bytes = $file['original'] ? (int) $file['original']['bytes'] : (int) $file['bytes'];
+		$source_bytes = self::source_bytes( $file );
 		$bytes        = (int) filesize( $upload );
 		$mime         = (string) wp_get_image_mime( $upload );
 		$size         = '' === $mime ? false : wp_getimagesize( $upload );
@@ -61,7 +61,8 @@ final class Replacer {
 			return self::outcome( 'failed', 'animated' );
 		}
 		if ( $bytes <= 0 || $bytes >= $source_bytes || $bytes >= (int) $file['bytes'] ) {
-			return self::outcome( 'skipped', 'not-smaller' );
+			// The size a copy beside the kept file is measured against.
+			return self::outcome( 'skipped', 'not-smaller' ) + array( 'source_bytes' => $source_bytes );
 		}
 
 		$result = array(
@@ -111,6 +112,16 @@ final class Replacer {
 		do_action( 'open_optimizer_file_replaced', $attachment_id, $file, $result );
 
 		return array( 'status' => 'done' ) + $result;
+	}
+
+	/**
+	 * The size a file's optimization is measured against: its kept
+	 * original's, or its own when there is none.
+	 *
+	 * @param array<string, mixed> $file From FileSet::file().
+	 */
+	public static function source_bytes( array $file ): int {
+		return $file['original'] ? (int) $file['original']['bytes'] : (int) $file['bytes'];
 	}
 
 	/**
