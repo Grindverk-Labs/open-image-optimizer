@@ -403,6 +403,41 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     forgets the copy), and `OriginalStore::renamed_to()` falls back to it (the copy moves with the file).
   - **"Delete WebP copies" is announced:** "Deleting the WebP copies." at the start and "Deleted the WebP copies
     of N images." at the end; errors stay with the `Notice`. The e2e test asserts the exact speech.
+- Step 8: compare view controls (`src/admin/media/compare/encodes.js`, `compare-modal.js`).
+  - **Only in a preview.** "Compare with original" of an optimized image shows the files as they are, with no
+    controls: its files are written already.
+  - **Output and quality.** An "Output" group (the file's format, "JPEG", and "WebP copy") appears when the run
+    makes copies for the main file. One quality control for the output shown: JPEG, lossy PNG or lossy WebP for
+    the file, WebP for the copy (the same `webp` value, decision 28); none for lossless outputs or a copy that was
+    never encoded (gain map, rotation tag), which say so. The file keeps the words it had ("Optimized") in the
+    sizes line and on its side; the copy is "WebP copy" and, when it isn't smaller, "No WebP copy: …" with the
+    original alone in the view.
+  - **Each change encodes the whole main file** (the file and its copies) in a worker kept while the modal is
+    open, not only the output shown: whether a copy is kept depends on the file it would replace. So every result
+    can be posted as it is, and "Optimize this image" posts the one shown. A quality held for 400 ms is encoded;
+    a newer request drops an older one's result. "Optimize this image" waits while encoding.
+  - **Results so far** is a select listing every result (each output's encoding and size); choosing one shows it
+    without encoding.
+  - **The run's qualities.** New route `POST /jobs/{id}/quality` (held jobs only, their owner only, 1 to 100
+    per key) sets them on the job before the main file is posted; the other files are optimized with them and the
+    settings stay as they were (decision 5). As with lossy PNG today, the job's settings hash then differs from
+    the settings', so a later bulk run optimizes such an image again with the settings' qualities.
+  - **Announcements:** one polite message when a requested result is shown, in the words of the sizes line
+    ("WebP copy, lossy, quality 50: 324 kB (−60%)." or "…: not smaller than the file."); none while the quality
+    changes; switching outputs is a view change, like the view modes, and isn't announced.
+  - **Fix in `CompareView`:** a side that went away (an output with no image) could still be decoded, so the
+    slider mode rendered a missing side and the modal crashed. Matching now needs a second side.
+  - **Tests:** Vitest for the helpers (outputs, quality keys, result text); PHPUnit for the route; e2e
+    `compare-formats.spec.mjs` (copies on): both outputs, a copy that isn't smaller, results so far, the exact
+    speech, axe, and the run's qualities on every file and copy.
+  - **Review of PR #60:**
+    - The client skipped `/quality` when the chosen qualities matched the job's options as the preview opened,
+      so a manager changing them meanwhile (by a hand-made request: no screen does) would have mixed the run's
+      qualities. Only the job's owner may set them now (403 for anyone else, managers too), and the client always
+      sends them and runs with the options the server returns.
+    - A failed `/quality` (job taken over, network) ran before the `try/finally` that marks the preview closed.
+      It is inside now: the error shows and the held job waits for Cancel, or Continue once its lease lapses,
+      as when posting the file fails. e2e covers it.
 - Step 9: bulk makes the copies optimized images miss.
   - **No separate action (deviation from "Create WebP copies").** A bulk run already leaves files optimized with
     the current settings alone; with copies on, those that miss a copy the settings ask for now get a copy-only

@@ -25,7 +25,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
-import { CLOSED, runItem } from '../../runner/item';
+import { CLOSED, itemOptions, runItem, splitResult } from '../../runner/item';
 import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
@@ -341,15 +341,45 @@ export default function OptimizationPanel( {
 		setFocusAfterModal( previewButton );
 	};
 
-	// Posts the previewed file, then lets the runner do the rest.
-	const replaceFromPreview = () => {
-		const { job, item, report, file, copies } = preview;
+	// Encodes the previewed file at other qualities, in a worker kept while
+	// the compare view is open.
+	const encodeWorker = useRef( null );
+	useEffect( () => {
+		if ( ! preview ) {
+			encodeWorker.current?.terminate();
+			encodeWorker.current = null;
+		}
+	}, [ preview ] );
+	useEffect( () => () => encodeWorker.current?.terminate(), [] );
+	const encodePreview = async ( quality ) => {
+		encodeWorker.current ??= createWorkerClient( config );
+		const { job, item, original } = preview;
+		return splitResult(
+			await encodeWorker.current.optimize(
+				await original.arrayBuffer(),
+				itemOptions(
+					{
+						...job.options,
+						quality: { ...job.options.quality, ...quality },
+					},
+					item
+				)
+			)
+		);
+	};
+
+	// Posts the previewed file as chosen, then lets the runner do the rest
+	// with the same qualities.
+	const replaceFromPreview = ( { quality, report, file, copies } ) => {
+		const { job, item } = preview;
 		setPreview( null );
 		setFocusAfterModal( summary );
 		perform( 'replace', async () => {
 			const worker = createWorkerClient( config );
 			try {
-				const result = await runItem( item, job.options, {
+				// Always sent: the run's other files use what the server keeps.
+				const { options } = await restApi.setQuality( job.id, quality );
+				const result = await runItem( item, options, {
 					worker,
 					support: browserSupport(),
 					prepared: { report, file, copies },
@@ -791,6 +821,9 @@ export default function OptimizationPanel( {
 					original={ preview.original }
 					optimized={ preview.file }
 					report={ preview.report }
+					copies={ preview.copies }
+					quality={ preview.job?.options.quality }
+					encode={ preview.compareOnly ? null : encodePreview }
 					busy={ false }
 					onReplace={
 						preview.compareOnly ? null : replaceFromPreview

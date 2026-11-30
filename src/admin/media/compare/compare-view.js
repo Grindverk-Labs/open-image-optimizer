@@ -54,7 +54,9 @@ export default function CompareView( { sides } ) {
 	const failed = decoded.some( ( d ) => d.failed );
 	// Both images share one view only when they have the same size, which
 	// optimizing guarantees; otherwise they are shown one at a time.
-	const [ first, second ] = decoded.map( ( d ) => d.image );
+	// A side that went away (an output with no image) may still be decoded.
+	const first = decoded[ 0 ].image;
+	const second = sides[ 1 ] ? decoded[ 1 ].image : null;
 	const matched = Boolean(
 		ready &&
 		second &&

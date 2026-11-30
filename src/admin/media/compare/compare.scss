@@ -27,6 +27,35 @@
 		margin-top: 0;
 	}
 
+	// Output and quality, above the view's own controls.
+	&__encode {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 8px 24px;
+		margin-bottom: 12px;
+	}
+
+	&__outputs {
+		display: flex;
+		gap: 4px;
+	}
+
+	&__quality {
+		flex: 0 1 280px;
+		min-width: 200px;
+	}
+
+	&__results {
+		flex: 0 1 360px;
+		min-width: 200px;
+	}
+
+	&__lossless {
+		margin: 0;
+		color: #757575;
+	}
+
 	&__controls {
 		display: flex;
 		flex-wrap: wrap;
