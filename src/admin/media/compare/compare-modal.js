@@ -21,6 +21,7 @@ import {
 	formatPercent,
 	reasonText,
 } from '../format';
+import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
 import CompareView from './compare-view';
 import {
 	outputName,
@@ -281,7 +282,7 @@ export default function CompareModal( {
 							}
 							isBusy={ busy }
 							disabled={ busy || pending }
-							accessibleWhenDisabled
+							{ ...FOCUSABLE_WHEN_DISABLED }
 						>
 							{ __( 'Optimize this image', 'open-optimizer' ) }
 						</Button>
