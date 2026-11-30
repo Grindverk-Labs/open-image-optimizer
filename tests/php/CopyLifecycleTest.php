@@ -75,8 +75,9 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 				(string) $key,
 				'webp',
 				array(
-					'bytes' => (int) filesize( $path ),
-					'sha1'  => sha1_file( $path ),
+					'bytes'       => (int) filesize( $path ),
+					'sha1'        => sha1_file( $path ),
+					'source_sha1' => sha1_file( $file['path'] ),
 				)
 			);
 			$paths[ (string) $key ] = $path;
@@ -251,6 +252,43 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( $from, $state );
 		$this->assertSame( (int) filesize( Copies::path( $new, 'webp' ) ), $state[ $to ]['webp']['bytes'] );
 		$this->assertArrayHasKey( 'webp', FileSet::file( $id, $to )['copies'] );
+		wp_delete_file( Copies::path( $new, 'webp' ) );
+		wp_delete_file( $new );
+	}
+
+	public function test_a_kept_file_rewritten_behind_our_back_loses_its_copy_when_a_job_starts(): void {
+		// Files the plugin left as they were, each with a copy.
+		$id     = $this->upload( 'photo.jpg' );
+		$copies = $this->with_copies( $id );
+		$key    = (string) array_key_first( $copies );
+		$path   = (string) FileSet::path_for( $key );
+		// Another plugin writes the file again under the same name.
+		$editor = wp_get_image_editor( $path );
+		$editor->set_quality( 40 );
+		$this->assertIsArray( $editor->save( $path ) );
+
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+
+		$this->assertFileDoesNotExist( $copies[ $key ] );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['copies'] );
+		$this->assertCount( count( $copies ) - 1, State::get( $id )['copies'], 'Unchanged files keep theirs.' );
+	}
+
+	public function test_a_renamed_kept_file_takes_its_copy_along(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$from = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$this->with_copies( $id, array( $from ) );
+		$old = (string) FileSet::path_for( $from );
+		$new = dirname( $old ) . '/renamed-' . wp_basename( $old );
+		rename( $old, $new );
+		update_attached_file( $id, $new );
+		$to = (string) FileSet::key_for( $new );
+
+		OriginalStore::reconcile( $id );
+
+		$this->assertFileDoesNotExist( Copies::path( $old, 'webp' ) );
+		$this->assertSame( 'webp copy of ' . $from, file_get_contents( Copies::path( $new, 'webp' ) ) );
+		$this->assertSame( array( $to ), array_keys( State::get( $id )['copies'] ) );
 		wp_delete_file( Copies::path( $new, 'webp' ) );
 		wp_delete_file( $new );
 	}

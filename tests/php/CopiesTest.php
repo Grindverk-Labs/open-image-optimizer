@@ -135,6 +135,7 @@ class CopiesTest extends WP_UnitTestCase {
 		$recorded = State::get( $id )['copies'][ $item['file_key'] ]['webp'];
 		$this->assertSame( filesize( $copy ), $recorded['bytes'] );
 		$this->assertSame( array( true, 80 ), array( $recorded['lossy'], $recorded['quality'] ) );
+		$this->assertSame( sha1_file( $path ), $recorded['source_sha1'], 'Made from the file now on disk.' );
 		$this->assertSame( array( 'webp' ), array_keys( FileSet::file( $id, $item['file_key'] )['copies'] ) );
 		$listed = MediaController::status( $id )['files'][0]['copies'];
 		$this->assertSame(
@@ -213,6 +214,7 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertNull( $file['optimized'], 'The file is not recorded as optimized.' );
 		$this->assertTrue( $file['eligible'] );
 		$this->assertArrayHasKey( 'webp', $file['copies'] );
+		$this->assertSame( $before, State::get( $id )['copies'][ $item['file_key'] ]['webp']['source_sha1'] );
 	}
 
 	/**

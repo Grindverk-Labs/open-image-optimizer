@@ -190,7 +190,7 @@ final class Copies {
 	 * @return array{status: string, reason?: string, bytes?: int}
 	 */
 	public static function accept( int $attachment_id, string $key, string $format, string $upload, ?array $encoding = null, ?string $fingerprint = null ): array {
-		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key, null !== $fingerprint ) : null;
+		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key ) : null;
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return self::outcome( 'failed', 'missing' );
 		}
@@ -227,9 +227,12 @@ final class Copies {
 		if ( ! Disk::replace( $upload, $dest, $sha1 ) ) {
 			return self::outcome( 'failed', 'write-failed' );
 		}
+		// The file it was made from: a kept file has no other record, and a
+		// file rewritten or renamed behind our back is found by it.
 		$record = array(
-			'bytes' => $bytes,
-			'sha1'  => $sha1,
+			'bytes'       => $bytes,
+			'sha1'        => $sha1,
+			'source_sha1' => $file['fingerprint'],
 		);
 		if ( $encoding && self::FORMATS[ $format ] === $encoding['mime'] ) {
 			$record += array(

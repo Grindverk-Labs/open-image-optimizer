@@ -14,7 +14,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
  * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, copies: { key:
- * { format: { created, bytes, sha1, lossy?, quality? } } }, last_job_id }`.
+ * { format: { created, bytes, sha1, source_sha1, lossy?, quality? } } },
+ * last_job_id }`. A copy's `source_sha1` is the file it was made from.
  * `encoding` is `{ mime, lossy, quality }`: the format written and whether
  * (and at what quality) it was lossy; quality is null when lossless.
  * `copies` lists the copies in other formats beside each file (see Copies),

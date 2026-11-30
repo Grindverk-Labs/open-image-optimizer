@@ -585,7 +585,8 @@ final class OriginalStore {
 	/**
 	 * The current file a gone name was renamed to: one nothing is recorded
 	 * for that holds the bytes last known under the old name (what this
-	 * plugin wrote, or the original after a restore).
+	 * plugin wrote, the original after a restore, or the file a copy in
+	 * another format was made from).
 	 *
 	 * @param string                              $key       Old file key.
 	 * @param array<string, mixed>                $state     Optimization state.
@@ -596,6 +597,11 @@ final class OriginalStore {
 	private static function renamed_to( string $key, array $state, array $manifest, array &$unclaimed ): ?string {
 		$entry = $manifest[ $key ] ?? null;
 		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
+		if ( ! $sha1 ) {
+			// A file kept as it was is known by the copies made from it.
+			$sources = array_filter( array_column( (array) ( $state['copies'][ $key ] ?? array() ), 'source_sha1' ) );
+			$sha1    = $sources ? (string) reset( $sources ) : null;
+		}
 		if ( ! $sha1 ) {
 			return null;
 		}
