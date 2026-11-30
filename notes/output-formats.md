@@ -403,3 +403,12 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     forgets the copy), and `OriginalStore::renamed_to()` falls back to it (the copy moves with the file).
   - **"Delete WebP copies" is announced:** "Deleting the WebP copies." at the start and "Deleted the WebP copies
     of N images." at the end; errors stay with the `Notice`. The e2e test asserts the exact speech.
+- Step 10: docs and wording.
+  - **Readme:** the description says files keep their format and URL and copies are optional; new FAQ entries
+    "Does it convert images to WebP?", "How do I turn WebP copies off?", "Where are the WebP copies not used?"
+    and "Why does a file have no WebP copy?"; the bulk, cache, deletion, WP Offload Media and Modern Image
+    Formats entries say what happens to copies. It describes steps 8 and 9 (PRs #60 and #61), so it merges after
+    them.
+  - **Hooks:** `docs/hooks.md` already had `open_optimizer_copies_blocked`, `open_optimizer_deliver_copies` and the
+    copies in `open_optimizer_purge_cache` (steps 5 and 6); steps 8 and 9 added no hooks. The constraint wording
+    (CLAUDE.md, project definition) came with step 7 (decision 24).

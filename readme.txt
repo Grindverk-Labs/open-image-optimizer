@@ -14,7 +14,8 @@ Optimize JPEG, PNG, and WebP images in your browser with bundled WebAssembly cod
 
 Open Image Optimizer reduces the size of Media Library images without sending them anywhere. Compression runs in your browser, in Web Workers, using WebAssembly codecs bundled with the plugin. It works on hosts that lack server-side image tools.
 
-* JPEG, PNG, and WebP, always kept in their original format.
+* JPEG, PNG, and WebP, always kept in their original format: a JPEG stays a JPEG at the same URL.
+* Optionally, WebP copies next to your JPEG and PNG files, sent to browsers that support them.
 * Originals are kept by default, so optimized images can be restored.
 * No accounts, licenses, telemetry, or outbound requests.
 
@@ -40,7 +41,27 @@ They are queued for the user who uploaded them and optimized the next time that 
 
 = How do I optimize images uploaded before the plugin was installed? =
 
-Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone.
+Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone; with WebP copies on, they still get the copies they are missing.
+
+= Does it convert images to WebP? =
+
+Not the files themselves. Each file is optimized in its own format, so a JPEG stays a JPEG with the same name and URL, and links, posts and other plugins keep working.
+
+With "Also create WebP copies" on (Settings › Image Optimizer, off by default), the plugin also makes a WebP copy of each JPEG and PNG file, next to it (`photo-1024x768.jpg.webp`), and keeps it only if it is smaller than the file. Visitors' browsers get the copy: by default each image is wrapped in a `<picture>` element that offers the WebP and keeps the JPEG or PNG for browsers without WebP, without changing the layout. A setting points the image's URLs straight at the copies instead, for themes or caches that don't handle `<picture>`. Copies use the WebP quality setting; PNG copies are lossless unless the run uses lossy PNG.
+
+New uploads get their copies when they are optimized. For images optimized before you turned copies on, start a run from Media › Bulk Optimize: it makes only the missing copies and leaves the files as they are. In an image's Optimization panel, Preview… shows the optimized file or its WebP copy next to the original, and lets you try other qualities for that image before optimizing it. The Optimization panel and the log show each copy's size, or why a file has none.
+
+= How do I turn WebP copies off? =
+
+Uncheck "Also create WebP copies" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new copies are made. The copies stay on disk until you choose "Delete WebP copies…" on the same card, which also tells you how much space they use. Your site works the same with or without them. Pages cached while copies were on name the copies, and a browser doesn't fall back to the JPEG when a copy is missing, so purge your page cache after deleting them.
+
+= Where are the WebP copies not used? =
+
+Copies are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds or REST API responses, for images a theme or post already wraps in its own `<picture>`, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_copies` filter.
+
+= Why does a file have no WebP copy? =
+
+The copy is kept only if it is smaller than the file. Ultra HDR photos (with an HDR gain map, from recent phones) get none, so they keep their HDR; so do files still stored rotated with a rotation tag, images over 16,383 pixels wide or high (the most WebP allows), and the largest original WordPress keeps of a big upload, which it never shows. WebP files need no copy. The Optimization panel and the log give the reason for each file.
 
 = Where can I see what was optimized? =
 
@@ -66,7 +87,7 @@ No. The codecs are part of the plugin and run in your browser, which only talks 
 
 = Do page caches and CDNs serve the optimized files? =
 
-Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action. Browsers keep their own copies, which no purge reaches: see "Long image cache lifetimes" under Known compatibility issues.
+Optimized files keep their URLs, so a cache or CDN can keep serving old files until they expire. With Super Page Cache, changed files are purged automatically, from Cloudflare too when it is connected, and so are WebP copies when they are written or deleted. For other caches, purge them after optimizing or restoring; developers can purge from the `open_optimizer_purge_cache` action. Browsers keep their own copies, which no purge reaches: see "Long image cache lifetimes" under Known compatibility issues.
 
 = The plugin's screens say "Could not get a valid response from the server." What's wrong? =
 
@@ -84,7 +105,7 @@ By default nothing is removed: the settings, the log, queue history, each image'
 * **Leave no trace**: the original images are put back, then everything the plugin added is removed.
 * **Custom**: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals (which are then deleted); and any of the settings, the log, the queue history and the per-image records are removed.
 
-The card says what deleting the plugin would do, and how much space the originals use.
+The card says what deleting the plugin would do, and how much space the originals use. WebP copies are deleted unless both the original images and the per-image records stay, since only the plugin serves them.
 
 The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" on the same card before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 
@@ -100,7 +121,7 @@ This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces 
 
 = WP Offload Media =
 
-Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
+Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded images get no WebP copies. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
 
 = Long image cache lifetimes (Super Page Cache) =
 
@@ -112,7 +133,7 @@ Use one image optimizer, not two. Another optimizer that replaces files this plu
 
 = Modern Image Formats (Performance Lab) =
 
-Modern Image Formats saves new uploads as AVIF where the server supports it, and keeps the uploaded JPEG only as the original. This plugin doesn't optimize AVIF, so for those images it optimizes only that JPEG, which visitors aren't shown. Set "Image output format" (Settings › Media) to WebP: then every size is optimized. With "Output fallback images" on, sizes are kept as JPEG and Modern Image Formats adds WebP versions made from them before they are optimized. Browsers that support WebP get those, so this plugin's work mostly reaches older browsers. Nothing is damaged in any of these setups, and Restore works in all of them.
+Modern Image Formats saves new uploads as AVIF where the server supports it, and keeps the uploaded JPEG only as the original. This plugin doesn't optimize AVIF, so for those images it optimizes only that JPEG, which visitors aren't shown. Set "Image output format" (Settings › Media) to WebP: then every size is optimized. With "Output fallback images" on, sizes are kept as JPEG and Modern Image Formats adds WebP versions made from them before they are optimized. Browsers that support WebP get those, so this plugin's work mostly reaches older browsers. Nothing is damaged in any of these setups, and Restore works in all of them. While Modern Image Formats is active, this plugin makes and sends no WebP copies of its own, and its settings say so: use one or the other.
 
 = Plugins that rebuild image sizes =
 
