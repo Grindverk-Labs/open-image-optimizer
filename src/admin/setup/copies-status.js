@@ -1,10 +1,11 @@
 /**
  * Storage used by WebP copies, and "Delete WebP copies".
  */
+import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { Button, Notice } from '@wordpress/components';
 import { useEffect, useId, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
@@ -39,10 +40,25 @@ export default function CopiesStatus( { onUsage } ) {
 	const deleteAll = async () => {
 		setDeleting( true );
 		setError( null );
+		speak( __( 'Deleting the WebP copies.', 'open-optimizer' ) );
 		try {
-			setUsage( await apiFetch( { path: COPIES, method: 'DELETE' } ) );
+			const result = await apiFetch( { path: COPIES, method: 'DELETE' } );
+			setUsage( result );
 			setConfirming( false );
+			speak(
+				sprintf(
+					/* translators: %d: number of images. */
+					_n(
+						'Deleted the WebP copies of %d image.',
+						'Deleted the WebP copies of %d images.',
+						result.deleted,
+						'open-optimizer'
+					),
+					result.deleted
+				)
+			);
 		} catch ( e ) {
+			// The notice is announced.
 			setError( e.message );
 		} finally {
 			setDeleting( false );

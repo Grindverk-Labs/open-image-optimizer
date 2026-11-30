@@ -5,6 +5,7 @@
 import { expect, test } from './test.mjs';
 
 import { guardSiteWide } from './disposable.mjs';
+import { recordSpeech, spoken } from './speech.mjs';
 import {
 	cleanUpAfterAll,
 	settingsDuringAll,
@@ -146,6 +147,13 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 		files: 0,
 		images: 0,
 	} );
+	// Images the deletion reaches: every one with copies, or the stub's one.
+	const images = guard.real
+		? wpJson(
+				'echo wp_json_encode( OpenOptimizer\\Media\\Copies::usage() );'
+			).images
+		: 1;
+	await recordSpeech( page );
 	await page.goto( SETUP );
 	const card = page
 		.locator( '.components-card' )
@@ -187,10 +195,20 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	await keep.click();
 	await expect( ask ).toBeFocused();
 	await ask.click();
+	const before = ( await spoken( page ) ).length;
 	await card
 		.getByRole( 'button', { name: 'Delete WebP copies', exact: true } )
 		.click();
 	await expect( usage ).toBeFocused();
+	// The start, then the result.
+	await expect
+		.poll( async () => ( await spoken( page ) ).slice( before ) )
+		.toEqual( [
+			'Deleting the WebP copies.',
+			images === 1
+				? 'Deleted the WebP copies of 1 image.'
+				: `Deleted the WebP copies of ${ images } images.`,
+		] );
 	await expect( usage ).toHaveText( /^WebP copies currently use 0/ );
 	await expect( ask ).toHaveCount( 0 );
 	expect( guard.sent ).toEqual( [ 'DELETE' ] );
