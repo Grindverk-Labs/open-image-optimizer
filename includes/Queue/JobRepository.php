@@ -393,6 +393,19 @@ final class JobRepository {
 	}
 
 	/**
+	 * Replaces a held job's worker options.
+	 *
+	 * @param int                  $job_id  Job ID.
+	 * @param array<string, mixed> $options Worker options.
+	 * @return bool Whether the job was held and changed.
+	 */
+	public static function set_held_options( int $job_id, array $options ): bool {
+		global $wpdb;
+		$table = self::table( 'oo_jobs' );
+		return false !== $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET options = %s, updated_at = %s WHERE id = %d AND status = 'held'", (string) wp_json_encode( $options ), self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
 	 * Gives a job to another user and revokes its live leases, so the old
 	 * owner's runner drops its items.
 	 *
