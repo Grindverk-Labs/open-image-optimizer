@@ -150,6 +150,21 @@ export const restApi = {
 	},
 
 	/**
+	 * Sets the qualities a held (preview) job's run uses.
+	 *
+	 * @param {number} jobId
+	 * @param {Object} quality Any of { jpeg, webp, png_lossy }.
+	 * @return {Promise<{ options: Object }>} The job's options.
+	 */
+	setQuality( jobId, quality ) {
+		return apiFetch( {
+			path: `${ BASE }/jobs/${ jobId }/quality`,
+			method: 'POST',
+			data: { quality },
+		} );
+	},
+
+	/**
 	 * @param {number}                                         jobId
 	 * @param {'pause'|'resume'|'release'|'takeover'|'cancel'} action
 	 * @return {Promise<Object>} The job's summary.

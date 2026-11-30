@@ -69,6 +69,10 @@ export function reasonText( reason ) {
 			'open-optimizer'
 		),
 		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
+		'copies-only': __(
+			'already optimized; only its missing copies were made',
+			'open-optimizer'
+		),
 		'mime-mismatch': __( 'result had the wrong format', 'open-optimizer' ),
 		'dimensions-changed': __(
 			'result had the wrong size',

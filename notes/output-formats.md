@@ -403,6 +403,73 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     forgets the copy), and `OriginalStore::renamed_to()` falls back to it (the copy moves with the file).
   - **"Delete WebP copies" is announced:** "Deleting the WebP copies." at the start and "Deleted the WebP copies
     of N images." at the end; errors stay with the `Notice`. The e2e test asserts the exact speech.
+- Step 8: compare view controls (`src/admin/media/compare/encodes.js`, `compare-modal.js`).
+  - **Only in a preview.** "Compare with original" of an optimized image shows the files as they are, with no
+    controls: its files are written already.
+  - **Output and quality.** An "Output" group (the file's format, "JPEG", and "WebP copy") appears when the run
+    makes copies for the main file. One quality control for the output shown: JPEG, lossy PNG or lossy WebP for
+    the file, WebP for the copy (the same `webp` value, decision 28); none for lossless outputs or a copy that was
+    never encoded (gain map, rotation tag), which say so. The file keeps the words it had ("Optimized") in the
+    sizes line and on its side; the copy is "WebP copy" and, when it isn't smaller, "No WebP copy: …" with the
+    original alone in the view.
+  - **Each change encodes the whole main file** (the file and its copies) in a worker kept while the modal is
+    open, not only the output shown: whether a copy is kept depends on the file it would replace. So every result
+    can be posted as it is, and "Optimize this image" posts the one shown. A quality held for 400 ms is encoded;
+    a newer request drops an older one's result. "Optimize this image" waits while encoding.
+  - **Results so far** is a select listing every result (each output's encoding and size); choosing one shows it
+    without encoding.
+  - **The run's qualities.** New route `POST /jobs/{id}/quality` (held jobs only, their owner only, 1 to 100
+    per key) sets them on the job before the main file is posted; the other files are optimized with them and the
+    settings stay as they were (decision 5). As with lossy PNG today, the job's settings hash then differs from
+    the settings', so a later bulk run optimizes such an image again with the settings' qualities.
+  - **Announcements:** one polite message when a requested result is shown, in the words of the sizes line
+    ("WebP copy, lossy, quality 50: 324 kB (−60%)." or "…: not smaller than the file."); none while the quality
+    changes; switching outputs is a view change, like the view modes, and isn't announced.
+  - **Fix in `CompareView`:** a side that went away (an output with no image) could still be decoded, so the
+    slider mode rendered a missing side and the modal crashed. Matching now needs a second side.
+  - **Tests:** Vitest for the helpers (outputs, quality keys, result text); PHPUnit for the route; e2e
+    `compare-formats.spec.mjs` (copies on): both outputs, a copy that isn't smaller, results so far, the exact
+    speech, axe, and the run's qualities on every file and copy.
+  - **Review of PR #60:**
+    - The client skipped `/quality` when the chosen qualities matched the job's options as the preview opened,
+      so a manager changing them meanwhile (by a hand-made request: no screen does) would have mixed the run's
+      qualities. Only the job's owner may set them now (403 for anyone else, managers too), and the client always
+      sends them and runs with the options the server returns.
+    - A failed `/quality` (job taken over, network) ran before the `try/finally` that marks the preview closed.
+      It is inside now: the error shows and the held job waits for Cancel, or Continue once its lease lapses,
+      as when posting the file fails. e2e covers it.
+- Step 9: bulk makes the copies optimized images miss.
+  - **No separate action (deviation from "Create WebP copies").** A bulk run already leaves files optimized with
+    the current settings alone; with copies on, those that miss a copy the settings ask for now get a copy-only
+    item in the image's job, so one run both optimizes what needs it and makes the missing copies. Turning WebP
+    on for an optimized library means starting one bulk run. The Bulk page says so when copies are on.
+  - **Copy-only items.** The job's options list them (`copiesOnly`, left out of the settings hash like
+    `targets`); their lease carries `copiesOnly` and `servedBytes` (the file's size now). The worker skips the
+    file's own encode and makes only the copies, from the source it is given (the original copy when kept, as
+    for re-optimizing), each kept only if smaller than `servedBytes`; its outcome is `skipped`, `copies-only`.
+    The server never replaces such a file, whatever the runner posts, and settles its copies like a kept file's
+    (the lease's fingerprint must still match). The result carries `source_bytes` for the copy's saving.
+  - **Without an original** a file isn't optimized again (`no-original`), but can still get copies: the source
+    route serves the file itself for a copy-only item, and each copy's notes say "made from the optimized file:
+    no original kept" (decision 22's second generation).
+  - **Counts.** Runs gain `copies_made` (schema 7), summed from the copies each image's files got; the Bulk page
+    shows "WebP copies: N made" and the end message adds "N WebP copies made." An image that only got copies
+    still counts as skipped (no file was optimized), with the file reason "already optimized; only its missing
+    copies were made".
+  - **Known cost:** a file whose copy isn't smaller has no record of that, so each later bulk run tries again.
+  - **Tests:** Vitest (the worker makes only copies, measured against `servedBytes`); PHPUnit (copy-only items,
+    a runner's file ignored, the no-original source and note, the run's count); e2e in `bulk.spec.mjs` (files
+    unchanged, copies made, counts and the exact speech).
+  - **Review of PR #61:**
+    - `open_optimizer_bulk_finished` now passes `copies_made` with the other run totals (docs/hooks.md
+      updated); BulkTest asserts it.
+    - A file without an original, optimized with other settings than today's, got no copy: copy-only work
+      required today's settings hash and normal work an original. Such a file is now copy-only whatever its
+      hash (the hash still decides for files that can be optimized again).
+    - A copy-only file skipped before its copies were tried (browser unsupported) was relabelled
+      `copies-only` and its copy logged as `failed/missing-copy`. Only a result that carries copy reports (or
+      an optimized file, from a runner that ignored `copiesOnly`) becomes `copies-only` now; other skips keep
+      their reason.
 - Step 10: docs and wording.
   - **Readme:** the description says files keep their format and URL and copies are optional; new FAQ entries
     "Does it convert images to WebP?", "How do I turn WebP copies off?", "Where are the WebP copies not used?"

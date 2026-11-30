@@ -6,6 +6,11 @@
  * With `targets`, it also makes a copy of a JPEG or PNG in each target
  * format (WebP) from the same decoded pixels, verified the same way, and
  * kept only if smaller than the file that would be served without it.
+ *
+ * With `copiesOnly` (a bulk run making the copies an optimized file is
+ * missing), it makes only the copies, from the source it is given (the
+ * original copy, when kept), each kept only if smaller than the file now
+ * served (`servedBytes`); the outcome is then 'skipped', 'copies-only'.
  */
 import { CodecError } from '../codecs';
 import { inspect } from '../formats/inspect';
@@ -20,6 +25,8 @@ export const DEFAULT_OPTIONS = {
 	metadata: { mode: 'whitelist', keepIcc: true, embedded: [] },
 	limits: { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 },
 	targets: [],
+	copiesOnly: false,
+	servedBytes: 0,
 };
 
 /**
@@ -155,6 +162,19 @@ export async function optimize(
 	let pixels = null;
 	const decoded = async () =>
 		( pixels ??= await codecs.decode( source, info.format ) );
+
+	if ( opts.copiesOnly ) {
+		result.copies = {};
+		const served = opts.servedBytes > 0 ? opts.servedBytes : source.length;
+		for ( const target of targets ) {
+			result.copies[ target ] = await makeCopy(
+				target,
+				{ info, served, decoded, opts, codecs },
+				now
+			);
+		}
+		return finish( 'skipped', 'copies-only' );
+	}
 
 	let encoded;
 	let lossy;

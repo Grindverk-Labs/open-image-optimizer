@@ -186,6 +186,56 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	expect( jobType ).toBe( 'bulk' );
 } );
 
+test( 'with WebP copies turned on, a run makes the copies optimized images miss', async ( {
+	page,
+} ) => {
+	const [ id ] = importFixtures( 'photo.jpg' );
+	await startRun( page, [ id ] );
+	await finished( page );
+	const optimized = files( id );
+	const webp = ( on ) =>
+		wp(
+			'eval',
+			`OpenOptimizer\\Settings\\Settings::update( array( 'formats' => array( 'webp' => ${ on } ) ) );`
+		);
+	webp( 'true' );
+	try {
+		await recordSpeech( page );
+		await page.goto( `${ BULK_PAGE }&ids=${ id }` );
+		await expect(
+			page.getByRole( 'region', { name: 'Bulk image operations' } )
+		).toContainText(
+			'Images left alone still get the WebP copies they are missing, made from their originals when kept.'
+		);
+		await page.getByRole( 'button', { name: 'Start' } ).click();
+		const run = await finished( page );
+
+		// The files stay as they were; their copies are made.
+		expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
+			optimized.map( ( f ) => f.sha1 )
+		);
+		const copies = Number( run.copies_made );
+		expect( copies ).toBeGreaterThan( 0 );
+		expect(
+			wpJson(
+				`echo wp_json_encode( count( OpenOptimizer\\Media\\State::get( ${ id } )['copies'] ) );`
+			)
+		).toBe( copies );
+		expect( Number( run.files_done ) ).toBe( 0 );
+		const counts = page.locator( '.open-optimizer-bulk__counts' );
+		await expect( counts ).toContainText( /WebP copies\s*\d+ made/ );
+		await runnerIdle( page );
+		expect( await spoken( page ) ).toEqual( [
+			'Bulk optimization started.',
+			copies === 1
+				? 'Bulk optimization finished: 1 image, 0 kB saved. 1 WebP copy made.'
+				: `Bulk optimization finished: 1 image, 0 kB saved. ${ copies } WebP copies made.`,
+		] );
+	} finally {
+		webp( 'false' );
+	}
+} );
+
 test( 'missing sizes are generated, then optimized', async ( { page } ) => {
 	const [ id ] = importFixtures( 'photo.jpg' );
 	// Lose the medium size, file and all, as if it were registered later.

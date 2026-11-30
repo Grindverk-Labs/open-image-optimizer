@@ -120,8 +120,9 @@ final class Copies {
 	/**
 	 * Settles the copies of a file once its result is recorded: each target
 	 * format ends with this run's accepted copy or none. Copies are only
-	 * considered when the file stands as served: replaced now, or kept
-	 * because the optimized file wasn't smaller. A kept file must still be
+	 * considered when the file stands as served: replaced now, kept because
+	 * the optimized file wasn't smaller, or left alone by a bulk run that
+	 * only makes its missing copies. A kept file must still be
 	 * the one the job leased (a replaced one was checked by Replacer). A
 	 * rejected copy never changes the file's outcome. A file that changed
 	 * (replaced now, or found changed since the lease) loses its copies in
@@ -137,7 +138,7 @@ final class Copies {
 		$attachment_id = (int) $item['attachment_id'];
 		$key           = (string) $item['file_key'];
 		$replaced      = 'done' === $result['status'];
-		$served        = $replaced || ( 'skipped' === $result['status'] && 'not-smaller' === $result['reason'] );
+		$served        = $replaced || ( 'skipped' === $result['status'] && in_array( $result['reason'], array( 'not-smaller', 'copies-only' ), true ) );
 		$targets       = $served ? $targets : array();
 		if ( $replaced || ( 'skipped' === $result['status'] && 'stale' === $result['reason'] ) ) {
 			foreach ( array_diff( array_keys( self::FORMATS ), $targets ) as $format ) {

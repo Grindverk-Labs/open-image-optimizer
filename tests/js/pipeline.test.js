@@ -225,6 +225,49 @@ describe( 'copies in another format (WebP)', () => {
 		);
 	} );
 
+	it( 'makes only the copies of a file left as it is', async () => {
+		let encodedJpeg = false;
+		const watching = {
+			...codecs,
+			jpeg: async ( ...args ) => {
+				encodedJpeg = true;
+				return codecs.jpeg( ...args );
+			},
+		};
+		const source = photo( 'jpg' );
+		const result = await optimize(
+			source,
+			{ ...webp, copiesOnly: true, servedBytes: source.length },
+			watching
+		);
+		expect( encodedJpeg ).toBe( false );
+		expect( result ).toMatchObject( {
+			outcome: 'skipped',
+			reason: 'copies-only',
+			outputBytes: 0,
+		} );
+		expect( result.output ).toBeUndefined();
+		expect( result.copies.webp ).toMatchObject( {
+			outcome: 'optimized',
+			encoding: { mime: 'image/webp', lossy: true, quality: 80 },
+		} );
+		expect( inspect( result.copies.webp.output ) ).toMatchObject( {
+			width: 1600,
+			height: 900,
+		} );
+
+		// Measured against the file served now, not the source given.
+		const tiny = await optimize(
+			source,
+			{ ...webp, copiesOnly: true, servedBytes: 1000 },
+			codecs
+		);
+		expect( tiny.copies.webp ).toMatchObject( {
+			outcome: 'skipped',
+			reason: 'not-smaller',
+		} );
+	} );
+
 	it( 'a failed copy leaves the file alone', async () => {
 		const failing = {
 			...codecs,

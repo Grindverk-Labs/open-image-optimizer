@@ -332,9 +332,13 @@ final class BulkService {
 		}
 		$counts = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
 		$saved  = 0;
+		$copies = 0;
 		foreach ( JobRepository::items( $job_id ) as $file ) {
 			if ( isset( $counts[ $file['status'] ] ) ) {
 				++$counts[ $file['status'] ];
+			}
+			foreach ( (array) ( $file['result']['copies'] ?? array() ) as $copy ) {
+				$copies += 'done' === ( $copy['status'] ?? null ) ? 1 : 0;
 			}
 			if ( 'done' === $file['status'] && is_array( $file['result'] ) ) {
 				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
@@ -347,7 +351,7 @@ final class BulkService {
 		} else {
 			$final = $counts['failed'] ? 'failed' : 'skipped';
 		}
-		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved ) ) {
+		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $copies ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
 	}
@@ -546,7 +550,7 @@ final class BulkService {
 		 *
 		 * @param int                $run_id Run ID.
 		 * @param string             $status done or cancelled.
-		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed and bytes_saved.
+		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed, bytes_saved and copies_made.
 		 */
 		do_action(
 			'open_optimizer_bulk_finished',
@@ -557,6 +561,7 @@ final class BulkService {
 				'files_skipped' => (int) ( $run['files_skipped'] ?? 0 ),
 				'files_failed'  => (int) ( $run['files_failed'] ?? 0 ),
 				'bytes_saved'   => (int) ( $run['bytes_saved'] ?? 0 ),
+				'copies_made'   => (int) ( $run['copies_made'] ?? 0 ),
 			)
 		);
 	}

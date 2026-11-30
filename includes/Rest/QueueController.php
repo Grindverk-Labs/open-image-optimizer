@@ -150,6 +150,39 @@ final class QueueController {
 		}
 		register_rest_route(
 			$ns,
+			'/jobs/' . self::ID . '/quality',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'set_quality' ),
+				'permission_callback' => array( $this, 'can_change_job' ),
+				'args'                => array(
+					'quality' => array(
+						'type'                 => 'object',
+						'required'             => true,
+						'properties'           => array(
+							'jpeg'      => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+								'maximum' => 100,
+							),
+							'webp'      => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+								'maximum' => 100,
+							),
+							'png_lossy' => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+								'maximum' => 100,
+							),
+						),
+						'additionalProperties' => false,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
 			'/jobs/' . self::ID . '/takeover',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -418,6 +451,17 @@ final class QueueController {
 		}
 		$job = JobRepository::job_with_counts( $id );
 		return new WP_REST_Response( $job ? self::job_summary( $job ) : null );
+	}
+
+	/**
+	 * POST /jobs/{id}/quality: the qualities a held preview's run uses.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function set_quality( WP_REST_Request $request ) {
+		$options = JobService::set_quality( (int) $request['id'], (array) $request['quality'] );
+		return is_wp_error( $options ) ? $options : new WP_REST_Response( array( 'options' => $options ) );
 	}
 
 	/**
