@@ -393,3 +393,13 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     `source_bytes`, so the Logs showed its copy's size without the saving. The result now carries it (the kept
     original's size, or the file's own), whether the browser or `Replacer` found it not smaller; totals and bulk
     savings only count replaced files, so they don't change.
+- Third review of PR #59:
+  - **Uninstall purges the copies it deletes.** It passed `false` to `delete_everywhere()`, so no purge fired
+    and cached pages kept naming deleted copies. It now hooks the cache listeners (`Caches::register()`, as its
+    restore does; the plugin isn't booted) and purges.
+  - **A copy records the file it was made from (`source_sha1`).** A file kept as it was has no other record, so
+    a rewrite by another plugin went unnoticed and its old copy stayed served, and a rename lost the copy.
+    `FileSet::is_changed()` now checks `source_sha1` when the file has no record or original (the next job start
+    forgets the copy), and `OriginalStore::renamed_to()` falls back to it (the copy moves with the file).
+  - **"Delete WebP copies" is announced:** "Deleting the WebP copies." at the start and "Deleted the WebP copies
+    of N images." at the end; errors stay with the `Notice`. The e2e test asserts the exact speech.
