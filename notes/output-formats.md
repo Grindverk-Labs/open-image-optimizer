@@ -466,3 +466,7 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     - A file without an original, optimized with other settings than today's, got no copy: copy-only work
       required today's settings hash and normal work an original. Such a file is now copy-only whatever its
       hash (the hash still decides for files that can be optimized again).
+    - A copy-only file skipped before its copies were tried (browser unsupported) was relabelled
+      `copies-only` and its copy logged as `failed/missing-copy`. Only a result that carries copy reports (or
+      an optimized file, from a runner that ignored `copiesOnly`) becomes `copies-only` now; other skips keep
+      their reason.

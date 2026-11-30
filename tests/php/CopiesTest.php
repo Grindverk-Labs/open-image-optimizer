@@ -394,6 +394,26 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertNotContains( $key, $again['options']['copiesOnly'] ?? array() );
 	}
 
+	public function test_a_copy_only_file_skipped_before_its_copies_keeps_its_reason(): void {
+		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		list( $item )           = $this->lease_file( $job, $key );
+		$result                 = JobService::record(
+			$item,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'browser-unsupported',
+				'detail'  => 'OffscreenCanvas',
+			),
+			null,
+			array()
+		);
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'skipped', 'browser-unsupported' ), array( $result['status'], $result['reason'] ) );
+		$this->assertArrayNotHasKey( 'copies', $result, 'No copy was tried, so none failed.' );
+		$this->assertFileDoesNotExist( FileSet::path_for( $key ) . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+	}
+
 	public function test_without_an_original_copies_are_made_from_the_file_and_say_so(): void {
 		Settings::update( array( 'keep_originals' => false ) );
 		// Settings changed since: the file isn't optimized again, but gets its copy.

@@ -454,11 +454,15 @@ final class JobService {
 		$result      = self::clean_report( $report );
 		$copies_only = self::copies_only( $job['options'], (string) $item['file_key'] );
 		$file        = null;
-		if ( $copies_only && 'failed' !== $result['outcome'] ) {
+		if ( $copies_only ) {
 			// The file stays as it is, whatever the runner sent.
-			$result['outcome'] = 'skipped';
-			$result['reason']  = 'copies-only';
-			$upload            = null;
+			$upload = null;
+			// Its copies were made (or tried): a skip before that (browser
+			// unsupported) keeps its reason, and no copy is settled.
+			if ( 'optimized' === $result['outcome'] || ( 'skipped' === $result['outcome'] && ! empty( $result['copies'] ) ) ) {
+				$result['outcome'] = 'skipped';
+				$result['reason']  = 'copies-only';
+			}
 		}
 
 		if ( 'optimized' === $result['outcome'] ) {
