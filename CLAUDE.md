@@ -15,9 +15,11 @@
 - Build before e2e: `npm run build` (`bin/check e2e` does both).
 
 ## Checks (run all before committing)
-- `bin/check` runs them all and prints one line per check; a failing check shows only its
-  failure excerpt and the path to the full log in `.check-logs/`. It sources Local's .envrc
-  and runs `nvm use` itself. Use it instead of calling the tools directly.
+- `bin/check` runs them all at once (after the build) and prints one line per
+  check, in a fixed order; a failing check shows only its failure excerpt and the path to the
+  full log in `.check-logs/`. It sources Local's .envrc and runs `nvm use` itself. Use it
+  instead of calling the tools directly. `OO_CHECK_SERIAL=1` runs one check at a time. Never
+  pipe it through `tail`: read every line (a failure was missed that way).
 - Narrow while fixing: `bin/check php`, `bin/check js`, `bin/check e2e`, or single checks
   (`phpunit phpunit-ms phpcs phpstan vitest eslint stylelint build playwright`). `--fail-fast` stops early.
 - Read the full log only when the excerpt isn't enough. Opt-in: set `OO_SAMPLE_IMAGES` to run
@@ -25,11 +27,24 @@
   and `OO_BROWSERS=all` to run e2e in Firefox and WebKit too (about three
   times as long; `npx playwright install firefox webkit` once). Use it for changes to the runner,
   worker or admin UI.
-- Oldest WordPress and multisite: `bin/compat setup <dir>` (outside the repo) makes throwaway
-  6.6 and multisite sites; `bin/compat serve <dir> <site>` and `bin/compat test <dir> <site>` run
-  the e2e suite there. `bin/compat test` sets `OO_DISPOSABLE_SITE=1`, so site-wide deletions
+- Oldest WordPress and multisite: `bin/compat setup <dir> [sites]` (outside the repo) makes throwaway
+  6.6 (`oldest`), `multisite` and, when asked, `current` sites; `bin/compat serve <dir> <site>` and
+  `bin/compat test <dir> <site>` run the e2e suite there (`bin/compat url` prints the address; ports
+  and databases come from `<dir>`). `bin/compat test` sets `OO_DISPOSABLE_SITE=1`, so site-wide deletions
   (all logs, all originals, put every image back) reach the server and are checked for real;
   on the dev site `guardSiteWide()` (tests/e2e/disposable.mjs) stubs them, and the flag is refused. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
+
+## Parallel work
+- PHPUnit gets its own database (`local_tests`, `local_tests_ms`, plus a suffix per worktree) and
+  its own uploads and temporary folders (`wp-content/uploads/oot*`, `$TMPDIR/oo-phpunit*`)
+  per checkout and mode, so runs overlap safely. Database names and the folder are set in tests/wp-tests-config.php.
+- The dev site (`oio.local`) serves only the main checkout. A git worktree (kept outside the site,
+  e.g. in the scratchpad; `git worktree add <dir> <ref>`, then `composer install` and `npm ci` there)
+  runs `bin/check php js build` (it finds the main checkout's .envrc and WordPress files itself), and
+  its e2e on its own `bin/compat` sites. Never point a worktree's
+  e2e at the dev site.
+- Lanes: the dev site (main checkout; the HTTPS and real-photo suites need it), compat sites (one
+  set per worktree), and read-only work (reading, notes). Two e2e runs never share a site.
 
 ## Constraints
 - Images are only optimized in the browser (WASM in Web Workers). No outbound HTTP requests;
