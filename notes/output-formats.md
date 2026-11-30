@@ -425,3 +425,5 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - **Tests:** Vitest (the worker makes only copies, measured against `servedBytes`); PHPUnit (copy-only items,
     a runner's file ignored, the no-original source and note, the run's count); e2e in `bulk.spec.mjs` (files
     unchanged, copies made, counts and the exact speech).
+  - **Review of PR #61:** `open_optimizer_bulk_finished` now passes `copies_made` with the other run totals
+    (docs/hooks.md updated); BulkTest asserts it.

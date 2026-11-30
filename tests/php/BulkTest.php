@@ -294,7 +294,16 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( $key, State::get( $id )['files'] );
 
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
-		$run = $this->start( 'selected', array( $id ) );
+		$run    = $this->start( 'selected', array( $id ) );
+		$counts = array();
+		add_action(
+			'open_optimizer_bulk_finished',
+			static function ( $run_id, $status, $finished ) use ( &$counts ): void {
+				$counts = $finished;
+			},
+			10,
+			3
+		);
 		BulkService::advance( $this->admin );
 		$job = (int) JobRepository::active_job_for( $id )['id'];
 		$this->assertSame( array( $key ), JobRepository::job( $job )['options']['copiesOnly'] );
@@ -328,6 +337,7 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( array( 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'] ) );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'], 'No file optimized.' );
 		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
+		$this->assertSame( 1, $counts['copies_made'], 'Passed to open_optimizer_bulk_finished.' );
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {
