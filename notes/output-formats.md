@@ -92,7 +92,8 @@ Design (proposed here, for approval with the plan):
     recorded and exist, and rewrites:
     - **Picture:** wraps the untouched `<img>` in `<picture>`, with one `<source type="image/webp" srcset sizes>`
       built from the `<img>`'s own `srcset` (or `src`) by mapping each URL to its copy, leaving out URLs without
-      one. The `<img>` keeps every attribute and still does the layout.
+      one (changed after review: they keep their own URL, see Outcome). The `<img>` keeps every attribute and
+      still does the layout.
     - **Swap:** replaces `src` and each `srcset` URL that has a copy.
     Not rewritten: feeds, REST, admin, embeds, `<img>` already inside a `<picture>`, images without an attachment
     ID, offloaded attachments, and everything when Performance Lab's Modern Image Formats is active. Filter
@@ -312,7 +313,8 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   WebP copies are on).
   - **Picture mode** wraps the `<img>` in `<picture class="open-optimizer-picture" style="display: contents;">`
     with one `<source type="image/webp">`: its `srcset` maps each of the image's candidates (or its `src`) to the
-    copy, by file name, leaving out files without a copy; `sizes` is copied. `display: contents` (as Performance
+    copy, by file name, leaving out files without a copy (since the second review of #59, they keep their own
+    URL); `sizes` is copied. `display: contents` (as Performance
     Lab's Modern Image Formats does) means the wrapper adds no box: the image lays out exactly as before, which
     the e2e test checks. **Swap mode** points `src` and each `srcset` URL that has a copy to it.
   - **Wrapped once.** Block themes run `wp_filter_content_tags()` again over the whole template (context
@@ -375,3 +377,19 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
     a block theme never wraps a content `<picture>`'s image after a later excerpt or widget was filtered.
   - Restore already deletes the copies of files it skipped or found original (only files it couldn't put back
     keep theirs); a test now pins it.
+- Second review of PR #59:
+  - **Picture mode keeps every width (changes decision 21's "leaving out URLs without one").** A browser that
+    takes the `<source>` never falls back to the `<img>`'s `srcset`, so leaving out a size without a copy (say
+    1536w, whose copy wasn't smaller) made it load a smaller WebP where it needed the larger file. The
+    `<source>` now lists every candidate of the `<img>`: the copy where there is one, the file's own URL where
+    not (as swap mode does; browsers decode an image by its content, `type` only picks the source). No
+    `<picture>` when no candidate has a copy.
+  - **A file that changed loses its other copies.** `Copies::settle()` returned early when a run asked for no
+    copies (copies off) or the result was `stale`, so a re-optimized file kept a copy of its old pixels, served
+    again once copies were turned back on. Now a replaced file loses its copies in formats the run didn't make,
+    and a file found changed since the lease loses all of them, each purged. A kept file's copies stay: they
+    still match.
+  - **A kept file's `source_bytes`.** A file kept because the optimized one wasn't smaller had no
+    `source_bytes`, so the Logs showed its copy's size without the saving. The result now carries it (the kept
+    original's size, or the file's own), whether the browser or `Replacer` found it not smaller; totals and bulk
+    savings only count replaced files, so they don't change.
