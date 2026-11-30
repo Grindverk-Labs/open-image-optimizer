@@ -123,7 +123,9 @@ final class Copies {
 	 * considered when the file stands as served: replaced now, or kept
 	 * because the optimized file wasn't smaller. A kept file must still be
 	 * the one the job leased (a replaced one was checked by Replacer). A
-	 * rejected copy never changes the file's outcome.
+	 * rejected copy never changes the file's outcome. A file that changed
+	 * (replaced now, or found changed since the lease) loses its copies in
+	 * the formats this run didn't make: they show the old pixels.
 	 *
 	 * @param array<string, mixed>  $item    Job item.
 	 * @param string[]              $targets Requested formats (targets_for()).
@@ -132,16 +134,22 @@ final class Copies {
 	 * @return array<string, array<string, mixed>> Format => copy result.
 	 */
 	public static function settle( array $item, array $targets, array $result, array $uploads ): array {
-		$replaced = 'done' === $result['status'];
-		$served   = $replaced || ( 'skipped' === $result['status'] && 'not-smaller' === $result['reason'] );
-		if ( ! $targets || ! $served ) {
-			return array();
-		}
 		$attachment_id = (int) $item['attachment_id'];
 		$key           = (string) $item['file_key'];
-		$reports       = (array) ( $result['copies'] ?? array() );
-		$settled       = array();
-		$skip          = self::skip_reason( $attachment_id );
+		$replaced      = 'done' === $result['status'];
+		$served        = $replaced || ( 'skipped' === $result['status'] && 'not-smaller' === $result['reason'] );
+		$targets       = $served ? $targets : array();
+		if ( $replaced || ( 'skipped' === $result['status'] && 'stale' === $result['reason'] ) ) {
+			foreach ( array_diff( array_keys( self::FORMATS ), $targets ) as $format ) {
+				self::delete( $attachment_id, $key, $format );
+			}
+		}
+		if ( ! $targets ) {
+			return array();
+		}
+		$reports = (array) ( $result['copies'] ?? array() );
+		$settled = array();
+		$skip    = self::skip_reason( $attachment_id );
 		foreach ( $targets as $format ) {
 			if ( null !== $skip ) {
 				$settled[ $format ] = self::outcome( 'skipped', $skip );

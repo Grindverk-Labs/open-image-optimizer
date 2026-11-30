@@ -269,6 +269,60 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), State::get( $id )['copies'] );
 	}
 
+	public function test_a_file_that_changed_loses_the_copies_this_run_did_not_make(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$path   = (string) get_attached_file( $id );
+		$url    = wp_get_attachment_url( $id ) . '.webp';
+		$purged = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $attachment_id, $urls ) use ( &$purged ): void {
+				$purged = array_merge( $purged, $urls );
+			},
+			10,
+			2
+		);
+		$with_copy = function () use ( $id, $path ): void {
+			list( $item ) = $this->lease( $id );
+			$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertFileExists( $path . '.webp' );
+			JobService::cancel( $item['job_id'] );
+		};
+
+		// Copies off, the file kept as it was: its copy still matches.
+		$with_copy();
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		list( $item ) = $this->lease( $id );
+		$this->record( $item, null, null );
+		$this->assertFileExists( $path . '.webp' );
+		JobService::cancel( $item['job_id'] );
+
+		// Copies off, the file replaced: the copy shows the old pixels.
+		list( $item ) = $this->lease( $id );
+		$purged       = array();
+		// Still larger than a copy, so one can be made again below.
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null );
+		$this->assertSame( 'done', $result['status'] );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+		$this->assertContains( $url, $purged );
+		JobService::cancel( $item['job_id'] );
+
+		// Copies on, the file rewritten by someone else while the browser worked.
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$with_copy();
+		list( $item ) = $this->lease( $id );
+		copy( $this->encoded( $path, 'image/jpeg', 50 ), $path );
+		$purged = array();
+		$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 30 ), $this->encoded( $path, 'image/webp', 20 ) );
+		$this->assertSame( array( 'skipped', 'stale' ), array( $result['status'], $result['reason'] ) );
+		$this->assertArrayNotHasKey( 'copies', $result );
+		$this->assertFileDoesNotExist( $path . '.webp' );
+		$this->assertSame( array(), State::get( $id )['copies'] );
+		$this->assertContains( $url, $purged );
+	}
+
 	public function test_copies_are_ignored_when_not_requested_or_the_file_was_not_settled(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$path = (string) get_attached_file( $id );
