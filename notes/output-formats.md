@@ -183,7 +183,8 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
 11. **AVIF.** Add `@jsquash/avif` (single-thread encoder only; measured, see Outcome), default quality 65
     (decision 27), and a metadata writer for AVIF's ICC, EXIF and XMP boxes (decision 26); then the setting, a
     second `<source>` before WebP, and WebP sources as AVIF candidates. May split into two commits (codec and
-    writer, then setting and delivery).
+    writer, then setting and delivery). **Deferred until after the 1.0 release** (2026-11-30): steps 1 to 10
+    ship WebP copies in 1.0; see `notes/plans/one-point-after-plan.md`.
 
 ## Outcome
 
@@ -479,3 +480,5 @@ After measuring WebP and AVIF (2026-11-26, see Outcome):
   - **Hooks:** `docs/hooks.md` already had `open_optimizer_copies_blocked`, `open_optimizer_deliver_copies` and the
     copies in `open_optimizer_purge_cache` (steps 5 and 6); steps 8 and 9 added no hooks. The constraint wording
     (CLAUDE.md, project definition) came with step 7 (decision 24).
+- Step 11 (AVIF): deferred until after the 1.0 release (2026-11-30, the user's call). Steps 1 to 10 (PRs #59 to
+  #62) are the output formats work in 1.0.
