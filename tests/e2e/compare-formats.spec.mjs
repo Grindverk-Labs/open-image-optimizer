@@ -1,0 +1,169 @@
+/**
+ * The compare view's output and quality controls (output formats plan,
+ * step 8): with WebP copies on, the preview shows the file or its copy at
+ * qualities chosen there, says each result once, and the run uses them.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from './test.mjs';
+
+import {
+	cleanUpAfterAll,
+	settingsDuringAll,
+	uploadClassic,
+} from './media-helpers.mjs';
+import { recordSpeech, spoken } from './speech.mjs';
+import { wpJson } from './wp.mjs';
+
+test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
+
+cleanUpAfterAll();
+settingsDuringAll( {
+	automatic: false,
+	setup_complete: true,
+	formats: { webp: true },
+} );
+
+/**
+ * Speech after a point, once it has `count` messages.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          from  Messages before.
+ * @param {number}                          count Messages expected.
+ * @return {Promise<string[]>} The new messages.
+ */
+async function said( page, from, count ) {
+	await expect
+		.poll( async () => ( await spoken( page ) ).length - from, {
+			timeout: 60000,
+		} )
+		.toBeGreaterThanOrEqual( count );
+	return ( await spoken( page ) ).slice( from );
+}
+
+test( 'the preview encodes the file and its WebP copy at the qualities chosen', async ( {
+	page,
+} ) => {
+	await recordSpeech( page );
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	await expect( dialog ).toBeVisible( { timeout: 60000 } );
+	const sizes = dialog.locator( '.open-optimizer-compare__sizes' );
+	const outputs = dialog.getByRole( 'group', { name: 'Output' } );
+	const jpeg = outputs.getByRole( 'button', { name: 'JPEG' } );
+	const webp = outputs.getByRole( 'button', { name: 'WebP copy' } );
+
+	// Opens on the file, at the settings' quality.
+	await expect( jpeg ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect( sizes ).toHaveText(
+		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 82\)\.$/
+	);
+	const jpegQuality = dialog.getByRole( 'spinbutton', {
+		name: 'JPEG quality',
+	} );
+	await expect( jpegQuality ).toHaveValue( '82' );
+	const axe = await new AxeBuilder( { page } )
+		.include( '.open-optimizer-compare' )
+		.analyze();
+	expect( axe.violations ).toEqual( [] );
+
+	// The copy, at its own quality.
+	await webp.click();
+	await expect( webp ).toHaveAttribute( 'aria-pressed', 'true' );
+	await expect( sizes ).toHaveText(
+		/^Original: .+\. WebP copy: .+ \(−\d+%, lossy, quality 80\)\.$/
+	);
+	await expect(
+		dialog.getByRole( 'region', { name: 'Original and WebP copy' } )
+	).toBeVisible();
+	const webpQuality = dialog.getByRole( 'spinbutton', {
+		name: 'WebP copy quality',
+	} );
+	await expect( webpQuality ).toHaveValue( '80' );
+
+	// A new quality is encoded and said once, when it settles. A copy that
+	// isn't smaller than the file leaves the original alone in the view.
+	let before = ( await spoken( page ) ).length;
+	await webpQuality.fill( '100' );
+	expect( await said( page, before, 1 ) ).toEqual( [
+		'WebP copy, lossy, quality 100: not smaller than the file.',
+	] );
+	await expect( sizes ).toHaveText(
+		'No WebP copy: not smaller than the file.'
+	);
+	await expect(
+		dialog.getByRole( 'region', { name: 'Original' } )
+	).toBeVisible();
+
+	before = ( await spoken( page ) ).length;
+	await webpQuality.fill( '50' );
+	expect( await said( page, before, 1 ) ).toEqual( [
+		expect.stringMatching(
+			/^WebP copy, lossy, quality 50: [\d.]+ [kM]B \(−\d+%\)\.$/
+		),
+	] );
+
+	// The file, at another quality.
+	await jpeg.click();
+	before = ( await spoken( page ) ).length;
+	await jpegQuality.fill( '75' );
+	expect( await said( page, before, 1 ) ).toEqual( [
+		expect.stringMatching(
+			/^JPEG, lossy, quality 75: [\d.]+ [kM]B \(−\d+%\)\.$/
+		),
+	] );
+	await expect( sizes ).toHaveText(
+		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 75\)\.$/
+	);
+
+	// Every result so far can be shown again without encoding.
+	const results = dialog.getByRole( 'combobox', { name: 'Results so far' } );
+	await expect( results.locator( 'option' ) ).toHaveCount( 4 );
+	before = ( await spoken( page ) ).length;
+	await results.selectOption( { index: 0 } );
+	expect( await said( page, before, 1 ) ).toEqual( [
+		expect.stringMatching( /^JPEG, lossy, quality 82: / ),
+	] );
+	await expect( jpegQuality ).toHaveValue( '82' );
+	await results.selectOption( { index: 3 } );
+	await expect( jpegQuality ).toHaveValue( '75' );
+	await expect( sizes ).toHaveText( /quality 75\)\.$/ );
+
+	// The run uses the qualities chosen, for every file; the settings stay.
+	await dialog.getByRole( 'button', { name: 'Optimize this image' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect(
+		panel.locator( '.open-optimizer-panel__summary' )
+	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await expect
+		.poll(
+			() =>
+				wpJson(
+					`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } ) );`
+				),
+			{ timeout: 180000 }
+		)
+		.toBeNull();
+	const state = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Media\\State::get( ${ id } ) );`
+	);
+	const qualities = Object.values( state.files ).map(
+		( file ) => file.encoding?.quality
+	);
+	expect( qualities.length ).toBeGreaterThan( 0 );
+	expect( new Set( qualities ) ).toEqual( new Set( [ 75 ] ) );
+	const copies = Object.values( state.copies ).map(
+		( copy ) => copy.webp.quality
+	);
+	expect( copies.length ).toBeGreaterThan( 0 );
+	expect( new Set( copies ) ).toEqual( new Set( [ 50 ] ) );
+	expect(
+		wpJson(
+			"echo wp_json_encode( get_option( 'open_optimizer_settings' )['quality'] );"
+		)
+	).toMatchObject( { jpeg: 82, webp: 80 } );
+} );
