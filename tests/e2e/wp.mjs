@@ -19,6 +19,22 @@ export function wp( ...args ) {
 }
 
 /**
+ * Whether the site under test runs at least a WordPress version (the
+ * compat sites run older ones).
+ *
+ * @param {string} version E.g. '6.8'.
+ * @return {boolean} At least that version.
+ */
+export function wpAtLeast( version ) {
+	return (
+		wp(
+			'eval',
+			`echo version_compare( get_bloginfo( 'version' ), '${ version }', '>=' ) ? 1 : 0;`
+		) === '1'
+	);
+}
+
+/**
  * Runs PHP through `wp eval` and parses its JSON output.
  *
  * @param {string} php PHP code that echoes JSON.

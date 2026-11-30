@@ -16,6 +16,7 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 
 import { refocusIfLost } from '../../common/confirm-focus';
+import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
 import { formatPercent } from '../format';
 import ImageLayer, { useDecodedImage } from './image-layer';
 import SplitHandle from './split-handle';
@@ -182,8 +183,8 @@ export default function CompareView( { sides } ) {
 		);
 	};
 
-	// A zoom button disabled at its limit keeps focus where WordPress
-	// supports accessibleWhenDisabled; elsewhere focus goes to the image.
+	// A zoom button disabled at its limit keeps focus (FOCUSABLE_WHEN_DISABLED);
+	// should focus be lost anyway, it goes to the image.
 	const zoomButton = ( how ) => () => {
 		zoom( how );
 		refocusIfLost( paneEl );
@@ -432,7 +433,7 @@ export default function CompareView( { sides } ) {
 						label={ __( 'Zoom out', 'open-optimizer' ) }
 						onClick={ zoomButton( 'out' ) }
 						disabled={ fitted }
-						accessibleWhenDisabled
+						{ ...FOCUSABLE_WHEN_DISABLED }
 					/>
 					<span className="open-optimizer-compare__level">
 						{ formatPercent( scale, 1 ) }
@@ -442,7 +443,7 @@ export default function CompareView( { sides } ) {
 						label={ __( 'Zoom in', 'open-optimizer' ) }
 						onClick={ zoomButton( 'in' ) }
 						disabled={ scale >= MAX_SCALE }
-						accessibleWhenDisabled
+						{ ...FOCUSABLE_WHEN_DISABLED }
 					/>
 				</div>
 			</div>

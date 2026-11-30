@@ -20,7 +20,7 @@ import {
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
-import { wpJson } from './wp.mjs';
+import { wpAtLeast, wpJson } from './wp.mjs';
 
 const MIME = { jpg: 'image/jpeg', png: 'image/png' };
 const sha1 = ( name ) =>
@@ -76,6 +76,11 @@ for ( const ext of [ 'jpg', 'png' ] ) {
 		page,
 		request,
 	} ) => {
+		// WordPress scales large PNGs from 6.8 (6.6 and 6.7 leave them, #48736).
+		test.skip(
+			ext === 'png' && ! wpAtLeast( '6.8' ),
+			'This WordPress does not scale PNGs.'
+		);
 		const id = await uploadClassic( page, `gen/large.${ ext }` );
 		const before = files( id );
 		expectScaled( id, before, ext );
