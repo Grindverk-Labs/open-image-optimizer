@@ -163,7 +163,7 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 	expect( new Set( copies ) ).toEqual( new Set( [ 50 ] ) );
 	expect(
 		wpJson(
-			"echo wp_json_encode( get_option( 'open_optimizer_settings' )['quality'] );"
+			"echo wp_json_encode( OpenOptimizer\\Settings\\Settings::get()['quality'] );"
 		)
 	).toMatchObject( { jpeg: 82, webp: 80 } );
 } );
@@ -184,7 +184,10 @@ test( 'a quality update that fails leaves the preview for Continue or Cancel', a
 	// Taken over meanwhile: the job is no longer held.
 	const message =
 		'This job has changed meanwhile. Reload to see its current state.';
-	await page.route( '**/jobs/*/quality*', ( route ) =>
+	// Decoded: with plain permalinks the route is in ?rest_route=, encoded.
+	const quality = ( url ) =>
+		/\/jobs\/\d+\/quality/.test( decodeURIComponent( url.toString() ) );
+	await page.route( quality, ( route ) =>
 		route.fulfill( {
 			status: 409,
 			contentType: 'application/json',
@@ -204,7 +207,7 @@ test( 'a quality update that fails leaves the preview for Continue or Cancel', a
 		)
 	).toHaveText( message );
 	expect( await said( page, before, 1 ) ).toEqual( [ message ] );
-	await page.unroute( '**/jobs/*/quality*' );
+	await page.unroute( quality );
 
 	// Nothing was posted; the preview is no longer open in this page.
 	await expect(
