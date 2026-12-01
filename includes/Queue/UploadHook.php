@@ -84,19 +84,20 @@ final class UploadHook {
 	 * @return mixed
 	 */
 	public static function on_metadata( $metadata, $attachment_id = 0, $context = 'create' ) {
-		if ( is_array( $metadata ) && self::should_enqueue( (string) $context, (int) $attachment_id ) ) {
+		if ( is_array( $metadata ) && self::ends_upload( (string) $context, (int) $attachment_id ) ) {
 			self::enqueue( (int) $attachment_id, $metadata );
 		}
 		return $metadata;
 	}
 
 	/**
-	 * Whether this metadata pass is the end of an upload.
+	 * Whether this metadata pass is the end of an upload: its sizes are made
+	 * (also used by MaxSize, to delete the full-size upload then).
 	 *
 	 * @param string $context       create or update.
 	 * @param int    $attachment_id Attachment ID.
 	 */
-	private static function should_enqueue( string $context, int $attachment_id ): bool {
+	public static function ends_upload( string $context, int $attachment_id ): bool {
 		$request = self::$request;
 		$route   = $request ? $request->get_route() : '';
 		if ( 'create' === $context ) {
