@@ -153,7 +153,8 @@ final class BulkService {
 						'waiting'  => 0,
 					);
 				}
-				return self::prepare( $run );
+				// One scan for shared files, not one per image (SharedFiles::batch()).
+				return SharedFiles::batch( static fn(): array => self::prepare( $run ) );
 			}
 		);
 	}
@@ -362,6 +363,11 @@ final class BulkService {
 	 * @param int $run_id Run ID.
 	 */
 	public static function maybe_finish( int $run_id ): void {
+		// Cancelling a run finishes its jobs one by one: no counting each time.
+		$run = BulkRepository::run( $run_id );
+		if ( ! $run || ! in_array( $run['status'], BulkRepository::RUN_ACTIVE, true ) ) {
+			return;
+		}
 		$counts = BulkRepository::counts( $run_id );
 		if ( $counts['waiting'] + $counts['preparing'] + $counts['queued'] > 0 ) {
 			return;
