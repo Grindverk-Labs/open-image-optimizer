@@ -12,6 +12,9 @@
 #   bin/compat test <dir> <site> ...  run Playwright against a served site;
 #                                     site-wide deletions run for real there
 #   bin/compat url <dir> <site>       print a site's address
+#   bin/compat fill <dir> <site> <n>  add n generated images (large library
+#                                     runs), OO_FILL_JOBS batches at once
+#                                     (4); turns automatic optimization off
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
 # Sites: oldest, multisite, current. Ports and database names come from <dir>,
@@ -126,6 +129,29 @@ case "$cmd" in
 		;;
 	url)
 		echo "http://localhost:$(port "$dir" "${3:?site}")"
+		;;
+	fill)
+		site=${3:?site}
+		count=${4:?count}
+		path="$dir/$site"
+		url="http://localhost:$(port "$dir" "$site")"
+		# Otherwise every image added would queue a job.
+		wp --path="$path" --url="$url" eval 'OpenOptimizer\Settings\Settings::update( array( "automatic" => false, "setup_complete" => true ) );'
+		# Numbered after the images already there, so fills add up.
+		first=$(wp --path="$path" --url="$url" eval 'echo (int) wp_count_posts( "attachment" )->inherit;')
+		# Batches of 200, four at a time (OO_FILL_JOBS).
+		jobs=${OO_FILL_JOBS:-4}
+		done_count=0
+		while [ "$done_count" -lt "$count" ]; do
+			for _ in $(seq "$jobs"); do
+				[ "$done_count" -ge "$count" ] && break
+				n=$((count - done_count))
+				[ "$n" -gt 200 ] && n=200
+				wp --path="$path" --url="$url" eval-file "$PLUGIN/bin/compat-fill.php" "$n" "$((first + done_count))" &
+				done_count=$((done_count + n))
+			done
+			wait
+		done
 		;;
 	serve)
 		site=${3:?site}
