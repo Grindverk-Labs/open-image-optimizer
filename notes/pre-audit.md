@@ -163,4 +163,7 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   lists the deviations): the Large images card, `MaxSize` (threshold filter, opt-in deletion of a new upload's
   full-size file), `FullSize` (the library action with a confirmation), REST `/full-size`, readme FAQ, Site
   Health field, constraint wording in CLAUDE.md and the project definition.
+- **Step 7, audit brief:** `notes/audit-brief.md`, drafted by a read-only agent during steps 2 to 6 and brought
+  up to date after step 6: the architecture map, deliberate decisions, known issues (with what this push fixed),
+  hotspots, tests and tooling, and an index of the notes.
 
