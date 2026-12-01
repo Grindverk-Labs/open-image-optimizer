@@ -57,3 +57,25 @@ defaults while the user was away (pre-audit decision 3) and approved by the user
 5. Docs: readme FAQ, hooks.md (any new hook), CLAUDE.md and project-definition wording, Site Health info.
 
 ## Outcome
+
+- Built 2026-11-30 and 2026-12-01 on `pre-audit/max-size` (pre-audit step 6), with every decision as approved.
+- **Order:** the full-size deletion for new uploads (plan step 3) came before the Settings card (step 2), so
+  the card could show the toggle working; steps 2 and 4 then landed in one commit with their e2e.
+- **The library action asks first.** "Delete full-size uploads…" opens an inline confirmation ("Keep them" is
+  focused), like "Delete WebP copies…", since the deletion can't be undone; then batches with progress, one
+  announcement at the start and one with the result. The result is announced before the count is refreshed
+  (it lagged behind the text on the multisite compat site).
+- **`MaxSize::drop_full_size()` returns what it did** (deleted, kept, failed) with the metadata, so the library
+  action can count kept and failed images. A new filter, `open_optimizer_keep_full_size`, keeps chosen images'
+  full-size uploads (docs/hooks.md).
+- **Shared files are kept:** an image whose files another attachment names (`SharedFiles` owner or heir) keeps
+  its full-size upload, since the other attachment's metadata still names it.
+- **`UploadHook::should_enqueue()` is now public `ends_upload()`**, shared by the job queueing and the deletion,
+  so both upload pipelines (server scaling on create, the block editor's client-side finalize) are covered.
+- **Tests:** PHPUnit `MaxSizeTest` (threshold with and without the image, scaling, off, deletion and the job
+  without the file, kept by default, by filter and outside uploads, sanitizing, the library service and its
+  routes), `DiagnosticsTest` (the Site Health field); e2e `max-size.spec.mjs` (the card with axe, a classic
+  and a block editor upload scaled to 2,000 pixels without their full-size file, the library action stubbed on
+  the dev site and real on the compat sites). Dev site full `bin/check`: PHPUnit 363, Playwright 123 passed and
+  11 skipped; the spec passes on the 6.6 and multisite compat sites.
+

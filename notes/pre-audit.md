@@ -159,4 +159,8 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   grew with the square of the library (one unindexed shared-file lookup per image, twice); now one scan per
   advance, 9 ms an image at 10,000 as at 1,000. Cancelling a fully prepared run counted the run once per job;
   now skipped for a run no longer active.
+- **Step 6, max image size** (`pre-audit/max-size`): built as planned in `notes/max-image-size.md` (its Outcome
+  lists the deviations): the Large images card, `MaxSize` (threshold filter, opt-in deletion of a new upload's
+  full-size file), `FullSize` (the library action with a confirmation), REST `/full-size`, readme FAQ, Site
+  Health field, constraint wording in CLAUDE.md and the project definition.
 
