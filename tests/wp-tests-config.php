@@ -31,8 +31,10 @@ function open_optimizer_local_db_host(): string {
  */
 $open_optimizer_run = '';
 if ( realpath( dirname( __DIR__ ) ) !== realpath( ABSPATH . 'wp-content/plugins/open-optimizer' ) ) {
-	// Short: it lengthens every upload's URL, which core caps at 255 characters.
-	$open_optimizer_run .= '_' . substr( md5( (string) realpath( dirname( __DIR__ ) ) ), 0, 4 );
+	// Short: it lengthens every upload's URL, which core caps at 255
+	// characters (8 was too long). Six hex digits keep a clash between a
+	// handful of worktrees negligible.
+	$open_optimizer_run .= '_' . substr( md5( (string) realpath( dirname( __DIR__ ) ) ), 0, 6 );
 }
 if ( getenv( 'WP_MULTISITE' ) ) {
 	$open_optimizer_run .= '_ms';
