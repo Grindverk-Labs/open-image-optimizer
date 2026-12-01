@@ -87,6 +87,11 @@ class TranslationsTest extends WP_UnitTestCase {
 	 * @param string $name Entry name.
 	 */
 	public function test_each_script_finds_its_translations_in_the_languages_folder( string $name ): void {
+		// WordPress finds the file from the script's URL, which only a plugin
+		// inside the plugins folder has (not a git worktree elsewhere).
+		if ( ! str_starts_with( (string) realpath( OPEN_OPTIMIZER_DIR ), (string) realpath( WP_PLUGIN_DIR ) ) ) {
+			$this->markTestSkipped( 'Needs the plugin inside the plugins folder.' );
+		}
 		$handle = Assets::enqueue( $name );
 		// The file name WordPress.org's language packs use: the script's path
 		// relative to the plugin, hashed.

@@ -126,15 +126,18 @@ final class Copies {
 	 * the one the job leased (a replaced one was checked by Replacer). A
 	 * rejected copy never changes the file's outcome. A file that changed
 	 * (replaced now, or found changed since the lease) loses its copies in
-	 * the formats this run didn't make: they show the old pixels.
+	 * the formats this run didn't make: they show the old pixels. A copy that
+	 * wasn't smaller is remembered with the file as served and the settings,
+	 * so bulk runs don't make it again (State `declined`).
 	 *
-	 * @param array<string, mixed>  $item    Job item.
-	 * @param string[]              $targets Requested formats (targets_for()).
-	 * @param array<string, mixed>  $result  The file's result: status, reason, copies (cleaned reports).
-	 * @param array<string, string> $uploads Uploaded copies: format => path.
+	 * @param array<string, mixed>  $item     Job item.
+	 * @param string[]              $targets  Requested formats (targets_for()).
+	 * @param array<string, mixed>  $result   The file's result: status, reason, copies (cleaned reports).
+	 * @param array<string, string> $uploads  Uploaded copies: format => path.
+	 * @param string                $settings The job's settings hash (JobService::settings_hash()).
 	 * @return array<string, array<string, mixed>> Format => copy result.
 	 */
-	public static function settle( array $item, array $targets, array $result, array $uploads ): array {
+	public static function settle( array $item, array $targets, array $result, array $uploads, string $settings = '' ): array {
 		$attachment_id = (int) $item['attachment_id'];
 		$key           = (string) $item['file_key'];
 		$replaced      = 'done' === $result['status'];
@@ -171,6 +174,21 @@ final class Copies {
 			if ( 'done' !== $outcome['status'] ) {
 				// The job purges the copy URLs when it finishes.
 				self::delete( $attachment_id, $key, $format, false );
+			}
+			if ( 'done' === $outcome['status'] ) {
+				State::forget_declined( $attachment_id, $key, $format );
+			} elseif ( 'not-smaller' === ( $outcome['reason'] ?? '' ) && '' !== $settings ) {
+				State::record_declined(
+					$attachment_id,
+					$key,
+					$format,
+					array(
+						'reason'        => 'not-smaller',
+						// The file as served: just written, or as leased.
+						'source_sha1'   => $replaced ? (string) ( State::get( $attachment_id )['files'][ $key ]['optimized_sha1'] ?? '' ) : (string) $item['fingerprint'],
+						'settings_hash' => $settings,
+					)
+				);
 			}
 			$settled[ $format ] = $outcome + $copy;
 		}

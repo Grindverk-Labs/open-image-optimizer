@@ -235,6 +235,8 @@ final class JobService {
 	 * for: bulk then makes only its copies. That is a file optimized with
 	 * these settings, or one without an original whatever its settings (it
 	 * isn't optimized again); other files are optimized, copies included.
+	 * A copy made before from this file with these settings and not kept
+	 * (not smaller) isn't missing: it would come out the same.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          From FileSet::for_attachment().
@@ -248,7 +250,13 @@ final class JobService {
 		if ( ! $left || null !== Copies::skip_reason( $attachment_id ) ) {
 			return false;
 		}
-		return (bool) array_diff( Copies::targets_for( $options, $attachment_id, (string) $file['key'] ), array_keys( $file['copies'] ) );
+		$declined = array_keys(
+			array_filter(
+				(array) ( State::get( $attachment_id )['declined'][ $file['key'] ] ?? array() ),
+				static fn( array $entry ): bool => ( $entry['source_sha1'] ?? null ) === $file['fingerprint'] && ( $entry['settings_hash'] ?? null ) === $hash
+			)
+		);
+		return (bool) array_diff( Copies::targets_for( $options, $attachment_id, (string) $file['key'] ), array_keys( $file['copies'] ), $declined );
 	}
 
 	/**
@@ -485,7 +493,7 @@ final class JobService {
 		}
 		$result = array_merge( $result, $outcome );
 		// Settled after the file; a rejected copy leaves the file's outcome alone.
-		$result['copies'] = Copies::settle( $item, Copies::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $copies );
+		$result['copies'] = Copies::settle( $item, Copies::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $copies, self::settings_hash( $job['options'] ) );
 		if ( ! $result['copies'] ) {
 			unset( $result['copies'] );
 		} elseif ( $copies_only && $file && ! $file['original'] ) {
