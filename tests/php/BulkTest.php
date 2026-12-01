@@ -337,7 +337,8 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( array( 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'] ) );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'], 'No file optimized.' );
 		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
-		$this->assertSame( 1, $counts['copies_made'], 'Passed to open_optimizer_bulk_finished.' );
+		$this->assertSame( 1, $counts['versions_made'], 'Passed to open_optimizer_bulk_finished.' );
+		$this->assertArrayNotHasKey( 'copies_made', $counts );
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {

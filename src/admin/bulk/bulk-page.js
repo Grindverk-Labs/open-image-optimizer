@@ -335,7 +335,7 @@ function StartForm( {
 						{ webpCopies &&
 							' ' +
 								__(
-									'Images left alone still get the WebP copies they are missing, made from their originals when kept.',
+									'Images left alone still get the WebP versions they are missing, made from their originals when kept.',
 									'open-optimizer'
 								) }
 					</p>
@@ -392,10 +392,10 @@ function endMessage( run ) {
 	const copies = run.copiesMade
 		? ' ' +
 			sprintf(
-				/* translators: %d: number of WebP copies. */
+				/* translators: %d: number of WebP versions. */
 				_n(
-					'%d WebP copy made.',
-					'%d WebP copies made.',
+					'%d WebP version made.',
+					'%d WebP versions made.',
 					run.copiesMade,
 					'open-optimizer'
 				),
@@ -481,9 +481,9 @@ function Counts( { run } ) {
 	];
 	if ( run.copiesMade ) {
 		rows.push( [
-			__( 'WebP copies', 'open-optimizer' ),
+			__( 'WebP versions', 'open-optimizer' ),
 			sprintf(
-				/* translators: %d: number of WebP copies. */
+				/* translators: %d: number of WebP versions. */
 				_n( '%d made', '%d made', run.copiesMade, 'open-optimizer' ),
 				run.copiesMade
 			),

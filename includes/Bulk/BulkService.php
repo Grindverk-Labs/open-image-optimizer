@@ -556,7 +556,7 @@ final class BulkService {
 		 *
 		 * @param int                $run_id Run ID.
 		 * @param string             $status done or cancelled.
-		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed, bytes_saved and copies_made.
+		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed, bytes_saved and versions_made.
 		 */
 		do_action(
 			'open_optimizer_bulk_finished',
@@ -567,7 +567,7 @@ final class BulkService {
 				'files_skipped' => (int) ( $run['files_skipped'] ?? 0 ),
 				'files_failed'  => (int) ( $run['files_failed'] ?? 0 ),
 				'bytes_saved'   => (int) ( $run['bytes_saved'] ?? 0 ),
-				'copies_made'   => (int) ( $run['copies_made'] ?? 0 ),
+				'versions_made' => (int) ( $run['copies_made'] ?? 0 ),
 			)
 		);
 	}

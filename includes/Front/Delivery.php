@@ -156,14 +156,14 @@ final class Delivery {
 		}
 
 		/**
-		 * Filters whether an image is sent with its WebP copies.
+		 * Filters whether an image is sent with its WebP versions.
 		 *
 		 * @param bool   $deliver       Whether to rewrite the image.
 		 * @param int    $attachment_id Attachment ID.
 		 * @param string $html          The `<img>` tag.
 		 * @param string $context       Where it is: the_content, wp_get_attachment_image, template, …
 		 */
-		if ( ! apply_filters( 'open_optimizer_deliver_copies', true, $attachment_id, $html, $context ) ) {
+		if ( ! apply_filters( 'open_optimizer_deliver_versions', true, $attachment_id, $html, $context ) ) {
 			return $html;
 		}
 

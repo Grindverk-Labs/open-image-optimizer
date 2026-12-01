@@ -130,7 +130,7 @@ export default function SetupScreen( {
 		bytes: null,
 		restorable: null,
 	} );
-	// The Modern formats card loads this; the deletion card names the copies.
+	// The Next-gen formats card loads this; the deletion card names the WebP versions.
 	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
@@ -367,23 +367,17 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Modern formats', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Next-gen formats', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
-							<p>
-								{ __(
-									"The plugin can also make a WebP copy of each JPEG and PNG file, with the WebP quality above, and send it to browsers instead when it's smaller. The JPEG or PNG file stays where it is, at the same address, so posts, links and other plugins keep working, and turning this off returns the site to them.",
-									'open-optimizer'
-								) }
-							</p>
 							{ formatsBlocked && (
 								<Notice
 									status="warning"
 									isDismissible={ false }
 								>
 									{ __(
-										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP copies while it is active.",
+										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active.",
 										'open-optimizer'
 									) }
 								</Notice>
@@ -391,11 +385,11 @@ export default function SetupScreen( {
 							<ToggleControl
 								__nextHasNoMarginBottom
 								label={ __(
-									'Also create WebP copies',
+									'Also create WebP versions',
 									'open-optimizer'
 								) }
 								help={ __(
-									'Images get their copies when they are optimized. A copy is kept only if it is smaller than the file it stands in for. Turning this off stops sending the copies; delete them below to free the space.',
+									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; delete the WebP versions below to free the space.',
 									'open-optimizer'
 								) }
 								checked={ settings.formats.webp }
@@ -406,7 +400,7 @@ export default function SetupScreen( {
 							{ settings.formats.webp && (
 								<RadioControl
 									label={ __(
-										'How browsers get the copies',
+										'How browsers get the WebP versions',
 										'open-optimizer'
 									) }
 									selected={ settings.delivery }
@@ -421,7 +415,7 @@ export default function SetupScreen( {
 										{
 											value: 'swap',
 											label: __(
-												'Image addresses replaced by the copies, without a fallback (for themes that break with picture elements)',
+												'Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)',
 												'open-optimizer'
 											),
 										},

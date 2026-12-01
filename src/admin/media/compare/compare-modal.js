@@ -89,7 +89,7 @@ export default function CompareModal( {
 						reasonText( shown.report.reason )
 					)
 				: sprintf(
-						/* translators: 1: output name, e.g. "WebP copy", 2: reason. */
+						/* translators: 1: output name, e.g. "WebP version", 2: reason. */
 						__( 'No %1$s: %2$s.', 'open-optimizer' ),
 						name,
 						copyReasonText( shown.report.reason )
@@ -104,7 +104,7 @@ export default function CompareModal( {
 		const encoding = encodingText( shown.report.encoding );
 		return encoding
 			? sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
+					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP version", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
 					__(
 						'Original: %1$s. %2$s: %3$s (−%4$s, %5$s).',
 						'open-optimizer'
@@ -113,7 +113,7 @@ export default function CompareModal( {
 					encoding
 				)
 			: sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved. */
+					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP version", 3: its size, 4: percentage saved. */
 					__(
 						'Original: %1$s. %2$s: %3$s (−%4$s).',
 						'open-optimizer'
@@ -208,7 +208,7 @@ export default function CompareModal( {
 							__next40pxDefaultSize
 							className="open-optimizer-compare__quality"
 							label={ sprintf(
-								/* translators: %s: output name, e.g. "JPEG" or "WebP copy". */
+								/* translators: %s: output name, e.g. "JPEG" or "WebP version". */
 								__( '%s quality', 'open-optimizer' ),
 								name
 							) }
