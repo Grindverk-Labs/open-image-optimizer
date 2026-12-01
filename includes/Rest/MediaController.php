@@ -12,6 +12,7 @@ use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FullSize;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
@@ -164,6 +165,31 @@ final class MediaController {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'restore_all' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+				'args'                => array(
+					'after' => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'default' => 0,
+					),
+				),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/full-size',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'full_size_usage' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+		register_rest_route(
+			$ns,
+			'/full-size/delete',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'delete_full_size' ),
 				'permission_callback' => array( $this, 'can_manage' ),
 				'args'                => array(
 					'after' => array(
@@ -508,6 +534,31 @@ final class MediaController {
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		return new WP_REST_Response( RestoreAll::batch( (int) $request['after'] ) );
+	}
+
+	/**
+	 * GET /full-size: how many images have a full-size upload WordPress keeps
+	 * beside their scaled image, and the space those take.
+	 */
+	public function full_size_usage(): WP_REST_Response {
+		return new WP_REST_Response( FullSize::usage() );
+	}
+
+	/**
+	 * POST /full-size/delete: deletes the next batch of full-size uploads,
+	 * after the attachment ID `after` (0 to start). The answer says where to
+	 * carry on, whether that was the last batch, and how many were deleted,
+	 * kept or not deleted, with the bytes freed.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function delete_full_size( WP_REST_Request $request ) {
+		if ( JobRepository::has_active_jobs() ) {
+			// A running job may be optimizing a full-size upload.
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return new WP_REST_Response( FullSize::batch( (int) $request['after'] ) );
 	}
 
 	/**

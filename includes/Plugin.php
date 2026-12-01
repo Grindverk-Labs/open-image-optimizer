@@ -22,6 +22,7 @@ use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Media\MaxSize;
 use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
@@ -76,6 +77,8 @@ final class Plugin {
 		Caches::register();
 		// Front-end image tags; does nothing unless WebP copies are on.
 		Delivery::register();
+		// WordPress's big image threshold, from the settings.
+		MaxSize::register();
 
 		// Heartbeat runs through admin-ajax.php, which is_admin() covers too.
 		Runner::register();
