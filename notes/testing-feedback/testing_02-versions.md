@@ -48,4 +48,19 @@ media).
 
 ## Outcome
 
-(to be written)
+Commits on `pre-audit/versions`: plan, screens, hooks with `docs/hooks.md`, readme, this outcome.
+
+- Screens as planned. Besides the 27 strings in the POT, the same words appeared in places sharing a string (the log's
+  settings line, the compare window's output name "WebP version", its quality label and region name) and in translator
+  comments; all follow. The log's `_x` context "copy status and reason" became "WebP version status and reason".
+- The card as decided in 4: the explanation is the toggle's help, the paragraph above it is gone.
+- Hooks as planned: `open_optimizer_versions_blocked`, `open_optimizer_deliver_versions`, and `versions_made` in the
+  counts passed to `open_optimizer_bulk_finished` (the run's `copies_made` column keeps its name). PHPUnit checks the
+  old key is gone.
+- Readme: every "WebP copy" outside the changelog, the FAQ titles included; "scaled copy" became "scaled image", and
+  "the largest original WordPress keeps of a big upload" became "the full-size upload WordPress keeps beside a scaled
+  image", the term Large images uses. Left as they are: "Copy site info to clipboard" (core's button), "Browsers keep
+  their own copies" (the browser cache), the GPL note, and released changelog entries. The 0.9.8 changelog will name
+  the rename.
+- Specs whose strings changed (setup, webp-copies, bulk, compare-formats, media) passed with `OO_BROWSERS=all`
+  (138 passed, 3 skipped: the throwaway-site test).
