@@ -69,7 +69,7 @@ Media › Optimization Log lists one record per image and run, with its outcome,
 
 = Which browsers does it work in? =
 
-Current versions of Chrome, Edge, Firefox and Safari. It needs Web Workers and WebAssembly, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
+Current versions of Chrome, Edge, Firefox and Safari. It needs Web Workers, WebAssembly and fetch, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
 
 Safari, and every browser on iPhone and iPad (they all use Safari's engine), currently optimizes images many times more slowly than Chrome, Edge or Firefox: in our tests a typical photo took several seconds instead of a fraction of a second. Single images and new uploads are fine there, but start bulk runs from Chrome, Edge or Firefox on a computer. The Bulk Optimize page says so when you open it in one of these browsers.
 
@@ -161,7 +161,7 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Preview… shows the optimized file or its WebP copy next to the original, tries other qualities for that image, keeps the results so far to compare, and optimizes the image with the qualities chosen there. The settings stay as they are.
 * Bulk Optimize makes the WebP copies already optimized images are missing, without changing their files, and says how many it made. A copy that wasn't smaller isn't made again while the file and the settings stay the same.
 * WordPress 6.6: buttons that become unavailable, such as zoom out at Fit and "Put the original images back now" while it runs, keep keyboard focus, as on later versions.
-* Readme: the browser needs Web Workers and WebAssembly; new questions about WebP copies.
+* Readme: the browser needs Web Workers, WebAssembly and fetch; new questions about WebP copies.
 * Developers: `open_optimizer_copies_blocked` and `open_optimizer_deliver_copies` filters; `open_optimizer_bulk_finished` also passes `copies_made`; `open_optimizer_purge_cache` also fires when copies are written or deleted.
 
 = 0.9.6 =
