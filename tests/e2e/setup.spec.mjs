@@ -48,6 +48,24 @@ const stubUsage = ( page, bytes, restorable ) =>
 	);
 
 /**
+ * The Confirm settings buttons: before the first confirmation, one in the
+ * intro at the top and one at the bottom.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Both buttons.
+ */
+const confirmButtons = ( page ) =>
+	page.getByRole( 'button', { name: 'Confirm settings' } );
+
+/**
+ * The Confirm settings button at the bottom of the page.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Button.
+ */
+const confirmAtBottom = ( page ) => confirmButtons( page ).last();
+
+/**
  * The "When the plugin is deleted" card.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -147,7 +165,7 @@ test.describe( 'setup screen', () => {
 		await page
 			.getByRole( 'spinbutton', { name: 'JPEG quality' } )
 			.fill( '75' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 
 		// The page reloads with WordPress's notice; the arg leaves the address.
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
@@ -170,6 +188,33 @@ test.describe( 'setup screen', () => {
 			page.getByRole( 'button', { name: 'Save settings' } )
 		).toBeVisible();
 		await expect( page.locator( '.notice-success' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'confirms from the top of the page without scrolling', async ( {
+		page,
+	} ) => {
+		await page.goto( SETUP );
+		const top = confirmButtons( page ).first();
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
+		await expect( top ).toBeInViewport();
+		await expect( confirmAtBottom( page ) ).not.toBeInViewport();
+		// The button follows the intro.
+		const intro = page.getByText( INTRO );
+		expect( ( await intro.boundingBox() ).y ).toBeLessThan(
+			( await top.boundingBox() ).y
+		);
+
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		await top.click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		expect( read().setup_complete ).toBe( true );
+		expect( read().quality.jpeg ).toBe( 82 );
+
+		// Confirmed: one Save settings button, at the bottom.
+		await expect( confirmButtons( page ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', { name: 'Save settings' } )
+		).toHaveCount( 1 );
 	} );
 
 	test( 'a later save goes back to the top and says so', async ( {
@@ -224,7 +269,7 @@ test.describe( 'setup screen', () => {
 		await page.goto( SETUP );
 		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
 		await jpeg.fill( '66' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 
 		const error = page
 			.locator( '#open-optimizer-setup .components-notice.is-error' )
@@ -233,9 +278,10 @@ test.describe( 'setup screen', () => {
 		// Focus is on the notice's wrapper.
 		await expect( error.locator( '..' ) ).toBeFocused();
 		await expect( jpeg ).toHaveValue( '66' );
-		await expect(
-			page.getByRole( 'button', { name: 'Confirm settings' } )
-		).toBeEnabled();
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
+		for ( const button of await confirmButtons( page ).all() ) {
+			await expect( button ).toBeEnabled();
+		}
 		expect( page.url() ).toMatch( /page=open-optimizer-setup$/ );
 		expect( read() ).toBeNull();
 	} );
@@ -260,7 +306,7 @@ test.describe( 'setup screen', () => {
 		// 0 days: no age limit, only the count limit.
 		await records.fill( '500' );
 		await days.fill( '0' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		expect( read().log_retention ).toEqual( {
 			max_records: 500,
@@ -319,7 +365,7 @@ test.describe( 'setup screen', () => {
 		await page
 			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( embedded ).toHaveValue(
 			'exif:Copyright\nxmp:custom:Key'
@@ -394,7 +440,7 @@ test.describe( 'setup screen', () => {
 			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, and the originals. The originals keep using 12 MB on the server.',
 			removed,
 		] );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( summary ).toBeVisible();
 		await expect(
@@ -427,7 +473,7 @@ test.describe( 'setup screen', () => {
 		).toBeVisible();
 		expect( await spoken( page ) ).toEqual( [ everything ] );
 
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		const after = deletionCard( page );
 		await expect(
@@ -690,9 +736,8 @@ test.describe( 'setup screen', () => {
 
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {
 		await page.goto( SETUP );
-		await page
-			.getByRole( 'button', { name: 'Confirm settings' } )
-			.waitFor();
+		// Before confirmation: both Confirm buttons.
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
 		// With every deletion choice shown.
 		await deletionCard( page )
 			.getByRole( 'radio', { name: 'Custom' } )
