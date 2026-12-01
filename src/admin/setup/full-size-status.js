@@ -110,8 +110,8 @@ export default function FullSizeStatus() {
 				} );
 			}
 			setResult( totals );
-			setUsage( await apiFetch( { path: FULL_SIZE } ) );
 			speak( resultText( totals ) );
+			setUsage( await apiFetch( { path: FULL_SIZE } ) );
 		} catch ( e ) {
 			// The notice is announced.
 			setError( e.message );

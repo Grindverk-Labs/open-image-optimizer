@@ -168,10 +168,10 @@ test( 'full-size uploads already in the library are deleted after a confirmation
 	);
 	await expect( result ).toBeVisible();
 	expect( guard.sent ).toEqual( [ 'POST' ] );
-	expect( await spoken( page ) ).toEqual( [
-		'Deleting the full-size uploads.',
-		await result.innerText(),
-	] );
+	const text = await result.innerText();
+	await expect
+		.poll( () => spoken( page ) )
+		.toEqual( [ 'Deleting the full-size uploads.', text ] );
 
 	if ( guard.real ) {
 		expect( metaOf( id ).original ).toBeNull();
