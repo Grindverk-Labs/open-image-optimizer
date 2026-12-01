@@ -26,6 +26,7 @@ import ChoiceRadios from './choice-radios';
 import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
 import deletionSummary from './deletion-summary';
+import FullSizeStatus from './full-size-status';
 import OriginalsStatus from './originals-status';
 import RestoreOriginals from './restore-originals';
 
@@ -203,6 +204,7 @@ export default function SetupScreen( {
 					quality: settings.quality,
 					formats: settings.formats,
 					delivery: settings.delivery,
+					max_size: settings.max_size,
 					metadata: {
 						mode: settings.metadata.mode,
 						keep_icc: settings.metadata.keep_icc,
@@ -406,6 +408,96 @@ export default function SetupScreen( {
 								/>
 							) }
 							<CopiesStatus onUsage={ setCopiesBytes } />
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<h2>{ __( 'Large images', 'open-optimizer' ) }</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always.',
+									'open-optimizer'
+								) }
+							</p>
+							<RadioControl
+								label={ __(
+									'Largest image WordPress keeps',
+									'open-optimizer'
+								) }
+								selected={ settings.max_size.mode }
+								options={ [
+									{
+										value: 'default',
+										label: __(
+											"WordPress's default (2,560 pixels, unless another plugin changes it)",
+											'open-optimizer'
+										),
+									},
+									{
+										value: 'custom',
+										label: __(
+											'Another size',
+											'open-optimizer'
+										),
+									},
+									{
+										value: 'off',
+										label: __(
+											"Don't scale large images",
+											'open-optimizer'
+										),
+									},
+								] }
+								onChange={ ( value ) =>
+									set( 'max_size.mode', value )
+								}
+							/>
+							{ settings.max_size.mode === 'custom' && (
+								<TextControl
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+									type="number"
+									min={ 1000 }
+									max={ 10000 }
+									step={ 100 }
+									label={ __(
+										'Largest width or height, in pixels (1,000 to 10,000)',
+										'open-optimizer'
+									) }
+									value={ String( settings.max_size.px ) }
+									onChange={ ( value ) =>
+										set( 'max_size.px', Number( value ) )
+									}
+								/>
+							) }
+							{ settings.max_size.mode !== 'off' && (
+								<ToggleControl
+									__nextHasNoMarginBottom
+									label={ __(
+										'Delete the full-size upload',
+										'open-optimizer'
+									) }
+									help={ __(
+										"WordPress keeps each large upload at full size next to the scaled image, though it never shows it. Deleting it frees that space, and the plugin then doesn't optimize it either. This can't be undone: the full resolution is gone, sizes can never be made larger than the scaled image, and Restore can't bring it back. Applies to new uploads; for images already in the library, use the button below.",
+										'open-optimizer'
+									) }
+									checked={
+										! settings.max_size.keep_full_size
+									}
+									onChange={ ( value ) =>
+										set(
+											'max_size.keep_full_size',
+											! value
+										)
+									}
+								/>
+							) }
+							<FullSizeStatus />
 						</Flex>
 					</CardBody>
 				</Card>

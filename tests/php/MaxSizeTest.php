@@ -8,12 +8,17 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FullSize;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
 
 /**
  * @covers \OpenOptimizer\Media\MaxSize
+ * @covers \OpenOptimizer\Media\FullSize
  */
 class MaxSizeTest extends WP_UnitTestCase {
 
@@ -147,6 +152,64 @@ class MaxSizeTest extends WP_UnitTestCase {
 		$this->scale_to_1200( false );
 		$this->assertSame( $meta, apply_filters( 'wp_generate_attachment_metadata', $meta, $id, 'update' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
 		$this->assertFileExists( wp_get_original_image_path( $id ) );
+	}
+
+	public function test_the_library_action_deletes_full_size_uploads(): void {
+		$this->scale_to_1200( true );
+		$ids = array( 0, 0, 0 );
+		$this->upload_jpeg( 1800, 1200, $ids[0] );
+		$this->upload_jpeg( 1600, 1200, $ids[1] );
+		$this->upload_jpeg( 800, 600, $ids[2] );
+		foreach ( $ids as $id ) {
+			JobService::cancel( (int) ( JobRepository::active_job_for( $id )['id'] ?? 0 ) );
+		}
+		$full = array_map( 'wp_get_original_image_path', array_slice( $ids, 0, 2 ) );
+		$key  = (string) FileSet::key_for( (string) $full[0] );
+		// A record the plugin kept of that file goes with it.
+		State::record_file( $ids[0], $key, array( 'settings_hash' => 'h' ) );
+		// Another attachment naming the second image's files keeps them.
+		$twin = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			),
+			(string) get_post_meta( $ids[1], '_wp_attached_file', true )
+		);
+		$this->assertIsInt( $twin );
+
+		$usage = FullSize::usage();
+		$this->assertSame( 2, $usage['count'] );
+		$this->assertSame( filesize( (string) $full[0] ) + filesize( (string) $full[1] ), $usage['bytes'] );
+
+		$bytes = (int) filesize( (string) $full[0] );
+		$done  = FullSize::batch( 0, 100 );
+		$this->assertTrue( $done['done'] );
+		$this->assertSame( array( 1, 1, 0, $bytes ), array( $done['deleted'], $done['kept'], $done['failed'], $done['bytes'] ) );
+		$this->assertFileDoesNotExist( (string) $full[0] );
+		$this->assertArrayNotHasKey( 'original_image', (array) wp_get_attachment_metadata( $ids[0] ) );
+		$this->assertArrayNotHasKey( $key, State::get( $ids[0] )['files'] );
+		$this->assertFileExists( (string) $full[1], 'Shared: kept.' );
+		$this->assertSame( 1, FullSize::usage()['count'] );
+	}
+
+	public function test_the_library_action_is_for_managers_and_waits_for_jobs(): void {
+		$this->scale_to_1200( true );
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$admin  = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$id     = 0;
+		$this->upload_jpeg( 1800, 1200, $id );
+		$call = static function ( int $user, string $method, string $route ) {
+			wp_set_current_user( $user );
+			return rest_get_server()->dispatch( new \WP_REST_Request( $method, '/open-optimizer/v1' . $route ) );
+		};
+
+		$this->assertSame( 403, $call( $author, 'GET', '/full-size' )->get_status() );
+		$this->assertSame( 403, $call( $author, 'POST', '/full-size/delete' )->get_status() );
+		$this->assertSame( 1, $call( $admin, 'GET', '/full-size' )->get_data()['count'] );
+		// The upload's job is still queued.
+		$this->assertSame( 409, $call( $admin, 'POST', '/full-size/delete' )->get_status() );
+		JobService::cancel( (int) JobRepository::active_job_for( $id )['id'] );
+		$this->assertSame( 1, $call( $admin, 'POST', '/full-size/delete' )->get_data()['deleted'] );
 	}
 
 	public function test_the_setting_is_sanitized(): void {

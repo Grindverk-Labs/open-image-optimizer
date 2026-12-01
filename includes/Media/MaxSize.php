@@ -61,7 +61,7 @@ final class MaxSize {
 		if ( ! UploadHook::ends_upload( (string) $context, (int) $attachment_id ) ) {
 			return $metadata;
 		}
-		return self::drop_full_size( (int) $attachment_id, $metadata );
+		return self::drop_full_size( (int) $attachment_id, $metadata )[0];
 	}
 
 	/**
@@ -70,13 +70,15 @@ final class MaxSize {
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $metadata      Its metadata, with `original_image`.
-	 * @return array<string, mixed> The metadata, unchanged when the file was kept.
+	 * @return array{0: array<string, mixed>, 1: string} The metadata, unchanged unless the
+	 *         file was deleted, and what happened: deleted, kept (no scaled image,
+	 *         offloaded, or kept by the filter) or failed (the file stays).
 	 */
 	public static function drop_full_size( int $attachment_id, array $metadata ): array {
 		$scaled = (string) get_attached_file( $attachment_id );
 		$full   = dirname( $scaled ) . '/' . wp_basename( (string) $metadata['original_image'] );
 		if ( '' === $scaled || $full === $scaled || ! is_file( $scaled ) || Offload::offloads( $attachment_id ) ) {
-			return $metadata;
+			return array( $metadata, 'kept' );
 		}
 		/**
 		 * Filters whether an image keeps its full-size upload when the
@@ -86,15 +88,15 @@ final class MaxSize {
 		 * @param int  $attachment_id Attachment ID.
 		 */
 		if ( apply_filters( 'open_optimizer_keep_full_size', false, $attachment_id ) ) {
-			return $metadata;
+			return array( $metadata, 'kept' );
 		}
 		wp_delete_file( $full );
 		clearstatcache( true, $full );
 		if ( file_exists( $full ) ) {
-			return $metadata; // Couldn't delete it: keep the record.
+			return array( $metadata, 'failed' ); // Couldn't delete it: keep the record.
 		}
 		unset( $metadata['original_image'] );
-		return $metadata;
+		return array( $metadata, 'deleted' );
 	}
 
 	/**
