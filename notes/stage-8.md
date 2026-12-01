@@ -177,3 +177,32 @@ samples) and multisite; 160 passed, 8 skipped (sample-photo tests).
   leases are renewed by the heartbeat and the runner has no per-item time limit. Decided (2026-11-17): a
   warning on the Bulk Optimize page for WebKit-only engines (Safari and every iOS/iPadOS browser,
   `slowEngine()` in `src/runner/support.js`) and the readme FAQ. Single images and uploads are unchanged.
+
+### Step 3: large library (pre-audit plan step 4, `pre-audit/large-library`, 2026-11-30)
+
+- **Setup:** a throwaway current WordPress (7.1.5) single site from `bin/compat setup <dir> current`, filled with
+  `bin/compat fill` (generated JPEGs and one PNG in five, 800 to 3000 pixels wide, some over the 2560 threshold;
+  about 0.33 MB per image with its sizes; 1,000 images in 10 minutes, 10,000 in 55 with three batches at once).
+  Server side: `tests/perf/large-library.php` (start, prepare every image, REST timings, cancel); browser:
+  `tests/perf/bulk-throughput.mjs` (the Bulk page open on a run for five minutes, headless Chromium).
+- **1,000 images:** a bulk run over every image starts in 0.04 s; preparing them all (40 advance requests) takes
+  7.5 to 9.4 s, about 9 ms an image, the slowest request 0.27 s, peak memory 19 MB, with WebP copies off, on, or
+  on with every file already optimized (the copy-only path: 5,600 copy-only files). Bulk, queue and log REST
+  responses under 20 ms and 1 KB (the log's first page 41 KB). Browser: 82 images and 473 files a minute with
+  copies on (2,289 copies in five minutes); the copy-only path finished all 1,000 images (3,307 copies) within
+  the five minutes.
+- **10,000 images, before the fix:** preparing took 382 s, 38 ms an image: `SharedFiles::others()` scanned every
+  `_wp_attached_file` row (meta values have no index) twice per image, so a run's preparation grew with the
+  square of the library. **Fixed:** while a bulk advance prepares its images, `SharedFiles::batch()` lists the
+  files more than one attachment stores in one scan (32 ms at 10,000) and looks up only those, and attachments
+  whose stored file differs from what filters report (Real Media Library shortcuts). After: 90 s, 9 ms an
+  image, as at 1,000; the slowest request 0.6 s.
+- **Cancelling** a run with every image prepared took 44 s at 10,000: each job's completion counted the whole
+  run's images. `maybe_finish()` now returns at once for a run no longer active: 21 s for 9,000 prepared jobs.
+  A real run prepares only a few images ahead of the runner (it asks for more below twice its concurrency), so a
+  cancel ends tens of jobs, not thousands.
+- **Browser at 10,000:** 354 files a minute in a run that also skipped 1,000 already optimized images; no
+  slowdown from the library size. REST responses stay under 80 ms.
+- **Rows:** each run keeps a row per image in `oo_bulk_items` and a row per file in `oo_job_items` (about 5,800
+  per 1,000 images with copies on); cancelled runs keep theirs until log retention prunes them.
+

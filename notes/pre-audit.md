@@ -154,3 +154,9 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   ignored and overwritten. Delivery, usage and deletion never read it; complete removal deletes it with the
   rest of the meta. **Deviation:** PHPUnit only, no bulk e2e: a WebP copy reliably not smaller in a bulk run
   needs fragile quality settings, and the runner side didn't change.
+- **Step 4, large library** (`pre-audit/large-library`): tooling (`bin/compat fill`, `tests/perf/`) and
+  measurements at 1,000 and 10,000 images, recorded in `notes/stage-8.md` (step 3). Two fixes: bulk preparation
+  grew with the square of the library (one unindexed shared-file lookup per image, twice); now one scan per
+  advance, 9 ms an image at 10,000 as at 1,000. Cancelling a fully prepared run counted the run once per job;
+  now skipped for a run no longer active.
+
