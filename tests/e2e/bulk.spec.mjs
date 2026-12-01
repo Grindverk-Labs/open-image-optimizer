@@ -186,7 +186,7 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	expect( jobType ).toBe( 'bulk' );
 } );
 
-test( 'with WebP copies turned on, a run makes the copies optimized images miss', async ( {
+test( 'with WebP versions turned on, a run makes the copies optimized images miss', async ( {
 	page,
 } ) => {
 	const [ id ] = importFixtures( 'photo.jpg' );
@@ -205,7 +205,7 @@ test( 'with WebP copies turned on, a run makes the copies optimized images miss'
 		await expect(
 			page.getByRole( 'region', { name: 'Bulk image operations' } )
 		).toContainText(
-			'Images left alone still get the WebP copies they are missing, made from their originals when kept.'
+			'Images left alone still get the WebP versions they are missing, made from their originals when kept.'
 		);
 		await page.getByRole( 'button', { name: 'Start' } ).click();
 		const run = await finished( page );
@@ -223,13 +223,13 @@ test( 'with WebP copies turned on, a run makes the copies optimized images miss'
 		).toBe( copies );
 		expect( Number( run.files_done ) ).toBe( 0 );
 		const counts = page.locator( '.open-optimizer-bulk__counts' );
-		await expect( counts ).toContainText( /WebP copies\s*\d+ made/ );
+		await expect( counts ).toContainText( /WebP versions\s*\d+ made/ );
 		await runnerIdle( page );
 		expect( await spoken( page ) ).toEqual( [
 			'Bulk optimization started.',
 			copies === 1
-				? 'Bulk optimization finished: 1 image, 0 kB saved. 1 WebP copy made.'
-				: `Bulk optimization finished: 1 image, 0 kB saved. ${ copies } WebP copies made.`,
+				? 'Bulk optimization finished: 1 image, 0 kB saved. 1 WebP version made.'
+				: `Bulk optimization finished: 1 image, 0 kB saved. ${ copies } WebP versions made.`,
 		] );
 	} finally {
 		webp( 'false' );

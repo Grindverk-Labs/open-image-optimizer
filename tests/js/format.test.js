@@ -54,10 +54,10 @@ describe( 'copyText', () => {
 			copies: { webp: { bytes: 400 * 1024, lossy: true, quality: 80 } },
 		} );
 		expect( copyText( copied ) ).toMatch(
-			/^WebP copy: 400 kB \(−60%\), lossy, quality 80$/
+			/^WebP version: 400 kB \(−60%\), lossy, quality 80$/
 		);
 		expect( copyText( copied, { status: 'done' } ) ).toMatch(
-			/^WebP copy: 400 kB \(−60%\), lossy/
+			/^WebP version: 400 kB \(−60%\), lossy/
 		);
 	} );
 
@@ -67,7 +67,7 @@ describe( 'copyText', () => {
 			copies: { webp: { bytes: 900 * 1024, lossy: false } },
 		} );
 		expect( copyText( kept ) ).toMatch(
-			/^WebP copy: 900 kB \(−10%\), lossless$/
+			/^WebP version: 900 kB \(−10%\), lossless$/
 		);
 	} );
 
@@ -77,14 +77,14 @@ describe( 'copyText', () => {
 				status: 'done',
 				copies: { webp: { status: 'skipped', reason: 'not-smaller' } },
 			} )
-		).toBe( 'No WebP copy: not smaller than the file' );
+		).toBe( 'No WebP version: not smaller than the file' );
 		expect(
 			copyText( file(), {
 				status: 'skipped',
 				reason: 'not-smaller',
 				copies: { webp: { status: 'skipped', reason: 'offloaded' } },
 			} )
-		).toBe( 'No WebP copy: the image is served from cloud storage' );
+		).toBe( 'No WebP version: the image is served from cloud storage' );
 	} );
 
 	it( 'says nothing without a copy, or while the file waits', () => {

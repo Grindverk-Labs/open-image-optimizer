@@ -70,7 +70,7 @@ export function reasonText( reason ) {
 		),
 		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
 		'copies-only': __(
-			'already optimized; only its missing copies were made',
+			'already optimized; only its missing WebP versions were made',
 			'open-optimizer'
 		),
 		'mime-mismatch': __( 'result had the wrong format', 'open-optimizer' ),
@@ -134,7 +134,7 @@ export function copyReasonText( reason ) {
 	const texts = {
 		'not-smaller': __( 'not smaller than the file', 'open-optimizer' ),
 		'gain-map': __(
-			'HDR images with a gain map get no copies',
+			'HDR images with a gain map get no WebP versions',
 			'open-optimizer'
 		),
 		orientation: __(
@@ -153,13 +153,13 @@ export function copyReasonText( reason ) {
 			'the image is served from cloud storage',
 			'open-optimizer'
 		),
-		'missing-copy': __( 'no copy was received', 'open-optimizer' ),
+		'missing-copy': __( 'no WebP version was received', 'open-optimizer' ),
 		'outside-uploads': __(
-			'the copy would be outside the uploads folder',
+			'the WebP version would be outside the uploads folder',
 			'open-optimizer'
 		),
 		'upload-too-large': __(
-			'the file and its copy are larger than this server accepts as an upload',
+			'the file and its WebP version are larger than this server accepts as an upload',
 			'open-optimizer'
 		),
 	};
@@ -177,7 +177,7 @@ export function copyReasonText( reason ) {
 export const copySize = ( bytes, base ) =>
 	base > bytes
 		? sprintf(
-				/* translators: 1: copy size, e.g. "400 kB", 2: percentage. */
+				/* translators: 1: WebP version size, e.g. "400 kB", 2: percentage. */
 				__( '%1$s (−%2$s)', 'open-optimizer' ),
 				formatBytes( bytes ),
 				formatPercent( base - bytes, base )
@@ -201,7 +201,7 @@ export function copyText( file, last ) {
 	if ( outcome && outcome.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason, e.g. "not smaller than the file". */
-			__( 'No WebP copy: %s', 'open-optimizer' ),
+			__( 'No WebP version: %s', 'open-optimizer' ),
 			copyReasonText( outcome.reason )
 		);
 	}
@@ -219,13 +219,13 @@ export function copyText( file, last ) {
 	return encoding
 		? sprintf(
 				/* translators: 1: size, e.g. "400 kB (−60%)", 2: encoding, e.g. "lossless". */
-				__( 'WebP copy: %1$s, %2$s', 'open-optimizer' ),
+				__( 'WebP version: %1$s, %2$s', 'open-optimizer' ),
 				size,
 				encoding
 			)
 		: sprintf(
 				/* translators: %s: size, e.g. "400 kB (−60%)". */
-				__( 'WebP copy: %s', 'open-optimizer' ),
+				__( 'WebP version: %s', 'open-optimizer' ),
 				size
 			);
 }

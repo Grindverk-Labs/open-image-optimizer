@@ -1,6 +1,6 @@
 /**
  * The compare view's output and quality controls (output formats plan,
- * step 8): with WebP copies on, the preview shows the file or its copy at
+ * step 8): with WebP versions on, the preview shows the file or its copy at
  * qualities chosen there, says each result once, and the run uses them.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -40,7 +40,7 @@ async function said( page, from, count ) {
 	return ( await spoken( page ) ).slice( from );
 }
 
-test( 'the preview encodes the file and its WebP copy at the qualities chosen', async ( {
+test( 'the preview encodes the file and its WebP version at the qualities chosen', async ( {
 	page,
 } ) => {
 	await recordSpeech( page );
@@ -55,7 +55,7 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 	const sizes = dialog.locator( '.open-optimizer-compare__sizes' );
 	const outputs = dialog.getByRole( 'group', { name: 'Output' } );
 	const jpeg = outputs.getByRole( 'button', { name: 'JPEG' } );
-	const webp = outputs.getByRole( 'button', { name: 'WebP copy' } );
+	const webp = outputs.getByRole( 'button', { name: 'WebP version' } );
 
 	// Opens on the file, at the settings' quality.
 	await expect( jpeg ).toHaveAttribute( 'aria-pressed', 'true' );
@@ -75,13 +75,13 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 	await webp.click();
 	await expect( webp ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. WebP copy: .+ \(−\d+%, lossy, quality 80\)\.$/
+		/^Original: .+\. WebP version: .+ \(−\d+%, lossy, quality 80\)\.$/
 	);
 	await expect(
-		dialog.getByRole( 'region', { name: 'Original and WebP copy' } )
+		dialog.getByRole( 'region', { name: 'Original and WebP version' } )
 	).toBeVisible();
 	const webpQuality = dialog.getByRole( 'spinbutton', {
-		name: 'WebP copy quality',
+		name: 'WebP version quality',
 	} );
 	await expect( webpQuality ).toHaveValue( '80' );
 
@@ -90,10 +90,10 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 	let before = ( await spoken( page ) ).length;
 	await webpQuality.fill( '100' );
 	expect( await said( page, before, 1 ) ).toEqual( [
-		'WebP copy, lossy, quality 100: not smaller than the file.',
+		'WebP version, lossy, quality 100: not smaller than the file.',
 	] );
 	await expect( sizes ).toHaveText(
-		'No WebP copy: not smaller than the file.'
+		'No WebP version: not smaller than the file.'
 	);
 	await expect(
 		dialog.getByRole( 'region', { name: 'Original' } )
@@ -103,7 +103,7 @@ test( 'the preview encodes the file and its WebP copy at the qualities chosen', 
 	await webpQuality.fill( '50' );
 	expect( await said( page, before, 1 ) ).toEqual( [
 		expect.stringMatching(
-			/^WebP copy, lossy, quality 50: [\d.]+ [kM]B \(−\d+%\)\.$/
+			/^WebP version, lossy, quality 50: [\d.]+ [kM]B \(−\d+%\)\.$/
 		),
 	] );
 

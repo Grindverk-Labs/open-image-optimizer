@@ -1,5 +1,5 @@
 /**
- * Storage used by WebP copies, and "Delete WebP copies".
+ * Storage used by WebP versions, and "Delete WebP versions".
  */
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
@@ -40,7 +40,7 @@ export default function CopiesStatus( { onUsage } ) {
 	const deleteAll = async () => {
 		setDeleting( true );
 		setError( null );
-		speak( __( 'Deleting the WebP copies.', 'open-optimizer' ) );
+		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
 		try {
 			const result = await apiFetch( { path: COPIES, method: 'DELETE' } );
 			setUsage( result );
@@ -49,8 +49,8 @@ export default function CopiesStatus( { onUsage } ) {
 				sprintf(
 					/* translators: %d: number of images. */
 					_n(
-						'Deleted the WebP copies of %d image.',
-						'Deleted the WebP copies of %d images.',
+						'Deleted the WebP versions of %d image.',
+						'Deleted the WebP versions of %d images.',
 						result.deleted,
 						'open-optimizer'
 					),
@@ -78,7 +78,7 @@ export default function CopiesStatus( { onUsage } ) {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'WebP copies currently use %s.', 'open-optimizer' ),
+					__( 'WebP versions currently use %s.', 'open-optimizer' ),
 					formatBytes( usage.bytes )
 				) }
 			</p>
@@ -94,21 +94,21 @@ export default function CopiesStatus( { onUsage } ) {
 					isDestructive
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete WebP copies…', 'open-optimizer' ) }
+					{ __( 'Delete WebP versions…', 'open-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
 				<div
 					role="group"
 					aria-label={ __(
-						'Confirm deleting the WebP copies',
+						'Confirm deleting the WebP versions',
 						'open-optimizer'
 					) }
 					aria-describedby={ question }
 				>
 					<p id={ question }>
 						{ __(
-							'Delete every WebP copy? The JPEG and PNG files stay as they are, and browsers are sent those instead.',
+							'Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead.',
 							'open-optimizer'
 						) }
 					</p>
@@ -119,7 +119,7 @@ export default function CopiesStatus( { onUsage } ) {
 						isBusy={ deleting }
 						disabled={ deleting }
 					>
-						{ __( 'Delete WebP copies', 'open-optimizer' ) }
+						{ __( 'Delete WebP versions', 'open-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -127,7 +127,7 @@ export default function CopiesStatus( { onUsage } ) {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep WebP copies', 'open-optimizer' ) }
+						{ __( 'Keep WebP versions', 'open-optimizer' ) }
 					</Button>
 				</div>
 			) }

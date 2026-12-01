@@ -64,11 +64,11 @@ export function qualityKey( report, output ) {
  *
  * @param {Object} report Worker report of the main file.
  * @param {string} output 'file' or a copy format.
- * @return {string} "JPEG", "WebP copy", …
+ * @return {string} "JPEG", "WebP version", …
  */
 export function outputName( report, output ) {
 	if ( output === 'webp' ) {
-		return __( 'WebP copy', 'open-optimizer' );
+		return __( 'WebP version', 'open-optimizer' );
 	}
 	return FORMAT_NAMES[ report.mime ] ?? __( 'Optimized', 'open-optimizer' );
 }
@@ -95,7 +95,7 @@ export const outputOf = ( result, output ) =>
  * @param {Object} result   { report, file, copies }.
  * @param {string} output   'file' or a copy format.
  * @param {number} original Size of the original file.
- * @return {string} "WebP copy, lossy, quality 75: 324 kB (−60%)."
+ * @return {string} "WebP version, lossy, quality 75: 324 kB (−60%)."
  */
 export function resultText( result, output, original ) {
 	const { blob, report } = outputOf( result, output );
@@ -103,7 +103,7 @@ export function resultText( result, output, original ) {
 	const encoding = encodingText( report.encoding );
 	const label = encoding
 		? sprintf(
-				/* translators: 1: output name, e.g. "WebP copy", 2: encoding, e.g. "lossy, quality 75". */
+				/* translators: 1: output name, e.g. "WebP version", 2: encoding, e.g. "lossy, quality 75". */
 				__( '%1$s, %2$s', 'open-optimizer' ),
 				name,
 				encoding
