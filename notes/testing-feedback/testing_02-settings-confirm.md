@@ -68,4 +68,16 @@ Branch `pre-audit/settings-confirm` off `chore/pre-audit` (the settings screen c
 
 ## Outcome
 
-(to be written)
+Commits on `pre-audit/settings-confirm`: plan, the top button, the warning, this outcome.
+
+- Step 2 as planned. `settingsPayload()` (`src/admin/setup/settings-payload.js`) builds the request body; the screen
+  renders one submit button element twice before confirmation. The new E2E checks the top button is in view on load,
+  after the intro, and confirms the defaults; the other tests click the bottom one (`confirmAtBottom`).
+- Step 3 as planned. `hasUnsavedEdits()` compares the two request bodies key by key, in any key order, so the order
+  the server sends keys in doesn't matter. The listener is added only while there are unsaved edits, and a ref set
+  just before the reload after a successful save keeps it quiet then.
+- Playwright reports the browser's leave dialog as a `dialog` event of type `beforeunload` when the page is left by
+  clicking a link (the tests use the admin menu's Media link), in Chromium, Firefox and WebKit: dismissing it keeps the
+  page and the edit, accepting it leaves. setup.spec passed with `OO_BROWSERS=all` (54 passed, 3 skipped: the
+  throwaway-site test).
+- No PHP changes; nothing new is announced.
