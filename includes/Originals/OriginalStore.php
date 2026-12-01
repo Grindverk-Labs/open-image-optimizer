@@ -643,10 +643,18 @@ final class OriginalStore {
 			$manifest[ $to ] = array( 'file' => $to ) + $entry;
 			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
 		}
+		// Its record, and the record of copies it didn't keep (same file, same
+		// fingerprint), follow the new name.
 		$state = State::get( $attachment_id );
-		if ( isset( $state['files'][ $from ] ) ) {
-			$state['files'][ $to ] = $state['files'][ $from ];
-			unset( $state['files'][ $from ] );
+		$moved = false;
+		foreach ( array( 'files', 'declined' ) as $part ) {
+			if ( isset( $state[ $part ][ $from ] ) ) {
+				$state[ $part ][ $to ] = $state[ $part ][ $from ];
+				unset( $state[ $part ][ $from ] );
+				$moved = true;
+			}
+		}
+		if ( $moved ) {
 			update_post_meta( $attachment_id, State::META, $state );
 		}
 		Copies::move( $attachment_id, $from, $to );
@@ -704,6 +712,10 @@ final class OriginalStore {
 		}
 		$manifest = State::originals( $attachment_id, true );
 		$state    = State::get( $attachment_id );
+		if ( isset( $state['declined'][ $key ] ) ) {
+			unset( $state['declined'][ $key ] );
+			update_post_meta( $attachment_id, State::META, $state );
+		}
 		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
 			return $copied;
 		}
