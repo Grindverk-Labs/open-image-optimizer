@@ -29,6 +29,7 @@ import deletionSummary from './deletion-summary';
 import FullSizeStatus from './full-size-status';
 import OriginalsStatus from './originals-status';
 import RestoreOriginals from './restore-originals';
+import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -133,6 +134,24 @@ export default function SetupScreen( {
 	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
+	// Set when a save succeeded and the page reloads on purpose.
+	const leaving = useRef( false );
+	const unsaved = hasUnsavedEdits( settings, initialSettings );
+
+	// Edits not saved yet: the browser asks before leaving the page.
+	useEffect( () => {
+		if ( ! unsaved ) {
+			return;
+		}
+		const warn = ( event ) => {
+			if ( ! leaving.current ) {
+				event.preventDefault();
+				event.returnValue = '';
+			}
+		};
+		window.addEventListener( 'beforeunload', warn );
+		return () => window.removeEventListener( 'beforeunload', warn );
+	}, [ unsaved ] );
 
 	// The button is at the bottom of a long page; bring the error into view.
 	useEffect( () => {
@@ -198,27 +217,11 @@ export default function SetupScreen( {
 			await apiFetch( {
 				path: '/open-optimizer/v1/setup',
 				method: 'POST',
-				data: {
-					automatic: settings.automatic,
-					keep_originals: settings.keep_originals,
-					quality: settings.quality,
-					formats: settings.formats,
-					delivery: settings.delivery,
-					max_size: settings.max_size,
-					metadata: {
-						mode: settings.metadata.mode,
-						keep_icc: settings.metadata.keep_icc,
-						embedded: settings.metadata.embedded.filter( Boolean ),
-						attachment_meta:
-							settings.metadata.attachment_meta.filter( Boolean ),
-					},
-					capabilities: settings.capabilities,
-					log_retention: settings.log_retention,
-					uninstall: settings.uninstall,
-				},
+				data: settingsPayload( settings ),
 			} );
 			// Reload like core's options.php: the page starts at the top,
 			// with core's "Settings saved." notice or the first confirmation.
+			leaving.current = true;
 			window.location.assign( confirmed ? savedUrl : confirmedUrl );
 		} catch ( e ) {
 			setError(
@@ -229,16 +232,37 @@ export default function SetupScreen( {
 		}
 	};
 
+	// Before the first confirmation there is one at the top too: the same
+	// action, under the same name.
+	const submit = (
+		<div>
+			<Button
+				variant="primary"
+				type="submit"
+				isBusy={ saving }
+				disabled={ saving }
+				__next40pxDefaultSize
+			>
+				{ confirmed
+					? __( 'Save settings', 'open-optimizer' )
+					: __( 'Confirm settings', 'open-optimizer' ) }
+			</Button>
+		</div>
+	);
+
 	return (
 		<form onSubmit={ confirm } className="open-optimizer-setup">
 			<Flex direction="column" gap={ 4 } style={ { maxWidth: '40rem' } }>
 				{ ! confirmed && (
-					<p>
-						{ __(
-							'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization.',
-							'open-optimizer'
-						) }
-					</p>
+					<>
+						<p>
+							{ __(
+								'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization.',
+								'open-optimizer'
+							) }
+						</p>
+						{ submit }
+					</>
 				) }
 
 				{ error && (
@@ -874,19 +898,7 @@ export default function SetupScreen( {
 					</CardBody>
 				</Card>
 
-				<div>
-					<Button
-						variant="primary"
-						type="submit"
-						isBusy={ saving }
-						disabled={ saving }
-						__next40pxDefaultSize
-					>
-						{ confirmed
-							? __( 'Save settings', 'open-optimizer' )
-							: __( 'Confirm settings', 'open-optimizer' ) }
-					</Button>
-				</div>
+				{ submit }
 			</Flex>
 		</form>
 	);
