@@ -233,11 +233,22 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
 		$record = State::get( $id )['files'][ $old ];
-		$new    = $this->rename( $id );
+		// A WebP copy it didn't keep, and one of a size that goes away.
+		$declined = array(
+			'reason'        => 'not-smaller',
+			'source_sha1'   => (string) sha1_file( (string) FileSet::path_for( $old ) ),
+			'settings_hash' => 'h',
+		);
+		State::record_declined( $id, $old, 'webp', $declined );
+		$gone = (string) array_key_last( $before );
+		State::record_declined( $id, $gone, 'webp', $declined );
+		$new = $this->rename( $id );
 
 		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
 
 		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
+		$this->assertSame( array( 'webp' ), array_keys( State::get( $id )['declined'][ $new ] ), 'Its declined copy follows it.' );
+		$this->assertSame( array( $new ), array_keys( State::get( $id )['declined'] ), 'The old name\'s is gone; a size that went is forgotten with its file.' );
 		$entry = State::originals( $id )[ $new ];
 		$this->assertSame( $new, $entry['file'] );
 		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $new ) ) );

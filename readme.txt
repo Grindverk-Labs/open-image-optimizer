@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.6
+Stable tag: 0.9.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -69,7 +69,7 @@ Media › Optimization Log lists one record per image and run, with its outcome,
 
 = Which browsers does it work in? =
 
-Current versions of Chrome, Edge, Firefox and Safari. It needs Web Workers and WebAssembly, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
+Current versions of Chrome, Edge, Firefox and Safari. It needs Web Workers, WebAssembly and fetch, which these have supported for years. In a browser without them, uploads still work normally and the skipped optimization is logged.
 
 Safari, and every browser on iPhone and iPad (they all use Safari's engine), currently optimizes images many times more slowly than Chrome, Edge or Firefox: in our tests a typical photo took several seconds instead of a fraction of a second. Single images and new uploads are fine there, but start bulk runs from Chrome, Edge or Firefox on a computer. The Bulk Optimize page says so when you open it in one of these browsers.
 
@@ -162,6 +162,15 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.7 =
+* Optional WebP copies: with "Also create WebP copies" on (Settings › Image Optimizer, off by default), each JPEG and PNG file gets a WebP copy next to it, kept only when it is smaller. Browsers get the copy through a `<picture>` element that keeps the JPEG or PNG for browsers without WebP, or, with a setting, through the image URLs themselves. Files keep their format, name and URL.
+* The Optimization panel and the log show each copy's size, or why a file has none. Settings shows how much space the copies use and can delete them. While Modern Image Formats is active, the plugin makes and sends no copies of its own.
+* Preview… shows the optimized file or its WebP copy next to the original, tries other qualities for that image, keeps the results so far to compare, and optimizes the image with the qualities chosen there. The settings stay as they are.
+* Bulk Optimize makes the WebP copies already optimized images are missing, without changing their files, and says how many it made. A copy that wasn't smaller isn't made again while the file and the settings stay the same.
+* WordPress 6.6: buttons that become unavailable, such as zoom out at Fit and "Put the original images back now" while it runs, keep keyboard focus, as on later versions.
+* Readme: the browser needs Web Workers, WebAssembly and fetch; new questions about WebP copies.
+* Developers: `open_optimizer_copies_blocked` and `open_optimizer_deliver_copies` filters; `open_optimizer_bulk_finished` also passes `copies_made`; `open_optimizer_purge_cache` also fires when copies are written or deleted.
 
 = 0.9.6 =
 * Media Library: the "Compare before and after" window opens full size with the whole image in view. Zoom at the pointer with the mouse wheel or a trackpad pinch, with the Fit, 100%, zoom out and zoom in buttons, or with the keys + and -, 0 (Fit) and 1 (100%), up to 1600%. Drag the image, or use the arrow keys, to move around it. Above 100% the pixels are shown as they are, without smoothing.
