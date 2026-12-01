@@ -51,7 +51,10 @@ continues, and the native-generation error is logged.
 - Animated PNG and animated WebP files are skipped and logged.
 - Optimization preserves pixel dimensions and visual orientation. It never
   resizes, crops, rotates, or otherwise changes image content beyond the
-  selected compression mode.
+  selected compression mode. WordPress itself scales uploads over its "big
+  image" threshold; the plugin can set that threshold and, as an opt-in, delete
+  the full-size upload WordPress keeps beside the scaled image (max image size,
+  `notes/max-image-size.md`).
 - Optimized files retain their WordPress attachment ID and existing file URLs.
 - If an optimized file would be larger than its source, the source remains in
   place and the skipped optimization is logged.

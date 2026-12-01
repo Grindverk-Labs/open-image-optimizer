@@ -77,6 +77,14 @@ Safari, and every browser on iPhone and iPad (they all use Safari's engine), cur
 
 Not for optimizing: that runs in your browser with the plugin's own codecs. WordPress itself uses the server's image editor to make each image's sizes when it is uploaded, and so does Bulk Optimize when it generates missing sizes. WordPress picks ImageMagick when the server has it, otherwise GD. Either works with this plugin, which then optimizes the files the editor made. ImageMagick keeps embedded color profiles in the sizes; GD drops them, so photos in wide-gamut color (from recent phones, for example) can look slightly duller.
 
+= Can it limit the size of uploaded images? =
+
+WordPress already does: an upload wider or taller than 2,560 pixels gets a scaled copy that WordPress uses everywhere, for JPEG and WebP images, and for PNG images from WordPress 6.8. Under Large images (Settings › Image Optimizer) you can choose another limit, from 1,000 to 10,000 pixels, or turn the scaling off. WordPress does the scaling, as always; the plugin never resizes images itself.
+
+WordPress also keeps the full-size upload next to the scaled copy, though it never shows it. "Delete the full-size upload" removes it from new uploads once the scaled copy exists, and "Delete full-size uploads…" removes it from the images already in your library. That frees the space for good: the full resolution can't be brought back, not even by Restore, and sizes can never be made larger than the scaled copy. Images stored by WP Offload Media, and images whose files another image shares, keep theirs. Developers can keep it for chosen images with the `open_optimizer_keep_full_size` filter.
+
+The limit doesn't help with uploads the server refuses as too large: those never reach WordPress.
+
 = Large uploads fail with "The server cannot process the image." =
 
 This is WordPress's message when the server fails while making an image's sizes, and it happens with the plugin turned off too. Usually the server ran out of memory or time for a very large photo. On some hosts ImageMagick itself crashes on large images: the upload fails after a few seconds even though memory and time limits are generous. Ask your host to look at the web server's error log for that moment. Meanwhile, switching WordPress to GD may help: save `<?php add_filter( 'wp_image_editors', fn() => array( 'WP_Image_Editor_GD' ) );` as a file in `wp-content/mu-plugins/` (for example `use-gd.php`), and delete it to switch back. Or upload photos of fewer than about 25 megapixels.

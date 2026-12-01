@@ -51,6 +51,8 @@
   the one exception is the Site Health loopback probe to the site itself.
 - Optimizing rewrites a file in its own format, at the same path: smaller, identical dimensions. Other formats are
   only separate copies beside the file; a file's name, format and URL never change.
+- The plugin never resizes images. WordPress scales uploads over its big image threshold, which the plugin may set;
+  deleting the full-size upload WordPress keeps (`original_image`) is an explicit, opt-in choice.
 - PHP 8.0 compatible (no array_is_list, etc.). WordPress Coding Standards, PHPStan level 6.
 - Browser APIs: Baseline Widely Available only.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in docs/hooks.md.
