@@ -66,6 +66,14 @@ const confirmButtons = ( page ) =>
 const confirmAtBottom = ( page ) => confirmButtons( page ).last();
 
 /**
+ * The Media item of the admin menu, a link away from the page.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Link.
+ */
+const mediaMenu = ( page ) => page.locator( '#menu-media > a' );
+
+/**
  * The "When the plugin is deleted" card.
  *
  * @param {import('@playwright/test').Page} page Page.
@@ -215,6 +223,106 @@ test.describe( 'setup screen', () => {
 		await expect(
 			page.getByRole( 'button', { name: 'Save settings' } )
 		).toHaveCount( 1 );
+	} );
+
+	test( 'asks before leaving with unsaved edits', async ( { page } ) => {
+		await page.goto( SETUP );
+		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+		await jpeg.fill( '70' );
+
+		// Stay: the page and the edit are still there.
+		const dialogs = [];
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.dismiss();
+		} );
+		await mediaMenu( page ).click();
+		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
+		await expect( jpeg ).toHaveValue( '70' );
+
+		// Leave: the edit is dropped.
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.accept();
+		} );
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+		expect( dialogs ).toEqual( [ 'beforeunload', 'beforeunload' ] );
+		expect( read() ).toBeNull();
+	} );
+
+	test( 'leaves without asking when nothing is unsaved', async ( {
+		page,
+	} ) => {
+		const dialogs = [];
+		page.on( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.accept();
+		} );
+
+		// Looked at, not confirmed.
+		await page.goto( SETUP );
+		await page
+			.getByRole( 'button', { name: 'Confirm settings' } )
+			.first()
+			.focus();
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+
+		// An edit undone.
+		await page.goto( SETUP );
+		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+		await jpeg.fill( '70' );
+		await jpeg.fill( '82' );
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+
+		// Saved: the page reloads on its own.
+		await page.goto( SETUP );
+		await jpeg.fill( '70' );
+		await confirmAtBottom( page ).click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		expect( read().quality.jpeg ).toBe( 70 );
+
+		expect( dialogs ).toEqual( [] );
+	} );
+
+	test( 'a failed save still asks before leaving', async ( { page } ) => {
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/open-optimizer/v1/setup'
+				),
+			( route ) =>
+				route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'test_failure',
+						message: 'The test refused this save.',
+					} ),
+				} )
+		);
+		await page.goto( SETUP );
+		await page
+			.getByRole( 'spinbutton', { name: 'JPEG quality' } )
+			.fill( '66' );
+		await confirmAtBottom( page ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'The test refused this save.' )
+		).toBeVisible();
+
+		const dialogs = [];
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.dismiss();
+		} );
+		await mediaMenu( page ).click();
+		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
 	} );
 
 	test( 'a later save goes back to the top and says so', async ( {

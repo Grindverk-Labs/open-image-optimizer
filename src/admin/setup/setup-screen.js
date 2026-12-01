@@ -29,7 +29,7 @@ import deletionSummary from './deletion-summary';
 import FullSizeStatus from './full-size-status';
 import OriginalsStatus from './originals-status';
 import RestoreOriginals from './restore-originals';
-import settingsPayload from './settings-payload';
+import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -134,6 +134,24 @@ export default function SetupScreen( {
 	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
+	// Set when a save succeeded and the page reloads on purpose.
+	const leaving = useRef( false );
+	const unsaved = hasUnsavedEdits( settings, initialSettings );
+
+	// Edits not saved yet: the browser asks before leaving the page.
+	useEffect( () => {
+		if ( ! unsaved ) {
+			return;
+		}
+		const warn = ( event ) => {
+			if ( ! leaving.current ) {
+				event.preventDefault();
+				event.returnValue = '';
+			}
+		};
+		window.addEventListener( 'beforeunload', warn );
+		return () => window.removeEventListener( 'beforeunload', warn );
+	}, [ unsaved ] );
 
 	// The button is at the bottom of a long page; bring the error into view.
 	useEffect( () => {
@@ -203,6 +221,7 @@ export default function SetupScreen( {
 			} );
 			// Reload like core's options.php: the page starts at the top,
 			// with core's "Settings saved." notice or the first confirmation.
+			leaving.current = true;
 			window.location.assign( confirmed ? savedUrl : confirmedUrl );
 		} catch ( e ) {
 			setError(

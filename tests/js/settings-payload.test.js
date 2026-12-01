@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import settingsPayload from '../../src/admin/setup/settings-payload';
+import settingsPayload, {
+	hasUnsavedEdits,
+} from '../../src/admin/setup/settings-payload';
 
 /**
  * Settings as the page loads them, with extra keys the screen doesn't save.
@@ -60,5 +62,46 @@ describe( 'settingsPayload', () => {
 			embedded: [ 'XMP-dc:Rights', 'EXIF:Orientation' ],
 			attachment_meta: [ 'image_meta' ],
 		} );
+	} );
+} );
+
+describe( 'hasUnsavedEdits', () => {
+	it( 'is false for the settings as loaded, even with keys in another order', () => {
+		const settings = loaded();
+		settings.quality = { webp: 80, jpeg: 82 };
+		expect( hasUnsavedEdits( loaded(), loaded() ) ).toBe( false );
+		expect( hasUnsavedEdits( settings, loaded() ) ).toBe( false );
+	} );
+
+	it( 'is true for an edit, at any depth', () => {
+		const edits = [
+			( s ) => ( s.automatic = false ),
+			( s ) => ( s.quality.jpeg = 75 ),
+			( s ) => ( s.max_size.px = 2000 ),
+			( s ) => ( s.metadata.embedded = [ 'XMP-dc:Rights' ] ),
+			( s ) => ( s.capabilities.optimize = 'edit_posts' ),
+			( s ) => ( s.uninstall.images = 'restore' ),
+		];
+		for ( const edit of edits ) {
+			const settings = loaded();
+			edit( settings );
+			expect( hasUnsavedEdits( settings, loaded() ) ).toBe( true );
+		}
+	} );
+
+	it( 'is false for an edit undone, a blank line, or keys it does not save', () => {
+		const settings = loaded();
+		settings.quality.jpeg = 75;
+		settings.quality.jpeg = 82;
+		settings.metadata.attachment_meta = [ 'image_meta', '' ];
+		settings.limits = { max_bytes: 2, max_megapixels: 40 };
+		settings.setup_complete = true;
+		expect( hasUnsavedEdits( settings, loaded() ) ).toBe( false );
+	} );
+
+	it( 'tells a cleared number from its old value', () => {
+		const settings = loaded();
+		settings.log_retention.max_days = Number( '' );
+		expect( hasUnsavedEdits( settings, loaded() ) ).toBe( true );
 	} );
 } );

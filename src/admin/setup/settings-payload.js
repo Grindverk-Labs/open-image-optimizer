@@ -1,5 +1,6 @@
 /**
- * What the settings screen saves.
+ * What the settings screen saves, and whether it differs from what the page
+ * loaded.
  */
 
 /**
@@ -28,4 +29,45 @@ export default function settingsPayload( settings ) {
 		log_retention: settings.log_retention,
 		uninstall: settings.uninstall,
 	};
+}
+
+/**
+ * Whether two values are the same: objects key by key in any order, arrays
+ * in order, numbers by value.
+ *
+ * @param {unknown} a A value.
+ * @param {unknown} b Another.
+ * @return {boolean} Same.
+ */
+function same( a, b ) {
+	if ( a === b ) {
+		return true;
+	}
+	if (
+		typeof a !== 'object' ||
+		typeof b !== 'object' ||
+		a === null ||
+		b === null ||
+		Array.isArray( a ) !== Array.isArray( b )
+	) {
+		return false;
+	}
+	const keys = Object.keys( a );
+	return (
+		keys.length === Object.keys( b ).length &&
+		keys.every(
+			( key ) => Object.hasOwn( b, key ) && same( a[ key ], b[ key ] )
+		)
+	);
+}
+
+/**
+ * Whether saving the settings on screen would change what was loaded.
+ *
+ * @param {Object} settings Settings on screen.
+ * @param {Object} loaded   Settings the page loaded with.
+ * @return {boolean} Unsaved edits.
+ */
+export function hasUnsavedEdits( settings, loaded ) {
+	return ! same( settingsPayload( settings ), settingsPayload( loaded ) );
 }
