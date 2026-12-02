@@ -9,6 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\MediaController;
 
 defined( 'ABSPATH' ) || exit;
@@ -149,11 +150,12 @@ final class MediaIntegration {
 		}
 		$handle = Assets::enqueue( 'media' );
 		wp_enqueue_script( 'wp-a11y' );
-		wp_add_inline_script(
-			$handle,
-			'window.openOptimizerMedia = ' . wp_json_encode( Assets::worker_config() + array( 'logsUrl' => LogsPage::url() ) ) . ';',
-			'before'
+		$config = Assets::worker_config() + array(
+			'logsUrl' => LogsPage::url(),
+			// The qualities "Compare with original" starts from.
+			'quality' => JobService::worker_options()['quality'],
 		);
+		wp_add_inline_script( $handle, 'window.openOptimizerMedia = ' . wp_json_encode( $config ) . ';', 'before' );
 	}
 
 	/**

@@ -643,6 +643,10 @@ test( 'replace from the preview reuses the previewed file', async ( {
 		Original: before[ 0 ].bytes,
 		'Optimized JPEG': after[ 0 ].bytes,
 	} );
+	// At the file's own quality; nothing to optimize with until another.
+	await expect(
+		dialog.getByRole( 'spinbutton', { name: 'JPEG quality' } )
+	).toHaveValue( '82' );
 	await expect(
 		dialog.getByRole( 'button', { name: 'Optimize this image' } )
 	).toHaveCount( 0 );
@@ -658,6 +662,80 @@ test( 'replace from the preview reuses the previewed file', async ( {
 			`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } ) );`
 		)
 	).toBeNull();
+} );
+
+test( 'an optimized image is optimized again from its originals at another quality', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const before = files( id );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await optimize( panel );
+	const optimized = files( id );
+	const compare = panel.getByRole( 'button', {
+		name: 'Compare with original…',
+	} );
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	const quality = dialog.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+	const label = dialog.locator( '.open-optimizer-compare__label' ).last();
+	const optimizeButton = dialog.getByRole( 'button', {
+		name: 'Optimize this image',
+	} );
+	const activeJob = () =>
+		wpJson(
+			`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::active_job_for( ${ id } ) );`
+		);
+
+	// Comparing holds no job; another quality holds one, encoded from the
+	// original. Closing cancels it and changes nothing.
+	await compare.click();
+	await expect( quality ).toHaveValue( '82' );
+	expect( activeJob() ).toBeNull();
+	await quality.fill( '60' );
+	await expect( label ).toHaveText( /quality 60$/, { timeout: 60000 } );
+	await expect( optimizeButton ).toBeEnabled();
+	expect( activeJob() ).toMatchObject( { type: 'manual' } );
+	await dialog.getByRole( 'button', { name: 'Close', exact: true } ).click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect.poll( activeJob ).toBeNull();
+	expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
+		optimized.map( ( f ) => f.sha1 )
+	);
+
+	// Again, then Optimize this image. The file on disk can be shown again
+	// from the results, but not optimized with.
+	await compare.click();
+	await quality.fill( '60' );
+	await expect( label ).toHaveText( /quality 60$/, { timeout: 60000 } );
+	const results = dialog.getByRole( 'combobox', { name: 'Results so far' } );
+	await results.selectOption( { index: 0 } );
+	await expect( label ).toHaveText( /quality 82$/ );
+	await expect( optimizeButton ).toHaveAttribute( 'aria-disabled', 'true' );
+	await results.selectOption( { index: 1 } );
+	await expect( label ).toHaveText( /quality 60$/ );
+	await optimizeButton.click();
+	await expect( dialog ).toHaveCount( 0 );
+	await expect.poll( activeJob, { timeout: 180000 } ).toBeNull();
+
+	// Every size at 60, each made from its original (the size before is the
+	// upload's, not the file optimized at 82), and smaller than at 82.
+	const state = wpJson(
+		`echo wp_json_encode( OpenOptimizer\\Media\\State::get( ${ id } ) );`
+	);
+	const records = before.map( ( f ) => state.files[ f.key ] );
+	expect( records.map( ( r ) => r.encoding.quality ) ).toEqual(
+		before.map( () => 60 )
+	);
+	expect( records.map( ( r ) => r.source_bytes ) ).toEqual(
+		before.map( ( f ) => f.bytes )
+	);
+	const after = files( id );
+	after.forEach( ( f, n ) =>
+		expect( f.bytes, f.key ).toBeLessThan( optimized[ n ].bytes )
+	);
 } );
 
 test.describe( 'Ultra HDR samples keep their gain maps', () => {

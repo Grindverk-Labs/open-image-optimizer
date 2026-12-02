@@ -1,7 +1,8 @@
 /**
- * Before/after comparison of the main file (S2, S3). In a preview, the
- * output shown (the file or its WebP copy) and its quality can be changed;
- * the qualities chosen apply to this run only.
+ * Before/after comparison of the main file (S2, S3). The output shown (the
+ * file or its WebP version) and its quality can be changed; the qualities
+ * chosen apply to this run only. Comparing an optimized image starts on the
+ * file on disk, which can't be posted: only a new encode can.
  */
 import { speak } from '@wordpress/a11y';
 import {
@@ -43,10 +44,11 @@ import './compare.scss';
  * @param {Object}                        [props.quality] The qualities the preview used: { jpeg, webp, png_lossy }.
  * @param {?(quality: Object) => Promise} [props.encode]  Encodes the main file at other qualities, or
  *                                                        null when only comparing.
+ * @param {boolean}                       [props.onDisk]  The first result is the file on disk.
  * @param {boolean}                       props.busy      Replacing is in progress.
  * @param {?(choice: Object) => void}     props.onReplace Replaces the files with the result chosen
  *                                                        ({ quality, report, file, copies }), or null
- *                                                        to only compare (an optimized image).
+ *                                                        while there is nothing to replace with.
  * @param {() => void}                    props.onCancel  Cancels, or closes when only comparing.
  */
 export default function CompareModal( {
@@ -56,6 +58,7 @@ export default function CompareModal( {
 	copies = {},
 	quality = {},
 	encode = null,
+	onDisk = false,
 	busy,
 	onReplace,
 	onCancel,
@@ -260,7 +263,8 @@ export default function CompareModal( {
 			<CompareView sides={ sides } />
 
 			{ onReplace && (
-				// Comparing only, the header's Close and Escape are enough.
+				// Until there is a result to optimize with, the header's Close and
+				// Escape are enough.
 				<div className="open-optimizer-compare__actions">
 					<Button
 						variant="primary"
@@ -273,7 +277,11 @@ export default function CompareModal( {
 							} )
 						}
 						isBusy={ busy }
-						disabled={ busy || pending }
+						disabled={
+							busy ||
+							pending ||
+							( onDisk && current === encodes.results[ 0 ] )
+						}
 						{ ...FOCUSABLE_WHEN_DISABLED }
 					>
 						{ __( 'Optimize this image', 'open-optimizer' ) }
