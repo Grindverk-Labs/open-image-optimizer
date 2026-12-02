@@ -8,6 +8,7 @@ import { expect, test } from './test.mjs';
 
 import {
 	cleanUpAfterAll,
+	optimize,
 	settingsDuringAll,
 	uploadClassic,
 } from './media-helpers.mjs';
@@ -52,7 +53,9 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 		name: 'Compare before and after',
 	} );
 	await expect( dialog ).toBeVisible( { timeout: 60000 } );
-	const sizes = dialog.locator( '.open-optimizer-compare__sizes' );
+	// The optimized side's label: its name, size, saving and encoding.
+	const sizes = dialog.locator( '.open-optimizer-compare__label' ).last();
+	const missing = dialog.locator( '.open-optimizer-compare__missing' );
 	const outputs = dialog.getByRole( 'group', { name: 'Output' } );
 	const jpeg = outputs.getByRole( 'button', { name: 'JPEG' } );
 	const webp = outputs.getByRole( 'button', { name: 'WebP version' } );
@@ -60,8 +63,9 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	// Opens on the file, at the settings' quality.
 	await expect( jpeg ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 82\)\.$/
+		/^Optimized JPEG [\d.]+\s[kM]B, −\d+%, lossy, quality 82$/
 	);
+	await expect( missing ).toHaveCount( 0 );
 	const jpegQuality = dialog.getByRole( 'spinbutton', {
 		name: 'JPEG quality',
 	} );
@@ -75,7 +79,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	await webp.click();
 	await expect( webp ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. WebP version: .+ \(−\d+%, lossy, quality 80\)\.$/
+		/^WebP version [\d.]+\s[kM]B, −\d+%, lossy, quality 80$/
 	);
 	await expect(
 		dialog.getByRole( 'region', { name: 'Original and WebP version' } )
@@ -92,7 +96,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	expect( await said( page, before, 1 ) ).toEqual( [
 		'WebP version, lossy, quality 100: not smaller than the file.',
 	] );
-	await expect( sizes ).toHaveText(
+	await expect( missing ).toHaveText(
 		'No WebP version: not smaller than the file.'
 	);
 	await expect(
@@ -117,7 +121,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 		),
 	] );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 75\)\.$/
+		/^Optimized JPEG [\d.]+\s[kM]B, −\d+%, lossy, quality 75$/
 	);
 
 	// Every result so far can be shown again without encoding.
@@ -131,7 +135,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	await expect( jpegQuality ).toHaveValue( '82' );
 	await results.selectOption( { index: 3 } );
 	await expect( jpegQuality ).toHaveValue( '75' );
-	await expect( sizes ).toHaveText( /quality 75\)\.$/ );
+	await expect( sizes ).toHaveText( /quality 75$/ );
 
 	// The run uses the qualities chosen, for every file; the settings stay.
 	await dialog.getByRole( 'button', { name: 'Optimize this image' } ).click();
@@ -238,4 +242,45 @@ test( 'a quality update that fails leaves the preview for Continue or Cancel', a
 			)
 		)
 	).toEqual( new Set( [ 82 ] ) );
+} );
+
+test( 'comparing an optimized image keeps the output chosen for the results that have it', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await optimize( panel );
+	await panel
+		.getByRole( 'button', { name: 'Compare with original…' } )
+		.click();
+	const dialog = page.getByRole( 'dialog', {
+		name: 'Compare before and after',
+	} );
+	const label = dialog.locator( '.open-optimizer-compare__label' ).last();
+	const missing = dialog.locator( '.open-optimizer-compare__missing' );
+	const outputs = dialog.getByRole( 'group', { name: 'Output' } );
+
+	// The file on disk alone; a new encode has its WebP version too (a
+	// high JPEG quality, so the version at 80 is the smaller).
+	await expect( label ).toHaveText( /^Optimized JPEG .+, quality 82$/ );
+	await expect( outputs ).toHaveCount( 0 );
+	await dialog
+		.getByRole( 'spinbutton', { name: 'JPEG quality' } )
+		.fill( '95' );
+	await outputs.getByRole( 'button', { name: 'WebP version' } ).click();
+	await expect( label ).toHaveText( /^WebP version .+, quality 80$/, {
+		timeout: 60000,
+	} );
+
+	// Back to the file on disk: its file, not a missing WebP version.
+	const results = dialog.getByRole( 'combobox', { name: 'Results so far' } );
+	await results.selectOption( { index: 0 } );
+	await expect( label ).toHaveText( /^Optimized JPEG .+, quality 82$/ );
+	await expect( missing ).toHaveCount( 0 );
+	// The new encode again: the WebP version, as chosen.
+	await results.selectOption( { index: 1 } );
+	await expect( label ).toHaveText( /^WebP version .+, quality 80$/ );
+	await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+	await expect( dialog ).toHaveCount( 0 );
 } );

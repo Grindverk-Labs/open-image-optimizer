@@ -104,5 +104,7 @@ class MediaIntegrationTest extends WP_UnitTestCase {
 		$inline = implode( '', (array) wp_scripts()->get_data( 'open-optimizer-media', 'before' ) );
 		wp_deregister_script( 'open-optimizer-media' );
 		$this->assertStringContainsString( '"limits":{"maxBytes":' . ( 10 * MB_IN_BYTES ) . ',"maxMegapixels":30}', $inline );
+		// And the qualities "Compare with original" starts from.
+		$this->assertStringContainsString( '"quality":{"jpeg":82,"webp":80,', $inline );
 	}
 }

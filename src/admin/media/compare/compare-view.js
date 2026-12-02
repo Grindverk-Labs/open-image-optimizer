@@ -253,8 +253,12 @@ export default function CompareView( { sides } ) {
 		}
 	};
 
+	// Hidden from browsing (the pane is named after them); each pane is
+	// described by its labels, so its sizes are heard on focus.
+	const labelId = ( side ) => `${ HELP }-${ side.key }`;
 	const label = ( side, end ) => (
 		<span
+			id={ labelId( side ) }
 			className={ `open-optimizer-compare__label${
 				end ? ' is-end' : ''
 			}` }
@@ -279,14 +283,22 @@ export default function CompareView( { sides } ) {
 	);
 
 	/**
-	 * @param {string}  key      React key.
-	 * @param {string}  name     Accessible name.
-	 * @param {Element} children Layers, labels and handle.
-	 * @param {Object}  style    Inline style.
-	 * @param {boolean} measured The pane the view is sized by; side by side,
-	 *                           both are the same size.
+	 * @param {string}   key        React key.
+	 * @param {string}   name       Accessible name.
+	 * @param {Element}  children   Layers, labels and handle.
+	 * @param {Object[]} shownSides The sides whose labels the pane shows.
+	 * @param {Object}   style      Inline style.
+	 * @param {boolean}  measured   The pane the view is sized by; side by
+	 *                              side, both are the same size.
 	 */
-	const pane = ( key, name, children, style, measured = true ) => (
+	const pane = (
+		key,
+		name,
+		children,
+		shownSides,
+		style,
+		measured = true
+	) => (
 		// A labelled region, like the scrollable one it replaces: focusable,
 		// and its keys move and zoom the image as scrolling keys would.
 		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
@@ -298,7 +310,9 @@ export default function CompareView( { sides } ) {
 			tabIndex={ 0 }
 			role="region"
 			aria-label={ name }
-			aria-describedby={ HELP }
+			aria-describedby={ [ ...shownSides.map( labelId ), HELP ].join(
+				' '
+			) }
 			onKeyDown={ onKeyDown }
 			onPointerDown={ onPointerDown }
 			onPointerMove={ onPointerMove }
@@ -314,7 +328,7 @@ export default function CompareView( { sides } ) {
 			pane(
 				'slider',
 				sprintf(
-					/* translators: 1: "Original", 2: "Optimized". */
+					/* translators: 1: "Original", 2: "Optimized JPEG" or "WebP version". */
 					__( '%1$s and %2$s', 'open-optimizer' ),
 					sides[ 0 ].label,
 					sides[ 1 ].label
@@ -326,6 +340,7 @@ export default function CompareView( { sides } ) {
 					{ label( sides[ 1 ], true ) }
 					<SplitHandle value={ split } onChange={ setSplit } />
 				</>,
+				sides,
 				{ '--oo-split': `${ split }%` }
 			),
 		sideBySide: () =>
@@ -337,6 +352,7 @@ export default function CompareView( { sides } ) {
 						{ layer( index ) }
 						{ label( side ) }
 					</>,
+					[ side ],
 					undefined,
 					index === 0
 				)
@@ -348,7 +364,8 @@ export default function CompareView( { sides } ) {
 				<>
 					{ layer( shownIndex ) }
 					{ label( sides[ shownIndex ] ) }
-				</>
+				</>,
+				[ sides[ shownIndex ] ]
 			),
 	};
 
@@ -449,7 +466,7 @@ export default function CompareView( { sides } ) {
 			</div>
 			<p id={ HELP } className="open-optimizer-compare__help">
 				{ __(
-					'Scroll to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%.',
+					'Scroll or pinch to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%.',
 					'open-optimizer'
 				) }
 			</p>

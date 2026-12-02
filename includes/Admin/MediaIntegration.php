@@ -9,6 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Rest\MediaController;
 
 defined( 'ABSPATH' ) || exit;
@@ -152,6 +153,8 @@ final class MediaIntegration {
 		$config = Assets::worker_config() + array(
 			'logsUrl' => LogsPage::url(),
 			'limits'  => Assets::limits(),
+			// The qualities "Compare with original" starts from.
+			'quality' => JobService::worker_options()['quality'],
 		);
 		wp_add_inline_script( $handle, 'window.openOptimizerMedia = ' . wp_json_encode( $config ) . ';', 'before' );
 	}
