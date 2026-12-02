@@ -44,3 +44,21 @@ Branch `pre-audit/panel-limits` off `chore/pre-audit`, PR into `chore/pre-audit`
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the media and logs specs (the summary's marker differs by
 engine).
+
+## Outcome
+
+Commits on `pre-audit/panel-limits`: plan, the Sizes toggle, the limits named, this outcome.
+
+- M1 as planned: a 32 px full-width row with a pointer, a hover background, a CSS chevron (right when closed, down
+  when open, turning only without reduced motion) and an outline on `:focus-visible`. The browser's own focus style
+  for a click is left alone (no `:focus` reset). E2E checks the row's width, height and cursor, the keyboard toggle
+  (Enter, Space) and the outline. In Firefox the outline shows only when the toggle is reached by keyboard, so the test
+  tabs to it.
+- M2 as planned. `Assets::limits()` gives `{ maxBytes, maxMegapixels }` to `window.openOptimizerMedia` and
+  `window.openOptimizerLogs`; each page passes them to `setLimits()` in `format.js`, and `reasonText( reason,
+  sizeNames )` names the limit ("image is over the 24-megapixel limit", "file is over the 25 MB limit"). For a file
+  that is only `original_image`: "the full-size upload, not shown on the site, is over the ... limit". The panel's
+  Sizes list (also after a run, "Not replaced: ...") and the log's file rows pass the size names; the summary line and
+  the log's image rows don't (they are about the image). Without limits the old words stay.
+- Tests: Vitest for the texts, PHPUnit for `Assets::limits()` and the media config, E2E with a 1-megapixel limit (the
+  panel's Sizes list, and the log page's config), in Chromium, Firefox and WebKit.
