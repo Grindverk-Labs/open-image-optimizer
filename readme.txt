@@ -39,6 +39,10 @@ No. The queue keeps running on any wp-admin page. Moving to another page restart
 
 They are queued for the user who uploaded them and optimized the next time that user opens wp-admin. Uploads with no user (for example from a script) are picked up by any administrator's browser. An administrator can take over any job from Media › Optimization Queue.
 
+= Is there a WP-CLI command? =
+
+No. Images are optimized in the browser, and WP-CLI runs on the server, where the plugin never optimizes anything. With automatic optimization on, images added with WP-CLI (for example `wp media import`) are queued like any upload and optimized the next time their user, or for uploads with no user any administrator, opens wp-admin. Media › Bulk Optimize covers the rest of the library.
+
 = How do I optimize images uploaded before the plugin was installed? =
 
 Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone; with WebP versions on, they still get the WebP versions they are missing.
@@ -129,7 +133,9 @@ This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces 
 
 = WP Offload Media =
 
-Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded images get no WebP versions. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
+Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed can't be optimized, since the files are read from your site: images offloaded before this plugin was installed, and optimized images once their local files are gone (they can't be optimized again).
+
+The originals this plugin keeps stay in its originals folder on your server's disk; they are never uploaded to the bucket, and the space Settings shows for them is local. Restore works with "Remove local media" on: it puts the originals back, WP Offload Media uploads them over the optimized files at the same addresses and removes them locally again. A size with no original keeps its optimized file. Offloaded images get no WebP versions. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run or a restore.
 
 = Long image cache lifetimes (Super Page Cache) =
 
