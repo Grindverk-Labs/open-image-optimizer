@@ -76,3 +76,6 @@ both `limits` from #75 and `quality`), this outcome.
 - E2E: a new test optimizes an image, changes its quality in "Compare with original", closes (the job is cancelled, no
   file changes), then optimizes at quality 60: every size has quality 60 and its size before is the upload's, so it
   was made from its original. The compare, compare-formats and media specs passed in Chromium, Firefox and WebKit.
+- Copilot on #76: in "Compare with original", with the WebP output chosen, choosing the file on disk from "Results so
+  far" showed "No WebP version: ." with no output buttons left. Now a result without the chosen output shows its file
+  and the choice stays for the results that have it (5f957b8, with an E2E test in compare-formats.spec.mjs).
