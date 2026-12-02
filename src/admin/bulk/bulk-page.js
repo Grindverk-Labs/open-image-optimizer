@@ -522,7 +522,7 @@ function Counts( { run } ) {
 			__( 'Saved on the files', 'open-optimizer' ),
 			run.sourceBytes
 				? sprintf(
-						/* translators: 1: bytes saved, e.g. "46.5 MB", 2: percentage of the files' size before. */
+						/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
 						__( '%1$s (−%2$s)', 'open-optimizer' ),
 						formatBytes( run.bytesSaved ),
 						formatPercent( run.bytesSaved, run.sourceBytes )

@@ -246,7 +246,7 @@ export function copyReasonText( reason ) {
 export const copySize = ( bytes, base ) =>
 	base > bytes
 		? sprintf(
-				/* translators: 1: WebP version size, e.g. "400 kB", 2: percentage. */
+				/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
 				__( '%1$s (−%2$s)', 'open-optimizer' ),
 				formatBytes( bytes ),
 				formatPercent( base - bytes, base )
@@ -422,7 +422,7 @@ export function fileText( file, last ) {
 		const encoding = encodingText( file.optimized.encoding );
 		return encoding
 			? sprintf(
-					/* translators: 1: sizes, e.g. "1 MB → 600 kB (−40%)", 2: encoding, e.g. "lossless". */
+					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
 					__( '%1$s, %2$s', 'open-optimizer' ),
 					sizes,
 					encoding

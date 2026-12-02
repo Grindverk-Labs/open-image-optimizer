@@ -119,7 +119,7 @@ export default function CompareModal( {
 		const how = encodingText( encoding );
 		return how
 			? sprintf(
-					/* translators: 1: size and saving, e.g. "700 kB, −42%", 2: encoding, e.g. "lossy, quality 82". */
+					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
 					__( '%1$s, %2$s', 'open-optimizer' ),
 					size,
 					how
