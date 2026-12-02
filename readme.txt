@@ -133,7 +133,9 @@ This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces 
 
 = WP Offload Media =
 
-Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed before they were optimized (for example, offloaded before this plugin was installed) can't be optimized, since the files are read from your site. Offloaded images get no WebP versions. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run.
+Optimized and restored files are uploaded to the bucket once, when the image's optimization finishes. With "Remove local media" on, new uploads keep their local files until they are optimized, then WP Offload Media removes them. Images whose local files were removed can't be optimized, since the files are read from your site: images offloaded before this plugin was installed, and optimized images once their local files are gone (they can't be optimized again).
+
+The originals this plugin keeps stay in its originals folder on your server's disk; they are never uploaded to the bucket, and the space Settings shows for them is local. Restore works with "Remove local media" on: it puts the originals back, WP Offload Media uploads them over the optimized files at the same addresses and removes them locally again. A size with no original keeps its optimized file. Offloaded images get no WebP versions. Offloaded files keep their names and WP Offload Media gives them a one-year cache lifetime, so browsers and a CDN in front of the bucket may keep serving the old files: optimize images before offloading them where you can, and clear the CDN after a bulk run or a restore.
 
 = Long image cache lifetimes (Super Page Cache) =
 
