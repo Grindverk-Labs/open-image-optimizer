@@ -79,3 +79,19 @@ defaults while the user was away (pre-audit decision 3) and approved by the user
   the dev site and real on the compat sites). Dev site full `bin/check`: PHPUnit 363, Playwright 123 passed and
   11 skipped; the spec passes on the 6.6 and multisite compat sites.
 
+- **Copilot review of #71** (handled 2026-12-02 with `/pr-feedback`, all seven accepted, fixed on
+  `pre-audit/copilot-71` before 0.9.8 was tagged):
+  1. The library action deleted the file before saving the metadata; a failed save left WordPress naming a
+     missing file and the plugin's original forgotten. Now the metadata is saved first (nothing changes if that
+     fails), the file deleted second (the metadata is put back if that fails), and the original forgotten last.
+     The upload path can't be reordered: WordPress saves the metadata after the filter.
+  2. and 3. A filtered `get_attached_file()` could point outside uploads, and both paths would delete a file
+     there. `MaxSize::deletable()`, used by both, keeps the file unless the scaled image and the full-size path
+     are inside uploads (`FileSet::key_for()`); the card doesn't count such files either.
+  4. New uploads didn't check for shared files (importers and duplicators call `wp_generate_attachment_metadata()`
+     on existing files). The check moved into `MaxSize::deletable()`, as one lookup (`SharedFiles::shared()`).
+  5. The card counted a shared full-size file's bytes once per image; now once per file.
+  6. The library batch looked up shared files per image; it now runs in `SharedFiles::batch()`.
+  7. `docs/hooks.md`: `open_optimizer_keep_full_size` is also asked by the library action.
+  Tests: `MaxSizeTest` gains a failed metadata save, a file that can't be deleted, a shared new upload, files
+  outside uploads, the shared total and the batch's lookups; all but the undeletable file failed before.
