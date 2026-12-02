@@ -34,11 +34,80 @@ export const formatPercent = ( part, whole ) =>
 		maximumFractionDigits: 0,
 	} ).format( whole ? part / whole : 0 );
 
+/** The site's size limits, as the page's config gives them. */
+let limits = null;
+
 /**
- * @param {string|null} reason Reason code from the server or worker.
+ * Sets the size limits the reasons name. Each page calls it with its config.
+ *
+ * @param {?{maxBytes: number, maxMegapixels: number}} value Limits, or null.
+ */
+export function setLimits( value ) {
+	limits = value ?? null;
+}
+
+/**
+ * Why a file is over a limit, naming the limit when the page gave it. The
+ * full-size upload WordPress keeps beside a scaled image is the file that
+ * usually is, and it is never shown on the site: that is said too.
+ *
+ * @param {string}   reason      'too-large-bytes' or 'too-many-pixels'.
+ * @param {string[]} [sizeNames] The file's size names.
+ * @return {?string} Explanation, or null for another reason.
+ */
+function limitText( reason, sizeNames = [] ) {
+	const fullSize =
+		sizeNames.length === 1 && sizeNames[ 0 ] === 'original_image';
+	if ( reason === 'too-large-bytes' && limits?.maxBytes ) {
+		const limit = formatBytes( limits.maxBytes );
+		return fullSize
+			? sprintf(
+					/* translators: %s: the size limit, e.g. "25 MB". */
+					__(
+						'the full-size upload, not shown on the site, is over the %s limit',
+						'open-optimizer'
+					),
+					limit
+				)
+			: sprintf(
+					/* translators: %s: the size limit, e.g. "25 MB". */
+					__( 'file is over the %s limit', 'open-optimizer' ),
+					limit
+				);
+	}
+	if ( reason === 'too-many-pixels' && limits?.maxMegapixels ) {
+		const limit = new Intl.NumberFormat().format( limits.maxMegapixels );
+		return fullSize
+			? sprintf(
+					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
+					__(
+						'the full-size upload, not shown on the site, is over the %s-megapixel limit',
+						'open-optimizer'
+					),
+					limit
+				)
+			: sprintf(
+					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
+					__(
+						'image is over the %s-megapixel limit',
+						'open-optimizer'
+					),
+					limit
+				);
+	}
+	return null;
+}
+
+/**
+ * @param {string|null} reason      Reason code from the server or worker.
+ * @param {string[]}    [sizeNames] Size names of the file it is about.
  * @return {string} Explanation.
  */
-export function reasonText( reason ) {
+export function reasonText( reason, sizeNames = [] ) {
+	const limit = limitText( reason, sizeNames );
+	if ( limit ) {
+		return limit;
+	}
 	const texts = {
 		'unsupported-format': __( 'format not supported', 'open-optimizer' ),
 		animated: __( 'animated images are not optimized', 'open-optimizer' ),
@@ -338,7 +407,7 @@ export function fileText( file, last ) {
 		return sprintf(
 			/* translators: %s: reason. */
 			__( 'Not replaced: %s', 'open-optimizer' ),
-			reasonText( last.reason )
+			reasonText( last.reason, file.sizeNames )
 		);
 	}
 	if ( file.optimized ) {
@@ -361,7 +430,7 @@ export function fileText( file, last ) {
 			: sizes;
 	}
 	if ( ! file.eligible ) {
-		return reasonText( file.reason );
+		return reasonText( file.reason, file.sizeNames );
 	}
 	return formatBytes( file.bytes );
 }

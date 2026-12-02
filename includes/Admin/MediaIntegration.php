@@ -152,6 +152,7 @@ final class MediaIntegration {
 		wp_enqueue_script( 'wp-a11y' );
 		$config = Assets::worker_config() + array(
 			'logsUrl' => LogsPage::url(),
+			'limits'  => Assets::limits(),
 			// The qualities "Compare with original" starts from.
 			'quality' => JobService::worker_options()['quality'],
 		);
