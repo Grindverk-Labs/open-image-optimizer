@@ -177,7 +177,13 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	expect( axe.violations ).toEqual( [] );
 
 	// The user can close it, and a refresh while the job runs leaves it so.
+	// The toggle is a full-width row with a pointer.
 	const toggle = list.getByText( 'Sizes', { exact: true } );
+	const box = await toggle.boundingBox();
+	const listBox = await list.boundingBox();
+	expect( box.width ).toBeGreaterThan( listBox.width - 2 );
+	expect( box.height ).toBeGreaterThanOrEqual( 32 );
+	await expect( toggle ).toHaveCSS( 'cursor', 'pointer' );
 	await toggle.click();
 	await expect( list ).not.toHaveAttribute( 'open' );
 	// One size at a time until the panel counts one: a size can be sent
@@ -202,6 +208,18 @@ test( 'the panel shows each size while the image is optimized', async ( {
 	await expect( progress ).toHaveCount( 0 );
 	// Empty, and so hidden from the accessibility tree.
 	await expect( panel.locator( '.open-optimizer-panel__wait' ) ).toBeEmpty();
+
+	// The keyboard toggles it as any details, with an outline on focus
+	// (reached with Tab: a click before leaves no outline in Firefox).
+	await toggle.focus();
+	await page.keyboard.press( 'Shift+Tab' );
+	await page.keyboard.press( 'Tab' );
+	await expect( toggle ).toBeFocused();
+	await page.keyboard.press( 'Enter' );
+	await expect( list ).not.toHaveAttribute( 'open' );
+	await page.keyboard.press( 'Space' );
+	await expect( list ).toHaveAttribute( 'open', '' );
+	await expect( toggle ).toHaveCSS( 'outline-style', 'solid' );
 } );
 
 test( 'a file deleted mid-job fails alone and the job finishes', async ( {

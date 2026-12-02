@@ -33,6 +33,54 @@
 	&__files {
 		margin-top: 6px;
 
+		// A full-width row with a chevron, so the toggle reads as one.
+		> summary {
+			display: flex;
+			align-items: center;
+			gap: 8px;
+			min-height: 32px;
+			padding: 0 8px;
+			border-radius: 2px;
+			cursor: pointer;
+			list-style: none;
+
+			&::-webkit-details-marker {
+				display: none;
+			}
+
+			// Points right when closed, down when open.
+			&::before {
+				content: "";
+				flex: none;
+				width: 6px;
+				height: 6px;
+				border-right: 2px solid currentcolor;
+				border-bottom: 2px solid currentcolor;
+				transform: translateX(-2px) rotate(-45deg);
+			}
+
+			&:hover {
+				background: #f0f0f1;
+			}
+
+			// An outline, which forced colors keep (a box-shadow they drop).
+			&:focus-visible {
+				outline: 2px solid var(--wp-admin-theme-color, #2271b1);
+				outline-offset: -2px;
+			}
+		}
+
+		&[open] > summary::before {
+			transform: translateY(-2px) rotate(45deg);
+		}
+
+		@media (prefers-reduced-motion: no-preference) {
+
+			> summary::before {
+				transition: transform 0.1s ease-out;
+			}
+		}
+
 		ul {
 			margin: 4px 0 0;
 		}
