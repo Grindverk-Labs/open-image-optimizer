@@ -74,6 +74,29 @@ export function outputName( report, output ) {
 }
 
 /**
+ * The name of an output's side in the view: the file is "Optimized JPEG",
+ * a copy keeps its own name ("WebP version").
+ *
+ * @param {Object} report Worker report of the main file, or { mime, encoding }
+ *                        of the file on disk.
+ * @param {string} output 'file' or a copy format.
+ * @return {string} Side name.
+ */
+export function sideName( report, output ) {
+	if ( output !== 'file' ) {
+		return outputName( report, output );
+	}
+	const format = FORMAT_NAMES[ report.mime ];
+	return format
+		? sprintf(
+				/* translators: %s: image format, e.g. "JPEG". */
+				__( 'Optimized %s', 'open-optimizer' ),
+				format
+			)
+		: __( 'Optimized', 'open-optimizer' );
+}
+
+/**
  * One output of a result: its bytes, report and encoding.
  *
  * @param {Object} result { report, file, copies }.

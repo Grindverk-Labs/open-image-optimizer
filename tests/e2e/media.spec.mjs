@@ -353,7 +353,9 @@ test.describe( 'block editor pipeline (https)', () => {
 		const dialog = page.getByRole( 'dialog', {
 			name: 'Compare before and after',
 		} );
-		await expect( dialog ).toContainText( /lossy, quality 80\)\./ );
+		await expect(
+			dialog.locator( '.open-optimizer-compare__label' ).last()
+		).toHaveText( /^Optimized PNG .+, lossy, quality 80$/ );
 		await page.keyboard.press( 'Escape' );
 		await expect( dialog ).toHaveCount( 0 );
 		await lossy.uncheck();
