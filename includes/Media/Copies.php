@@ -261,8 +261,10 @@ final class Copies {
 		}
 		State::record_copy( $attachment_id, $key, $format, $record );
 		return array(
-			'status' => 'done',
-			'bytes'  => $bytes,
+			'status'     => 'done',
+			'bytes'      => $bytes,
+			// The file it stands in for, as served now.
+			'file_bytes' => (int) $file['bytes'],
 		);
 	}
 

@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 7;
+	public const SCHEMA_VERSION = 8;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -201,7 +201,9 @@ final class Installer {
 				files_skipped int(10) unsigned NOT NULL DEFAULT 0,
 				files_failed int(10) unsigned NOT NULL DEFAULT 0,
 				bytes_saved bigint(20) unsigned NOT NULL DEFAULT 0,
+				source_bytes bigint(20) unsigned NOT NULL DEFAULT 0,
 				copies_made int(10) unsigned NOT NULL DEFAULT 0,
+				copies_saved bigint(20) unsigned NOT NULL DEFAULT 0,
 				created_at datetime NOT NULL,
 				updated_at datetime NOT NULL,
 				finished_at datetime DEFAULT NULL,
