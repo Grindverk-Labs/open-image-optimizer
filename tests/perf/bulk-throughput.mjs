@@ -31,29 +31,34 @@ const counts = () =>
 		`$run = OpenOptimizer\\Bulk\\BulkRepository::run( ${ run.id } ); echo wp_json_encode( OpenOptimizer\\Bulk\\BulkRepository::counts( ${ run.id } ) + array( 'files_done' => $run['files_done'], 'files_skipped' => $run['files_skipped'], 'copies_made' => $run['copies_made'] ?? 0 ) );`
 	);
 
-const browser = await chromium.launch();
-const context = await browser.newContext( { baseURL: base } );
-await context.addCookies( authCookies( admin ) );
-const page = await context.newPage();
-const opened = Date.now();
-await page.goto( '/wp-admin/upload.php?page=open-optimizer-bulk' );
-await page
-	.getByText( /Optimizing|images/i )
-	.first()
-	.waitFor( { timeout: 120000 } );
-const shown = ( Date.now() - opened ) / 1000;
+// The run is cancelled however this ends: an active run would stop the next
+// measurement on the site from starting one.
+let browser, shown, start, end, elapsed;
+try {
+	browser = await chromium.launch();
+	const context = await browser.newContext( { baseURL: base } );
+	await context.addCookies( authCookies( admin ) );
+	const page = await context.newPage();
+	const opened = Date.now();
+	await page.goto( '/wp-admin/upload.php?page=open-optimizer-bulk' );
+	await page
+		.getByText( /Optimizing|images/i )
+		.first()
+		.waitFor( { timeout: 120000 } );
+	shown = ( Date.now() - opened ) / 1000;
 
-const start = counts();
-const began = Date.now();
-await page.waitForTimeout( minutes * 60 * 1000 );
-const end = counts();
-const elapsed = ( Date.now() - began ) / 60000;
-await browser.close();
-
-wp(
-	'eval',
-	`OpenOptimizer\\Bulk\\BulkService::cancel( ${ run.id } ); echo 'null';`
-);
+	start = counts();
+	const began = Date.now();
+	await page.waitForTimeout( minutes * 60 * 1000 );
+	end = counts();
+	elapsed = ( Date.now() - began ) / 60000;
+} finally {
+	await browser?.close();
+	wp(
+		'eval',
+		`OpenOptimizer\\Bulk\\BulkService::cancel( ${ run.id } ); echo 'null';`
+	);
+}
 
 // The result is this script's output.
 // eslint-disable-next-line no-console
