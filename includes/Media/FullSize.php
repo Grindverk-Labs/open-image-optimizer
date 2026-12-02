@@ -18,7 +18,8 @@ defined( 'ABSPATH' ) || exit;
  * MaxSize does for new uploads, in batches by attachment ID. Each image is
  * changed under its lock; the plugin's original of that file and its records
  * go with it. Images that share their files with another attachment are left
- * alone (the other one still names the file), and so are offloaded ones.
+ * alone (the other one still names the file), and so are offloaded ones and
+ * files outside the uploads folder (MaxSize::deletable()).
  */
 final class FullSize {
 
@@ -26,7 +27,8 @@ final class FullSize {
 	public const BATCH = 25;
 
 	/**
-	 * Images with a full-size upload on disk, and the space those take.
+	 * Images with a full-size upload on disk, and the space those take: a
+	 * file several images share counts once.
 	 *
 	 * @return array{count: int, bytes: int}
 	 */
@@ -35,14 +37,20 @@ final class FullSize {
 			'count' => 0,
 			'bytes' => 0,
 		);
+		$seen  = array();
 		$after = 0;
 		do {
 			$ids = self::ids_after( $after, 500 );
 			foreach ( $ids as $id ) {
 				$after = $id;
 				$path  = self::full_path( $id );
-				if ( null !== $path ) {
-					++$usage['count'];
+				if ( null === $path ) {
+					continue;
+				}
+				++$usage['count'];
+				$key = (string) FileSet::key_for( $path );
+				if ( ! isset( $seen[ $key ] ) ) {
+					$seen[ $key ]    = true;
 					$usage['bytes'] += (int) filesize( $path );
 				}
 			}
@@ -72,51 +80,60 @@ final class FullSize {
 			'bytes'   => 0,
 		);
 		$ids = self::ids_after( $after, $limit );
-		foreach ( $ids as $id ) {
-			$out['after'] = $id;
-			$path         = self::full_path( $id );
-			if ( null === $path ) {
-				continue;
+		// One scan of the shared files for the batch, not a lookup per image.
+		SharedFiles::batch(
+			static function () use ( $ids, &$out ): void {
+				foreach ( $ids as $id ) {
+					$out['after'] = $id;
+					$path         = self::full_path( $id );
+					if ( null === $path ) {
+						continue;
+					}
+					$bytes  = (int) filesize( $path );
+					$result = Lock::with( $id, static fn(): string => self::delete( $id ) );
+					if ( 'deleted' === $result ) {
+						++$out['deleted'];
+						$out['bytes'] += $bytes;
+					} elseif ( 'kept' === $result ) {
+						++$out['kept'];
+					} else {
+						++$out['failed'];
+					}
+				}
 			}
-			$bytes  = (int) filesize( $path );
-			$result = Lock::with( $id, static fn(): string => self::delete( $id ) );
-			if ( 'deleted' === $result ) {
-				++$out['deleted'];
-				$out['bytes'] += $bytes;
-			} elseif ( 'kept' === $result ) {
-				++$out['kept'];
-			} else {
-				++$out['failed'];
-			}
-		}
+		);
 		$out['done'] = count( $ids ) < $limit;
 		return $out;
 	}
 
 	/**
-	 * Deletes one image's full-size upload; runs under its lock.
+	 * Deletes one image's full-size upload; runs under its lock. The
+	 * metadata is saved first: if that fails, the file and the plugin's
+	 * original of it stay, and if the file then can't be deleted, the
+	 * metadata is put back.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return string deleted, kept or failed.
 	 */
 	private static function delete( int $attachment_id ): string {
 		$meta = wp_get_attachment_metadata( $attachment_id );
-		$path = self::full_path( $attachment_id );
-		if ( ! is_array( $meta ) || null === $path ) {
+		if ( ! is_array( $meta ) || null === self::full_path( $attachment_id ) ) {
 			return 'kept';
 		}
-		if ( SharedFiles::owner( $attachment_id ) !== $attachment_id || SharedFiles::heir( $attachment_id ) ) {
-			return 'kept'; // Another attachment names the same file.
+		$full = MaxSize::deletable( $attachment_id, $meta );
+		if ( null === $full ) {
+			return 'kept';
 		}
-		$key                    = FileSet::key_for( $path );
-		list( $meta, $outcome ) = MaxSize::drop_full_size( $attachment_id, $meta );
-		if ( 'deleted' !== $outcome ) {
-			return $outcome;
+		$without = $meta;
+		unset( $without['original_image'] );
+		if ( ! RescaleGuard::during( static fn() => wp_update_attachment_metadata( $attachment_id, $without ) ) ) {
+			return 'failed';
 		}
-		RescaleGuard::during( static fn() => wp_update_attachment_metadata( $attachment_id, $meta ) );
-		if ( null !== $key ) {
-			OriginalStore::forget_file( $attachment_id, $key );
+		if ( ! MaxSize::delete_file( $full ) ) {
+			RescaleGuard::during( static fn() => wp_update_attachment_metadata( $attachment_id, $meta ) );
+			return 'failed';
 		}
+		OriginalStore::forget_file( $attachment_id, (string) FileSet::key_for( $full ) );
 		return 'deleted';
 	}
 
@@ -132,7 +149,11 @@ final class FullSize {
 		}
 		$scaled = (string) get_attached_file( $attachment_id );
 		$path   = dirname( $scaled ) . '/' . wp_basename( (string) $meta['original_image'] );
-		return '' !== $scaled && $path !== $scaled && is_file( $path ) ? $path : null;
+		if ( '' === $scaled || $path === $scaled || ! is_file( $path ) ) {
+			return null;
+		}
+		// Only files in the uploads folder: a filtered attached file may point elsewhere.
+		return null !== FileSet::key_for( $scaled ) && null !== FileSet::key_for( $path ) ? $path : null;
 	}
 
 	/**
