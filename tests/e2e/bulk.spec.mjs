@@ -149,6 +149,15 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 		page.getByLabel( 'The 3 images selected in the Media Library' )
 	).toBeChecked();
 
+	// The settings the run uses, set on the Settings screen only.
+	const uses = page.locator( '.open-optimizer-bulk__settings' );
+	await expect( uses ).toHaveText(
+		'Uses your settings: JPEG quality 82, WebP quality 80, WebP versions off. Change settings'
+	);
+	await expect(
+		uses.getByRole( 'link', { name: 'Change settings' } )
+	).toHaveAttribute( 'href', /page=open-optimizer-setup$/ );
+
 	const form = await new AxeBuilder( { page } )
 		.include( '#open-optimizer-bulk' )
 		.analyze();
@@ -221,6 +230,9 @@ test( 'with WebP versions turned on, a run makes the copies optimized images mis
 		).toContainText(
 			'Images left alone still get the WebP versions they are missing, made from their originals when kept.'
 		);
+		await expect(
+			page.locator( '.open-optimizer-bulk__settings' )
+		).toContainText( 'WebP versions on.' );
 		await page.getByRole( 'button', { name: 'Start' } ).click();
 		const run = await finished( page );
 
