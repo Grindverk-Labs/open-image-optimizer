@@ -51,3 +51,28 @@ Branch `pre-audit/compare` off `chore/pre-audit`, PR into `chore/pre-audit`, Cop
 ## Verification
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the compare, compare-formats and media specs.
+
+## Outcome
+
+Commits on `pre-audit/compare`: plan, C1 and C3, C2, C4, a merge of `chore/pre-audit` (the media config now has
+both `limits` from #75 and `quality`), this outcome.
+
+- C1: `sideName()` (`encodes.js`) names the file's side "Optimized JPEG" (PNG, WebP), the copy "WebP version". The
+  output buttons keep the format alone ("JPEG", "WebP version"), as do the quality labels ("JPEG quality").
+- C3 as planned.
+- C2: the sizes line is gone in both windows; a `__missing` line says why an output wasn't made. Each side's label
+  carries its size, saving and encoding ("Optimized JPEG 700 kB, −42%, lossy, quality 82"). The labels stay hidden
+  from browsing (the pane is named after them) but now describe their pane (`aria-describedby`: the labels, then the
+  help), since the line that gave the sizes to screen readers is gone.
+- C2 and C4 meet: every "Compare with original" has originals (the panel offers it only then), so with C4 it always
+  has an action. The bottom row stays hidden until a quality change has held a job; then it shows "Optimize this
+  image" and "Cancel", as Preview does. Before that, the header's Close and Escape close it.
+- C4 as planned. The window opens on the file on disk, at its own quality (and its WebP version's, when it has one;
+  otherwise the site's, which the media config now carries as `quality`). The first change holds a preview job
+  (`holdForCompare`, the same job Preview makes, claiming the main file) and encodes from the original fetched for the
+  view; closing cancels that job, even one still being created. The file on disk stays in "Results so far", but
+  "Optimize this image" is disabled while it is shown (it can't be posted). The WebP output appears after the first
+  encode: the WebP version on disk isn't fetched for the view.
+- E2E: a new test optimizes an image, changes its quality in "Compare with original", closes (the job is cancelled, no
+  file changes), then optimizes at quality 60: every size has quality 60 and its size before is the upload's, so it
+  was made from its original. The compare, compare-formats and media specs passed in Chromium, Firefox and WebKit.
