@@ -40,3 +40,22 @@ Branch `pre-audit/bulk-savings` off `chore/pre-audit`, PR into `chore/pre-audit`
 ## Verification
 
 `bin/check` before every commit; `OO_BROWSERS=all` for the bulk spec.
+
+## Outcome
+
+Commits on `pre-audit/bulk-savings`: plan, B1, B2, this outcome. Built in the `wt-compat` worktree; its E2E ran on the
+oldest compat site (WordPress 6.6), the Bulk spec also in Firefox and WebKit.
+
+- B1 as planned: `source_bytes` and `copies_saved` on the runs table (`SCHEMA_VERSION` 8, added by `dbDelta`). A kept
+  WebP version now records the size of the file it was compared with (`file_bytes` in its job result: the file as
+  served at that moment, just optimized or left alone), since a file left alone has only its size before
+  optimization in the result. The REST run summary has `sourceBytes` and `copiesSaved`, and
+  `open_optimizer_bulk_finished` gets `source_bytes` and `versions_saved` (`docs/hooks.md`).
+- The counts read "Saved on the files: 46.5 MB (−38%)" (no percentage when nothing was optimized) and "WebP versions:
+  312 made, 18 MB smaller than the files they stand in for" (only "312 made" when none saved anything). The spoken end
+  message keeps its words. The media panel's WebP saving still compares with the file before optimization; the Bulk
+  line compares with the file it stands in for, and says so.
+- B2 as planned: "Uses your settings: JPEG quality 82, WebP quality 80, WebP versions on." and a "Change settings"
+  link, from a `quality` key in the page's config. Two whole sentences (on, off) rather than a pieced-together one.
+- Tests: PHPUnit for the sums (an optimized file, a version made for a file left alone), E2E for the percentage, the
+  versions line and the settings line.
