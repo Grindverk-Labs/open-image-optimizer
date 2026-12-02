@@ -121,6 +121,7 @@ final class LogsPage {
 					'users'      => $all ? self::users() : array(),
 					'filters'    => self::filters(),
 					'perPage'    => self::per_page(),
+					'limits'     => Assets::limits(),
 				)
 			) . ';',
 			'before'

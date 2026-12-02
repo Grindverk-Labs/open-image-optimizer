@@ -8,7 +8,10 @@ import { createRoot } from '@wordpress/element';
 import OptimizationPanel from './optimization-panel';
 import { cancelOnUnload } from '../../runner/api';
 import { isPreviewing, previewJobs } from './runs';
+import { setLimits } from './format';
 import './panel.scss';
+
+setLimits( window.openOptimizerMedia?.limits );
 
 const roots = new Map();
 
