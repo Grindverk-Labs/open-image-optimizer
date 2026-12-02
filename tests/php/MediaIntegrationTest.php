@@ -7,12 +7,15 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Admin\Assets;
 use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
 
 /**
  * @covers \OpenOptimizer\Admin\MediaIntegration
+ * @covers \OpenOptimizer\Admin\Assets::limits
  */
 class MediaIntegrationTest extends WP_UnitTestCase {
 
@@ -77,5 +80,29 @@ class MediaIntegrationTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'purge it to serve the smaller files', $first );
 		$this->assertSame( '', $second );
+	}
+
+	public function test_the_panel_gets_the_limits_it_names(): void {
+		Settings::update(
+			array(
+				'limits' => array(
+					'max_bytes'      => 10 * MB_IN_BYTES,
+					'max_megapixels' => 30,
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'maxBytes'      => 10 * MB_IN_BYTES,
+				'maxMegapixels' => 30,
+			),
+			Assets::limits()
+		);
+
+		wp_deregister_script( 'open-optimizer-media' ); // Enqueued once per request.
+		MediaIntegration::enqueue();
+		$inline = implode( '', (array) wp_scripts()->get_data( 'open-optimizer-media', 'before' ) );
+		wp_deregister_script( 'open-optimizer-media' );
+		$this->assertStringContainsString( '"limits":{"maxBytes":' . ( 10 * MB_IN_BYTES ) . ',"maxMegapixels":30}', $inline );
 	}
 }

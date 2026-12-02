@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Admin;
 
+use OpenOptimizer\Settings\Settings;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -49,6 +51,19 @@ final class Assets {
 		}
 
 		return $handle;
+	}
+
+	/**
+	 * The size limits, for pages that explain why a file is over one.
+	 *
+	 * @return array{maxBytes: int, maxMegapixels: int}
+	 */
+	public static function limits(): array {
+		$limits = Settings::get()['limits'];
+		return array(
+			'maxBytes'      => (int) $limits['max_bytes'],
+			'maxMegapixels' => (int) $limits['max_megapixels'],
+		);
 	}
 
 	/**

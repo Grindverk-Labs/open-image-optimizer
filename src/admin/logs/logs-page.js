@@ -583,7 +583,10 @@ function FileTable( { files } ) {
 							{ file.reason && (
 								<>
 									{ ': ' }
-									{ reasonText( file.reason ) }
+									{ reasonText(
+										file.reason,
+										file.sizeNames
+									) }
 								</>
 							) }
 							{ file.detail && (
