@@ -355,6 +355,53 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'copies_made', $counts );
 	}
 
+	public function test_a_version_of_a_file_optimized_in_the_run_saves_against_the_optimized_file(): void {
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$id  = $this->upload( 'photo.jpg' );
+		$key = (string) array_key_first( FileSet::for_attachment( $id ) );
+		$run = $this->start( 'selected', array( $id ) );
+		BulkService::advance( $this->admin );
+		$job   = (int) JobRepository::active_job_for( $id )['id'];
+		$sizes = array();
+		foreach ( JobRepository::items( $job ) as $item ) {
+			$this->assertIsArray( JobService::claim_item( $item ) );
+			$item   = (array) JobRepository::item( $item['id'] );
+			$upload = null;
+			$copies = array();
+			$report = array(
+				'outcome' => 'skipped',
+				'reason'  => 'test',
+			);
+			if ( $key === $item['file_key'] ) {
+				$path   = (string) FileSet::path_for( $key );
+				$editor = wp_get_image_editor( $path );
+				$this->assertNotWPError( $editor );
+				// Smaller than the upload, and larger than the version.
+				$editor->set_quality( 85 );
+				$upload = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' )['path'];
+				$editor->set_quality( 20 );
+				$copies['webp'] = $editor->save( $this->temp_path( 'version.webp' ), 'image/webp' )['path'];
+				$sizes          = array( filesize( $path ), filesize( $upload ), filesize( $copies['webp'] ) );
+				$report         = array(
+					'outcome' => 'optimized',
+					'copies'  => array( 'webp' => array( 'outcome' => 'optimized' ) ),
+				);
+			}
+			$this->assertNotWPError( JobService::record( $item, $report, $upload, $copies ) );
+		}
+
+		list( $before, $optimized, $version ) = $sizes;
+		$this->assertLessThan( $optimized, $version, 'The version is kept: smaller than the optimized file.' );
+		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
+		$finished = BulkRepository::run( $run['id'] );
+		$this->assertSame( 'done', $finished['status'] );
+		$this->assertSame( array( 1, 1 ), array( $finished['files_done'], $finished['copies_made'] ) );
+		$this->assertSame( $before, $finished['source_bytes'] );
+		$this->assertSame( $before - $optimized, $finished['bytes_saved'] );
+		// Against the optimized file it stands in for, not the file before.
+		$this->assertSame( $optimized - $version, $finished['copies_saved'] );
+	}
+
 	public function test_pause_resume_cancel_and_take_over(): void {
 		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.webp' ), $this->upload( 'photo.png' ) );
 		$run = $this->start( 'selected', $ids );
