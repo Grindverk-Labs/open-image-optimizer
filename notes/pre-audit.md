@@ -166,4 +166,14 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
 - **Step 7, audit brief:** `notes/audit-brief.md`, drafted by a read-only agent during steps 2 to 6 and brought
   up to date after step 6: the architecture map, deliberate decisions, known issues (with what this push fixed),
   hotspots, tests and tooling, and an index of the notes.
+- **Step 8, release 0.9.8** (`pre-audit/release-0.9.8`): the second testing round (`notes/testing-feedback/testing_02-*`,
+  PRs #73 to #78) went in first, as decided 2026-12-01. The audit brief is brought up to date (schema 8, "WebP
+  versions" on screen and in hooks while the code keeps `copies`, the S3 check, test counts). Regenerating the POT
+  warned that two shared strings (`%1$s, %2$s` and `%1$s (−%2$s)`) had different translator comments in each
+  place; each now has one comment that fits every use. Checks on the release commit's code: `OO_BROWSERS=all
+  bin/check` passed except one Chromium e2e failure, `progress.spec` "Add New, then a summary" (the strip still
+  shown on a page loaded after the batch), the flake seen in step 1, again while the compat run shared the
+  machine; it passed 4 of 4 alone and in Firefox and WebKit. PHPUnit 366 (single site and multisite), Vitest
+  237, Playwright 389 passed and 19 skipped in three browsers. Compat sites at 59f81fd: WordPress 6.6 124 passed,
+  17 skipped; multisite 129 passed, 12 skipped.
 

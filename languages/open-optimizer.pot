@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Open Image Optimizer 0.9.7\n"
+"Project-Id-Version: Open Image Optimizer 0.9.8\n"
 "Report-Msgid-Bugs-To: https://github.com/schnoggo/open-optimizer/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-30T23:58:22+00:00\n"
+"POT-Creation-Date: 2026-12-02T07:56:06+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -44,7 +44,7 @@ msgid "Bulk Optimize"
 msgstr ""
 
 #: includes/Admin/BulkPage.php:79
-#: build/media.js:27
+#: build/media.js:31
 msgid "Optimize"
 msgstr ""
 
@@ -74,97 +74,101 @@ msgid "Optimize new uploads"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:84
-#: build/media.js:30
-#: build/setup.js:19
-#: build/setup.js:25
+#: build/media.js:34
+#: build/setup.js:24
+#: build/setup.js:30
 msgid "Keep originals"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:86
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Quality"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:90
-#: build/logs.js:17
-#: build/setup.js:25
+#: build/logs.js:21
+#: build/setup.js:30
 msgid "Metadata"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:100
+msgid "Largest image"
+msgstr ""
+
+#: includes/Admin/Diagnostics.php:112
 msgid "Limits"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:104
+#: includes/Admin/Diagnostics.php:116
 msgid "Log retention"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:110
+#: includes/Admin/Diagnostics.php:122
 msgid "Capabilities"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:114
+#: includes/Admin/Diagnostics.php:126
 msgid "Removed on uninstall"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:118
+#: includes/Admin/Diagnostics.php:130
 msgid "Originals location"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:123
+#: includes/Admin/Diagnostics.php:135
 msgid "Originals folder"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:128
+#: includes/Admin/Diagnostics.php:140
 msgid "Original images use"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:134
+#: includes/Admin/Diagnostics.php:146
 msgid "Last privacy check of the originals"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:140
+#: includes/Admin/Diagnostics.php:152
 msgid "Your browser"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:172
+#: includes/Admin/Diagnostics.php:184
 msgid "Unfinished jobs"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:173
-#: includes/Admin/Diagnostics.php:178
-#: includes/Admin/Diagnostics.php:183
-#: includes/Admin/Diagnostics.php:189
-#: includes/Admin/Diagnostics.php:228
+#: includes/Admin/Diagnostics.php:185
+#: includes/Admin/Diagnostics.php:190
+#: includes/Admin/Diagnostics.php:195
+#: includes/Admin/Diagnostics.php:201
+#: includes/Admin/Diagnostics.php:240
 msgid "None"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:177
+#: includes/Admin/Diagnostics.php:189
 msgid "Oldest queued job"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:182
+#: includes/Admin/Diagnostics.php:194
 #: build/queue.js:18
 msgid "Bulk run"
 msgstr ""
 
 #. translators: %d: number of days.
-#: includes/Admin/Diagnostics.php:188
+#: includes/Admin/Diagnostics.php:200
 #, php-format
 msgid "Log outcomes, last %d days"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:218
-#: includes/Admin/Diagnostics.php:224
+#: includes/Admin/Diagnostics.php:230
+#: includes/Admin/Diagnostics.php:236
 msgid "Originals no image refers to"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:219
+#: includes/Admin/Diagnostics.php:231
 msgid "Unknown: the folder can't be read"
 msgstr ""
 
 #. translators: 1: number of files, 2: size such as "2 MB".
-#: includes/Admin/Diagnostics.php:227
+#: includes/Admin/Diagnostics.php:239
 #, php-format
 msgid "%1$d file, %2$s"
 msgid_plural "%1$d files, %2$s"
@@ -179,14 +183,14 @@ msgstr ""
 msgid "Optimization Log"
 msgstr ""
 
-#: includes/Admin/MediaIntegration.php:49
-#: includes/Admin/MediaIntegration.php:82
-#: includes/Admin/MediaIntegration.php:101
+#: includes/Admin/MediaIntegration.php:50
+#: includes/Admin/MediaIntegration.php:83
+#: includes/Admin/MediaIntegration.php:102
 msgid "Optimization"
 msgstr ""
 
-#: includes/Admin/MediaIntegration.php:180
-#: build/media.js:22
+#: includes/Admin/MediaIntegration.php:183
+#: build/media.js:26
 msgid "Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files."
 msgstr ""
 
@@ -222,7 +226,7 @@ msgid "Image optimization progress"
 msgstr ""
 
 #: includes/Admin/Setup.php:55
-#: build/logs.js:8
+#: build/logs.js:12
 msgid "Settings"
 msgstr ""
 
@@ -243,7 +247,7 @@ msgid "Open Image Optimizer will not optimize new uploads or start a bulk optimi
 msgstr ""
 
 #: includes/Admin/Setup.php:140
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Review settings"
 msgstr ""
 
@@ -314,7 +318,7 @@ msgstr ""
 
 #. translators: 1: old folder path, 2: current folder path.
 #: includes/Admin/SiteHealth.php:120
-#: build/setup.js:18
+#: build/setup.js:23
 #, php-format,js-format
 msgid "Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s."
 msgstr ""
@@ -366,18 +370,18 @@ msgid "The bulk optimization could not be saved. Try again."
 msgstr ""
 
 #. translators: %d: number of images.
-#: includes/Bulk/BulkService.php:484
+#: includes/Bulk/BulkService.php:498
 #, php-format
 msgid "%d image was busy and was not updated. Try again."
 msgid_plural "%d images were busy and were not updated. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Bulk/BulkService.php:520
+#: includes/Bulk/BulkService.php:534
 msgid "This bulk optimization does not exist."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:536
+#: includes/Bulk/BulkService.php:550
 msgid "This bulk optimization has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -447,34 +451,35 @@ msgstr ""
 msgid "Confirm the plugin’s settings before a bulk run."
 msgstr ""
 
-#: includes/Rest/MediaController.php:294
-#: includes/Rest/MediaController.php:309
+#: includes/Rest/MediaController.php:320
+#: includes/Rest/MediaController.php:335
 msgid "The file no longer exists."
 msgstr ""
 
-#: includes/Rest/MediaController.php:317
+#: includes/Rest/MediaController.php:343
 msgid "This file can no longer be optimized."
 msgstr ""
 
-#: includes/Rest/MediaController.php:328
+#: includes/Rest/MediaController.php:354
 msgid "The original of this file is missing."
 msgstr ""
 
-#: includes/Rest/MediaController.php:349
+#: includes/Rest/MediaController.php:375
 msgid "The result report is not valid JSON."
 msgstr ""
 
-#: includes/Rest/MediaController.php:419
+#: includes/Rest/MediaController.php:445
 msgid "This image has no originals to restore."
 msgstr ""
 
-#: includes/Rest/MediaController.php:463
-#: includes/Rest/MediaController.php:490
-#: includes/Rest/MediaController.php:508
+#: includes/Rest/MediaController.php:489
+#: includes/Rest/MediaController.php:516
+#: includes/Rest/MediaController.php:534
+#: includes/Rest/MediaController.php:559
 msgid "Wait for running optimizations to finish or cancel them first."
 msgstr ""
 
-#: includes/Rest/MediaController.php:692
+#: includes/Rest/MediaController.php:743
 msgid "Wait for the running optimization to finish or cancel it first."
 msgstr ""
 
@@ -550,7 +555,7 @@ msgstr ""
 
 #. translators: %d: milliseconds.
 #: build/bulk.js:5
-#: build/logs.js:4
+#: build/logs.js:8
 #: build/queue.js:6
 #: build/runner.js:14
 #, js-format
@@ -558,9 +563,9 @@ msgid "%d ms"
 msgstr ""
 
 #: build/bulk.js:5
-#: build/bulk.js:13
-#: build/logs.js:8
-#: build/logs.js:17
+#: build/bulk.js:15
+#: build/logs.js:12
+#: build/logs.js:21
 #: build/queue.js:6
 #: build/queue.js:7
 #: build/queue.js:18
@@ -570,7 +575,7 @@ msgstr ""
 
 #. translators: 1: optimized, 2: skipped, 3: failed.
 #: build/bulk.js:6
-#: build/bulk.js:14
+#: build/bulk.js:16
 #: build/queue.js:7
 #: build/runner.js:15
 #, js-format
@@ -578,18 +583,17 @@ msgid "%1$d optimized, %2$d skipped, %3$d failed"
 msgstr ""
 
 #: build/bulk.js:6
-#: build/bulk.js:14
-#: build/logs.js:8
+#: build/logs.js:12
 #: build/queue.js:7
 #: build/runner.js:15
 msgid "Saved"
 msgstr ""
 
-#. translators: %d: number of WebP copies.
+#. translators: %d: number of WebP versions.
 #: build/bulk.js:7
 #, js-format
-msgid "%d WebP copy made."
-msgid_plural "%d WebP copies made."
+msgid "%d WebP version made."
+msgid_plural "%d WebP versions made."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -621,8 +625,20 @@ msgstr[1] ""
 msgid "There are no supported images in the Media Library."
 msgstr ""
 
-#. translators: %d: number of images.
+#. translators: 1: JPEG quality, 2: WebP quality, 0 to 100.
 #: build/bulk.js:11
+#, js-format
+msgid "Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions on."
+msgstr ""
+
+#. translators: 1: JPEG quality, 2: WebP quality, 0 to 100.
+#: build/bulk.js:12
+#, js-format
+msgid "Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions off."
+msgstr ""
+
+#. translators: %d: number of images.
+#: build/bulk.js:13
 #, js-format
 msgid "All supported images (%d)"
 msgid_plural "All supported images (%d)"
@@ -630,190 +646,214 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/bulk.js:12
+#: build/bulk.js:14
 #, js-format
 msgid "The %d image selected in the Media Library"
 msgid_plural "The %d images selected in the Media Library"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Bulk image operations"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 #: build/queue.js:18
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Images"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
+msgid "Change settings"
+msgstr ""
+
+#: build/bulk.js:14
 msgid "Generate missing image sizes first"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time."
 msgstr ""
 
-#: build/bulk.js:12
-#: build/media.js:27
+#: build/bulk.js:14
+#: build/media.js:31
 msgid "Use lossy PNG compression"
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice."
 msgstr ""
 
-#: build/bulk.js:12
-msgid "Images left alone still get the WebP copies they are missing, made from their originals when kept."
+#: build/bulk.js:14
+msgid "Images left alone still get the WebP versions they are missing, made from their originals when kept."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Bulk optimization started."
 msgstr ""
 
-#: build/bulk.js:12
+#: build/bulk.js:14
 msgid "Start"
 msgstr ""
 
 #. translators: 1: images finished, 2: all images, 3: images optimized, 4: images skipped, 5: images failed.
-#: build/bulk.js:13
+#: build/bulk.js:15
 #, js-format
 msgid "%1$d of %2$d (%3$d optimized, %4$d skipped, %5$d failed)"
 msgstr ""
 
-#: build/bulk.js:14
-#: build/logs.js:16
-msgid "WebP copies"
+#: build/bulk.js:16
+msgid "Saved on the files"
 msgstr ""
 
-#. translators: %d: number of WebP copies.
-#: build/bulk.js:15
+#. translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved.
+#: build/bulk.js:17
+#: build/logs.js:7
+#: build/media.js:36
+#, js-format
+msgid "%1$s (−%2$s)"
+msgstr ""
+
+#: build/bulk.js:17
+#: build/logs.js:20
+msgid "WebP versions"
+msgstr ""
+
+#. translators: 1: number of WebP versions, 2: bytes, e.g. "18 MB".
+#: build/bulk.js:18
+#, js-format
+msgid "%1$d made, %2$s smaller than the file it stands in for"
+msgid_plural "%1$d made, %2$s smaller than the files they stand in for"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of WebP versions.
+#: build/bulk.js:19
 #, js-format
 msgid "%d made"
 msgid_plural "%d made"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 #: build/queue.js:7
 msgid "Bulk optimization paused."
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 #: build/queue.js:7
 msgid "Bulk optimization resumed."
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 #: build/queue.js:7
 msgid "Bulk optimization taken over. This browser will run it."
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 #: build/runner.js:6
 msgid "Bulk optimization paused"
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 msgid "Bulk optimization in progress"
 msgstr ""
 
-#: build/bulk.js:15
+#: build/bulk.js:19
 msgid "Images finished"
 msgstr ""
 
 #. translators: %s: user name.
-#: build/bulk.js:16
+#: build/bulk.js:20
 #, js-format
 msgid "Running in %s’s browser."
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 msgid "Keep an admin page open in this browser to make progress. You can leave this page."
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 #: build/queue.js:18
 msgid "Confirm cancelling"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 msgid "Cancel the bulk optimization? Files already optimized stay optimized."
 msgstr ""
 
-#: build/bulk.js:16
-#: build/media.js:27
+#: build/bulk.js:20
+#: build/media.js:31
 msgid "Cancel optimization"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 msgid "Keep going"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 #: build/queue.js:15
 #: build/queue.js:20
 msgid "Pause"
 msgstr ""
 
-#: build/bulk.js:16
-#: build/media.js:27
+#: build/bulk.js:20
+#: build/media.js:31
 #: build/queue.js:15
 #: build/queue.js:20
 #: build/runner.js:10
 msgid "Resume"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 #: build/queue.js:15
 #: build/queue.js:20
 msgid "Take over"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 msgid "Cancel…"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 #: build/runner.js:6
 #: build/runner.js:10
 msgid "Open the queue"
 msgstr ""
 
-#: build/bulk.js:16
+#: build/bulk.js:20
 msgid "Last bulk optimization"
 msgstr ""
 
 #. translators: %s: date and time.
-#: build/bulk.js:17
+#: build/bulk.js:21
 #, js-format
 msgid "Finished %s."
 msgstr ""
 
 #. translators: %s: date and time.
-#: build/bulk.js:18
+#: build/bulk.js:22
 #, js-format
 msgid "Cancelled %s."
 msgstr ""
 
-#: build/bulk.js:18
+#: build/bulk.js:22
 msgid "View its log"
 msgstr ""
 
@@ -834,291 +874,312 @@ msgstr ""
 msgid "Next page"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#. translators: %s: the size limit, e.g. "25 MB".
+#: build/logs.js:3
+#: build/media.js:2
+#, js-format
+msgid "the full-size upload, not shown on the site, is over the %s limit"
+msgstr ""
+
+#. translators: %s: the size limit, e.g. "25 MB".
+#: build/logs.js:4
+#: build/media.js:3
+#, js-format
+msgid "file is over the %s limit"
+msgstr ""
+
+#. translators: %s: the pixel limit in megapixels, e.g. "24".
+#: build/logs.js:5
+#: build/media.js:4
+#, js-format
+msgid "the full-size upload, not shown on the site, is over the %s-megapixel limit"
+msgstr ""
+
+#. translators: %s: the pixel limit in megapixels, e.g. "24".
+#: build/logs.js:6
+#: build/media.js:5
+#, js-format
+msgid "image is over the %s-megapixel limit"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
 msgid "format not supported"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "animated images are not optimized"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "CMYK images are not optimized"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file is over the size limit"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "image is over the pixel limit"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "already optimized, and its original was not kept"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file is missing"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the original of this file is missing"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the optimized file is larger than this server accepts as an upload"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file changed while it was being optimized"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "already as small as it gets"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
-msgid "already optimized; only its missing copies were made"
+#: build/logs.js:6
+#: build/media.js:5
+msgid "already optimized; only its missing WebP versions were made"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "result had the wrong format"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "result had the wrong size"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the original could not be saved"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the file could not be written"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "blocked by a site customization"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "this browser cannot run the optimizer"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the optimizer stopped unexpectedly"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file is damaged"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file could not be read"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "file could not be compressed"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "metadata could not be kept"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the result did not check out"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "no optimized file was received"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "the image was deleted"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "another optimization of this image was under way"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "nothing left to optimize"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "its files are shared with another image, which optimizes them"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "WordPress could not generate this size"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "generating missing sizes stopped unexpectedly"
 msgstr ""
 
-#: build/logs.js:2
-#: build/media.js:1
+#: build/logs.js:6
+#: build/media.js:5
 msgid "some files could not be optimized"
 msgstr ""
 
-#. translators: 1: copy size, e.g. "400 kB", 2: percentage.
-#: build/logs.js:3
-#: build/media.js:32
-#, js-format
-msgid "%1$s (−%2$s)"
-msgstr ""
-
-#: build/logs.js:3
-#: build/media.js:12
-#: build/media.js:15
+#: build/logs.js:7
+#: build/media.js:16
+#: build/media.js:20
 msgid "Optimized"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 msgid "Skipped"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 msgid "Failed"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 #: build/queue.js:7
 #: build/queue.js:18
 msgid "Cancelled"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 msgid "kept rights, layout and color"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 msgid "kept all"
 msgstr ""
 
-#: build/logs.js:3
+#: build/logs.js:7
 msgid "removed nonessential"
 msgstr ""
 
 #. translators: %s: seconds.
-#: build/logs.js:5
+#: build/logs.js:9
 #, js-format
 msgid "%s s"
 msgstr ""
 
-#: build/logs.js:5
+#: build/logs.js:9
 msgid "Partly optimized"
 msgstr ""
 
-#: build/logs.js:5
-#: build/logs.js:8
+#: build/logs.js:9
+#: build/logs.js:12
 msgid "Outcome"
 msgstr ""
 
-#: build/logs.js:5
+#: build/logs.js:9
 msgid "All"
 msgstr ""
 
-#: build/logs.js:5
-#: build/logs.js:8
+#: build/logs.js:9
+#: build/logs.js:12
 msgid "User"
 msgstr ""
 
-#: build/logs.js:5
+#: build/logs.js:9
 msgid "All users"
 msgstr ""
 
 #. translators: %d: bulk run ID.
-#: build/logs.js:6
+#: build/logs.js:10
 #, js-format
 msgid "Showing records of bulk optimization #%d."
 msgstr ""
 
-#: build/logs.js:6
+#: build/logs.js:10
 msgid "Showing records of one image."
 msgstr ""
 
-#: build/logs.js:6
+#: build/logs.js:10
 msgid "Show all records"
 msgstr ""
 
 #. translators: %d: number of log records.
-#: build/logs.js:7
+#: build/logs.js:11
 #, js-format
 msgid "%d record"
 msgid_plural "%d records"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/logs.js:7
+#: build/logs.js:11
 msgid "No log records."
 msgstr ""
 
-#: build/logs.js:7
+#: build/logs.js:11
 msgid "Log pages"
 msgstr ""
 
 #. translators: %d: number of log records.
-#: build/logs.js:8
+#: build/logs.js:12
 #, js-format
 msgid "%d log record deleted."
 msgid_plural "%d log records deleted."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/logs.js:8
+#: build/logs.js:12
 msgid "Optimization log records"
 msgstr ""
 
-#: build/logs.js:8
+#: build/logs.js:12
 msgid "Date"
 msgstr ""
 
-#: build/logs.js:8
+#: build/logs.js:12
 #: build/queue.js:7
 msgid "Image"
 msgstr ""
 
-#: build/logs.js:8
-#: build/logs.js:17
+#: build/logs.js:12
+#: build/logs.js:21
 msgid "Time"
 msgstr ""
 
 #. translators: %d: number of files.
-#: build/logs.js:9
+#: build/logs.js:13
 #, js-format
 msgid "Hide %d file"
 msgid_plural "Hide %d files"
@@ -1126,234 +1187,235 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of files.
-#: build/logs.js:10
+#: build/logs.js:14
 #, js-format
 msgid "Show %d file"
 msgid_plural "Show %d files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/logs.js:10
+#: build/logs.js:14
 #: build/queue.js:7
 #: build/queue.js:13
 msgid "(no title)"
 msgstr ""
 
 #. translators: %s: file name.
-#: build/logs.js:11
+#: build/logs.js:15
 #, js-format
 msgid "%s (deleted)"
 msgstr ""
 
 #. translators: %d: attachment ID.
-#: build/logs.js:12
+#: build/logs.js:16
 #, js-format
 msgid "Image #%d (deleted)"
 msgstr ""
 
-#: build/logs.js:12
+#: build/logs.js:16
 msgid "Deleted user"
 msgstr ""
 
-#: build/logs.js:12
+#: build/logs.js:16
 #: build/queue.js:7
 msgid "Any administrator"
 msgstr ""
 
 #. translators: %s: user display name.
-#: build/logs.js:13
+#: build/logs.js:17
 #, js-format
 msgid "taken over from %s"
 msgstr ""
 
-#: build/logs.js:13
+#: build/logs.js:17
 msgid "a deleted user"
 msgstr ""
 
 #. translators: 1: bytes saved, 2: percent saved.
-#: build/logs.js:14
+#: build/logs.js:18
 #, js-format
 msgid "%1$s (%2$s)"
 msgstr ""
 
 #. translators: %d: quality from 1 to 100.
-#: build/logs.js:15
+#: build/logs.js:19
 #, js-format
 msgid "JPEG %d"
 msgstr ""
 
 #. translators: %d: quality from 1 to 100.
-#: build/logs.js:16
+#: build/logs.js:20
 #, js-format
 msgid "WebP %d"
 msgstr ""
 
-#: build/logs.js:16
+#: build/logs.js:20
 msgid "PNG lossy"
 msgstr ""
 
-#: build/logs.js:16
+#: build/logs.js:20
 msgid "PNG lossless"
 msgstr ""
 
 #. translators: %s: what happened to metadata, e.g. "kept all".
-#: build/logs.js:17
+#: build/logs.js:21
 #, js-format
 msgid "Metadata: %s"
 msgstr ""
 
-#: build/logs.js:17
+#: build/logs.js:21
 msgid "Size"
 msgstr ""
 
-#: build/logs.js:17
+#: build/logs.js:21
 msgid "Result"
 msgstr ""
 
-#: build/logs.js:17
+#: build/logs.js:21
 msgid "Before"
 msgstr ""
 
-#: build/logs.js:17
+#: build/logs.js:21
 msgid "After"
 msgstr ""
 
-#: build/logs.js:17
-#: build/media.js:12
-msgid "WebP copy"
+#: build/logs.js:21
+#: build/media.js:16
+msgid "WebP version"
 msgstr ""
 
 #. translators: 1: Skipped or Failed, 2: reason.
-#: build/logs.js:18
+#: build/logs.js:22
 #, js-format
-msgctxt "copy status and reason"
+msgctxt "WebP version status and reason"
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: build/logs.js:18
-#: build/media.js:1
+#: build/logs.js:22
+#: build/media.js:5
 msgid "not smaller than the file"
 msgstr ""
 
-#: build/logs.js:18
-#: build/media.js:1
-msgid "HDR images with a gain map get no copies"
+#: build/logs.js:22
+#: build/media.js:5
+msgid "HDR images with a gain map get no WebP versions"
 msgstr ""
 
-#: build/logs.js:18
-#: build/media.js:1
+#: build/logs.js:22
+#: build/media.js:5
 msgid "the file is stored rotated, with a rotation tag"
 msgstr ""
 
 #. translators: %s: the largest width or height WebP allows, e.g. "16,383".
-#: build/logs.js:19
-#: build/media.js:2
+#: build/logs.js:23
+#: build/media.js:6
 #, js-format
 msgid "over %s pixels wide or high, the most WebP allows"
 msgstr ""
 
-#: build/logs.js:19
-#: build/media.js:2
+#: build/logs.js:23
+#: build/media.js:6
 msgid "the image is served from cloud storage"
 msgstr ""
 
-#: build/logs.js:19
-#: build/media.js:2
-msgid "no copy was received"
+#: build/logs.js:23
+#: build/media.js:6
+msgid "no WebP version was received"
 msgstr ""
 
-#: build/logs.js:19
-#: build/media.js:2
-msgid "the copy would be outside the uploads folder"
+#: build/logs.js:23
+#: build/media.js:6
+msgid "the WebP version would be outside the uploads folder"
 msgstr ""
 
-#: build/logs.js:19
-#: build/media.js:2
-msgid "the file and its copy are larger than this server accepts as an upload"
+#: build/logs.js:23
+#: build/media.js:6
+msgid "the file and its WebP version are larger than this server accepts as an upload"
 msgstr ""
 
 #. translators: %s: list of metadata.
-#: build/logs.js:20
+#: build/logs.js:24
 #, js-format
 msgid "Could not keep: %s"
 msgstr ""
 
-#: build/logs.js:20
+#: build/logs.js:24
 msgid "Kept"
 msgstr ""
 
-#: build/logs.js:20
+#: build/logs.js:24
 msgid "Removed"
 msgstr ""
 
-#: build/logs.js:20
+#: build/logs.js:24
 msgid "Could not keep"
 msgstr ""
 
 #. translators: 1: Kept, Removed or Could not keep; 2: list of metadata.
-#: build/logs.js:21
+#: build/logs.js:25
 #, js-format
 msgctxt "metadata status and list"
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: build/logs.js:21
+#: build/logs.js:25
 msgid "Confirm deleting"
 msgstr ""
 
 #. translators: %d: number of log records.
-#: build/logs.js:22
+#: build/logs.js:26
 #, js-format
 msgid "Delete %d log record? This cannot be undone."
 msgid_plural "Delete all %d log records? This cannot be undone."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/logs.js:22
+#: build/logs.js:26
 msgid "Delete records"
 msgstr ""
 
-#: build/logs.js:22
+#: build/logs.js:26
 #: build/queue.js:18
+#: build/setup.js:18
 msgid "Keep them"
 msgstr ""
 
-#: build/logs.js:22
+#: build/logs.js:26
 msgid "Delete all log records…"
 msgstr ""
 
 #. translators: %d: encoder quality, 0 to 100.
-#: build/media.js:3
+#: build/media.js:7
 #, js-format
 msgid "lossy, quality %d"
 msgstr ""
 
-#: build/media.js:3
+#: build/media.js:7
 msgid "lossless"
 msgstr ""
 
 #. translators: %s: reason, e.g. "image is over the pixel limit".
-#: build/media.js:4
+#: build/media.js:8
 #, js-format
 msgid "Cannot be optimized: %s."
 msgstr ""
 
-#: build/media.js:4
+#: build/media.js:8
 msgid "Not optimized."
 msgstr ""
 
 #. translators: 1: bytes saved, e.g. "120 kB", 2: percentage.
-#: build/media.js:5
+#: build/media.js:9
 #, js-format
 msgid "Optimized: %1$s smaller (−%2$s)."
 msgstr ""
 
-#: build/media.js:5
+#: build/media.js:9
 msgid "Lossy PNG compression."
 msgstr ""
 
 #. translators: 1: optimized sizes, 2: all sizes of the image.
-#: build/media.js:6
+#: build/media.js:10
 #, js-format
 msgid "%1$d of %2$d size."
 msgid_plural "%1$d of %2$d sizes."
@@ -1361,279 +1423,270 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: file size, e.g. "1.2 MB".
-#: build/media.js:7
+#: build/media.js:11
 #, js-format
 msgid "%s, waiting"
 msgstr ""
 
 #. translators: %s: file size, e.g. "1.2 MB".
-#: build/media.js:8
+#: build/media.js:12
 #, js-format
 msgid "%s, optimizing…"
 msgstr ""
 
 #. translators: %s: reason.
-#: build/media.js:9
+#: build/media.js:13
 #, js-format
 msgid "Not replaced: %s"
 msgstr ""
 
 #. translators: 1: original size, 2: optimized size, 3: percentage.
-#: build/media.js:10
+#: build/media.js:14
 #, js-format
 msgid "%1$s → %2$s (−%3$s)"
 msgstr ""
 
-#. translators: 1: sizes, e.g. "1 MB → 600 kB (−40%)", 2: encoding, e.g. "lossless".
-#. translators: 1: output name, e.g. "WebP copy", 2: encoding, e.g. "lossy, quality 75".
-#: build/media.js:11
-#: build/media.js:13
+#. translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82".
+#: build/media.js:15
+#: build/media.js:17
+#: build/media.js:22
 #, js-format
 msgid "%1$s, %2$s"
 msgstr ""
 
-#: build/media.js:11
+#: build/media.js:15
 msgid "Split position"
 msgstr ""
 
-#. translators: 1: "Original", 2: "Optimized".
-#: build/media.js:12
+#. translators: 1: "Original", 2: "Optimized JPEG" or "WebP version".
+#: build/media.js:16
 #, js-format
 msgid "%1$s and %2$s"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "The image could not be shown."
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Slider"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Side by side"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Toggle"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "View"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Image shown"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Zoom"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Fit"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Zoom out"
 msgstr ""
 
-#: build/media.js:12
+#: build/media.js:16
 msgid "Zoom in"
 msgstr ""
 
-#: build/media.js:12
-msgid "Scroll to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%."
+#: build/media.js:16
+msgid "Scroll or pinch to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%."
 msgstr ""
 
 #. translators: 1: output and encoding, 2: size, 3: percentage saved.
-#: build/media.js:14
+#: build/media.js:18
 #, js-format
 msgid "%1$s: %2$s (−%3$s)."
 msgstr ""
 
 #. translators: 1: output and encoding, 2: why there is no output.
-#: build/media.js:15
+#: build/media.js:19
 #, js-format
 msgid "%1$s: %2$s."
 msgstr ""
 
-#: build/media.js:15
+#. translators: %s: image format, e.g. "JPEG".
+#: build/media.js:20
+#, js-format
+msgid "Optimized %s"
+msgstr ""
+
+#: build/media.js:20
 msgid "Original"
 msgstr ""
 
-#: build/media.js:15
+#: build/media.js:20
 msgid "Encoding…"
 msgstr ""
 
 #. translators: 1: size, 2: percentage saved.
-#: build/media.js:16
+#: build/media.js:21
 #, js-format
 msgid "%1$s, −%2$s"
 msgstr ""
 
 #. translators: 1: output name, 2: encoding, 3: size or "none".
-#: build/media.js:17
+#: build/media.js:23
 #, js-format
 msgid "%1$s %2$s: %3$s"
 msgstr ""
 
-#: build/media.js:17
+#: build/media.js:23
 msgid "none"
 msgstr ""
 
-#: build/media.js:17
+#: build/media.js:23
 msgid "Compare before and after"
 msgstr ""
 
 #. translators: %s: reason.
-#: build/media.js:18
+#: build/media.js:24
 #, js-format
 msgid "The main file was not made smaller: %s. The other sizes may still be."
 msgstr ""
 
-#. translators: 1: output name, e.g. "WebP copy", 2: reason.
-#: build/media.js:19
+#. translators: 1: output name, e.g. "WebP version", 2: reason.
+#: build/media.js:25
 #, js-format
 msgid "No %1$s: %2$s."
 msgstr ""
 
-#. translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless".
-#: build/media.js:20
-#, js-format
-msgid "Original: %1$s. %2$s: %3$s (−%4$s, %5$s)."
-msgstr ""
-
-#. translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved.
-#: build/media.js:21
-#, js-format
-msgid "Original: %1$s. %2$s: %3$s (−%4$s)."
-msgstr ""
-
-#: build/media.js:21
+#: build/media.js:25
 msgid "Output"
 msgstr ""
 
-#. translators: %s: output name, e.g. "JPEG" or "WebP copy".
-#: build/media.js:22
+#. translators: %s: output name, e.g. "JPEG" or "WebP version".
+#: build/media.js:26
 #, js-format
 msgid "%s quality"
 msgstr ""
 
-#: build/media.js:22
+#: build/media.js:26
 msgid "Lossless: no quality to choose."
 msgstr ""
 
-#: build/media.js:22
+#: build/media.js:26
 msgid "Not encoded: no quality to choose."
 msgstr ""
 
-#: build/media.js:22
+#: build/media.js:26
 msgid "Results so far"
 msgstr ""
 
-#: build/media.js:22
+#: build/media.js:26
 msgid "Optimize this image"
 msgstr ""
 
-#: build/media.js:22
+#: build/media.js:26
 #: build/queue.js:15
 #: build/queue.js:20
 msgid "Cancel"
 msgstr ""
 
-#: build/media.js:22
-msgid "Close"
-msgstr ""
-
 #. translators: 1: replaced sizes, 2: sizes of the image.
-#: build/media.js:23
+#: build/media.js:27
 #, js-format
 msgid "Optimization cancelled. %1$d of %2$d sizes replaced."
 msgstr ""
 
 #. translators: 1: replaced sizes, 2: processed sizes.
-#: build/media.js:24
+#: build/media.js:28
 #, js-format
 msgid "Optimization finished. %1$d of %2$d sizes replaced."
 msgstr ""
 
 #. translators: %d: sizes of the image left.
-#: build/media.js:25
+#: build/media.js:29
 #, js-format
 msgid "Optimization is paused with %d size left."
 msgid_plural "Optimization is paused with %d sizes left."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/media.js:25
+#: build/media.js:29
 msgid "A preview was left without Optimize or Cancel. Continue to optimize every size, or cancel."
 msgstr ""
 
-#: build/media.js:25
+#: build/media.js:29
 msgid "Waiting for a preview to be confirmed."
 msgstr ""
 
 #. translators: %s: user name.
-#: build/media.js:26
+#: build/media.js:30
 #, js-format
 msgid "Being optimized by %s."
 msgstr ""
 
-#: build/media.js:26
+#: build/media.js:30
 msgid "the automatic queue"
 msgstr ""
 
-#: build/media.js:26
+#: build/media.js:30
 msgid "Optimizing the main image to compare it with the original…"
 msgstr ""
 
-#: build/media.js:26
+#: build/media.js:30
 msgid "Loading the optimized image and its original…"
 msgstr ""
 
-#: build/media.js:26
+#: build/media.js:30
 msgid "Optimizing this image…"
 msgstr ""
 
-#: build/media.js:26
+#: build/media.js:30
 msgid "Sizes optimized"
 msgstr ""
 
 #. translators: 1: finished sizes, 2: all sizes of the image.
-#: build/media.js:27
+#: build/media.js:31
 #, js-format
 msgid "%1$d of %2$d size done"
 msgid_plural "%1$d of %2$d sizes done"
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/media.js:27
+#: build/media.js:31
 msgid "Continue optimizing"
 msgstr ""
 
-#: build/media.js:27
+#: build/media.js:31
 msgid "Optimization started."
 msgstr ""
 
-#: build/media.js:27
+#: build/media.js:31
 msgid "Optimize again"
 msgstr ""
 
-#: build/media.js:27
+#: build/media.js:31
+#: build/media.js:34
 msgid "The main image file cannot be previewed."
 msgstr ""
 
-#: build/media.js:27
+#: build/media.js:31
 msgid "Compare with original…"
 msgstr ""
 
-#: build/media.js:27
+#: build/media.js:31
 msgid "Preview…"
 msgstr ""
 
 #. translators: %d: number of sizes of the image.
-#: build/media.js:28
+#: build/media.js:32
 #, js-format
 msgid "%d size changed after it was optimized, so it was left as it is."
 msgid_plural "%d sizes changed after they were optimized, so they were left as they are."
@@ -1641,72 +1694,72 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of sizes of the image.
-#: build/media.js:29
+#: build/media.js:33
 #, js-format
 msgid "%d size could not be restored."
 msgid_plural "%d sizes could not be restored."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/media.js:29
+#: build/media.js:33
 msgid "Original images restored."
 msgstr ""
 
-#: build/media.js:29
+#: build/media.js:33
 msgid "Restore original images"
 msgstr ""
 
-#: build/media.js:29
+#: build/media.js:33
 msgid "Delete originals…"
 msgstr ""
 
-#: build/media.js:29
+#: build/media.js:33
 msgid "Confirm deleting originals"
 msgstr ""
 
-#: build/media.js:29
+#: build/media.js:33
 msgid "Delete this image's originals? The optimized files stay, but this image can no longer be restored or optimized again."
 msgstr ""
 
 #. translators: %d: number of files.
-#: build/media.js:30
+#: build/media.js:34
 #, js-format
 msgid "%d original could not be deleted."
 msgid_plural "%d originals could not be deleted."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/media.js:30
+#: build/media.js:34
 msgid "Originals deleted."
 msgstr ""
 
-#: build/media.js:30
+#: build/media.js:34
 msgid "Delete originals"
 msgstr ""
 
-#: build/media.js:30
+#: build/media.js:34
 msgid "Sizes"
 msgstr ""
 
 #. translators: %s: reason, e.g. "not smaller than the file".
-#: build/media.js:31
+#: build/media.js:35
 #, js-format
-msgid "No WebP copy: %s"
+msgid "No WebP version: %s"
 msgstr ""
 
 #. translators: 1: size, e.g. "400 kB (−60%)", 2: encoding, e.g. "lossless".
-#: build/media.js:33
+#: build/media.js:37
 #, js-format
-msgid "WebP copy: %1$s, %2$s"
+msgid "WebP version: %1$s, %2$s"
 msgstr ""
 
 #. translators: %s: size, e.g. "400 kB (−60%)".
-#: build/media.js:34
+#: build/media.js:38
 #, js-format
-msgid "WebP copy: %s"
+msgid "WebP version: %s"
 msgstr ""
 
-#: build/media.js:34
+#: build/media.js:38
 msgid "View log"
 msgstr ""
 
@@ -2024,7 +2077,8 @@ msgstr ""
 
 #. translators: 1: images finished, 2: images in all.
 #: build/runner.js:7
-#: build/setup.js:24
+#: build/setup.js:18
+#: build/setup.js:29
 #, js-format
 msgid "%1$d of %2$d image"
 msgid_plural "%1$d of %2$d images"
@@ -2082,39 +2136,39 @@ msgstr ""
 #. translators: %s: storage size, e.g. "12 MB".
 #: build/setup.js:2
 #, js-format
-msgid "WebP copies currently use %s."
+msgid "WebP versions currently use %s."
 msgstr ""
 
 #: build/setup.js:2
-msgid "Delete WebP copies…"
+msgid "Delete WebP versions…"
 msgstr ""
 
 #: build/setup.js:2
-msgid "Confirm deleting the WebP copies"
+msgid "Confirm deleting the WebP versions"
 msgstr ""
 
 #: build/setup.js:2
-msgid "Delete every WebP copy? The JPEG and PNG files stay as they are, and browsers are sent those instead."
+msgid "Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead."
 msgstr ""
 
 #: build/setup.js:2
-msgid "Deleting the WebP copies."
+msgid "Deleting the WebP versions."
 msgstr ""
 
 #. translators: %d: number of images.
 #: build/setup.js:3
 #, js-format
-msgid "Deleted the WebP copies of %d image."
-msgid_plural "Deleted the WebP copies of %d images."
+msgid "Deleted the WebP versions of %d image."
+msgid_plural "Deleted the WebP versions of %d images."
 msgstr[0] ""
 msgstr[1] ""
 
 #: build/setup.js:3
-msgid "Delete WebP copies"
+msgid "Delete WebP versions"
 msgstr ""
 
 #: build/setup.js:3
-msgid "Keep WebP copies"
+msgid "Keep WebP versions"
 msgstr ""
 
 #. translators: Part of a list of what deleting the plugin removes or keeps.
@@ -2144,7 +2198,7 @@ msgstr ""
 
 #. translators: Part of a list of what deleting the plugin removes or keeps.
 #: build/setup.js:9
-msgid "the WebP copies"
+msgid "the WebP versions"
 msgstr ""
 
 #: build/setup.js:9
@@ -2187,78 +2241,138 @@ msgstr ""
 msgid "Without the records, a reinstalled plugin can't put the originals back."
 msgstr ""
 
-#: build/setup.js:13
+#. translators: 1: number of images, 2: storage size, e.g. "12 MB".
+#: build/setup.js:14
+#, js-format
+msgid "Deleted the full-size upload of %1$d image, freeing %2$s."
+msgid_plural "Deleted the full-size uploads of %1$d images, freeing %2$s."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of images.
+#: build/setup.js:15
+#, js-format
+msgid "%d image kept its full-size upload: another image uses the same files, or it is stored elsewhere."
+msgid_plural "%d images kept their full-size uploads: another image uses the same files, or they are stored elsewhere."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d: number of images.
+#: build/setup.js:16
+#, js-format
+msgid "%d full-size upload couldn't be deleted. Try again."
+msgid_plural "%d full-size uploads couldn't be deleted. Try again."
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: number of images, 2: storage size, e.g. "12 MB".
+#: build/setup.js:17
+#, js-format
+msgid "%1$d image keeps its full-size upload, using %2$s."
+msgid_plural "%1$d images keep their full-size uploads, using %2$s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: build/setup.js:17
+msgid "No image keeps a full-size upload."
+msgstr ""
+
+#: build/setup.js:17
+msgid "Deleting the full-size uploads"
+msgstr ""
+
+#: build/setup.js:18
+msgid "Delete full-size uploads…"
+msgstr ""
+
+#: build/setup.js:18
+msgid "Confirm deleting the full-size uploads"
+msgstr ""
+
+#: build/setup.js:18
+msgid "Delete the full-size uploads? Visitors keep seeing the same images, but the full resolution is gone for good: Restore can't bring it back."
+msgstr ""
+
+#: build/setup.js:18
+msgid "Deleting the full-size uploads."
+msgstr ""
+
+#: build/setup.js:18
+msgid "Delete full-size uploads"
+msgstr ""
+
+#: build/setup.js:18
 msgid "They are kept in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php."
 msgstr ""
 
-#: build/setup.js:13
+#: build/setup.js:18
 msgid "They are kept in the folder set by the open_optimizer_originals_dir filter."
 msgstr ""
 
 #. translators: %s: folder path, e.g. wp-content/uploads/open-optimizer-originals-x1y2.
-#: build/setup.js:14
+#: build/setup.js:19
 #, js-format
 msgid "The plugin made this folder for them in the uploads folder, with a random name: %s."
 msgstr ""
 
 #. translators: %s: folder path.
-#: build/setup.js:15
+#: build/setup.js:20
 #, js-format
 msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found."
 msgstr ""
 
 #. translators: 1: folder path, 2: subfolder name.
-#: build/setup.js:16
+#: build/setup.js:21
 #, js-format
 msgid "To keep originals outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found."
 msgstr ""
 
 #. translators: %s: folder path.
-#: build/setup.js:17
+#: build/setup.js:22
 #, js-format
 msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found."
 msgstr ""
 
-#: build/setup.js:17
+#: build/setup.js:22
 msgid "It can't be downloaded from the web."
 msgstr ""
 
-#: build/setup.js:17
+#: build/setup.js:22
 msgid "The plugin could not check whether it can be downloaded from the web."
 msgstr ""
 
-#: build/setup.js:17
+#: build/setup.js:22
 msgid "Originals can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:"
 msgstr ""
 
 #. translators: %s: storage size, e.g. "12 MB".
-#: build/setup.js:19
+#: build/setup.js:24
 #, js-format
 msgid "Original images currently use %s."
 msgstr ""
 
-#: build/setup.js:19
+#: build/setup.js:24
 msgid "Optional:"
 msgstr ""
 
-#: build/setup.js:19
+#: build/setup.js:24
 msgid "Delete all originals…"
 msgstr ""
 
-#: build/setup.js:19
+#: build/setup.js:24
 msgid "Confirm deleting all originals"
 msgstr ""
 
-#: build/setup.js:19
+#: build/setup.js:24
 msgid "Delete every original? Optimized images stay, but they can no longer be restored or optimized again."
 msgstr ""
 
-#: build/setup.js:19
+#: build/setup.js:24
 msgid "Delete all originals"
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/setup.js:20
+#: build/setup.js:25
 #, js-format
 msgid "Original images put back: %d image."
 msgid_plural "Original images put back: %d images."
@@ -2266,7 +2380,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:21
+#: build/setup.js:26
 #, js-format
 msgid "%d image was put back in part: files changed since it was optimized were left as they are."
 msgid_plural "%d images were put back in part: files changed since they were optimized were left as they are."
@@ -2274,7 +2388,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:22
+#: build/setup.js:27
 #, js-format
 msgid "%d image was changed since it was optimized and was left as it is."
 msgid_plural "%d images were changed since they were optimized and were left as they are."
@@ -2282,307 +2396,339 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:23
+#: build/setup.js:28
 #, js-format
 msgid "%d image couldn't be put back. Try again."
 msgid_plural "%d images couldn't be put back. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/setup.js:23
+#: build/setup.js:28
 msgid "Putting the original images back"
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/setup.js:25
+#: build/setup.js:30
 #, js-format
 msgid "%d image is optimized and has its originals."
 msgid_plural "%d images are optimized and have their originals."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Putting the original images back."
 msgstr ""
 
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Put the original images back now"
 msgstr ""
 
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back now, so deleting the plugin does not run out of time."
 msgstr ""
 
-#: build/setup.js:25
-msgid "Settings could not be saved."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Processing"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Optimize new uploads automatically"
-msgstr ""
-
-#: build/setup.js:25
-msgid "When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Originals"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site."
-msgstr ""
-
-#: build/setup.js:25
-msgid "With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces."
-msgstr ""
-
-#: build/setup.js:25
-msgid "JPEG quality"
-msgstr ""
-
-#: build/setup.js:25
-msgid "WebP quality"
-msgstr ""
-
-#: build/setup.js:25
-msgid "PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Modern formats"
-msgstr ""
-
-#: build/setup.js:25
-msgid "The plugin can also make a WebP copy of each JPEG and PNG file, with the WebP quality above, and send it to browsers instead when it's smaller. The JPEG or PNG file stays where it is, at the same address, so posts, links and other plugins keep working, and turning this off returns the site to them."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP copies while it is active."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Also create WebP copies"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Images get their copies when they are optimized. A copy is kept only if it is smaller than the file it stands in for. Turning this off stops sending the copies; delete them below to free the space."
-msgstr ""
-
-#: build/setup.js:25
-msgid "How browsers get the copies"
-msgstr ""
-
-#: build/setup.js:25
-msgid "A picture element, with the JPEG or PNG file for browsers without WebP (recommended)"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Image addresses replaced by the copies, without a fallback (for themes that break with picture elements)"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Embedded metadata"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keep rights, layout, and color information (recommended)"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keep all metadata"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Remove nonessential metadata"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keep ICC color profiles"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Embedded metadata to keep"
-msgstr ""
-
-#: build/setup.js:25
-msgid "One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Attachment metadata to keep"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Logs"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keep at most this many log records"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Delete log records older than (days, 0 for no limit)"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Access"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Manage the plugin"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Optimize images"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators)."
-msgstr ""
-
-#: build/setup.js:25
-msgid "See everyone's log records"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Without it, users see only the records of their own jobs. Default manage_options (administrators)."
-msgstr ""
-
-#: build/setup.js:25
-msgid "When the plugin is deleted"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only."
-msgstr ""
-
-#: build/setup.js:25
-msgid "What deleting the plugin does"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Keep everything"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Leave no trace"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Puts the original images back, then removes everything the plugin added."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Custom"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Choose what happens to the images, and which data is removed."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Leave them optimized and keep the originals"
-msgstr ""
-
-#: build/setup.js:25
-msgid "A reinstall carries on where it left off."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Leave them optimized and delete the originals"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Original images can't be put back afterwards."
-msgstr ""
-
-#: build/setup.js:25
-msgid "Put the original images back, then delete the originals"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Also remove"
-msgstr ""
-
-#: build/setup.js:25
-msgid "The settings"
-msgstr ""
-
-#: build/setup.js:25
-msgid "The optimization log"
-msgstr ""
-
-#: build/setup.js:25
-msgid "The queue and bulk run history"
-msgstr ""
-
-#: build/setup.js:25
-msgid "The per-image optimization records"
-msgstr ""
-
-#: build/setup.js:25
-msgid "Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall."
-msgstr ""
-
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Save settings"
 msgstr ""
 
-#: build/setup.js:25
+#: build/setup.js:30
 msgid "Confirm settings"
 msgstr ""
 
+#: build/setup.js:30
+msgid "Settings could not be saved."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Processing"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Optimize new uploads automatically"
+msgstr ""
+
+#: build/setup.js:30
+msgid "When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Originals"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site."
+msgstr ""
+
+#: build/setup.js:30
+msgid "With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces."
+msgstr ""
+
+#: build/setup.js:30
+msgid "JPEG quality"
+msgstr ""
+
+#: build/setup.js:30
+msgid "WebP quality"
+msgstr ""
+
+#: build/setup.js:30
+msgid "PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Next-gen formats"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Also create WebP versions"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; delete the WebP versions below to free the space."
+msgstr ""
+
+#: build/setup.js:30
+msgid "How browsers get the WebP versions"
+msgstr ""
+
+#: build/setup.js:30
+msgid "A picture element, with the JPEG or PNG file for browsers without WebP (recommended)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Large images"
+msgstr ""
+
+#: build/setup.js:30
+msgid "WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Largest image WordPress keeps"
+msgstr ""
+
+#: build/setup.js:30
+msgid "WordPress's default (2,560 pixels, unless another plugin changes it)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Another size"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Don't scale large images"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Largest width or height, in pixels (1,000 to 10,000)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Delete the full-size upload"
+msgstr ""
+
+#: build/setup.js:30
+msgid "WordPress keeps each large upload at full size next to the scaled image, though it never shows it. Deleting it frees that space, and the plugin then doesn't optimize it either. This can't be undone: the full resolution is gone, sizes can never be made larger than the scaled image, and Restore can't bring it back. Applies to new uploads; for images already in the library, use the button below."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Embedded metadata"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keep rights, layout, and color information (recommended)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keep all metadata"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Remove nonessential metadata"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keep ICC color profiles"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Embedded metadata to keep"
+msgstr ""
+
+#: build/setup.js:30
+msgid "One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Attachment metadata to keep"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Logs"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keep at most this many log records"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Delete log records older than (days, 0 for no limit)"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Access"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Manage the plugin"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Optimize images"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators)."
+msgstr ""
+
+#: build/setup.js:30
+msgid "See everyone's log records"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Without it, users see only the records of their own jobs. Default manage_options (administrators)."
+msgstr ""
+
+#: build/setup.js:30
+msgid "When the plugin is deleted"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only."
+msgstr ""
+
+#: build/setup.js:30
+msgid "What deleting the plugin does"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Keep everything"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Leave no trace"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Puts the original images back, then removes everything the plugin added."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Custom"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Choose what happens to the images, and which data is removed."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Leave them optimized and keep the originals"
+msgstr ""
+
+#: build/setup.js:30
+msgid "A reinstall carries on where it left off."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Leave them optimized and delete the originals"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Original images can't be put back afterwards."
+msgstr ""
+
+#: build/setup.js:30
+msgid "Put the original images back, then delete the originals"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Also remove"
+msgstr ""
+
+#: build/setup.js:30
+msgid "The settings"
+msgstr ""
+
+#: build/setup.js:30
+msgid "The optimization log"
+msgstr ""
+
+#: build/setup.js:30
+msgid "The queue and bulk run history"
+msgstr ""
+
+#: build/setup.js:30
+msgid "The per-image optimization records"
+msgstr ""
+
+#: build/setup.js:30
+msgid "Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall."
+msgstr ""
+
 #. translators: %s: the list's label.
-#: build/setup.js:26
+#: build/setup.js:31
 #, js-format
 msgid "Restore defaults: %s"
 msgstr ""
 
-#: build/setup.js:26
+#: build/setup.js:31
 msgid "Defaults restored."
 msgstr ""
 
-#: build/setup.js:26
+#: build/setup.js:31
 msgid "Restore defaults"
 msgstr ""

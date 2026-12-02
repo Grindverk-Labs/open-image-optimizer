@@ -1,7 +1,8 @@
 # Open Image Optimizer: audit brief
 
 Written 2026-11-30 and 2026-12-01 (pre-audit plan, step 7) from branch `chore/pre-audit`: version 0.9.7 plus max
-image size (pre-audit step 6). Drafted by reading the code and the notes, then brought up to date with what the
+image size (pre-audit step 6); updated 2026-12-02 for version 0.9.8, which adds the second testing round's changes
+(`notes/testing-feedback/testing_02-*.md`). Drafted by reading the code and the notes, then brought up to date with what the
 pre-audit steps found and changed. Line counts come from `wc -l`; test counts from the last `bin/check` runs.
 The team's process for the audit is in `notes/refactor/refactor.md` and `notes/refactor/refactor-ai.md`;
 this brief is the map they start from.
@@ -17,6 +18,10 @@ new file over the old one at the same path. Optionally it also writes a WebP cop
 automatically once setup is confirmed; single images are optimized from the Media panel (with a before/after
 preview); a bulk run covers the library and can first generate missing image sizes. Logs, retention, restore,
 and uninstall choices complete it (`notes/project-definition.md`, `readme.txt`).
+
+**Names:** screens, the readme and the hooks call the WebP files "WebP versions" (renamed from "copies" in 0.9.8,
+`notes/testing-feedback/testing_02-versions.md`). The code, REST routes, post meta and table columns still say
+`copies` (`Media\Copies`, `/copies`, `copies_made`); "original copies" are the originals kept for Restore.
 
 Supported versions (`open-optimizer.php` header, `readme.txt`, `notes/project-definition.md`):
 - WordPress 6.6 and later (tested up to 7.1); PHP 8.0 and later (`composer.json` pins platform PHP 8.0.30).
@@ -51,7 +56,7 @@ Root
   (settings + `open_optimizer_capability_map`); `optimize` with an attachment ID also requires `edit_post`.
 
 Install, Settings, Log
-- `Install\Installer`: dbDelta schema (version 7), activation, multisite site init/drop, upgrade on `admin_init`
+- `Install\Installer`: dbDelta schema (version 8), activation, multisite site init/drop, upgrade on `admin_init`
   and `rest_api_init`.
 - `Install\Uninstaller`: applies the uninstall choices per site (keep, delete or restore originals; remove
   settings, logs, queue, records).
@@ -166,7 +171,7 @@ carried as the EXIF tag (`notes/implementation.md`, Orientation).
 ### 2.5 Bulk model
 
 - Run (`oo_bulk_runs`): owner, `scope` (all or selected), options, totals (`files_done`, `files_skipped`,
-  `files_failed`, `bytes_saved`, `copies_made`). Statuses: `starting` (invisible until listed) -> `running` <->
+  `files_failed`, `bytes_saved`, `source_bytes`, `copies_made`, `copies_saved`). Statuses: `starting` (invisible until listed) -> `running` <->
   `paused` -> `done` | `cancelled`.
 - Image (`oo_bulk_items`): `waiting` -> `preparing` -> `queued` (has a job) -> `done` | `skipped` | `cancelled`.
 - Starting lists the images only. The owner's runner calls `POST /bulk/advance`, which turns the next images
@@ -219,7 +224,7 @@ Permission meanings: `can_manage` = `open_optimizer_manage`; `can_run` and `can_
 
 ### 2.7 Data stored
 
-Custom tables, per site (`Installer::install()`, schema 7):
+Custom tables, per site (`Installer::install()`, schema 8):
 - `{prefix}oo_jobs`: id, type, priority, status, owner_id, attachment_id, taken_over_from, run_id, options,
   created_at, updated_at.
 - `{prefix}oo_job_items`: id, job_id, attachment_id, file_key, file_path, fingerprint, status, attempts,
@@ -227,7 +232,9 @@ Custom tables, per site (`Installer::install()`, schema 7):
 - `{prefix}oo_log`: id, created_at, job_id, run_id, attachment_id, user_id, taken_over_from, outcome, reason,
   source_bytes, optimized_bytes, settings, elapsed_ms, files.
 - `{prefix}oo_bulk_runs`: id, owner_id, taken_over_from, status, scope, options, total, files_done,
-  files_skipped, files_failed, bytes_saved, copies_made, created_at, updated_at, finished_at.
+  files_skipped, files_failed, bytes_saved, source_bytes (the optimized files' size before), copies_made,
+  copies_saved (bytes the WebP versions save against the files they stand in for), created_at, updated_at,
+  finished_at.
 - `{prefix}oo_bulk_items`: id, run_id, attachment_id, status, job_id, reason, updated_at.
 
 Options: `open_optimizer_settings`, `open_optimizer_schema_version`, `open_optimizer_activation_redirect`,
@@ -311,8 +318,11 @@ JobService::record (Lock, token re-check)
   run once per job; on WordPress 6.6, disabled buttons dropped keyboard focus (`FOCUSABLE_WHEN_DISABLED` in
   `src/admin/common/focusable.js` passes the 6.6 prop too; drop it once 6.7 is the oldest supported); the
   readme overstated the browser requirements.
-- **WP Offload Media with copies not tested on real S3.** The test bucket is gone; the readme documents the
-  behavior (`notes/pre-audit.md` step 2). Offloaded images get no copies (`Offload::offloads()`).
+- **WP Offload Media checked on real S3 once** (2026-12-02, WP Offload Media Lite 3.4.4, "Remove local media"
+  on; `notes/testing-feedback/testing_02-docs.md`): optimize and Restore both reach the bucket, originals stay
+  on local disk. Offloaded images get no WebP versions (`Offload::offloads()`). Not automated: no test runs
+  against a bucket. Limitation: once Offload Media has removed an image's local files, the image can't be
+  optimized again, even from its kept originals (the readme says so; a possible improvement after 1.0).
 - **Safari and every iOS/iPadOS browser are 20-30x slower** at the codecs themselves; a warning shows on Bulk
   Optimize (`slowEngine()`), nothing fails (`notes/stage-8.md` Outcome, step 2).
 - **Slow-device testing deferred** (CPU throttling, slow upload) until the beta (`notes/pre-audit.md` decision 5;
@@ -322,6 +332,10 @@ JobService::record (Lock, token re-check)
   throughput about 80 images and 470 files a minute with WebP copies. Not measured: 100,000 images, slow
   hosts. Each run keeps a row per image in `oo_bulk_items` and per file in `oo_job_items` (about 5,800 per 1,000
   images with copies) until log retention prunes them.
+- **One intermittent e2e failure under load:** `progress.spec.mjs` "Add New, then a summary" sometimes finds the
+  strip still shown on a page loaded after the batch finished. Seen twice, both while other test runs shared the
+  machine (`notes/pre-audit.md` Outcome, steps 1 and 8); it passes alone. Not diagnosed: the test results were
+  overwritten before the page snapshot was read.
 - **Firefox and WebKit run only with `OO_BROWSERS=all`**; `bin/check` is Chromium only (`notes/stage-8.md`
   Outcome, step 2). upload-baseline and multisite specs never run in them.
 - **WordPress versions:** large PNGs are scaled only from WordPress 6.8 (6.6 and 6.7 skip them, core #48736), so
@@ -438,9 +452,9 @@ Suites (file counts measured; test counts are grep estimates):
 
 | Suite | Location | Files | Tests (approx.) | Covers |
 |---|---|---|---|---|
-| PHPUnit | `tests/php` | 39 `*Test.php` (+ `UploadsFixtures.php`, 2 stubs) | 363 (run) | Services, repositories, REST controllers, uninstall, delivery HTML, compatibility stubs (Offload, LiteSpeed), translations |
-| Vitest | `tests/js` | 23 `*.test.js` (+ `fixtures.js`, `node-codecs.js`) | 227 (run), 8 skipped | Format parsers, metadata policy and writers, pipeline with real codecs in Node, runner, controller, UI helpers |
-| Playwright | `tests/e2e` | 18 `*.spec.mjs` (+ helpers, mu-plugin, worker harness) | 123 in Chromium (run), 11 skipped; 357 with Firefox and WebKit | Setup, media, compare, queue, bulk, logs, a11y (axe WCAG 2.2 AA), announcements, delivery, WebP copies, worker in a real browser, multisite, large images |
+| PHPUnit | `tests/php` | 39 `*Test.php` (+ `UploadsFixtures.php`, 2 stubs) | 366 (run) | Services, repositories, REST controllers, uninstall, delivery HTML, compatibility stubs (Offload, LiteSpeed), translations |
+| Vitest | `tests/js` | 24 `*.test.js` (+ `fixtures.js`, `node-codecs.js`) | 237 (run), 8 skipped | Format parsers, metadata policy and writers, pipeline with real codecs in Node, runner, controller, UI helpers |
+| Playwright | `tests/e2e` | 18 `*.spec.mjs` (+ helpers, mu-plugin, worker harness) | 141 in Chromium (124 run on WordPress 6.6); 409 with Firefox and WebKit (389 passed, 19 skipped, 1 flaky) | Setup, media, compare, queue, bulk, logs, a11y (axe WCAG 2.2 AA), announcements, delivery, WebP versions, worker in a real browser, multisite, large images |
 | Build checks | `tests/build` | `outbound.sh`, `script-handles.mjs` | n/a | No outbound calls; built scripts use only handles WordPress 6.6 registers |
 
 Running (`CLAUDE.md` Checks, `bin/check`):
@@ -496,9 +510,11 @@ with szepeviktor/phpstan-wordpress (`phpstan.neon.dist`); ESLint and Stylelint f
 | `notes/max-image-size-findings.md` | Upload size limiting research, questions M1-M4 answered |
 | `notes/max-image-size.md` | Max image size plan, decisions (approved) and Outcome |
 | `notes/pre-audit.md` | This push: steps 1-8, lanes, decisions, and what each step found and changed |
+| `notes/testing-feedback/testing_02-*.md` | The second testing round (0.9.8): triage, then a plan and Outcome per group |
 | `notes/plans/one-point-after-plan.md`, `image-rights-plugin.md` | After-1.0 ideas |
 | `notes/refactor/refactor.md`, `refactor-ai.md`, `00-tooling.md` | The audit and refactor process and tooling research |
 | `docs/hooks.md` | Every filter and action, plus behavior notes (regeneration, offload, renames, scanners) |
 | `readme.txt` | User-facing behavior, FAQ, known compatibility issues, bundled licenses, changelog |
 
-Private, not for the audit: `notes/design-notes.md`, `notes/notes.md`, `notes/testing-feedback/`.
+Private, not for the audit: `notes/design-notes.md`, `notes/notes.md`, and the testers' own reports in
+`notes/testing-feedback/` (the plans beside them are listed above).
