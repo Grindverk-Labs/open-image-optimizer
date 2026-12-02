@@ -88,17 +88,18 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	);
 	await page.unroute( '**/items/*/source*' );
 
-	await expect( dialog ).toContainText(
-		/Original: .+ Optimized JPEG: .+ \(−\d+%, lossy, quality 82\)/
-	);
 	// Opens in slider mode: both images, split in the middle.
 	const slider = dialog.getByRole( 'region', {
 		name: 'Original and Optimized JPEG',
 	} );
 	await expect( slider ).toBeVisible();
-	// The help describes the view: the wheel and the trackpad both zoom.
+	// No line of sizes: the pane is described by its labels (their sizes,
+	// saving and encoding), then the help (the wheel and the trackpad zoom).
+	await expect(
+		dialog.locator( '.open-optimizer-compare__missing' )
+	).toHaveCount( 0 );
 	await expect( slider ).toHaveAccessibleDescription(
-		/^Scroll or pinch to zoom, drag to move\. /
+		/^Original [\d.]+\s[kM]B Optimized JPEG [\d.]+\s[kM]B, −\d+%, lossy, quality 82 Scroll or pinch to zoom, drag to move\. /
 	);
 	await expect(
 		dialog.getByRole( 'slider', { name: 'Split position' } )
@@ -623,9 +624,9 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	} );
 	await compare.click();
 	await expect( dialog ).toBeVisible();
-	await expect( dialog ).toContainText(
-		/Original: .+ Optimized JPEG: .+ \(−\d+%, lossy, quality 82\)/
-	);
+	await expect(
+		dialog.locator( '.open-optimizer-compare__label' ).last()
+	).toHaveText( /^Optimized JPEG [\d.]+\s[kM]B, −\d+%, lossy, quality 82$/ );
 	await dialog.getByRole( 'button', { name: 'Toggle' } ).click();
 	const shown = {};
 	for ( const name of [ 'Original', 'Optimized JPEG' ] ) {
@@ -645,10 +646,11 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await expect(
 		dialog.getByRole( 'button', { name: 'Optimize this image' } )
 	).toHaveCount( 0 );
-	await dialog
-		.locator( '.open-optimizer-compare__actions' )
-		.getByRole( 'button', { name: 'Close' } )
-		.click();
+	// Only the header's Close: no row of buttons below the view.
+	await expect(
+		dialog.locator( '.open-optimizer-compare__actions' )
+	).toHaveCount( 0 );
+	await dialog.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( dialog ).toHaveCount( 0 );
 	await expect( compare ).toBeFocused();
 	expect(

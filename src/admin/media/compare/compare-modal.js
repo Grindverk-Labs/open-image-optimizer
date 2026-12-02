@@ -75,50 +75,47 @@ export default function CompareModal( {
 	const key = encode ? qualityKey( current.report, output ) : null;
 	const outputs = encode ? outputsOf( current.report ) : [ 'file' ];
 
-	const sizesText = () => {
-		const { blob } = shown;
-		if ( ! blob ) {
-			return output === 'file'
-				? sprintf(
-						/* translators: %s: reason. */
-						__(
-							'The main file was not made smaller: %s. The other sizes may still be.',
-							'open-optimizer'
-						),
-						reasonText( shown.report.reason )
-					)
-				: sprintf(
-						/* translators: 1: output name, e.g. "WebP version", 2: reason. */
-						__( 'No %1$s: %2$s.', 'open-optimizer' ),
-						name,
-						copyReasonText( shown.report.reason )
-					);
-		}
-		const sizes = [
-			formatBytes( original.size ),
-			side,
-			formatBytes( blob.size ),
-			formatPercent( original.size - blob.size, original.size ),
-		];
-		const encoding = encodingText( shown.report.encoding );
-		return encoding
+	// The side labels show each output's size; this says why one is missing.
+	const missingText = () =>
+		output === 'file'
 			? sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized JPEG" or "WebP version", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
+					/* translators: %s: reason. */
 					__(
-						'Original: %1$s. %2$s: %3$s (−%4$s, %5$s).',
+						'The main file was not made smaller: %s. The other sizes may still be.',
 						'open-optimizer'
 					),
-					...sizes,
-					encoding
+					reasonText( shown.report.reason )
 				)
 			: sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized JPEG" or "WebP version", 3: its size, 4: percentage saved. */
-					__(
-						'Original: %1$s. %2$s: %3$s (−%4$s).',
-						'open-optimizer'
-					),
-					...sizes
+					/* translators: 1: output name, e.g. "WebP version", 2: reason. */
+					__( 'No %1$s: %2$s.', 'open-optimizer' ),
+					name,
+					copyReasonText( shown.report.reason )
 				);
+
+	/**
+	 * A side's size, its saving and how it was encoded.
+	 *
+	 * @param {Blob}    blob     The output.
+	 * @param {Object=} encoding { lossy, quality } from its report.
+	 * @return {string} E.g. "700 kB, −42%, lossy, quality 82".
+	 */
+	const detailText = ( blob, encoding ) => {
+		const size = sprintf(
+			/* translators: 1: size, 2: percentage saved. */
+			__( '%1$s, −%2$s', 'open-optimizer' ),
+			formatBytes( blob.size ),
+			formatPercent( original.size - blob.size, original.size )
+		);
+		const how = encodingText( encoding );
+		return how
+			? sprintf(
+					/* translators: 1: size and saving, e.g. "700 kB, −42%", 2: encoding, e.g. "lossy, quality 82". */
+					__( '%1$s, %2$s', 'open-optimizer' ),
+					size,
+					how
+				)
+			: size;
 	};
 
 	// The view only knows each side's image and what to label it with.
@@ -138,15 +135,7 @@ export default function CompareModal( {
 			label: side,
 			detail: pending
 				? __( 'Encoding…', 'open-optimizer' )
-				: sprintf(
-						/* translators: 1: size, 2: percentage saved. */
-						__( '%1$s, −%2$s', 'open-optimizer' ),
-						formatBytes( shown.blob.size ),
-						formatPercent(
-							original.size - shown.blob.size,
-							original.size
-						)
-					),
+				: detailText( shown.blob, shown.report.encoding ),
 		} );
 	}
 
@@ -175,7 +164,11 @@ export default function CompareModal( {
 			className="open-optimizer-compare"
 			overlayClassName="open-optimizer-compare-overlay"
 		>
-			<p className="open-optimizer-compare__sizes">{ sizesText() }</p>
+			{ ! shown.blob && (
+				<p className="open-optimizer-compare__missing">
+					{ missingText() }
+				</p>
+			) }
 
 			{ encode && (
 				<div className="open-optimizer-compare__encode">
@@ -266,39 +259,34 @@ export default function CompareModal( {
 
 			<CompareView sides={ sides } />
 
-			<div className="open-optimizer-compare__actions">
-				{ onReplace ? (
-					<>
-						<Button
-							variant="primary"
-							onClick={ () =>
-								onReplace( {
-									quality: current.quality,
-									report: current.report,
-									file: current.file,
-									copies: current.copies,
-								} )
-							}
-							isBusy={ busy }
-							disabled={ busy || pending }
-							{ ...FOCUSABLE_WHEN_DISABLED }
-						>
-							{ __( 'Optimize this image', 'open-optimizer' ) }
-						</Button>
-						<Button
-							variant="tertiary"
-							onClick={ onCancel }
-							disabled={ busy }
-						>
-							{ __( 'Cancel', 'open-optimizer' ) }
-						</Button>
-					</>
-				) : (
-					<Button variant="secondary" onClick={ onCancel }>
-						{ __( 'Close', 'open-optimizer' ) }
+			{ onReplace && (
+				// Comparing only, the header's Close and Escape are enough.
+				<div className="open-optimizer-compare__actions">
+					<Button
+						variant="primary"
+						onClick={ () =>
+							onReplace( {
+								quality: current.quality,
+								report: current.report,
+								file: current.file,
+								copies: current.copies,
+							} )
+						}
+						isBusy={ busy }
+						disabled={ busy || pending }
+						{ ...FOCUSABLE_WHEN_DISABLED }
+					>
+						{ __( 'Optimize this image', 'open-optimizer' ) }
 					</Button>
-				) }
-			</div>
+					<Button
+						variant="tertiary"
+						onClick={ onCancel }
+						disabled={ busy }
+					>
+						{ __( 'Cancel', 'open-optimizer' ) }
+					</Button>
+				</div>
+			) }
 		</Modal>
 	);
 }
