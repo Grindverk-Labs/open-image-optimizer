@@ -59,3 +59,6 @@ oldest compat site (WordPress 6.6), the Bulk spec also in Firefox and WebKit.
   link, from a `quality` key in the page's config. Two whole sentences (on, off) rather than a pieced-together one.
 - Tests: PHPUnit for the sums (an optimized file, a version made for a file left alone), E2E for the percentage, the
   versions line and the settings line.
+- Copilot on #77: declined snapshotting the settings per run (runs have always followed the site's settings, image by
+  image; the line only shows them). Accepted two tests (db19333): a version kept beside a file optimized in the run
+  saves against the optimized file, and the run summary's `sourceBytes` and `copiesSaved` over REST. No code change.
