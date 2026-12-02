@@ -22,7 +22,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
-import { formatBytes } from '../media/format';
+import { formatBytes, formatPercent } from '../media/format';
 import { announcedHere } from '../runner/run-summary';
 import { slowEngine } from '../../runner/support';
 import { Stats } from '../runner/widget';
@@ -477,16 +477,44 @@ function Counts( { run } ) {
 				run.files.failed
 			),
 		],
-		[ __( 'Saved', 'open-optimizer' ), formatBytes( run.bytesSaved ) ],
+		[
+			// The image files only: the WebP versions have their own row.
+			__( 'Saved on the files', 'open-optimizer' ),
+			run.sourceBytes
+				? sprintf(
+						/* translators: 1: bytes saved, e.g. "46.5 MB", 2: percentage of the files' size before. */
+						__( '%1$s (−%2$s)', 'open-optimizer' ),
+						formatBytes( run.bytesSaved ),
+						formatPercent( run.bytesSaved, run.sourceBytes )
+					)
+				: formatBytes( run.bytesSaved ),
+		],
 	];
 	if ( run.copiesMade ) {
 		rows.push( [
 			__( 'WebP versions', 'open-optimizer' ),
-			sprintf(
-				/* translators: %d: number of WebP versions. */
-				_n( '%d made', '%d made', run.copiesMade, 'open-optimizer' ),
-				run.copiesMade
-			),
+			run.copiesSaved
+				? sprintf(
+						/* translators: 1: number of WebP versions, 2: bytes, e.g. "18 MB". */
+						_n(
+							'%1$d made, %2$s smaller than the file it stands in for',
+							'%1$d made, %2$s smaller than the files they stand in for',
+							run.copiesMade,
+							'open-optimizer'
+						),
+						run.copiesMade,
+						formatBytes( run.copiesSaved )
+					)
+				: sprintf(
+						/* translators: %d: number of WebP versions. */
+						_n(
+							'%d made',
+							'%d made',
+							run.copiesMade,
+							'open-optimizer'
+						),
+						run.copiesMade
+					),
 		] );
 	}
 	return (

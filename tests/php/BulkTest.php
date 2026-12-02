@@ -270,7 +270,8 @@ class BulkTest extends WP_UnitTestCase {
 		$run = $this->start( 'selected', $ids );
 		BulkService::advance( $this->admin );
 
-		$this->finish_job( JobRepository::active_job_for( $ids[0] )['id'], 'optimized' );
+		$optimized = (int) JobRepository::active_job_for( $ids[0] )['id'];
+		$this->finish_job( $optimized, 'optimized' );
 		$this->finish_job( JobRepository::active_job_for( $ids[1] )['id'] );
 		$this->finish_job( JobRepository::active_job_for( $ids[2] )['id'], 'failed' );
 
@@ -283,6 +284,12 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 'done', $finished['status'] );
 		$this->assertSame( 1, $finished['files_done'] );
 		$this->assertGreaterThan( 0, $finished['bytes_saved'] );
+		// The size before of the one file optimized, the base of the saving.
+		$done = array_values( array_filter( JobRepository::items( $optimized ), static fn( $i ): bool => 'done' === $i['status'] ) );
+		$this->assertCount( 1, $done );
+		$this->assertSame( (int) $done[0]['result']['source_bytes'], $finished['source_bytes'] );
+		$this->assertSame( $finished['source_bytes'] - (int) $done[0]['result']['optimized_bytes'], $finished['bytes_saved'] );
+		$this->assertSame( 0, $finished['copies_saved'] );
 	}
 
 	public function test_a_run_counts_the_copies_it_made(): void {
@@ -307,6 +314,7 @@ class BulkTest extends WP_UnitTestCase {
 		BulkService::advance( $this->admin );
 		$job = (int) JobRepository::active_job_for( $id )['id'];
 		$this->assertSame( array( $key ), JobRepository::job( $job )['options']['copiesOnly'] );
+		$sizes = array();
 		foreach ( JobRepository::items( $job ) as $item ) {
 			$this->assertIsArray( JobService::claim_item( $item ) );
 			$item   = (array) JobRepository::item( $item['id'] );
@@ -317,6 +325,7 @@ class BulkTest extends WP_UnitTestCase {
 				$this->assertNotWPError( $editor );
 				$editor->set_quality( 20 );
 				$copies['webp'] = $editor->save( $this->temp_path( 'copy.webp' ), 'image/webp' )['path'];
+				$sizes          = array( filesize( $path ), filesize( $copies['webp'] ) );
 			}
 			$report = array(
 				'outcome' => 'skipped',
@@ -334,10 +343,15 @@ class BulkTest extends WP_UnitTestCase {
 		$finished = BulkRepository::run( $run['id'] );
 		$this->assertSame( 'done', $finished['status'] );
 		$this->assertSame( 1, $finished['copies_made'] );
-		$this->assertSame( array( 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'] ) );
+		$this->assertSame( array( 0, 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'], $finished['source_bytes'] ) );
+		// Against the optimized file it stands in for, as it is on disk.
+		$this->assertGreaterThan( 0, $sizes[0] - $sizes[1] );
+		$this->assertSame( $sizes[0] - $sizes[1], $finished['copies_saved'] );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'], 'No file optimized.' );
 		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
 		$this->assertSame( 1, $counts['versions_made'], 'Passed to open_optimizer_bulk_finished.' );
+		$this->assertSame( $finished['copies_saved'], $counts['versions_saved'] );
+		$this->assertSame( 0, $counts['source_bytes'] );
 		$this->assertArrayNotHasKey( 'copies_made', $counts );
 	}
 

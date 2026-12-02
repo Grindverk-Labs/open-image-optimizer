@@ -170,6 +170,20 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	);
 	expect( run.status ).toBe( 'done' );
 	expect( Number( run.files_done ) ).toBeGreaterThan( 0 );
+	// What the files saved, against their size before.
+	const percent = Math.round(
+		( 100 * Number( run.bytes_saved ) ) / Number( run.source_bytes )
+	);
+	expect( percent ).toBeGreaterThan( 0 );
+	await expect(
+		page
+			.locator( '.open-optimizer-bulk__counts div' )
+			.filter( { hasText: 'Saved on the files' } )
+	).toHaveText(
+		new RegExp(
+			`^Saved on the files\\s*[\\d.]+\\s[kM]B \\(−${ percent }%\\)$`
+		)
+	);
 	// The page says the result once; the toolbar widget leaves it to it.
 	await runnerIdle( page );
 	expect( await spoken( page ) ).toEqual( [
@@ -223,7 +237,21 @@ test( 'with WebP versions turned on, a run makes the copies optimized images mis
 		).toBe( copies );
 		expect( Number( run.files_done ) ).toBe( 0 );
 		const counts = page.locator( '.open-optimizer-bulk__counts' );
-		await expect( counts ).toContainText( /WebP versions\s*\d+ made/ );
+		// Nothing optimized: the files saved nothing; the versions did.
+		await expect(
+			counts.locator( 'div', { hasText: 'Saved on the files' } )
+		).toHaveText( /^Saved on the files\s*0\skB$/ );
+		const saved = Number( run.copies_saved );
+		expect( saved ).toBeGreaterThan( 0 );
+		await expect(
+			counts.locator( 'div', { hasText: 'WebP versions' } )
+		).toHaveText(
+			copies === 1
+				? /^WebP versions\s*1 made, [\d.]+\s[kM]B smaller than the file it stands in for$/
+				: new RegExp(
+						`^WebP versions\\s*${ copies } made, [\\d.]+\\s[kM]B smaller than the files they stand in for$`
+					)
+		);
 		await runnerIdle( page );
 		expect( await spoken( page ) ).toEqual( [
 			'Bulk optimization started.',
@@ -284,7 +312,7 @@ test( 'a run pauses, resumes, and carries on after its page closes', async ( {
 	await expect( panel.locator( 'dt' ) ).toHaveText( [
 		'Images',
 		'Files',
-		'Saved',
+		'Saved on the files',
 		'Workers',
 		'Speed',
 		'Average time per file',
