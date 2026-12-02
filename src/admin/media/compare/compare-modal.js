@@ -63,15 +63,21 @@ export default function CompareModal( {
 	onReplace,
 	onCancel,
 } ) {
-	const [ output, setOutput ] = useState( 'file' );
+	const [ chosen, setOutput ] = useState( 'file' );
+	// A result may not have the output chosen (the file on disk is shown
+	// without its WebP version): it shows its file, and the choice stays
+	// for the results that have it.
+	const outputFor = ( result ) =>
+		outputsOf( result.report ).includes( chosen ) ? chosen : 'file';
 	const encodes = useEncodes( {
 		initial: { report, file: optimized, copies },
 		quality,
 		encode,
 		onShown: ( result ) =>
-			speak( resultText( result, output, original.size ) ),
+			speak( resultText( result, outputFor( result ), original.size ) ),
 	} );
 	const { current, pending } = encodes;
+	const output = outputFor( current );
 	const shown = outputOf( current, output );
 	const name = outputName( current.report, output );
 	const side = sideName( current.report, output );
