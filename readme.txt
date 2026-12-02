@@ -39,6 +39,10 @@ No. The queue keeps running on any wp-admin page. Moving to another page restart
 
 They are queued for the user who uploaded them and optimized the next time that user opens wp-admin. Uploads with no user (for example from a script) are picked up by any administrator's browser. An administrator can take over any job from Media › Optimization Queue.
 
+= Is there a WP-CLI command? =
+
+No. Images are optimized in the browser, and WP-CLI runs on the server, where the plugin never optimizes anything. With automatic optimization on, images added with WP-CLI (for example `wp media import`) are queued like any upload and optimized the next time their user, or for uploads with no user any administrator, opens wp-admin. Media › Bulk Optimize covers the rest of the library.
+
 = How do I optimize images uploaded before the plugin was installed? =
 
 Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone; with WebP versions on, they still get the WebP versions they are missing.
