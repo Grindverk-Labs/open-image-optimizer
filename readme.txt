@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.7
+Stable tag: 0.9.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -168,6 +168,18 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.8 =
+* Large images (Settings › Image Optimizer): choose the size above which WordPress makes a scaled image of an upload (2,560 pixels by default, 1,000 to 10,000, or off). WordPress does the scaling; the plugin still never resizes images. For PNG images this works from WordPress 6.8.
+* "Delete the full-size upload" (off by default) removes the full-size file WordPress keeps beside a scaled image of a new upload, and "Delete full-size uploads…" removes it from the images already in the library, after a confirmation. The full resolution can't be brought back, not even by Restore. Images stored by WP Offload Media, and images whose files another image shares, keep theirs. Site Health's Info section lists both settings.
+* "WebP copies" are now called "WebP versions" everywhere, and the settings card is "Next-gen formats", with the toggle first and what the versions cost.
+* Settings: before the settings are first confirmed, a "Confirm settings" button is also at the top of the page, and leaving the page with unsaved changes asks first.
+* Optimization panel: the Sizes row is a full-width toggle with a chevron and a visible keyboard focus. Reasons name the limit an image is over (pixels or file size), and say when the file is the full-size upload, which isn't shown on the site. The log does the same.
+* Compare window: the optimized side is named by its format ("Optimized JPEG", "WebP version"), and each side's label gives its size, saving and encoding instead of a separate sizes line. The help mentions pinch to zoom, and the panes are described for screen readers. "Compare with original…" can now try another quality and optimize the image again from its originals.
+* Bulk Optimize: "Saved on the files" with its percentage, and what the WebP versions save against the files they stand in for. The start form says which settings a run uses, with a link to change them.
+* Large libraries: preparing a bulk run takes the same time per image at 10,000 images as at 1,000 (it grew with the square of the library). Cancelling a run with many images prepared is about twice as fast.
+* Readme: whether there is a WP-CLI command; with WP Offload Media, originals stay on the server's disk and Restore works with "Remove local media" (checked against a real bucket).
+* Developers: `open_optimizer_copies_blocked` and `open_optimizer_deliver_copies` are renamed `open_optimizer_versions_blocked` and `open_optimizer_deliver_versions`, with no old names kept. In `open_optimizer_bulk_finished`, `copies_made` is renamed `versions_made`, and `source_bytes` and `versions_saved` are new. New filter `open_optimizer_keep_full_size`. Database schema 8 adds two columns to the bulk runs table.
 
 = 0.9.7 =
 * Optional WebP copies: with "Also create WebP copies" on (Settings › Image Optimizer, off by default), each JPEG and PNG file gets a WebP copy next to it, kept only when it is smaller. Browsers get the copy through a `<picture>` element that keeps the JPEG or PNG for browsers without WebP, or, with a setting, through the image URLs themselves. Files keep their format, name and URL.
