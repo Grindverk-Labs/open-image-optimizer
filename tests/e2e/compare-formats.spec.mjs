@@ -60,7 +60,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	// Opens on the file, at the settings' quality.
 	await expect( jpeg ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 82\)\.$/
+		/^Original: .+\. Optimized JPEG: .+ \(−\d+%, lossy, quality 82\)\.$/
 	);
 	const jpegQuality = dialog.getByRole( 'spinbutton', {
 		name: 'JPEG quality',
@@ -117,7 +117,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 		),
 	] );
 	await expect( sizes ).toHaveText(
-		/^Original: .+\. Optimized: .+ \(−\d+%, lossy, quality 75\)\.$/
+		/^Original: .+\. Optimized JPEG: .+ \(−\d+%, lossy, quality 75\)\.$/
 	);
 
 	// Every result so far can be shown again without encoding.

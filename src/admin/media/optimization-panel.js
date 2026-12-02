@@ -332,7 +332,10 @@ export default function OptimizationPanel( {
 				compareOnly: true,
 				original,
 				file,
-				report: { encoding: status.files[ 0 ].optimized?.encoding },
+				report: {
+					mime,
+					encoding: status.files[ 0 ].optimized?.encoding,
+				},
 			} );
 		} );
 

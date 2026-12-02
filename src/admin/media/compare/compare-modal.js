@@ -29,6 +29,7 @@ import {
 	outputsOf,
 	qualityKey,
 	resultText,
+	sideName,
 	useEncodes,
 } from './encodes';
 import './compare.scss';
@@ -70,9 +71,7 @@ export default function CompareModal( {
 	const { current, pending } = encodes;
 	const shown = outputOf( current, output );
 	const name = outputName( current.report, output );
-	// The file keeps the words it had before there were copies.
-	const sideName =
-		output === 'file' ? __( 'Optimized', 'open-optimizer' ) : name;
+	const side = sideName( current.report, output );
 	const key = encode ? qualityKey( current.report, output ) : null;
 	const outputs = encode ? outputsOf( current.report ) : [ 'file' ];
 
@@ -97,14 +96,14 @@ export default function CompareModal( {
 		}
 		const sizes = [
 			formatBytes( original.size ),
-			sideName,
+			side,
 			formatBytes( blob.size ),
 			formatPercent( original.size - blob.size, original.size ),
 		];
 		const encoding = encodingText( shown.report.encoding );
 		return encoding
 			? sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP version", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
+					/* translators: 1: original size, 2: output name, e.g. "Optimized JPEG" or "WebP version", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
 					__(
 						'Original: %1$s. %2$s: %3$s (−%4$s, %5$s).',
 						'open-optimizer'
@@ -113,7 +112,7 @@ export default function CompareModal( {
 					encoding
 				)
 			: sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP version", 3: its size, 4: percentage saved. */
+					/* translators: 1: original size, 2: output name, e.g. "Optimized JPEG" or "WebP version", 3: its size, 4: percentage saved. */
 					__(
 						'Original: %1$s. %2$s: %3$s (−%4$s).',
 						'open-optimizer'
@@ -136,7 +135,7 @@ export default function CompareModal( {
 			// One key for every output, so the view keeps its state.
 			key: 'optimized',
 			src: shown.blob,
-			label: sideName,
+			label: side,
 			detail: pending
 				? __( 'Encoding…', 'open-optimizer' )
 				: sprintf(

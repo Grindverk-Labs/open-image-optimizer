@@ -314,7 +314,7 @@ export default function CompareView( { sides } ) {
 			pane(
 				'slider',
 				sprintf(
-					/* translators: 1: "Original", 2: "Optimized". */
+					/* translators: 1: "Original", 2: "Optimized JPEG" or "WebP version". */
 					__( '%1$s and %2$s', 'open-optimizer' ),
 					sides[ 0 ].label,
 					sides[ 1 ].label
@@ -449,7 +449,7 @@ export default function CompareView( { sides } ) {
 			</div>
 			<p id={ HELP } className="open-optimizer-compare__help">
 				{ __(
-					'Scroll to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%.',
+					'Scroll or pinch to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%.',
 					'open-optimizer'
 				) }
 			</p>

@@ -89,12 +89,17 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await page.unroute( '**/items/*/source*' );
 
 	await expect( dialog ).toContainText(
-		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
+		/Original: .+ Optimized JPEG: .+ \(−\d+%, lossy, quality 82\)/
 	);
 	// Opens in slider mode: both images, split in the middle.
-	await expect(
-		dialog.getByRole( 'region', { name: 'Original and Optimized' } )
-	).toBeVisible();
+	const slider = dialog.getByRole( 'region', {
+		name: 'Original and Optimized JPEG',
+	} );
+	await expect( slider ).toBeVisible();
+	// The help describes the view: the wheel and the trackpad both zoom.
+	await expect( slider ).toHaveAccessibleDescription(
+		/^Scroll or pinch to zoom, drag to move\. /
+	);
 	await expect(
 		dialog.getByRole( 'slider', { name: 'Split position' } )
 	).toHaveAttribute( 'aria-valuenow', '50' );
@@ -117,7 +122,7 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	await dialog.getByRole( 'button', { name: 'Toggle' } ).focus();
 	await page.keyboard.press( 'Enter' );
 	const shown = dialog.locator( '.open-optimizer-compare__image' );
-	await expect( shown ).toHaveAttribute( 'alt', 'Optimized' );
+	await expect( shown ).toHaveAttribute( 'alt', 'Optimized JPEG' );
 	await expect( shown ).toHaveJSProperty( 'complete', true );
 	const original = dialog.getByRole( 'button', { name: 'Original' } );
 	await original.focus();
@@ -191,7 +196,7 @@ test( 'the view zooms and pans with the mouse and the keyboard', async ( {
 	const id = await uploadClassic( page, 'photo.jpg' );
 	const { dialog } = await openPreview( page, id );
 	const pane = dialog.getByRole( 'region', {
-		name: 'Original and Optimized',
+		name: 'Original and Optimized JPEG',
 	} );
 	const level = dialog.locator( '.open-optimizer-compare__level' );
 	const button = ( name ) =>
@@ -322,7 +327,7 @@ test( 'the slider moves with the pointer and the keys, apart from the image', as
 	const id = await uploadClassic( page, 'photo.jpg' );
 	const { dialog } = await openPreview( page, id );
 	const pane = dialog.getByRole( 'region', {
-		name: 'Original and Optimized',
+		name: 'Original and Optimized JPEG',
 	} );
 	const slider = dialog.getByRole( 'slider', { name: 'Split position' } );
 	await expect( slider ).toHaveAttribute( 'aria-valuenow', '50' );
@@ -410,7 +415,7 @@ test( 'side by side, both panes move and zoom together', async ( { page } ) => {
 	const { dialog, previewButton } = await openPreview( page, id );
 	await dialog.getByRole( 'button', { name: 'Side by side' } ).click();
 	const left = dialog.getByRole( 'region', { name: 'Original' } );
-	const right = dialog.getByRole( 'region', { name: 'Optimized' } );
+	const right = dialog.getByRole( 'region', { name: 'Optimized JPEG' } );
 	await expect( left ).toBeVisible();
 	await expect( right ).toBeVisible();
 	const said = ( await spoken( page ) ).length;
@@ -462,7 +467,7 @@ test( 'side by side, both panes move and zoom together', async ( { page } ) => {
 	// Back to the slider: the view keeps its zoom.
 	await dialog.getByRole( 'button', { name: 'Slider' } ).click();
 	const slider = dialog.getByRole( 'region', {
-		name: 'Original and Optimized',
+		name: 'Original and Optimized JPEG',
 	} );
 	await expect( slider ).toBeVisible();
 	expect( ( await drawn( slider ) ).scale ).toBeCloseTo( keyed.scale, 3 );
@@ -593,7 +598,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	const { panel, dialog } = await openPreview( page, id );
 
 	const previewed = await dialog
-		.getByRole( 'img', { name: 'Optimized' } )
+		.getByRole( 'img', { name: 'Optimized JPEG' } )
 		.evaluate( async ( img ) =>
 			Array.from(
 				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
@@ -619,11 +624,11 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await compare.click();
 	await expect( dialog ).toBeVisible();
 	await expect( dialog ).toContainText(
-		/Original: .+ Optimized: .+ \(−\d+%, lossy, quality 82\)/
+		/Original: .+ Optimized JPEG: .+ \(−\d+%, lossy, quality 82\)/
 	);
 	await dialog.getByRole( 'button', { name: 'Toggle' } ).click();
 	const shown = {};
-	for ( const name of [ 'Original', 'Optimized' ] ) {
+	for ( const name of [ 'Original', 'Optimized JPEG' ] ) {
 		await dialog.getByRole( 'button', { name, exact: true } ).click();
 		shown[ name ] = await dialog
 			.getByRole( 'img', { name } )
@@ -635,7 +640,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	}
 	expect( shown ).toEqual( {
 		Original: before[ 0 ].bytes,
-		Optimized: after[ 0 ].bytes,
+		'Optimized JPEG': after[ 0 ].bytes,
 	} );
 	await expect(
 		dialog.getByRole( 'button', { name: 'Optimize this image' } )

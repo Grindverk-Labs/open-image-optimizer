@@ -5,6 +5,7 @@ import {
 	outputsOf,
 	qualityKey,
 	resultText,
+	sideName,
 } from '../../src/admin/media/compare/encodes';
 
 const lossy = ( quality, mime = 'image/jpeg' ) => ( {
@@ -35,6 +36,15 @@ describe( 'outputs and qualities', () => {
 		] );
 		expect( outputName( jpeg, 'file' ) ).toBe( 'JPEG' );
 		expect( outputName( jpeg, 'webp' ) ).toBe( 'WebP version' );
+	} );
+
+	it( 'names the optimized side by its format', () => {
+		expect( sideName( jpeg, 'file' ) ).toBe( 'Optimized JPEG' );
+		expect( sideName( { mime: 'image/png' }, 'file' ) ).toBe(
+			'Optimized PNG'
+		);
+		expect( sideName( jpeg, 'webp' ) ).toBe( 'WebP version' );
+		expect( sideName( {}, 'file' ) ).toBe( 'Optimized' );
 	} );
 
 	it( 'names the quality setting of each lossy output', () => {
