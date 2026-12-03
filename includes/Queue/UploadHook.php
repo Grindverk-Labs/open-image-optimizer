@@ -91,13 +91,12 @@ final class UploadHook {
 	}
 
 	/**
-	 * Whether this metadata pass is the end of an upload: its sizes are made
-	 * (also used by MaxSize, to delete the full-size upload then).
+	 * Whether this metadata pass is the end of an upload: its sizes are made.
 	 *
 	 * @param string $context       create or update.
 	 * @param int    $attachment_id Attachment ID.
 	 */
-	public static function ends_upload( string $context, int $attachment_id ): bool {
+	private static function ends_upload( string $context, int $attachment_id ): bool {
 		$request = self::$request;
 		$route   = $request ? $request->get_route() : '';
 		if ( 'create' === $context ) {

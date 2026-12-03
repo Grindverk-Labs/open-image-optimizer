@@ -34,8 +34,7 @@ Hard constraints (`CLAUDE.md` Constraints, `notes/project-definition.md`):
   (`OriginalStore::local_get()`, `includes/Originals/OriginalStore.php:951`).
 - A file is rewritten in its own format at the same path: smaller, identical dimensions. Other formats are only
   separate copies beside the file; a file's name, format and URL never change.
-- The plugin never resizes. WordPress scales uploads over its big image threshold, which the plugin may set;
-  deleting the full-size upload WordPress keeps (`original_image`) is an explicit opt-in.
+- The plugin never resizes. WordPress scales uploads over its big image threshold, which the plugin may set.
 - PHP 8.0 compatible; WordPress Coding Standards; PHPStan level 6.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in `docs/hooks.md`.
 - Accessibility: WCAG 2.2 AA for the admin UI; screen reader announcement rules in `CLAUDE.md`.
@@ -73,9 +72,7 @@ Media (files and per-attachment state)
 - `Media\Disk`: atomic replace (temp file + rename), `filesize` upkeep in attachment metadata, cache purge hook.
 - `Media\Copies`: WebP copies beside files: targets, settle and accept, delete, usage, rename. A copy made but not
   kept (not smaller) is recorded as `declined` so bulk doesn't make it again for the same file and settings.
-- `Media\MaxSize`: the `big_image_size_threshold` filter from the settings, and the opt-in deletion of a new
-  upload's full-size file (`original_image`) at the end of an upload (`UploadHook::ends_upload()`).
-- `Media\FullSize`: deleting the full-size uploads already in the library, in batches (Settings page).
+- `Media\MaxSize`: the `big_image_size_threshold` filter from the settings.
 - `Media\MetaGuard`: puts listed attachment-meta keys back after the plugin's own metadata writes.
 - `Media\RescaleGuard`: removes LiteSpeed Cache's rescale filter during the plugin's metadata saves.
 - `Media\SharedFiles`: owner and heir among attachments that share one file (Polylang, duplicators). The lookup
@@ -200,8 +197,6 @@ carried as the EXIF tag (`notes/implementation.md`, Orientation).
 | POST | `/originals/restore` | `can_manage` | `restore_all` |
 | GET | `/originals/usage` | `can_manage` | `usage` |
 | GET, DELETE | `/copies` | `can_manage` | `copies_usage`, `delete_copies` |
-| GET | `/full-size` | `can_manage` | `full_size_usage` |
-| POST | `/full-size/delete` | `can_manage` | `delete_full_size` |
 | GET | `/queue` | `QueueController::can_list` | `get_queue` |
 | POST | `/queue/pause`, `/queue/resume` | `can_run` | `queue_action` |
 | POST | `/queue/cancel` | `can_run` | `cancel_mine` |
@@ -242,7 +237,7 @@ Options: `open_optimizer_settings`, `open_optimizer_schema_version`, `open_optim
 (last probe). User option `open_optimizer_browser` (browser report). Transient
 `open_optimizer_cache_notice_<user>`. Cron hook `open_optimizer_prune_logs`.
 
-Settings include `max_size` (`mode` default | custom | off, `px`, `keep_full_size`).
+Settings include `max_size` (`mode` default | custom | off, `px`).
 
 Post meta: `_open_optimizer` (`files`, `copies`, `declined`, `last_job_id`) and `_open_optimizer_originals` (manifest of
 original copies with sha1 and a `stale` flag); shapes in the `Media\State` docblock.
@@ -345,11 +340,6 @@ JobService::record (Lock, token re-check)
 - **Lock timeouts are not tested in PHPUnit** (one connection can always retake its own lock), and concurrent
   claims are covered by sequential tests, not two connections (`notes/stage-4.md` and `notes/stage-5.md`
   Outcomes).
-- **Deleting full-size uploads races with other plugins creating attachments.** A file shared by two attachments
-  is never deleted, but a duplicator could create the second attachment between the check and the deletion: in
-  the library action the check is one scan per batch of 25 images, at the end of an upload a single query. No
-  lock covers other plugins' inserts. The new attachment keeps its scaled image and loses only its full-size
-  file (`notes/max-image-size.md` Outcome, "Copilot review of #81").
 - **MetaGuard per call site** adds unfiltered metadata reads per replaced file; a single filter-based guard was
   deferred (`notes/stage-7.md` Outcome, Deferred; `notes/stage-8.md` Q9).
 - **Image imported from the originals folder before PR #24** still lists a copy as its file; deleting it deletes
@@ -363,8 +353,9 @@ JobService::record (Lock, token re-check)
   modal's upload tab, WebP uploads or `image_editor_output_format` (`notes/upload-baseline.md`, Known gaps).
 - **Quality chosen in a preview** makes the job's settings hash differ, so a later bulk run re-optimizes that
   image with the settings' qualities (`notes/output-formats.md` Outcome, step 8). Same for lossy PNG.
-- **Max image size** (`notes/max-image-size.md`): built in pre-audit step 6. The deletion of full-size uploads
-  skips offloaded images (the bucket copy would stay) and images sharing files with another attachment.
+- **Max image size** (`notes/max-image-size.md`): built in pre-audit step 6. Deleting the full-size uploads
+  WordPress keeps was built too, and removed before 0.9.8: it could delete files still in use. It returns in a
+  later release (`notes/tools-page.md`).
 - **Post-1.0 list:** server-side fallback, CSV log export, settings as constants, excluding sizes
   (`notes/implementation.md` milestones 11 and 12); perceptual-target encoding, animated GIFs, rights metadata
   plugin (`notes/plans/`).
@@ -486,8 +477,8 @@ What runs against the real dev site, and why:
   tables per test (`Installer::install()` in `set_up`); tests delete only what they create.
 - Playwright runs against `oio.local` (`playwright.config.mjs`, `workers: 1`), creates real attachments and
   cleans up with `cleanUpAfterAll()`. A test-only mu-plugin records hooks during uploads. Site-wide actions are
-  stubbed because the dev site holds the owner's real library: `guardSiteWide()` for `/logs`, `/originals`,
-  `/copies` and `/full-size/delete` (`tests/e2e/disposable.mjs`), and `page.route` stubs for `/queue/cancel` (`queue.spec.mjs:338`) and
+  stubbed because the dev site holds the owner's real library: `guardSiteWide()` for `/logs`, `/originals` and
+  `/copies` (`tests/e2e/disposable.mjs`), and `page.route` stubs for `/queue/cancel` (`queue.spec.mjs:338`) and
   `/originals/restore` (`setup.spec.mjs`).
 - Why real: uploads, sizes, the two WordPress upload pipelines, and the codecs in a real browser are what the
   plugin depends on (`notes/upload-baseline.md`). The dev site serves only the main checkout, so one e2e run at a

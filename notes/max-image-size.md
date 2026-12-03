@@ -106,3 +106,7 @@ defaults while the user was away (pre-audit decision 3) and approved by the user
   3. Accepted. A library with an exact multiple of 25 full-size uploads makes one last request that finds no
      images; it still ran the shared-file scan. `FullSize::batch()` now returns early. Test: the library action
      test asks for the batch after the last one and counts scans.
+- **Deletion removed before 0.9.8** (2026-12-03): decisions 2 and 3 (deleting the full-size upload, for new uploads
+  and in the library) are out again. Copilot's review of #80 found that a file another attachment uses could be
+  deleted, and posts may link to it too. Only the size limit (decision 1) ships. Reasons, and what the deletion
+  needs before it returns: `notes/tools-page.md`. The code is in git at d761360.

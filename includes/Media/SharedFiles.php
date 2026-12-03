@@ -73,15 +73,6 @@ final class SharedFiles {
 	}
 
 	/**
-	 * Whether another attachment has this attachment's file.
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 */
-	public static function shared( int $attachment_id ): bool {
-		return (bool) self::others( $attachment_id );
-	}
-
-	/**
 	 * The attachment that takes over a deleted attachment's records and
 	 * copies: the oldest other one with the same file, or 0.
 	 *

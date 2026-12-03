@@ -41,9 +41,8 @@ final class Settings {
 			'delivery'       => 'picture',
 			// The largest size WordPress keeps as an upload's main image (see MaxSize).
 			'max_size'       => array(
-				'mode'           => 'default',
-				'px'             => 2560,
-				'keep_full_size' => true,
+				'mode' => 'default',
+				'px'   => 2560,
 			),
 			'metadata'       => array(
 				'mode'            => 'whitelist',
@@ -203,9 +202,8 @@ final class Settings {
 		}
 		$s['delivery'] = in_array( $s['delivery'], array( 'picture', 'swap' ), true ) ? $s['delivery'] : 'picture';
 
-		$s['max_size']['mode']           = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
-		$s['max_size']['px']             = max( MaxSize::MIN, min( MaxSize::MAX, (int) $s['max_size']['px'] ) );
-		$s['max_size']['keep_full_size'] = (bool) $s['max_size']['keep_full_size'];
+		$s['max_size']['mode'] = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
+		$s['max_size']['px']   = max( MaxSize::MIN, min( MaxSize::MAX, (int) $s['max_size']['px'] ) );
 
 		$mode                              = $s['metadata']['mode'];
 		$s['metadata']['mode']             = in_array( $mode, array( 'whitelist', 'all', 'strip' ), true ) ? $mode : 'whitelist';

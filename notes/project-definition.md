@@ -52,8 +52,7 @@ continues, and the native-generation error is logged.
 - Optimization preserves pixel dimensions and visual orientation. It never
   resizes, crops, rotates, or otherwise changes image content beyond the
   selected compression mode. WordPress itself scales uploads over its "big
-  image" threshold; the plugin can set that threshold and, as an opt-in, delete
-  the full-size upload WordPress keeps beside the scaled image (max image size,
+  image" threshold, which the plugin can set (max image size,
   `notes/max-image-size.md`).
 - Optimized files retain their WordPress attachment ID and existing file URLs.
 - If an optimized file would be larger than its source, the source remains in
