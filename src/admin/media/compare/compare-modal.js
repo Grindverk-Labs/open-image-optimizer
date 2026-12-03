@@ -204,7 +204,7 @@ export default function CompareModal( {
 							) ) }
 						</div>
 					) }
-					{ key ? (
+					{ key && (
 						<RangeControl
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
@@ -225,7 +225,9 @@ export default function CompareModal( {
 								} )
 							}
 						/>
-					) : (
+					) }
+					{ /* Nothing to say of an output made in an unknown way. */ }
+					{ ! key && ( shown.report.encoding || ! shown.blob ) && (
 						<p className="open-optimizer-compare__lossless">
 							{ shown.report.encoding
 								? __(

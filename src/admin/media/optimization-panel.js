@@ -322,15 +322,16 @@ export default function OptimizationPanel( {
 				// Each version on disk as a worker report would describe it.
 				...( formats.length && {
 					copies: Object.fromEntries(
-						formats.map( ( format ) => [
-							format,
-							{
-								encoding: {
-									lossy: copies[ format ].lossy,
-									quality: copies[ format ].quality,
-								},
-							},
-						] )
+						formats.map( ( format ) => {
+							const { lossy, quality } = copies[ format ];
+							// Unknown when its record doesn't say.
+							return [
+								format,
+								typeof lossy === 'boolean'
+									? { encoding: { lossy, quality } }
+									: {},
+							];
+						} )
 					),
 				} ),
 			};
