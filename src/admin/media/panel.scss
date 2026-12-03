@@ -100,6 +100,12 @@
 }
 
 // The modal lays compat fields out as label + field; give the panel room.
+// The row clips what overflows it (core's 1px margin on a full-width field
+// cut off a button's left border), so no margin, and padding for the
+// buttons' focus ring: its width plus its offset.
 .compat-field-open_optimizer .field {
+	box-sizing: border-box;
 	width: 100%;
+	margin: 0;
+	padding: 0 calc(2 * var(--wp-admin-border-width-focus, 2px));
 }
