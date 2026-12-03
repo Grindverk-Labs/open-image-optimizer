@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -493,6 +494,39 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $batch['restored'] );
 		$this->assertSame( 0, $this->as( 'administrator', 'GET', '/originals/usage' )->get_data()['restorable'] );
 		$this->assertNotSame( array(), State::originals( $id ), 'The originals are kept.' );
+	}
+
+	public function test_originals_stay_while_a_restore_is_running(): void {
+		// A full batch, so the restore has another request to come.
+		$ids = self::factory()->attachment->create_many( RestoreAll::BATCH );
+		foreach ( $ids as $id ) {
+			update_post_meta( $id, State::ORIGINALS_META, array() );
+		}
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$this->assertFalse( $batch['done'] );
+
+		$refused = $this->as( 'administrator', 'DELETE', '/originals' );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $refused->get_data()['code'] );
+		$this->assertNotSame( '', get_post_meta( $ids[0], State::ORIGINALS_META, true ), 'Nothing was deleted.' );
+
+		// The last batch ends it.
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_data();
+		$this->assertTrue( $batch['done'] );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
+	}
+
+	public function test_an_abandoned_restore_stops_holding_the_originals(): void {
+		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $id ) {
+			update_post_meta( $id, State::ORIGINALS_META, array() );
+		}
+		$this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) );
+		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
+		$this->assertLessThanOrEqual( time() + 2 * MINUTE_IN_SECONDS, (int) get_option( '_transient_timeout_' . RestoreAll::RUNNING ) );
+
+		// Its time is up.
+		update_option( '_transient_timeout_' . RestoreAll::RUNNING, time() - 1 );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
 	public function test_a_file_without_its_copy_is_not_optimized_again(): void {

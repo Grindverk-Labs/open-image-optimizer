@@ -235,7 +235,7 @@ Custom tables, per site (`Installer::install()`, schema 8):
 Options: `open_optimizer_settings`, `open_optimizer_schema_version`, `open_optimizer_activation_redirect`,
 `open_optimizer_originals_suffix`, `open_optimizer_originals_bytes` (usage), `open_optimizer_originals_exposure`
 (last probe). User option `open_optimizer_browser` (browser report). Transient
-`open_optimizer_cache_notice_<user>`. Cron hook `open_optimizer_prune_logs`.
+`open_optimizer_cache_notice_<user>` and `open_optimizer_restoring` (a restore from the Tools page is running). Cron hook `open_optimizer_prune_logs`.
 
 Settings include `max_size` (`mode` default | custom | off, `px`).
 

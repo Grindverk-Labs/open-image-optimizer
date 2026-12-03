@@ -93,3 +93,9 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
   - Settings links to Tools in three places: the Originals and Next-gen formats cards, and the uninstall choices that
     put the originals back.
   - The restore tests moved from `setup.spec` to `tools.spec`.
+- **Copilot review of #87** (handled 2026-12-03 with `/pr-feedback`): partly accepted. The page's one-at-a-time rule
+  holds in one tab only. Deleting the originals from another tab during a restore would leave the images not reached
+  yet optimized for good. A named lock, as suggested, can't span the restore's requests, so each batch sets a
+  transient (`RestoreAll::RUNNING`), and `DELETE /originals` answers 409 until the last batch, or two minutes after
+  an abandoned one. Not for deleting WebP versions (they can be made again, and a restore deletes them anyway), or
+  for a restore started during a deletion (the originals were being deleted already).

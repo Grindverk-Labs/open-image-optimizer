@@ -1,7 +1,8 @@
 /**
  * Actions on the images already in the library: put the original images
  * back, delete the originals, delete the WebP versions. One runs at a time:
- * originals deleted during a restore couldn't be put back.
+ * originals deleted during a restore couldn't be put back. The server refuses
+ * that from another tab too.
  */
 import apiFetch from '@wordpress/api-fetch';
 import {
