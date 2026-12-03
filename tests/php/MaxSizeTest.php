@@ -201,6 +201,19 @@ class MaxSizeTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( $key, State::get( $ids[0] )['files'] );
 		$this->assertFileExists( (string) $full[1], 'Shared: kept.' );
 		$this->assertSame( 2, FullSize::usage()['count'] );
+
+		// After a full last batch, the request for the next one finds nothing and scans nothing.
+		$scans = 0;
+		$scan  = static function ( string $query ) use ( &$scans ): string {
+			$scans += false !== strpos( $query, 'HAVING COUNT(*) > 1' ) ? 1 : 0;
+			return $query;
+		};
+		add_filter( 'query', $scan );
+		$empty = FullSize::batch( max( $ids[2], (int) $twin ) );
+		remove_filter( 'query', $scan );
+		$this->assertTrue( $empty['done'] );
+		$this->assertSame( array( 0, 0, 0, 0 ), array( $empty['deleted'], $empty['kept'], $empty['failed'], $empty['bytes'] ) );
+		$this->assertSame( 0, $scans, 'No shared-file scan for an empty batch.' );
 	}
 
 	/**
