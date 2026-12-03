@@ -86,3 +86,19 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
 
 - **Step 1** (2026-12-03, `pre-audit/no-full-size-deletion`): as planned. `MaxSizeTest` keeps the limit's tests and
   gains one: a scaled upload keeps its full-size file, also with a `keep_full_size: false` saved by a test version.
+- **Step 2** (2026-12-03, `pre-audit/tools-page`): as planned, with these additions:
+  - Only one action runs at a time. The buttons are now side by side, and originals deleted during a restore would
+    leave the remaining images optimized for good.
+  - The WebP versions' size loads again after a restore, which deletes them.
+  - Settings links to Tools in three places: the Originals and Next-gen formats cards, and the uninstall choices that
+    put the originals back.
+  - The restore tests moved from `setup.spec` to `tools.spec`.
+- **Copilot review of #87** (handled 2026-12-03 with `/pr-feedback`): partly accepted. The page's one-at-a-time rule
+  holds in one tab only. Deleting the originals from another tab during a restore would leave the images not reached
+  yet optimized for good. A named lock, as suggested, can't span the restore's requests, so each batch sets a
+  transient (`RestoreAll::RUNNING`), and `DELETE /originals` answers 409 until the last batch, or two minutes after
+  an abandoned one. Not for deleting WebP versions (they can be made again, and a restore deletes them anyway), or
+  for a restore started during a deletion (the originals were being deleted already).
+  Its second review had two more findings. Accepted: a restore stopped by a new job keeps the originals for two
+  minutes too, so it can be started again. Declined: with two restores running, the first to finish lifts the hold
+  for both; it has been through every image by then, so the other has next to nothing left to put back.

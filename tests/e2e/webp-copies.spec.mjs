@@ -14,6 +14,7 @@ import {
 import { wp, wpJson } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
+const TOOLS = '/wp-admin/tools.php?page=open-optimizer-tools';
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -165,8 +166,6 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	await expect(
 		card.getByRole( 'radio', { name: /^A picture element/ } )
 	).toBeChecked();
-	const usage = card.getByText( /^WebP versions currently use / );
-	await expect( usage ).toBeVisible();
 
 	// Off: no delivery choice, and saved.
 	await toggle.uncheck();
@@ -187,16 +186,21 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 		)
 	).toEqual( { webp: false } );
 
-	// Delete, with a way back, and focus kept on the card.
-	const ask = card.getByRole( 'button', { name: 'Delete WebP versions…' } );
+	// Delete on the tools page, with a way back, and focus kept on the card.
+	await page.goto( TOOLS );
+	const tools = page
+		.locator( '.components-card' )
+		.filter( { hasText: 'WebP versions' } );
+	const usage = tools.getByText( /^WebP versions currently use / );
+	const ask = tools.getByRole( 'button', { name: 'Delete WebP versions…' } );
 	await ask.click();
-	const keep = card.getByRole( 'button', { name: 'Keep WebP versions' } );
+	const keep = tools.getByRole( 'button', { name: 'Keep WebP versions' } );
 	await expect( keep ).toBeFocused();
 	await keep.click();
 	await expect( ask ).toBeFocused();
 	await ask.click();
 	const before = ( await spoken( page ) ).length;
-	await card
+	await tools
 		.getByRole( 'button', { name: 'Delete WebP versions', exact: true } )
 		.click();
 	await expect( usage ).toBeFocused();

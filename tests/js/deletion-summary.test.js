@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { presetOf, presets } from '../../src/admin/setup/deletion-presets';
 import deletionSummary from '../../src/admin/setup/deletion-summary';
-import resultText from '../../src/admin/setup/restore-result';
+import resultText from '../../src/admin/tools/restore-result';
 
 /**
  * Deletion choices.

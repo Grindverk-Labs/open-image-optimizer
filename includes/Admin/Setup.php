@@ -173,6 +173,7 @@ final class Setup {
 					// Where to go after a save, like core's options.php redirect.
 					'savedUrl'       => add_query_arg( 'updated', '1', self::url() ),
 					'confirmedUrl'   => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),
+					'toolsUrl'       => ToolsPage::url(),
 				)
 			) . ';',
 			'before'

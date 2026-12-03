@@ -23,11 +23,9 @@ import { __, sprintf } from '@wordpress/i18n';
 
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import ChoiceRadios from './choice-radios';
-import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
 import deletionSummary from './deletion-summary';
 import OriginalsStatus from './originals-status';
-import RestoreOriginals from './restore-originals';
 import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 
 /**
@@ -61,7 +59,7 @@ const dataChoices = () => [
 /** Why putting the originals back can leave some, and when to do it now. */
 const restoreCaveat = () =>
 	__(
-		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back now, so deleting the plugin does not run out of time.",
+		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back first, so deleting the plugin does not run out of time.",
 		'open-optimizer'
 	);
 
@@ -120,22 +118,26 @@ export default function SetupScreen( {
 	formatsBlocked,
 	savedUrl,
 	confirmedUrl,
+	toolsUrl,
 } ) {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
-	// The Originals card loads these; the deletion card uses them.
-	const [ originals, setOriginals ] = useState( {
-		bytes: null,
-		restorable: null,
-	} );
-	// The Next-gen formats card loads this; the deletion card names the WebP versions.
+	// For the deletion card's summary, null while unknown. The Originals card
+	// loads the first.
+	const [ originalsBytes, setOriginalsBytes ] = useState( null );
 	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
 	// Set when a save succeeded and the page reloads on purpose.
 	const leaving = useRef( false );
 	const unsaved = hasUnsavedEdits( settings, initialSettings );
+
+	useEffect( () => {
+		apiFetch( { path: '/open-optimizer/v1/copies' } )
+			.then( ( usage ) => setCopiesBytes( usage.bytes ) )
+			.catch( () => {} ); // The summary leaves them out.
+	}, [] );
 
 	// Edits not saved yet: the browser asks before leaving the page.
 	useEffect( () => {
@@ -183,7 +185,7 @@ export default function SetupScreen( {
 	const chooseUninstall = ( changes ) => {
 		const next = { ...settings.uninstall, ...changes };
 		set( 'uninstall', next );
-		speak( deletionSummary( next, originals.bytes, copiesBytes ) );
+		speak( deletionSummary( next, originalsBytes, copiesBytes ) );
 	};
 
 	/**
@@ -199,13 +201,19 @@ export default function SetupScreen( {
 		}
 	};
 
-	const restoreOriginals = (
-		<RestoreOriginals
-			restorable={ originals.restorable }
-			onDone={ ( restorable ) =>
-				setOriginals( ( current ) => ( { ...current, restorable } ) )
-			}
-		/>
+	// Actions on existing images are on the tools page, which first-time setup
+	// leaves out.
+	const toolsLink = ( text ) =>
+		confirmed && (
+			<p>
+				<a href={ toolsUrl }>{ text }</a>
+			</p>
+		);
+	const restoreLink = toolsLink(
+		__(
+			'Put the original images back in Tools › Image Optimizer',
+			'open-optimizer'
+		)
 	);
 
 	const confirm = async ( event ) => {
@@ -316,7 +324,13 @@ export default function SetupScreen( {
 								set( 'keep_originals', value )
 							}
 						/>
-						<OriginalsStatus onUsage={ setOriginals } />
+						<OriginalsStatus onUsage={ setOriginalsBytes } />
+						{ toolsLink(
+							__(
+								'Put images back or delete originals in Tools › Image Optimizer',
+								'open-optimizer'
+							)
+						) }
 					</CardBody>
 				</Card>
 
@@ -388,7 +402,7 @@ export default function SetupScreen( {
 									'open-optimizer'
 								) }
 								help={ __(
-									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; delete the WebP versions below to free the space.',
+									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them.',
 									'open-optimizer'
 								) }
 								checked={ settings.formats.webp }
@@ -424,7 +438,12 @@ export default function SetupScreen( {
 									}
 								/>
 							) }
-							<CopiesStatus onUsage={ setCopiesBytes } />
+							{ toolsLink(
+								__(
+									'Delete WebP versions in Tools › Image Optimizer',
+									'open-optimizer'
+								)
+							) }
 						</Flex>
 					</CardBody>
 				</Card>
@@ -733,8 +752,7 @@ export default function SetupScreen( {
 											'open-optimizer'
 										) } ${ restoreCaveat() }`,
 										children:
-											preset === 'noTrace' &&
-											restoreOriginals,
+											preset === 'noTrace' && restoreLink,
 									},
 									{
 										value: 'custom',
@@ -796,7 +814,7 @@ export default function SetupScreen( {
 																	.uninstall
 																	.images ===
 																	'restore' &&
-																restoreOriginals,
+																restoreLink,
 														},
 													] }
 												/>
@@ -860,7 +878,7 @@ export default function SetupScreen( {
 							<p>
 								{ deletionSummary(
 									settings.uninstall,
-									originals.bytes,
+									originalsBytes,
 									copiesBytes
 								) }
 							</p>

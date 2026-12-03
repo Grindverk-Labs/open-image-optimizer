@@ -84,7 +84,7 @@ Originals
 - `Originals\OriginalStore`: the originals folder (location, suffix, guards, constant/filter override), keep,
   restore, reconcile renamed files, purge, forget a file, usage, unreferenced scan, HTTP exposure probe,
   nginx rule text.
-- `Originals\RestoreAll`: restores every restorable image in batches (settings page and uninstall).
+- `Originals\RestoreAll`: restores every restorable image in batches (tools page and uninstall).
 - `Originals\StaleGuard`: drops originals and records of a file WordPress rewrote (regeneration, WP-CLI).
 - `Originals\Scanners`: keeps Media Cleaner and Media Sync out of the originals folder.
 
@@ -105,7 +105,7 @@ Queue, Bulk, Replace
 Front, Admin, Rest
 - `Front\Delivery`: rewrites `<img>` tags of attachments with WebP copies (picture or swap mode).
 - `Admin\Runner`: loads the runner bundle on every admin page for optimizers; admin bar node; Heartbeat summary.
-- `Admin\Setup` (Settings > Image Optimizer), `QueuePage`, `BulkPage`, `LogsPage` (Media submenu pages),
+- `Admin\Setup` (Settings > Image Optimizer), `ToolsPage` (Tools > Image Optimizer: actions on existing images), `QueuePage`, `BulkPage`, `LogsPage` (Media submenu pages),
   `MediaIntegration` (list column, modal field, meta box, cache notice), `MediaSettings` (row under Settings >
   Media), `Assets` (enqueue helper, worker URL), `SiteHealth` (tests), `Diagnostics` (Site Health Info section,
   browser report).
@@ -235,7 +235,7 @@ Custom tables, per site (`Installer::install()`, schema 8):
 Options: `open_optimizer_settings`, `open_optimizer_schema_version`, `open_optimizer_activation_redirect`,
 `open_optimizer_originals_suffix`, `open_optimizer_originals_bytes` (usage), `open_optimizer_originals_exposure`
 (last probe). User option `open_optimizer_browser` (browser report). Transient
-`open_optimizer_cache_notice_<user>`. Cron hook `open_optimizer_prune_logs`.
+`open_optimizer_cache_notice_<user>` and `open_optimizer_restoring` (a restore from the Tools page is running). Cron hook `open_optimizer_prune_logs`.
 
 Settings include `max_size` (`mode` default | custom | off, `px`).
 
@@ -479,7 +479,7 @@ What runs against the real dev site, and why:
   cleans up with `cleanUpAfterAll()`. A test-only mu-plugin records hooks during uploads. Site-wide actions are
   stubbed because the dev site holds the owner's real library: `guardSiteWide()` for `/logs`, `/originals` and
   `/copies` (`tests/e2e/disposable.mjs`), and `page.route` stubs for `/queue/cancel` (`queue.spec.mjs:338`) and
-  `/originals/restore` (`setup.spec.mjs`).
+  `/originals/restore` (`tools.spec.mjs`).
 - Why real: uploads, sizes, the two WordPress upload pipelines, and the codecs in a real browser are what the
   plugin depends on (`notes/upload-baseline.md`). The dev site serves only the main checkout, so one e2e run at a
   time there; other branches run e2e on their own `bin/compat` sites (`CLAUDE.md` Parallel work).

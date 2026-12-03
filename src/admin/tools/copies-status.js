@@ -14,9 +14,11 @@ const COPIES = '/open-optimizer/v1/copies';
 
 /**
  * @param {Object}                  props
- * @param {(bytes: number) => void} props.onUsage Called when the usage is known or changes.
+ * @param {number}                  props.refresh Changes when the usage should be loaded again.
+ * @param {boolean}                 props.busy    Another tool, or this one, is running.
+ * @param {(busy: boolean) => void} props.onBusy  Called when the deletion starts and ends.
  */
-export default function CopiesStatus( { onUsage } ) {
+export default function CopiesStatus( { refresh, busy, onBusy } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
@@ -24,21 +26,15 @@ export default function CopiesStatus( { onUsage } ) {
 	const focus = useConfirmFocus( confirming );
 	const question = useId();
 
-	const bytes = usage?.bytes;
-	useEffect( () => {
-		if ( bytes !== undefined ) {
-			onUsage?.( bytes );
-		}
-	}, [ bytes, onUsage ] );
-
 	useEffect( () => {
 		apiFetch( { path: COPIES } )
 			.then( setUsage )
 			.catch( ( e ) => setError( e.message ) );
-	}, [] );
+	}, [ refresh ] );
 
 	const deleteAll = async () => {
 		setDeleting( true );
+		onBusy( true );
 		setError( null );
 		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
 		try {
@@ -62,6 +58,7 @@ export default function CopiesStatus( { onUsage } ) {
 			setError( e.message );
 		} finally {
 			setDeleting( false );
+			onBusy( false );
 		}
 	};
 
@@ -92,6 +89,7 @@ export default function CopiesStatus( { onUsage } ) {
 					ref={ focus.trigger }
 					variant="secondary"
 					isDestructive
+					disabled={ busy }
 					onClick={ () => setConfirming( true ) }
 				>
 					{ __( 'Delete WebP versions…', 'open-optimizer' ) }
@@ -117,7 +115,7 @@ export default function CopiesStatus( { onUsage } ) {
 						isDestructive
 						onClick={ deleteAll }
 						isBusy={ deleting }
-						disabled={ deleting }
+						disabled={ busy }
 					>
 						{ __( 'Delete WebP versions', 'open-optimizer' ) }
 					</Button>{ ' ' }
