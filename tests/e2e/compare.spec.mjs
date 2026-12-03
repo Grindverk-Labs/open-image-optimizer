@@ -53,8 +53,9 @@ async function openPreview( page, id, whileLoading ) {
 	} );
 	await expect( dialog ).toBeVisible( { timeout: 60000 } );
 	// Let the modal finish opening: its animation scales what is measured.
+	// Settled, as a cancelled animation rejects.
 	await dialog.evaluate( ( el ) =>
-		Promise.all(
+		Promise.allSettled(
 			el
 				.closest( '.components-modal__screen-overlay' )
 				.getAnimations( { subtree: true } )

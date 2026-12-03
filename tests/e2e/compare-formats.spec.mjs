@@ -304,4 +304,28 @@ test( 'comparing an optimized image starts on its file and WebP version on disk'
 	await expect( label ).toHaveText( /^WebP version .+, quality 60$/ );
 	await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 	await expect( dialog ).toHaveCount( 0 );
+
+	// A version whose record doesn't say how it was encoded isn't called
+	// lossless, or not encoded.
+	wpJson(
+		`$state = OpenOptimizer\\Media\\State::get( ${ id } );
+		$count = 0;
+		foreach ( $state['copies'] as $key => $copies ) {
+			unset( $copies['webp']['lossy'], $copies['webp']['quality'] );
+			OpenOptimizer\\Media\\State::record_copy( ${ id }, $key, 'webp', $copies['webp'] );
+			++$count;
+		}
+		echo wp_json_encode( $count );`
+	);
+	await page.reload();
+	await panel
+		.getByRole( 'button', { name: 'Compare with original…' } )
+		.click();
+	await webp.click();
+	await expect( label ).toHaveText( /^WebP version .+%$/ );
+	await expect(
+		dialog.getByText( 'no quality to choose', { exact: false } )
+	).toHaveCount( 0 );
+	await page.keyboard.press( 'Escape' );
+	await expect( dialog ).toHaveCount( 0 );
 } );

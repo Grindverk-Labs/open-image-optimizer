@@ -188,4 +188,8 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   found there (#83): in the media window the panel's field overflowed its row by 2px (WordPress's 1px field
   margin on a field widened to 100%), and the row clips, so a button at the start of a line lost its left border
   and focus ring; the field now has no margin and padding for the focus ring.
+- **Copilot review of #84** (handled 2026-12-03 with `/pr-feedback`, before 0.9.8 was tagged): accepted. A version
+  whose record doesn't say how it was encoded was called lossless in the compare window. The plugin's encoder
+  always reports it, so only another client's report could leave it out. The label now leaves it out, and so does
+  the line under the choice (the suggested fix alone would have made it "Not encoded").
 
