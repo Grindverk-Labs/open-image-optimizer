@@ -5,6 +5,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
+import fs from 'node:fs';
 
 import {
 	cleanUpAfterAll,
@@ -244,13 +245,14 @@ test( 'a quality update that fails leaves the preview for Continue or Cancel', a
 	).toEqual( new Set( [ 82 ] ) );
 } );
 
-test( 'comparing an optimized image keeps the output chosen for the results that have it', async ( {
+test( 'comparing an optimized image starts on its file and WebP version on disk', async ( {
 	page,
 } ) => {
 	const id = await uploadClassic( page, 'photo.jpg' );
 	await page.goto( '/wp-admin/upload.php?mode=list' );
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
 	await optimize( panel );
+	const version = `${ wpJson( `echo wp_json_encode( get_attached_file( ${ id } ) );` ) }.webp`;
 	await panel
 		.getByRole( 'button', { name: 'Compare with original…' } )
 		.click();
@@ -260,27 +262,46 @@ test( 'comparing an optimized image keeps the output chosen for the results that
 	const label = dialog.locator( '.open-optimizer-compare__label' ).last();
 	const missing = dialog.locator( '.open-optimizer-compare__missing' );
 	const outputs = dialog.getByRole( 'group', { name: 'Output' } );
+	const jpeg = outputs.getByRole( 'button', { name: 'JPEG' } );
+	const webp = outputs.getByRole( 'button', { name: 'WebP version' } );
+	const results = dialog.getByRole( 'combobox', { name: 'Results so far' } );
 
-	// The file on disk alone; a new encode has its WebP version too (a
-	// high JPEG quality, so the version at 80 is the smaller).
+	// Both outputs on disk from the start, nothing encoded: the choice is
+	// there before any quality changes, so nothing moves when one does.
+	await expect( jpeg ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( label ).toHaveText( /^Optimized JPEG .+, quality 82$/ );
-	await expect( outputs ).toHaveCount( 0 );
+	await webp.click();
+	await expect( label ).toHaveText( /^WebP version .+, quality 80$/ );
+	await expect( missing ).toHaveCount( 0 );
+	await expect( results ).toHaveCount( 0 );
+	await expect(
+		dialog.getByRole( 'spinbutton', { name: 'WebP version quality' } )
+	).toHaveValue( '80' );
+	// The WebP version shown is the one on disk.
+	const shown = await dialog
+		.getByRole( 'img', { name: 'WebP version' } )
+		.evaluate( async ( img ) =>
+			Array.from(
+				new Uint8Array( await ( await fetch( img.src ) ).arrayBuffer() )
+			)
+		);
+	expect( Buffer.from( shown ).equals( fs.readFileSync( version ) ) ).toBe(
+		true
+	);
+
+	// A new encode keeps the output chosen; the results on disk and new
+	// each show their own WebP version.
 	await dialog
-		.getByRole( 'spinbutton', { name: 'JPEG quality' } )
-		.fill( '95' );
-	await outputs.getByRole( 'button', { name: 'WebP version' } ).click();
-	await expect( label ).toHaveText( /^WebP version .+, quality 80$/, {
+		.getByRole( 'spinbutton', { name: 'WebP version quality' } )
+		.fill( '60' );
+	await expect( label ).toHaveText( /^WebP version .+, quality 60$/, {
 		timeout: 60000,
 	} );
-
-	// Back to the file on disk: its file, not a missing WebP version.
-	const results = dialog.getByRole( 'combobox', { name: 'Results so far' } );
 	await results.selectOption( { index: 0 } );
-	await expect( label ).toHaveText( /^Optimized JPEG .+, quality 82$/ );
-	await expect( missing ).toHaveCount( 0 );
-	// The new encode again: the WebP version, as chosen.
-	await results.selectOption( { index: 1 } );
 	await expect( label ).toHaveText( /^WebP version .+, quality 80$/ );
+	await expect( webp ).toHaveAttribute( 'aria-pressed', 'true' );
+	await results.selectOption( { index: 1 } );
+	await expect( label ).toHaveText( /^WebP version .+, quality 60$/ );
 	await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
 	await expect( dialog ).toHaveCount( 0 );
 } );

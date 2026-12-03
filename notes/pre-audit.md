@@ -176,4 +176,16 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   machine; it passed 4 of 4 alone and in Firefox and WebKit. PHPUnit 366 (single site and multisite), Vitest
   237, Playwright 389 passed and 19 skipped in three browsers. Compat sites at 59f81fd: WordPress 6.6 124 passed,
   17 skipped; multisite 129 passed, 12 skipped.
+- **Step 8, the maintainer's server check of 0.9.8** (2026-12-02, Firefox, WordPress 7.1.5, over 0.9.7's data):
+  "Compare with original…" showed only the file on disk, without its WebP version, and offered the JPEG / WebP
+  choice only after a quality change started an encode; the choice then appeared above the slider and moved the
+  window. Just after making a WebP version there, it couldn't be seen in the window that made it (C4 in
+  `notes/testing-feedback/testing_02-triage-0.9.7.md` had compared the file alone). Decided: in 0.9.8, comparing
+  starts on the file and its versions on disk. `GET /media/{id}/file` takes `format=webp` (only a version the
+  file's record lists, on disk); the panel loads it with the file and the original and describes it as a worker
+  report would, so the window has both outputs from the start. `compare-formats.spec` "comparing an optimized image
+  starts on its file and WebP version on disk" replaces the test of the old behavior and failed on it. Also
+  found there (#83): in the media window the panel's field overflowed its row by 2px (WordPress's 1px field
+  margin on a field widened to 100%), and the row clips, so a button at the start of a line lost its left border
+  and focus ring; the field now has no margin and padding for the focus ring.
 

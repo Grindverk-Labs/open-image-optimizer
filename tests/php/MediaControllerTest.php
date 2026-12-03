@@ -579,6 +579,18 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$listed = $status['files'];
 		$this->assertSame( filesize( $copy['path'] ), $listed[0]['copies']->webp['bytes'] );
 		$this->assertEquals( (object) array(), $listed[1]['copies'] );
+		// Served for comparing, as the file's record lists it; none for a file without one.
+		$webp   = array(
+			'key'    => $listed[0]['key'],
+			'format' => 'webp',
+		);
+		$served = $this->as( 'author', 'GET', "/media/$id/file", $webp );
+		$this->assertInstanceOf( FileResponse::class, $served );
+		$this->assertSame( $path . '.webp', $served->path );
+		$this->assertSame( 'image/webp', $served->get_headers()['Content-Type'] );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'webp' ) + array( 'key' => $listed[1]['key'] ) )->get_status() );
+		$this->assertSame( 400, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'avif' ) + $webp )->get_status(), 'Only the formats versions are made in.' );
+		$this->assertSame( 403, $this->as( 'other_author', 'GET', "/media/$id/file", $webp )->get_status() );
 		// The copy's outcome in the job, and after it, for the panel.
 		$done = array(
 			'webp' => array(

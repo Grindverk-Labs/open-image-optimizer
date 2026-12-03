@@ -310,33 +310,51 @@ export default function OptimizationPanel( {
 			}
 		} );
 
-	// An optimized image: show its file and the original copy, as they are,
-	// at the qualities the file and its WebP version were made with.
+	// An optimized image: show its file, its WebP version and the original
+	// copy, as they are, at the qualities they were made with.
 	const startCompare = () =>
 		perform( 'compare', async () => {
 			const { key, mime, optimized, copies } = status.files[ 0 ];
-			const report = { mime, encoding: optimized?.encoding };
+			const formats = Object.keys( copies ?? {} );
+			const report = {
+				mime,
+				encoding: optimized?.encoding,
+				// Each version on disk as a worker report would describe it.
+				...( formats.length && {
+					copies: Object.fromEntries(
+						formats.map( ( format ) => [
+							format,
+							{
+								encoding: {
+									lossy: copies[ format ].lossy,
+									quality: copies[ format ].quality,
+								},
+							},
+						] )
+					),
+				} ),
+			};
 			const own = qualityKey( report, 'file' );
-			const [ original, file ] = await Promise.all(
-				[ true, false ].map(
-					async ( copy ) =>
-						new Blob(
-							[
-								await restApi.mediaFile(
-									attachmentId,
-									key,
-									copy
-								),
-							],
-							{ type: mime }
-						)
-				)
-			);
+			const bytes = async ( which, type ) =>
+				new Blob(
+					[ await restApi.mediaFile( attachmentId, key, which ) ],
+					{ type }
+				);
+			const [ original, file, ...versions ] = await Promise.all( [
+				bytes( { original: true }, mime ),
+				bytes( {}, mime ),
+				...formats.map( ( format ) =>
+					bytes( { format }, `image/${ format }` )
+				),
+			] );
 			compareHold.current = null;
 			setPreview( {
 				compareOnly: true,
 				original,
 				file,
+				copies: Object.fromEntries(
+					formats.map( ( format, i ) => [ format, versions[ i ] ] )
+				),
 				report,
 				quality: {
 					...config.quality,

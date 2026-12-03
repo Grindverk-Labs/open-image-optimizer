@@ -2,7 +2,8 @@
  * Before/after comparison of the main file (S2, S3). The output shown (the
  * file or its WebP version) and its quality can be changed; the qualities
  * chosen apply to this run only. Comparing an optimized image starts on the
- * file on disk, which can't be posted: only a new encode can.
+ * files on disk (the file and its WebP version), which can't be posted: only
+ * a new encode can.
  */
 import { speak } from '@wordpress/a11y';
 import {
@@ -64,9 +65,9 @@ export default function CompareModal( {
 	onCancel,
 } ) {
 	const [ chosen, setOutput ] = useState( 'file' );
-	// A result may not have the output chosen (the file on disk is shown
-	// without its WebP version): it shows its file, and the choice stays
-	// for the results that have it.
+	// A result may not have the output chosen (a file on disk with no WebP
+	// version, or one that wasn't smaller): it shows its file, and the
+	// choice stays for the results that have it.
 	const outputFor = ( result ) =>
 		outputsOf( result.report ).includes( chosen ) ? chosen : 'file';
 	const encodes = useEncodes( {
