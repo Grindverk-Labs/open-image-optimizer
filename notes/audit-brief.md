@@ -340,6 +340,8 @@ JobService::record (Lock, token re-check)
 - **Lock timeouts are not tested in PHPUnit** (one connection can always retake its own lock), and concurrent
   claims are covered by sequential tests, not two connections (`notes/stage-4.md` and `notes/stage-5.md`
   Outcomes).
+- **Deleting all originals while a restore runs** is refused except in two unlikely timing cases
+  (`notes/tools-page.md` Outcome, "Copilot review of #87").
 - **MetaGuard per call site** adds unfiltered metadata reads per replaced file; a single filter-based guard was
   deferred (`notes/stage-7.md` Outcome, Deferred; `notes/stage-8.md` Q9).
 - **Image imported from the originals folder before PR #24** still lists a copy as its file; deleting it deletes
