@@ -99,3 +99,6 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
   transient (`RestoreAll::RUNNING`), and `DELETE /originals` answers 409 until the last batch, or two minutes after
   an abandoned one. Not for deleting WebP versions (they can be made again, and a restore deletes them anyway), or
   for a restore started during a deletion (the originals were being deleted already).
+  Its second review had two more findings. Accepted: a restore stopped by a new job keeps the originals for two
+  minutes too, so it can be started again. Declined: with two restores running, the first to finish lifts the hold
+  for both; it has been through every image by then, so the other has next to nothing left to put back.

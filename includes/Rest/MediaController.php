@@ -518,7 +518,6 @@ final class MediaController {
 	public function restore_all( WP_REST_Request $request ) {
 		if ( JobRepository::has_active_jobs() ) {
 			// A running job would optimize an image again behind the restore.
-			delete_transient( RestoreAll::RUNNING ); // The page stops here.
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		// Keeps the originals until the last batch (purge_all()).

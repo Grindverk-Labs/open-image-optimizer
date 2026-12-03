@@ -516,6 +516,20 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
+	public function test_a_restore_stopped_by_a_job_still_holds_the_originals(): void {
+		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $attachment ) {
+			update_post_meta( $attachment, State::ORIGINALS_META, array() );
+		}
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$id    = $this->upload_as( 'author' );
+		$job   = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$this->assertSame( 409, $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_status() );
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+
+		// The images it didn't reach can still be put back by starting again.
+		$this->assertSame( 'open_optimizer_restoring', $this->as( 'administrator', 'DELETE', '/originals' )->get_data()['code'] ?? '' );
+	}
+
 	public function test_an_abandoned_restore_stops_holding_the_originals(): void {
 		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $id ) {
 			update_post_meta( $id, State::ORIGINALS_META, array() );
