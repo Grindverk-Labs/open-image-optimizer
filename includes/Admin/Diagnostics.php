@@ -98,15 +98,11 @@ final class Diagnostics {
 			),
 			'max_size'           => array(
 				'label' => __( 'Largest image', 'open-optimizer' ),
-				'value' => sprintf(
-					'%s, full-size upload %s',
-					array(
-						'default' => 'WordPress default',
-						'custom'  => $s['max_size']['px'] . ' px',
-						'off'     => 'not scaled',
-					)[ $s['max_size']['mode'] ],
-					$s['max_size']['keep_full_size'] ? 'kept' : 'deleted'
-				),
+				'value' => array(
+					'default' => 'WordPress default',
+					'custom'  => $s['max_size']['px'] . ' px',
+					'off'     => 'not scaled',
+				)[ $s['max_size']['mode'] ],
 			),
 			'limits'             => array(
 				'label' => __( 'Limits', 'open-optimizer' ),

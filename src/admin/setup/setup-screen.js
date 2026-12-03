@@ -26,7 +26,6 @@ import ChoiceRadios from './choice-radios';
 import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
 import deletionSummary from './deletion-summary';
-import FullSizeStatus from './full-size-status';
 import OriginalsStatus from './originals-status';
 import RestoreOriginals from './restore-originals';
 import settingsPayload, { hasUnsavedEdits } from './settings-payload';
@@ -493,29 +492,6 @@ export default function SetupScreen( {
 									}
 								/>
 							) }
-							{ settings.max_size.mode !== 'off' && (
-								<ToggleControl
-									__nextHasNoMarginBottom
-									label={ __(
-										'Delete the full-size upload',
-										'open-optimizer'
-									) }
-									help={ __(
-										"WordPress keeps each large upload at full size next to the scaled image, though it never shows it. Deleting it frees that space, and the plugin then doesn't optimize it either. This can't be undone: the full resolution is gone, sizes can never be made larger than the scaled image, and Restore can't bring it back. Applies to new uploads; for images already in the library, use the button below.",
-										'open-optimizer'
-									) }
-									checked={
-										! settings.max_size.keep_full_size
-									}
-									onChange={ ( value ) =>
-										set(
-											'max_size.keep_full_size',
-											! value
-										)
-									}
-								/>
-							) }
-							<FullSizeStatus />
 						</Flex>
 					</CardBody>
 				</Card>

@@ -16,7 +16,7 @@ const loaded = () => ( {
 	quality: { jpeg: 82, webp: 80 },
 	formats: { webp: false },
 	delivery: 'picture',
-	max_size: { mode: 'default', px: 2560, keep_full_size: true },
+	max_size: { mode: 'default', px: 2560 },
 	metadata: {
 		mode: 'recommended',
 		keep_icc: true,
