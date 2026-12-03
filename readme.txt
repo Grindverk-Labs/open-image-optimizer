@@ -57,7 +57,7 @@ New uploads get their WebP versions when they are optimized. For images optimize
 
 = How do I turn WebP versions off? =
 
-Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" on the same card, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on name them, and a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
+Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on name them, and a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
 = Where are the WebP versions not used? =
 
@@ -117,7 +117,7 @@ By default nothing is removed: the settings, the log, queue history, each image'
 
 The card says what deleting the plugin would do, and how much space the originals use. WebP versions are deleted unless both the original images and the per-image records stay, since only the plugin serves them.
 
-The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" on the same card before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
+The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" in Tools › Image Optimizer before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 
 = Why does it use more than one worker? =
 
@@ -170,6 +170,7 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 = 0.9.8 =
 * Large images (Settings › Image Optimizer): choose the size above which WordPress makes a scaled image of an upload (2,560 pixels by default, 1,000 to 10,000, or off). WordPress does the scaling; the plugin still never resizes images. For PNG images this works from WordPress 6.8. Site Health's Info section lists the setting.
 * "WebP copies" are now called "WebP versions" everywhere, and the settings card is "Next-gen formats", with the toggle first and what the versions cost.
+* New page, Tools › Image Optimizer, for what changes images already in the library: "Put the original images back now", "Delete all originals" and "Delete WebP versions" moved there from the settings, which now only decide what happens from then on. One of them runs at a time.
 * Settings: before the settings are first confirmed, a "Confirm settings" button is also at the top of the page, and leaving the page with unsaved changes asks first.
 * Optimization panel: the Sizes row is a full-width toggle with a chevron and a visible keyboard focus. Reasons name the limit an image is over (pixels or file size), and say when the file is the full-size upload, which isn't shown on the site. The log does the same.
 * Compare window: the optimized side is named by its format ("Optimized JPEG", "WebP version"), and each side's label gives its size, saving and encoding instead of a separate sizes line. The help mentions pinch to zoom, and the panes are described for screen readers. "Compare with original…" can now try another quality and optimize the image again from its originals.

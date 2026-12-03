@@ -86,3 +86,10 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
 
 - **Step 1** (2026-12-03, `pre-audit/no-full-size-deletion`): as planned. `MaxSizeTest` keeps the limit's tests and
   gains one: a scaled upload keeps its full-size file, also with a `keep_full_size: false` saved by a test version.
+- **Step 2** (2026-12-03, `pre-audit/tools-page`): as planned, with these additions:
+  - Only one action runs at a time. The buttons are now side by side, and originals deleted during a restore would
+    leave the remaining images optimized for good.
+  - The WebP versions' size loads again after a restore, which deletes them.
+  - Settings links to Tools in three places: the Originals and Next-gen formats cards, and the uninstall choices that
+    put the originals back.
+  - The restore tests moved from `setup.spec` to `tools.spec`.

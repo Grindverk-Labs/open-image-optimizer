@@ -1,8 +1,8 @@
 /**
  * "Put the original images back now": restores every image that is still
- * optimized and has originals, in batches, with a progress bar. Used before
- * deleting the plugin, so a large library isn't restored in the one request
- * that deletes it.
+ * optimized and has originals, in batches, with a progress bar. Also the way
+ * to prepare deleting the plugin, so a large library isn't restored in the
+ * one request that deletes it.
  */
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
@@ -19,9 +19,16 @@ const RESTORE = '/open-optimizer/v1/originals/restore';
 /**
  * @param {Object}                      props
  * @param {?number}                     props.restorable Images still optimized with originals, null while unknown.
+ * @param {boolean}                     props.busy       Another tool, or this one, is running.
+ * @param {(busy: boolean) => void}     props.onBusy     Called when a run starts and ends.
  * @param {(remaining: number) => void} props.onDone     Called with the images still optimized after a run.
  */
-export default function RestoreOriginals( { restorable, onDone } ) {
+export default function RestoreOriginals( {
+	restorable,
+	busy,
+	onBusy,
+	onDone,
+} ) {
 	const [ progress, setProgress ] = useState( null ); // { done, total } while running.
 	const [ result, setResult ] = useState( null );
 	const [ error, setError ] = useState( null );
@@ -40,6 +47,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 		setResult( null );
 		setError( null );
 		setProgress( { done: 0, total } );
+		onBusy( true );
 		speak( __( 'Putting the original images back.', 'open-optimizer' ) );
 		try {
 			let after = 0;
@@ -72,6 +80,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 			setError( e.message );
 		} finally {
 			setProgress( null );
+			onBusy( false );
 			setSettled( ( count ) => count + 1 );
 		}
 	};
@@ -104,6 +113,14 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 			) }
 			<div ref={ resultRef } tabIndex={ -1 }>
 				{ result && <p>{ resultText( result ) }</p> }
+				{ ! running && ! result && restorable === 0 && (
+					<p>
+						{ __(
+							'No optimized image has originals to put back.',
+							'open-optimizer'
+						) }
+					</p>
+				) }
 				{ ! running && ! result && restorable > 0 && (
 					<p className="description">
 						{ sprintf(
@@ -129,7 +146,7 @@ export default function RestoreOriginals( { restorable, onDone } ) {
 					variant="secondary"
 					onClick={ run }
 					isBusy={ running }
-					disabled={ running }
+					disabled={ busy }
 					{ ...FOCUSABLE_WHEN_DISABLED }
 					__next40pxDefaultSize
 				>

@@ -16,6 +16,7 @@ use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Admin\Setup;
 use OpenOptimizer\Admin\SiteHealth;
+use OpenOptimizer\Admin\ToolsPage;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
@@ -85,6 +86,7 @@ final class Plugin {
 
 		if ( is_admin() ) {
 			Setup::register();
+			ToolsPage::register();
 			QueuePage::register();
 			BulkPage::register();
 			LogsPage::register();

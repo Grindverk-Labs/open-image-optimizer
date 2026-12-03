@@ -403,9 +403,6 @@ test( 'setup screen warns when originals are downloadable', async ( {
 	await page.goto(
 		'/wp-admin/options-general.php?page=open-optimizer-setup'
 	);
-	await expect(
-		screen.getByText( /Original images currently use/ )
-	).toBeVisible();
 	// The plugin's own folder, and moving it is optional.
 	await expect(
 		screen.getByText(
