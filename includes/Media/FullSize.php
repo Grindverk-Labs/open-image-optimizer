@@ -80,6 +80,11 @@ final class FullSize {
 			'bytes'   => 0,
 		);
 		$ids = self::ids_after( $after, $limit );
+		if ( ! $ids ) {
+			// The last request after a full batch: nothing left, so no scan.
+			$out['done'] = true;
+			return $out;
+		}
 		// One scan of the shared files for the batch, not a lookup per image.
 		SharedFiles::batch(
 			static function () use ( $ids, &$out ): void {

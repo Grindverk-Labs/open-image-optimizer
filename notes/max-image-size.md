@@ -95,3 +95,14 @@ defaults while the user was away (pre-audit decision 3) and approved by the user
   7. `docs/hooks.md`: `open_optimizer_keep_full_size` is also asked by the library action.
   Tests: `MaxSizeTest` gains a failed metadata save, a file that can't be deleted, a shared new upload, files
   outside uploads, the shared total and the batch's lookups; all but the undeletable file failed before.
+- **Copilot review of #81** (handled 2026-12-02 with `/pr-feedback`, before 0.9.8 was tagged):
+  1. and 2. Declined. Another plugin (a duplicator) could give a new attachment the same file between the
+     shared-file check and the deletion, in the library action (the check is one scan per batch of 25) or at the
+     end of an upload. The suggested fix, rechecking under the attachment's lock, doesn't close it: other
+     plugins don't take that lock, and no hook lets us hold off attachment creation. A per-image recheck only
+     narrows the window from seconds to milliseconds, at an unindexed query per image. If it happens, the new
+     attachment still shows its scaled image; only its full-size file is missing. Recorded in
+     `notes/audit-brief.md` section 4.
+  3. Accepted. A library with an exact multiple of 25 full-size uploads makes one last request that finds no
+     images; it still ran the shared-file scan. `FullSize::batch()` now returns early. Test: the library action
+     test asks for the batch after the last one and counts scans.

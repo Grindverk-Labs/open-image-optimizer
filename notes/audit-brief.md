@@ -345,6 +345,11 @@ JobService::record (Lock, token re-check)
 - **Lock timeouts are not tested in PHPUnit** (one connection can always retake its own lock), and concurrent
   claims are covered by sequential tests, not two connections (`notes/stage-4.md` and `notes/stage-5.md`
   Outcomes).
+- **Deleting full-size uploads races with other plugins creating attachments.** A file shared by two attachments
+  is never deleted, but a duplicator could create the second attachment between the check and the deletion: in
+  the library action the check is one scan per batch of 25 images, at the end of an upload a single query. No
+  lock covers other plugins' inserts. The new attachment keeps its scaled image and loses only its full-size
+  file (`notes/max-image-size.md` Outcome, "Copilot review of #81").
 - **MetaGuard per call site** adds unfiltered metadata reads per replaced file; a single filter-based guard was
   deferred (`notes/stage-7.md` Outcome, Deferred; `notes/stage-8.md` Q9).
 - **Image imported from the originals folder before PR #24** still lists a copy as its file; deleting it deletes
