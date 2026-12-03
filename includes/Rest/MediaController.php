@@ -104,6 +104,11 @@ final class MediaController {
 						'type'        => 'boolean',
 						'default'     => false,
 					),
+					'format'   => array(
+						'description' => 'Send the file\'s version in this format (a WebP version) instead.',
+						'type'        => 'string',
+						'enum'        => array_keys( Copies::FORMATS ),
+					),
 				),
 			)
 		);
@@ -300,18 +305,22 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /media/{id}/file?key=…[&original=1]: one of the attachment's files,
-	 * or its original copy, for comparing an optimized image with its
-	 * original. Served here rather than from its URL, which a cache may
-	 * answer with an older file.
+	 * GET /media/{id}/file?key=…[&original=1|&format=webp]: one of the
+	 * attachment's files, its original copy or its version in another format,
+	 * for comparing an optimized image with its original. Served here rather
+	 * than from its URL, which a cache may answer with an older file.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return FileResponse|WP_Error
 	 */
 	public function get_file( WP_REST_Request $request ) {
-		$file = FileSet::file( (int) $request['id'], (string) $request['key'], false );
-		$path = null;
-		if ( $file ) {
+		$file   = FileSet::file( (int) $request['id'], (string) $request['key'], false );
+		$path   = null;
+		$format = (string) $request['format'];
+		if ( $file && '' !== $format ) {
+			// Only a version the file's record lists (and that is on disk).
+			$path = isset( $file['copies'][ $format ] ) ? Copies::path( $file['path'], $format ) : null;
+		} elseif ( $file ) {
 			$path = $request['original']
 				? ( $file['original'] ? OriginalStore::path( $file['key'] ) : null )
 				: $file['path'];

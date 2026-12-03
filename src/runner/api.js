@@ -45,18 +45,26 @@ export const restApi = {
 	},
 
 	/**
-	 * One of an attachment's files as it is now, or its original copy.
+	 * One of an attachment's files as it is now, its original copy, or its
+	 * version in another format.
 	 *
 	 * @param {number}  attachmentId
-	 * @param {string}  key          File key.
-	 * @param {boolean} original     The original copy instead.
+	 * @param {string}  key              File key.
+	 * @param {Object}  [which]
+	 * @param {boolean} [which.original] The original copy instead.
+	 * @param {string}  [which.format]   Its version in this format ('webp') instead.
 	 * @return {Promise<ArrayBuffer>} File bytes.
 	 */
-	mediaFile( attachmentId, key, original ) {
+	mediaFile( attachmentId, key, { original = false, format = '' } = {} ) {
+		const params = new URLSearchParams( { key } );
+		if ( original ) {
+			params.set( 'original', '1' );
+		}
+		if ( format ) {
+			params.set( 'format', format );
+		}
 		return fetchBytes(
-			`${ BASE }/media/${ attachmentId }/file?key=${ encodeURIComponent(
-				key
-			) }${ original ? '&original=1' : '' }`
+			`${ BASE }/media/${ attachmentId }/file?${ params }`
 		);
 	},
 
