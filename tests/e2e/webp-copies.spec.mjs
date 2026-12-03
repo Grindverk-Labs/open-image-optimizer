@@ -188,9 +188,9 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 
 	// Delete on the tools page, with a way back, and focus kept on the card.
 	await page.goto( TOOLS );
-	const tools = page
-		.locator( '.components-card' )
-		.filter( { hasText: 'WebP versions' } );
+	const tools = page.locator( '.components-card' ).filter( {
+		has: page.getByRole( 'heading', { name: 'WebP versions' } ),
+	} );
 	const usage = tools.getByText( /^WebP versions currently use / );
 	const ask = tools.getByRole( 'button', { name: 'Delete WebP versions…' } );
 	await ask.click();
@@ -215,6 +215,10 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 		] );
 	await expect( usage ).toHaveText( /^WebP versions currently use 0/ );
 	await expect( ask ).toHaveCount( 0 );
+	// Cached pages still name them: what to do stays on screen.
+	await expect(
+		tools.getByText( /^If your site uses a page cache or CDN, purge it/ )
+	).toBeVisible();
 	expect( guard.sent ).toEqual( [ 'DELETE' ] );
 	// Gone for real, or kept by the stub.
 	expect( copiesOf( id ).some( ( file ) => file.onDisk ) ).toBe(

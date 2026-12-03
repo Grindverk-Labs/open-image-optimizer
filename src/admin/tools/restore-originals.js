@@ -12,6 +12,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { refocusIfLost } from '../common/confirm-focus';
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
+import CacheWarning from './cache-warning';
 import resultText from './restore-result';
 
 const RESTORE = '/open-optimizer/v1/originals/restore';
@@ -141,6 +142,7 @@ export default function RestoreOriginals( {
 					{ error }
 				</Notice>
 			) }
+			{ ( running || result || restorable > 0 ) && <CacheWarning /> }
 			{ ( running || restorable > 0 ) && (
 				<Button
 					variant="secondary"

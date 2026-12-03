@@ -9,6 +9,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
+import CacheWarning from './cache-warning';
 
 const COPIES = '/open-optimizer/v1/copies';
 
@@ -22,9 +23,11 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
+	const [ deleted, setDeleted ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const focus = useConfirmFocus( confirming );
 	const question = useId();
+	const warning = useId();
 
 	useEffect( () => {
 		apiFetch( { path: COPIES } )
@@ -41,6 +44,7 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 			const result = await apiFetch( { path: COPIES, method: 'DELETE' } );
 			setUsage( result );
 			setConfirming( false );
+			setDeleted( true );
 			speak(
 				sprintf(
 					/* translators: %d: number of images. */
@@ -84,6 +88,9 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 					{ error }
 				</Notice>
 			) }
+			{ ( usage.files > 0 || deleted ) && (
+				<CacheWarning id={ warning } />
+			) }
 			{ usage.files > 0 && ! confirming && (
 				<Button
 					ref={ focus.trigger }
@@ -102,7 +109,7 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 						'Confirm deleting the WebP versions',
 						'open-optimizer'
 					) }
-					aria-describedby={ question }
+					aria-describedby={ `${ question } ${ warning }` }
 				>
 					<p id={ question }>
 						{ __(

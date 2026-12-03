@@ -115,6 +115,10 @@ test( 'puts the original images back now, with progress', async ( {
 	await expect( result ).toBeVisible();
 	await expect( button ).toHaveCount( 0 );
 	expect( asked ).toEqual( [ 0, 5 ] );
+	// Restoring deletes WebP versions, which cached pages still name.
+	await expect(
+		card.getByText( /^If your site uses a page cache or CDN, purge it/ )
+	).toBeVisible();
 	// The button is gone: focus goes to the result.
 	await expect( result.locator( '..' ) ).toBeFocused();
 	expect( await spoken( page ) ).toEqual( [
