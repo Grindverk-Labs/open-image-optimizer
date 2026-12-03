@@ -559,6 +559,22 @@ test( 'the preview opens above the Attachment details modal', async ( {
 	await page.goto( '/wp-admin/upload.php?mode=grid' );
 	await page.locator( `.attachment[data-id="${ id }"]` ).click();
 	const panel = page.locator( '.media-modal .open-optimizer-panel' );
+	await expect(
+		panel.getByRole( 'button', { name: 'Preview…' } )
+	).toBeVisible( { timeout: 30000 } );
+	// The field's row clips what overflows it: the buttons and their focus
+	// rings (2px, 2px out) stay inside it.
+	const room = await panel.evaluate( ( el ) => {
+		const row = el.closest( 'tr' ).getBoundingClientRect();
+		return [ ...el.querySelectorAll( 'button' ) ].map( ( button ) => {
+			const box = button.getBoundingClientRect();
+			return Math.min( box.left - row.left, row.right - box.right );
+		} );
+	} );
+	expect( room.length ).toBeGreaterThan( 1 );
+	for ( const space of room ) {
+		expect( space ).toBeGreaterThanOrEqual( 4 );
+	}
 	await panel.getByRole( 'button', { name: 'Preview…' } ).click();
 	const dialog = page.getByRole( 'dialog', {
 		name: 'Compare before and after',
