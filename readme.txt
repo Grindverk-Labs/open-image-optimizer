@@ -1,5 +1,5 @@
 === Open Image Optimizer ===
-Contributors: schnoggo
+Contributors: lonkoenig
 Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1

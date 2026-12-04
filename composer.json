@@ -1,5 +1,5 @@
 {
-	"name": "schnoggo/open-optimizer",
+	"name": "lonmakes/open-optimizer",
 	"description": "Browser-based WebAssembly image optimization for the WordPress Media Library.",
 	"type": "wordpress-plugin",
 	"license": "GPL-2.0-or-later",
