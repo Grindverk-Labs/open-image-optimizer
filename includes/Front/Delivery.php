@@ -25,9 +25,9 @@ defined( 'ABSPATH' ) || exit;
  * A script loads the file itself where its copy fails (FALLBACK).
  *
  * Only recorded copies that exist on disk, of files that weren't replaced
- * since, are used. Nothing is rewritten in the admin, feeds, REST responses
- * or embeds, for offloaded attachments, or while copies are off or Modern
- * Image Formats is active.
+ * since, are used. Nothing is rewritten in the admin, feeds, REST responses,
+ * embeds or emails, for offloaded attachments, or while copies are off or
+ * Modern Image Formats is active.
  */
 final class Delivery {
 
@@ -107,6 +107,11 @@ document.addEventListener( "error", function ( event ) {
 	private static function active(): bool {
 		// Before the main query exists, is_feed() and is_embed() can't answer.
 		if ( ! isset( $GLOBALS['wp_query'] ) || is_admin() || is_feed() || is_embed() || wp_is_serving_rest_request() ) {
+			return false;
+		}
+		// Emails can't load the JPEG or PNG instead. Newsletters are built in
+		// cron, and WooCommerce's order emails wherever the order is placed.
+		if ( wp_doing_cron() || doing_action( 'woocommerce_email_order_details' ) ) {
 			return false;
 		}
 		return in_array( 'webp', Copies::enabled(), true );
