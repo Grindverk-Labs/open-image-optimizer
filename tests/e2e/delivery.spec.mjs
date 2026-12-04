@@ -1,6 +1,6 @@
 /**
- * Sending WebP copies on a published post: the browser loads the copy,
- * the image lays out as without copies, and core's image lightbox opens.
+ * Sending WebP copies on a published post: the browser loads the copy, core's
+ * image lightbox works, and the JPEG loads where the copy can't be shown.
  */
 import { expect, test } from './test.mjs';
 
@@ -21,7 +21,6 @@ settingsDuringAll( {
 	automatic: false,
 	setup_complete: true,
 	formats: { webp: true },
-	delivery: 'picture',
 } );
 
 test.beforeAll( () => {
@@ -60,7 +59,7 @@ test.beforeAll( () => {
 } );
 
 /**
- * Switches the delivery setting without touching the rest.
+ * Changes settings without touching the rest.
  *
  * @param {Object} changes Settings to merge.
  */
@@ -103,9 +102,7 @@ async function openPost( page ) {
 	};
 }
 
-test( 'the browser loads the copies, laid out as without them', async ( {
-	page,
-} ) => {
+test( 'the browser loads the copies', async ( { page } ) => {
 	setSettings( { formats: { webp: false } } );
 	const without = await openPost( page );
 	expect( without.currentSrc ).toMatch( /\.jpg$/ );
@@ -113,11 +110,6 @@ test( 'the browser loads the copies, laid out as without them', async ( {
 
 	setSettings( { formats: { webp: true } } );
 	const sent = await openPost( page );
-	await expect(
-		page.locator(
-			'.wp-block-post-content picture > source[type="image/webp"]'
-		)
-	).toHaveCount( 1 );
 	expect( sent.currentSrc ).toMatch( /\.jpg\.webp$/ );
 	expect( sent.webp ).toContain( sent.currentSrc );
 	// The featured image too.
@@ -126,12 +118,16 @@ test( 'the browser loads the copies, laid out as without them', async ( {
 			.locator( '.wp-block-post-featured-image img' )
 			.evaluate( ( img ) => img.currentSrc )
 	).toMatch( /\.jpg\.webp$/ );
-	// <picture style="display: contents"> adds no box: same place, same size.
 	expect( sent.box ).toEqual( without.box );
 } );
 
 test( "core's image lightbox still opens", async ( { page } ) => {
 	const { image: content } = await openPost( page );
+	// Its button appears when the pointer is on the image.
+	const enlarge = page.locator( '.wp-lightbox-container button' );
+	await expect( enlarge ).toHaveCSS( 'opacity', '0' );
+	await content.hover();
+	await expect( enlarge ).toHaveCSS( 'opacity', '1' );
 	await content.click();
 	const overlay = page.locator( '.wp-lightbox-overlay' );
 	await expect( overlay ).toHaveClass( /active/ );
@@ -142,21 +138,14 @@ test( "core's image lightbox still opens", async ( { page } ) => {
 	await expect( overlay ).not.toHaveClass( /active/ );
 } );
 
-test( 'swapped URLs load the copies without a picture element', async ( {
+test( 'the JPEG loads when the browser cannot show the WebP version', async ( {
 	page,
 } ) => {
-	setSettings( { delivery: 'swap' } );
-	try {
-		const sent = await openPost( page );
-		await expect(
-			page.locator( '.wp-block-post-content picture' )
-		).toHaveCount( 0 );
-		expect( await sent.image.getAttribute( 'src' ) ).toMatch(
-			/\.jpg\.webp$/
-		);
-		expect( sent.currentSrc ).toMatch( /\.jpg\.webp$/ );
-		expect( sent.webp ).toContain( sent.currentSrc );
-	} finally {
-		setSettings( { delivery: 'picture' } );
-	}
+	// What a browser without WebP makes of it: a file it can't decode.
+	await page.route( /\.webp$/, ( route ) =>
+		route.fulfill( { contentType: 'image/webp', body: 'not an image' } )
+	);
+	const shown = await openPost( page );
+	expect( shown.webp ).not.toEqual( [] );
+	expect( shown.currentSrc ).toMatch( /\.jpg$/ );
 } );

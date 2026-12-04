@@ -51,17 +51,17 @@ Use Media › Bulk Optimize (administrators only). It can also generate image si
 
 Not the files themselves. Each file is optimized in its own format, so a JPEG stays a JPEG with the same name and URL, and links, posts and other plugins keep working.
 
-With "Also create WebP versions" on (Settings › Image Optimizer, off by default), the plugin also makes a WebP version of each JPEG and PNG file, next to it (`photo-1024x768.jpg.webp`), and keeps it only if it is smaller than the file. Visitors' browsers get the WebP version: by default each image is wrapped in a `<picture>` element that offers the WebP and keeps the JPEG or PNG for browsers without WebP, without changing the layout. A setting points the image's URLs straight at the WebP versions instead, for themes or caches that don't handle `<picture>`. WebP versions use the WebP quality setting; those of PNG files are lossless unless the run uses lossy PNG.
+With "Also create WebP versions" on (Settings › Image Optimizer, off by default), the plugin also makes a WebP version of each JPEG and PNG file, next to it (`photo-1024x768.jpg.webp`), and keeps it only if it is smaller than the file. Visitors' browsers get the WebP version: the image's URLs point straight at the WebP versions. In browsers without WebP (such as Safari before version 14, from 2020), a small script in the page loads the JPEG or PNG instead. WebP versions use the WebP quality setting; those of PNG files are lossless unless the run uses lossy PNG.
 
 New uploads get their WebP versions when they are optimized. For images optimized before you turned them on, start a run from Media › Bulk Optimize: it makes only the missing WebP versions and leaves the files as they are. In an image's Optimization panel, Preview… shows the optimized file or its WebP version next to the original, and lets you try other qualities for that image before optimizing it. The Optimization panel and the log show each WebP version's size, or why a file has none.
 
 = How do I turn WebP versions off? =
 
-Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on name them, and a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
+Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on still name them, and without JavaScript a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
 = Where are the WebP versions not used? =
 
-WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds or REST API responses, for images a theme or post already wraps in its own `<picture>`, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
+WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds or REST API responses, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
 
 = Why does a file have no WebP version? =
 

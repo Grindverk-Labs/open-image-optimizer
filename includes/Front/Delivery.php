@@ -11,80 +11,64 @@ use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Media\State;
-use OpenOptimizer\Settings\Settings;
 use WP_HTML_Tag_Processor;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Rewrites the `<img>` tags of attachments whose files have WebP copies:
- * content images (`wp_content_img_tag`, images with a `wp-image-{id}`
- * class) and images WordPress builds (`wp_get_attachment_image`: featured
- * images, galleries, the site logo).
+ * Points the `<img>` tags of attachments whose files have WebP copies to the
+ * copies, in `src` and `srcset`: content images (`wp_content_img_tag`, images
+ * with a `wp-image-{id}` class) and images WordPress builds
+ * (`wp_get_attachment_image`: featured images, galleries, the site logo).
  *
- * - Picture (default): the `<img>` is wrapped, unchanged but for a marker,
- *   in `<picture style="display: contents">` with one WebP `<source>` whose
- *   `srcset` maps each of the image's URLs to its copy, leaving out URLs
- *   without one. The `<img>` still does the layout and is the fallback.
- * - Swap: `src` and each `srcset` URL that has a copy point to the copy.
+ * The page keeps its elements, so themes and scripts find what they expect.
+ * A script loads the file itself where its copy fails (FALLBACK).
  *
  * Only recorded copies that exist on disk are used. Nothing is rewritten in
- * the admin, feeds, REST responses or embeds, for offloaded attachments, for
- * an `<img>` already inside a `<picture>`, or while copies are off or
- * Modern Image Formats is active.
+ * the admin, feeds, REST responses or embeds, for offloaded attachments, or
+ * while copies are off or Modern Image Formats is active.
  */
 final class Delivery {
 
-	/** Marks an `<img>` this class wrapped, so a later pass leaves it alone. */
-	public const MARKER = 'data-open-optimizer-picture';
-
-	/** Content filters that run `wp_filter_content_tags()` at priority 12. */
-	private const CONTENT_FILTERS = array( 'the_content', 'the_excerpt', 'widget_text_content', 'widget_block_content' );
-
 	/**
-	 * `src` values of the images inside a `<picture>` in the content
-	 * filtered so far in this request, read just before WordPress filters
-	 * its image tags. Kept for the whole request: a block theme's template
-	 * pass sees that content again, after any later content filter.
-	 *
-	 * @var array<string, true>
+	 * Loads the JPEG or PNG file when its WebP version fails: in a browser
+	 * without WebP, or when the version was deleted and a cached page still
+	 * names it. Plain old JavaScript, for the browsers it is for. Errors don't
+	 * bubble, hence the capturing listener.
 	 */
-	private static array $in_picture = array();
+	private const FALLBACK = '
+document.addEventListener( "error", function ( event ) {
+	var img = event.target;
+	function restore( name ) {
+		var value = img.getAttribute( name ),
+			file = value && value.replace( /(\.(?:jpe?g|jpe|png))\.webp(?=[\s,?#]|$)/gi, "$1" );
+		if ( file !== value ) {
+			img.setAttribute( name, file );
+		}
+	}
+	if ( img.nodeName === "IMG" ) {
+		restore( "srcset" );
+		restore( "src" );
+	}
+}, true );
+';
 
 	/**
 	 * Hooks the image filters.
 	 */
 	public static function register(): void {
+		add_action( 'wp_head', array( self::class, 'print_fallback' ), 1 );
 		add_filter( 'wp_content_img_tag', array( self::class, 'content_image' ), 10, 3 );
 		add_filter( 'wp_get_attachment_image', array( self::class, 'attachment_image' ), 10, 2 );
-		foreach ( self::CONTENT_FILTERS as $filter ) {
-			add_filter( $filter, array( self::class, 'note_pictures' ), 11 );
-		}
 	}
 
 	/**
-	 * Notes the images already inside a `<picture>` in content (another
-	 * plugin's, or written by hand), before WordPress filters its image tags.
-	 *
-	 * @param mixed $content Content.
-	 * @return mixed
+	 * Prints the fallback script, before any image on the page.
 	 */
-	public static function note_pictures( $content ) {
-		if ( ! is_string( $content ) || false === stripos( $content, '<picture' ) || ! self::active() ) {
-			return $content;
+	public static function print_fallback(): void {
+		if ( self::active() ) {
+			wp_print_inline_script_tag( self::FALLBACK, array( 'id' => 'open-optimizer-webp-fallback' ) );
 		}
-		if ( preg_match_all( '#<picture\b.*?</picture>#is', $content, $pictures ) ) {
-			foreach ( $pictures[0] as $picture ) {
-				$tags = new WP_HTML_Tag_Processor( $picture );
-				while ( $tags->next_tag( array( 'tag_name' => 'img' ) ) ) {
-					$src = $tags->get_attribute( 'src' );
-					if ( is_string( $src ) ) {
-						self::$in_picture[ $src ] = true;
-					}
-				}
-			}
-		}
-		return $content;
 	}
 
 	/**
@@ -128,7 +112,7 @@ final class Delivery {
 	}
 
 	/**
-	 * Rewrites one `<img>` tag, if it gets copies.
+	 * Points one `<img>` tag to its copies, if it gets any.
 	 *
 	 * @param string $html          The `<img>` tag.
 	 * @param int    $attachment_id Attachment ID.
@@ -139,15 +123,11 @@ final class Delivery {
 			return $html;
 		}
 		$img = new WP_HTML_Tag_Processor( $html );
-		if ( ! $img->next_tag( array( 'tag_name' => 'img' ) ) || null !== $img->get_attribute( self::MARKER ) ) {
+		if ( ! $img->next_tag( array( 'tag_name' => 'img' ) ) ) {
 			return $html;
 		}
 		$src = $img->get_attribute( 'src' );
 		if ( ! is_string( $src ) || '' === $src ) {
-			return $html;
-		}
-		// A tag WordPress just built can't be inside content's <picture>.
-		if ( 'wp_get_attachment_image' !== $context && isset( self::$in_picture[ $src ] ) ) {
 			return $html;
 		}
 		$copies = self::copies( $attachment_id );
@@ -167,67 +147,12 @@ final class Delivery {
 			return $html;
 		}
 
-		$srcset = $img->get_attribute( 'srcset' );
-		$srcset = is_string( $srcset ) && '' !== trim( $srcset ) ? $srcset : null;
-		if ( 'swap' === Settings::get()['delivery'] ) {
-			return self::swap( $img, $src, $srcset, $copies );
-		}
-		return self::picture( $img, $src, $srcset, $copies, $attachment_id );
-	}
-
-	/**
-	 * Wraps the `<img>` in a `<picture>` with a WebP source.
-	 *
-	 * @param WP_HTML_Tag_Processor $img           Processor at the `<img>`.
-	 * @param string                $src           Its src.
-	 * @param string|null           $srcset        Its srcset.
-	 * @param array<string, true>   $copies        Addresses with a copy (see copies()).
-	 * @param int                   $attachment_id Attachment ID.
-	 */
-	private static function picture( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies, int $attachment_id ): string {
-		// The source offers every width the <img> does: a browser that takes
-		// it never falls back to the <img>'s srcset. A file without a copy
-		// keeps its own URL; browsers decode an image by its content.
-		$candidates = array();
-		$copied     = false;
-		foreach ( null === $srcset ? array( $src ) : self::split_srcset( $srcset ) as $candidate ) {
-			$parts        = preg_split( '/\s+/', $candidate, 2 );
-			$copy         = self::copy_url( (string) $parts[0], $copies );
-			$copied       = $copied || null !== $copy;
-			$candidates[] = trim( ( $copy ?? (string) $parts[0] ) . ' ' . ( $parts[1] ?? '' ) );
-		}
-		if ( ! $copied ) {
-			return $img->get_updated_html();
-		}
-		$sizes  = $img->get_attribute( 'sizes' );
-		$source = sprintf(
-			'<source type="image/webp" srcset="%s"%s>',
-			esc_attr( implode( ', ', $candidates ) ),
-			null !== $srcset && is_string( $sizes ) ? sprintf( ' sizes="%s"', esc_attr( $sizes ) ) : ''
-		);
-		$img->set_attribute( self::MARKER, true );
-		return sprintf(
-			'<picture class="%s" style="display: contents;">%s%s</picture>',
-			esc_attr( 'open-optimizer-picture open-optimizer-picture-' . $attachment_id ),
-			$source,
-			$img->get_updated_html()
-		);
-	}
-
-	/**
-	 * Points `src` and each `srcset` URL that has a copy to the copy.
-	 *
-	 * @param WP_HTML_Tag_Processor $img    Processor at the `<img>`.
-	 * @param string                $src    Its src.
-	 * @param string|null           $srcset Its srcset.
-	 * @param array<string, true>   $copies Addresses with a copy (see copies()).
-	 */
-	private static function swap( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies ): string {
 		$copy = self::copy_url( $src, $copies );
 		if ( null !== $copy ) {
 			$img->set_attribute( 'src', $copy );
 		}
-		if ( null !== $srcset ) {
+		$srcset = $img->get_attribute( 'srcset' );
+		if ( is_string( $srcset ) && '' !== trim( $srcset ) ) {
 			$candidates = array();
 			foreach ( self::split_srcset( $srcset ) as $candidate ) {
 				$parts        = preg_split( '/\s+/', $candidate, 2 );

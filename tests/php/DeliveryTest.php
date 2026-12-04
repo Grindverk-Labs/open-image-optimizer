@@ -7,7 +7,6 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
@@ -50,10 +49,6 @@ class DeliveryTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		unset( $GLOBALS['as3cf'] );
-		// The images noted inside a <picture> last a request; here, a test.
-		$noted = new \ReflectionProperty( Delivery::class, 'in_picture' );
-		$noted->setAccessible( true );
-		$noted->setValue( null, array() );
 		$this->uploads_tear_down();
 	}
 
@@ -117,127 +112,11 @@ class DeliveryTest extends WP_UnitTestCase {
 		return array_map( static fn( string $c ): string => (string) strtok( trim( $c ), ' ' ), explode( ',', $srcset ) );
 	}
 
-	public function test_a_content_image_gets_a_picture_with_the_copies(): void {
-		$with = $this->with_copies();
-		$html = apply_filters( 'the_content', $this->block() );
-
-		$this->assertCount( 1, $this->tags( $html, 'picture' ) );
-		$this->assertSame( 'display: contents;', $this->tags( $html, 'picture' )[0]['style'] );
-		$source = $this->tags( $html, 'source' );
-		$this->assertCount( 1, $source );
-		$this->assertSame( 'image/webp', $source[0]['type'] );
-		$img = $this->tags( $html, 'img' )[0];
-		$this->assertSame( $img['sizes'], $source[0]['sizes'] );
-		// Every candidate of the image, each pointing to its copy.
-		$this->assertSame(
-			array_map( static fn( string $url ): string => $url . '.webp', $this->urls( (string) $img['srcset'] ) ),
-			$this->urls( (string) $source[0]['srcset'] )
-		);
-		foreach ( $this->urls( (string) $img['srcset'] ) as $url ) {
-			$this->assertContains( $url, $with );
-		}
-		// The image itself is unchanged but for the marker, and still inside its figure.
-		$this->assertStringNotContainsString( '.webp', (string) $img['src'] . $img['srcset'] );
-		$this->assertTrue( $img[ Delivery::MARKER ] );
-		$this->assertSame( 'A photo', $img['alt'] );
-		$this->assertMatchesRegularExpression( '#^<figure[^>]*><picture[^>]*><source[^>]*><img[^>]*></picture></figure>$#', trim( $html ) );
-	}
-
-	public function test_files_without_a_copy_keep_their_own_url_in_the_source(): void {
-		$this->with_copies( array( 'medium', 'large' ) );
-		// A recorded copy whose file is gone isn't sent either.
-		$meta = wp_get_attachment_metadata( $this->id );
-		wp_delete_file( dirname( (string) get_attached_file( $this->id ) ) . '/' . $meta['sizes']['large']['file'] . '.webp' );
-
-		$html   = apply_filters( 'the_content', $this->block() );
-		$source = $this->tags( $html, 'source' )[0];
-		$img    = $this->tags( $html, 'img' )[0];
-		$medium = (string) wp_get_attachment_image_url( $this->id, 'medium' );
-		// Every width of the image is offered, so none is lost to a browser
-		// that takes WebP; only medium points to its copy.
-		$this->assertSame(
-			array_map( static fn( string $c ): string => (string) preg_replace( '/\s+/', ' ', trim( $c ) ), explode( ',', (string) $img['srcset'] ) ),
-			array_map( static fn( string $c ): string => (string) preg_replace( '/\s+/', ' ', str_replace( $medium . '.webp ', $medium . ' ', trim( $c ) ) ), explode( ',', (string) $source['srcset'] ) )
-		);
-		$this->assertSame(
-			array( $medium . '.webp' ),
-			array_values( array_filter( $this->urls( (string) $source['srcset'] ), static fn( string $url ): bool => str_ends_with( $url, '.webp' ) ) )
-		);
-	}
-
-	public function test_an_image_without_copies_is_left_alone(): void {
-		$plain = apply_filters( 'the_content', $this->block() );
-		$this->assertStringNotContainsString( '<picture', $plain );
-		$this->assertStringNotContainsString( Delivery::MARKER, $plain );
-
-		// Nor one without an attachment ID.
-		$this->with_copies();
-		$html = apply_filters( 'the_content', '<img src="' . wp_get_attachment_url( $this->id ) . '" alt="">' );
-		$this->assertStringNotContainsString( '<picture', $html );
-		$this->assertStringNotContainsString( '.webp', $html );
-	}
-
-	public function test_a_featured_image_and_a_gallery_get_pictures(): void {
-		$this->with_copies();
-		$post = self::factory()->post->create();
-		set_post_thumbnail( $post, $this->id );
-
-		$featured = get_the_post_thumbnail( $post, 'medium' );
-		$this->assertCount( 1, $this->tags( $featured, 'picture' ) );
-		$this->assertStringContainsString( '.webp', (string) $this->tags( $featured, 'source' )[0]['srcset'] );
-
-		$gallery = do_shortcode( '[gallery ids="' . $this->id . '"]' );
-		$this->assertCount( 1, $this->tags( $gallery, 'picture' ) );
-	}
-
-	public function test_an_image_is_wrapped_once(): void {
-		$this->with_copies();
-		$html = apply_filters( 'the_content', $this->block() );
-		// Block themes filter the whole template's image tags again.
-		$this->assertSame( $html, wp_filter_content_tags( $html, 'template' ) );
-		$this->assertSame( $html, apply_filters( 'the_content', $html ) );
-	}
-
-	public function test_an_image_already_inside_a_picture_is_left_alone(): void {
-		$this->with_copies();
-		$src  = (string) wp_get_attachment_image_url( $this->id, 'large' );
-		$html = sprintf( '<picture><source type="image/avif" srcset="x.avif"><img src="%s" alt="" class="wp-image-%d"></picture>', $src, $this->id );
-
-		$filtered = apply_filters( 'the_content', $html );
-		$this->assertCount( 1, $this->tags( $filtered, 'picture' ) );
-		$this->assertCount( 1, $this->tags( $filtered, 'source' ) );
-	}
-
-	public function test_the_template_pass_leaves_a_picture_alone_after_later_content(): void {
-		$this->with_copies();
-		$src  = (string) wp_get_attachment_image_url( $this->id, 'large' );
-		$html = apply_filters( 'the_content', sprintf( '<picture><source type="image/avif" srcset="x.avif"><img src="%s" alt="" class="wp-image-%d"></picture>', $src, $this->id ) );
-		// Another post's excerpt, or a widget, filtered after it.
-		apply_filters( 'the_excerpt', 'An excerpt.' );
-
-		$page = wp_filter_content_tags( $html, 'template' );
-		$this->assertCount( 1, $this->tags( $page, 'picture' ) );
-		$this->assertCount( 1, $this->tags( $page, 'source' ) );
-	}
-
-	public function test_an_image_wordpress_builds_gets_its_copy_beside_a_picture_in_content(): void {
-		$this->with_copies();
-		$src = (string) wp_get_attachment_image_url( $this->id, 'large' );
-		apply_filters( 'the_content', sprintf( '<picture><source type="image/avif" srcset="x.avif"><img src="%s" alt="" class="wp-image-%d"></picture>', $src, $this->id ) );
-
-		// The same file as a featured image or in a sidebar, outside that picture.
-		$built = wp_get_attachment_image( $this->id, 'large' );
-		$this->assertCount( 1, $this->tags( $built, 'picture' ) );
-		$this->assertStringContainsString( '.webp', (string) $this->tags( $built, 'source' )[0]['srcset'] );
-	}
-
-	public function test_swap_points_the_urls_to_the_copies(): void {
-		$with = $this->with_copies( array( 'full', 'large' ) );
-		Settings::update( array( 'delivery' => 'swap' ) );
-
-		$html = apply_filters( 'the_content', $this->block() );
-		$this->assertStringNotContainsString( '<picture', $html );
-		$img = $this->tags( $html, 'img' )[0];
+	public function test_a_content_image_points_to_the_copies(): void {
+		$plain = $this->tags( apply_filters( 'the_content', $this->block() ), 'img' )[0];
+		$with  = $this->with_copies( array( 'full', 'large' ) );
+		$html  = apply_filters( 'the_content', $this->block() );
+		$img   = $this->tags( $html, 'img' )[0];
 		$this->assertSame( wp_get_attachment_image_url( $this->id, 'large' ) . '.webp', $img['src'] );
 		$swapped = 0;
 		foreach ( $this->urls( (string) $img['srcset'] ) as $url ) {
@@ -250,8 +129,67 @@ class DeliveryTest extends WP_UnitTestCase {
 			}
 		}
 		$this->assertSame( 2, $swapped );
-		// Again: nothing changes.
+		$this->assertSame( array_keys( $plain ), array_keys( $img ), 'Nothing else is added.' );
+		$this->assertStringNotContainsString( '<picture', $html );
+
+		// Again, and as block themes do for the whole template: nothing changes.
 		$this->assertSame( $html, apply_filters( 'the_content', $html ) );
+		$this->assertSame( $html, wp_filter_content_tags( $html, 'template' ) );
+	}
+
+	public function test_a_recorded_copy_without_its_file_is_not_sent(): void {
+		$this->with_copies();
+		$large = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		wp_delete_file( dirname( (string) get_attached_file( $this->id ) ) . '/' . wp_basename( $large ) . '.webp' );
+
+		$img = $this->tags( apply_filters( 'the_content', $this->block() ), 'img' )[0];
+		$this->assertSame( $large, $img['src'] );
+		$this->assertStringContainsString( wp_get_attachment_image_url( $this->id, 'medium' ) . '.webp 300w', (string) $img['srcset'] );
+	}
+
+	public function test_an_image_without_copies_is_left_alone(): void {
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $this->block() ) );
+
+		// Nor one without an attachment ID.
+		$this->with_copies();
+		$html = apply_filters( 'the_content', '<img src="' . wp_get_attachment_url( $this->id ) . '" alt="">' );
+		$this->assertStringNotContainsString( '.webp', $html );
+	}
+
+	public function test_images_wordpress_builds_point_to_the_copies(): void {
+		$this->with_copies();
+		$post = self::factory()->post->create();
+		set_post_thumbnail( $post, $this->id );
+
+		foreach ( array( get_the_post_thumbnail( $post, 'medium' ), do_shortcode( '[gallery ids="' . $this->id . '"]' ) ) as $html ) {
+			$img = $this->tags( $html, 'img' )[0];
+			$this->assertStringEndsWith( '.webp', (string) $img['src'] );
+		}
+
+		// Inside a theme's own <picture>, whose sources stay in effect.
+		$this->assertStringStartsWith( '<img ', wp_get_attachment_image( $this->id, 'large' ) );
+	}
+
+	public function test_a_lazy_gallery_keeps_the_sizes_wordpress_adds_later(): void {
+		$this->with_copies();
+		$this->go_to( (string) get_permalink( self::factory()->post->create() ) );
+		the_post();
+		$first = '';
+		foreach ( range( 1, 4 ) as $n ) {
+			$first .= str_replace( 'A photo', "Photo $n", $this->block( 'medium' ) );
+		}
+		$img = $this->tags( apply_filters( 'the_content', $first . '[gallery size="large" ids="' . $this->id . '"]' ), 'img' )[4];
+		$this->assertSame( 'lazy', $img['loading'] );
+		$this->assertStringContainsString( '.webp 1024w', (string) $img['srcset'] );
+		if ( function_exists( 'wp_img_tag_add_auto_sizes' ) ) {
+			$this->assertStringStartsWith( 'auto, ', (string) $img['sizes'] );
+		}
+	}
+
+	public function test_the_fallback_script_is_printed_only_while_copies_are_sent(): void {
+		$this->assertStringContainsString( 'open-optimizer-webp-fallback', get_echo( 'wp_head' ) );
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		$this->assertStringNotContainsString( 'open-optimizer-webp-fallback', get_echo( 'wp_head' ) );
 	}
 
 	public function test_only_the_attachments_own_urls_get_copies(): void {
@@ -260,58 +198,55 @@ class DeliveryTest extends WP_UnitTestCase {
 		$path = (string) wp_parse_url( $own, PHP_URL_PATH );
 		$img  = fn( string $src ): string => sprintf( '<img src="%s" width="1024" height="576" alt="" class="wp-image-%d">', $src, $this->id );
 
-		foreach ( array( 'picture', 'swap' ) as $delivery ) {
-			Settings::update( array( 'delivery' => $delivery ) );
-			// Another site (the address before a move), and other folders' files of the same name.
-			foreach ( array( 'https://old-site.example' . $path, dirname( $own ) . '-elsewhere/' . wp_basename( $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
-				$this->assertNotSame( $own, $src );
-				// (WordPress may add a srcset of the site's own URLs, which do have copies.)
-				$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
-			}
-			// The site's own, however it is written.
-			$host = (string) wp_parse_url( $own, PHP_URL_HOST );
-			foreach ( array( $own, $path, '//' . $host . $path, 'https://www.' . $host . $path . '?ver=2' ) as $src ) {
-				$this->assertStringContainsString( '.jpg.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
-			}
-			// A CDN that WordPress knows.
-			$cdn = static fn( string $url ): string => str_replace( $host, 'cdn.example', $url ) . '?signed=a/b';
-			add_filter( 'wp_get_attachment_url', $cdn );
-			add_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
-			$this->assertStringContainsString( 'https://cdn.example' . $path . '.webp', apply_filters( 'the_content', $img( 'https://cdn.example' . $path ) ) );
-			remove_filter( 'wp_get_attachment_url', $cdn );
-			remove_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
+		// Another site (the address before a move), and other folders' files of the same name.
+		foreach ( array( 'https://old-site.example' . $path, dirname( $own ) . '-elsewhere/' . wp_basename( $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
+			$this->assertNotSame( $own, $src );
+			// (WordPress may add a srcset of the site's own URLs, which do have copies.)
+			$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), $src );
 		}
+		// The site's own, however it is written.
+		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
+		foreach ( array( $own, $path, '//' . $host . $path, 'https://www.' . $host . $path . '?ver=2' ) as $src ) {
+			$this->assertStringContainsString( '.jpg.webp', apply_filters( 'the_content', $img( $src ) ), $src );
+		}
+		// A CDN that WordPress knows.
+		$cdn = static fn( string $url ): string => str_replace( $host, 'cdn.example', $url ) . '?signed=a/b';
+		add_filter( 'wp_get_attachment_url', $cdn );
+		add_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
+		$this->assertStringContainsString( 'https://cdn.example' . $path . '.webp', apply_filters( 'the_content', $img( 'https://cdn.example' . $path ) ) );
+		remove_filter( 'wp_get_attachment_url', $cdn );
+		remove_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
 	}
 
 	public function test_nothing_is_rewritten_where_copies_are_not_sent(): void {
 		$this->with_copies();
 		$block = $this->block();
 		$sent  = apply_filters( 'the_content', $block );
-		$this->assertStringContainsString( '<picture', $sent );
+		$this->assertStringContainsString( '.webp', $sent );
 
 		// Feeds.
 		$this->go_to( get_feed_link() );
 		$this->assertTrue( is_feed() );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		$this->go_to( '/' );
 
 		// The admin.
 		set_current_screen( 'edit-post' );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		set_current_screen( 'front' );
 
 		// Copies off, or Modern Image Formats active.
 		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
 		add_filter( 'open_optimizer_versions_blocked', '__return_true' );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		remove_filter( 'open_optimizer_versions_blocked', '__return_true' );
 
 		// A theme opting an image out.
 		$opt_out = fn( bool $deliver, int $id ): bool => $id !== $this->id;
 		add_filter( 'open_optimizer_deliver_versions', $opt_out, 10, 2 );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		remove_filter( 'open_optimizer_deliver_versions', $opt_out );
 
 		$this->assertSame( $sent, apply_filters( 'the_content', $block ) );
@@ -360,11 +295,11 @@ class DeliveryTest extends WP_UnitTestCase {
 		$block = $this->block();
 
 		$this->offload_media( false, $this->id );
-		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 
 		// Not this one: sent.
 		$this->offload_media( false, $this->id + 1 );
-		$this->assertStringContainsString( '<picture', apply_filters( 'the_content', $block ) );
+		$this->assertStringContainsString( '.webp', apply_filters( 'the_content', $block ) );
 
 		// Every upload goes to the bucket: no copies made, and the job says why.
 		$this->offload_media( true );

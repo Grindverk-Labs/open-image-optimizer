@@ -402,7 +402,7 @@ export default function SetupScreen( {
 									'open-optimizer'
 								) }
 								help={ __(
-									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them.',
+									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers download it instead: smaller images for visitors, for some extra disk space. A small script loads the JPEG or PNG file in browsers without WebP, such as Safari before version 14. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them.',
 									'open-optimizer'
 								) }
 								checked={ settings.formats.webp }
@@ -410,34 +410,6 @@ export default function SetupScreen( {
 									set( 'formats.webp', value )
 								}
 							/>
-							{ settings.formats.webp && (
-								<RadioControl
-									label={ __(
-										'How browsers get the WebP versions',
-										'open-optimizer'
-									) }
-									selected={ settings.delivery }
-									options={ [
-										{
-											value: 'picture',
-											label: __(
-												'A picture element, with the JPEG or PNG file for browsers without WebP (recommended)',
-												'open-optimizer'
-											),
-										},
-										{
-											value: 'swap',
-											label: __(
-												'Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)',
-												'open-optimizer'
-											),
-										},
-									] }
-									onChange={ ( value ) =>
-										set( 'delivery', value )
-									}
-								/>
-							) }
 							{ toolsLink(
 								__(
 									'Delete WebP versions in Tools › Image Optimizer',
