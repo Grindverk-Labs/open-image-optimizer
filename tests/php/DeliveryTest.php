@@ -218,6 +218,25 @@ class DeliveryTest extends WP_UnitTestCase {
 		remove_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
 	}
 
+	public function test_srcset_urls_may_have_commas(): void {
+		$this->with_copies();
+		$large  = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		$medium = (string) wp_get_attachment_image_url( $this->id, 'medium' );
+		$srcset = fn( string $srcset ): string => (string) $this->tags( wp_get_attachment_image( $this->id, 'large', false, array( 'srcset' => $srcset ) ), 'img' )[0]['srcset'];
+
+		// With and without a space between the candidates.
+		foreach ( array( ', ', ',' ) as $between ) {
+			$this->assertSame(
+				"$large.webp?fit=1024,576 1024w, $medium.webp?fit=300,169 300w",
+				$srcset( "$large?fit=1024,576 1024w{$between}$medium?fit=300,169 300w" )
+			);
+		}
+		$this->assertSame( "$medium.webp, $large.webp 2x", $srcset( "$medium, $large 2x" ) );
+		// One the plugin has no copy for stays whole.
+		$cdn = 'https://cdn.example/width=300,quality=75/photo.jpg 300w';
+		$this->assertSame( "$large.webp 1024w, $cdn", $srcset( "$large 1024w, $cdn" ) );
+	}
+
 	public function test_nothing_is_rewritten_where_copies_are_not_sent(): void {
 		$this->with_copies();
 		$block = $this->block();

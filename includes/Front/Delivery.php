@@ -154,10 +154,8 @@ document.addEventListener( "error", function ( event ) {
 		$srcset = $img->get_attribute( 'srcset' );
 		if ( is_string( $srcset ) && '' !== trim( $srcset ) ) {
 			$candidates = array();
-			foreach ( self::split_srcset( $srcset ) as $candidate ) {
-				$parts        = preg_split( '/\s+/', $candidate, 2 );
-				$url          = self::copy_url( (string) $parts[0], $copies ) ?? (string) $parts[0];
-				$candidates[] = trim( $url . ' ' . ( $parts[1] ?? '' ) );
+			foreach ( self::split_srcset( $srcset ) as list( $url, $descriptor ) ) {
+				$candidates[] = trim( ( self::copy_url( $url, $copies ) ?? $url ) . ' ' . $descriptor );
 			}
 			$img->set_attribute( 'srcset', implode( ', ', $candidates ) );
 		}
@@ -165,14 +163,16 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * The candidates of a srcset ("url 300w"). WordPress's URLs have no
-	 * commas; a URL that does is left out rather than split wrongly.
+	 * The URLs of a srcset and their descriptors ("300w", "2x" or none), read
+	 * as browsers do: a URL ends at a space, so it may have commas inside
+	 * (image CDNs put their options there).
 	 *
 	 * @param string $srcset Srcset.
-	 * @return string[]
+	 * @return array<int, array{0: string, 1: string}> URL and descriptor.
 	 */
 	private static function split_srcset( string $srcset ): array {
-		return array_values( array_filter( array_map( 'trim', explode( ',', $srcset ) ) ) );
+		preg_match_all( '/([^\s,](?:\S*[^\s,])?)(?:,|\s+([^,]*))?/', $srcset, $matches, PREG_SET_ORDER );
+		return array_map( static fn( array $m ): array => array( $m[1], trim( $m[2] ?? '' ) ), $matches );
 	}
 
 	/**
