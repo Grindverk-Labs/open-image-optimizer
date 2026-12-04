@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { presetOf, presets } from '../../src/admin/setup/deletion-presets';
 import deletionSummary from '../../src/admin/setup/deletion-summary';
-import resultText from '../../src/admin/setup/restore-result';
+import resultText from '../../src/admin/tools/restore-result';
 
 /**
  * Deletion choices.
@@ -83,19 +83,19 @@ describe( 'deletionSummary', () => {
 		);
 	} );
 
-	it( 'names the WebP copies when there are some: they go with the originals or the records', () => {
+	it( 'names the WebP versions when there are some: they go with the originals or the records', () => {
 		const mb = 1024 * 1024;
 		expect( deletionSummary( choices(), null, 0 ) ).toBe(
 			deletionSummary( choices(), null )
 		);
 		expect( deletionSummary( choices( [ 'logs' ] ), null, mb ) ).toBe(
-			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, the originals, and the WebP copies.'
+			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, the originals, and the WebP versions.'
 		);
 		expect( deletionSummary( choices( [ 'records' ] ), null, mb ) ).toBe(
-			"Deleting the plugin removes the per-image records and the WebP copies, and keeps the settings, the log, the queue history, and the originals. Without the records, a reinstalled plugin can't put the originals back."
+			"Deleting the plugin removes the per-image records and the WebP versions, and keeps the settings, the log, the queue history, and the originals. Without the records, a reinstalled plugin can't put the originals back."
 		);
 		expect( deletionSummary( choices( [], 'delete' ), null, mb ) ).toBe(
-			'Deleting the plugin removes the originals and the WebP copies, and keeps the settings, the log, the queue history, and the per-image records.'
+			'Deleting the plugin removes the originals and the WebP versions, and keeps the settings, the log, the queue history, and the per-image records.'
 		);
 	} );
 } );

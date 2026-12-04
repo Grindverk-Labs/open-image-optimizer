@@ -641,7 +641,7 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertFalse( Copies::blocked() );
 		$this->assertSame( array( 'webp' ), JobService::worker_options()['targets'] );
 
-		add_filter( 'open_optimizer_copies_blocked', '__return_true' );
+		add_filter( 'open_optimizer_versions_blocked', '__return_true' );
 		$this->assertSame( array(), Copies::enabled() );
 		$this->assertSame( array(), JobService::worker_options()['targets'] );
 	}

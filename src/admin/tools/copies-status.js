@@ -1,5 +1,5 @@
 /**
- * Storage used by WebP copies, and "Delete WebP copies".
+ * Storage used by WebP versions, and "Delete WebP versions".
  */
 import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
@@ -9,48 +9,48 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../media/format';
+import CacheWarning from './cache-warning';
 
 const COPIES = '/open-optimizer/v1/copies';
 
 /**
  * @param {Object}                  props
- * @param {(bytes: number) => void} props.onUsage Called when the usage is known or changes.
+ * @param {number}                  props.refresh Changes when the usage should be loaded again.
+ * @param {boolean}                 props.busy    Another tool, or this one, is running.
+ * @param {(busy: boolean) => void} props.onBusy  Called when the deletion starts and ends.
  */
-export default function CopiesStatus( { onUsage } ) {
+export default function CopiesStatus( { refresh, busy, onBusy } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
+	const [ deleted, setDeleted ] = useState( false );
 	const [ error, setError ] = useState( null );
 	const focus = useConfirmFocus( confirming );
 	const question = useId();
-
-	const bytes = usage?.bytes;
-	useEffect( () => {
-		if ( bytes !== undefined ) {
-			onUsage?.( bytes );
-		}
-	}, [ bytes, onUsage ] );
+	const warning = useId();
 
 	useEffect( () => {
 		apiFetch( { path: COPIES } )
 			.then( setUsage )
 			.catch( ( e ) => setError( e.message ) );
-	}, [] );
+	}, [ refresh ] );
 
 	const deleteAll = async () => {
 		setDeleting( true );
+		onBusy( true );
 		setError( null );
-		speak( __( 'Deleting the WebP copies.', 'open-optimizer' ) );
+		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
 		try {
 			const result = await apiFetch( { path: COPIES, method: 'DELETE' } );
 			setUsage( result );
 			setConfirming( false );
+			setDeleted( true );
 			speak(
 				sprintf(
 					/* translators: %d: number of images. */
 					_n(
-						'Deleted the WebP copies of %d image.',
-						'Deleted the WebP copies of %d images.',
+						'Deleted the WebP versions of %d image.',
+						'Deleted the WebP versions of %d images.',
 						result.deleted,
 						'open-optimizer'
 					),
@@ -62,6 +62,7 @@ export default function CopiesStatus( { onUsage } ) {
 			setError( e.message );
 		} finally {
 			setDeleting( false );
+			onBusy( false );
 		}
 	};
 
@@ -78,7 +79,7 @@ export default function CopiesStatus( { onUsage } ) {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'WebP copies currently use %s.', 'open-optimizer' ),
+					__( 'WebP versions currently use %s.', 'open-optimizer' ),
 					formatBytes( usage.bytes )
 				) }
 			</p>
@@ -87,28 +88,32 @@ export default function CopiesStatus( { onUsage } ) {
 					{ error }
 				</Notice>
 			) }
+			{ ( usage.files > 0 || deleted ) && (
+				<CacheWarning id={ warning } />
+			) }
 			{ usage.files > 0 && ! confirming && (
 				<Button
 					ref={ focus.trigger }
 					variant="secondary"
 					isDestructive
+					disabled={ busy }
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete WebP copies…', 'open-optimizer' ) }
+					{ __( 'Delete WebP versions…', 'open-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
 				<div
 					role="group"
 					aria-label={ __(
-						'Confirm deleting the WebP copies',
+						'Confirm deleting the WebP versions',
 						'open-optimizer'
 					) }
-					aria-describedby={ question }
+					aria-describedby={ `${ question } ${ warning }` }
 				>
 					<p id={ question }>
 						{ __(
-							'Delete every WebP copy? The JPEG and PNG files stay as they are, and browsers are sent those instead.',
+							'Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead.',
 							'open-optimizer'
 						) }
 					</p>
@@ -117,9 +122,9 @@ export default function CopiesStatus( { onUsage } ) {
 						isDestructive
 						onClick={ deleteAll }
 						isBusy={ deleting }
-						disabled={ deleting }
+						disabled={ busy }
 					>
-						{ __( 'Delete WebP copies', 'open-optimizer' ) }
+						{ __( 'Delete WebP versions', 'open-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -127,7 +132,7 @@ export default function CopiesStatus( { onUsage } ) {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep WebP copies', 'open-optimizer' ) }
+						{ __( 'Keep WebP versions', 'open-optimizer' ) }
 					</Button>
 				</div>
 			) }

@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -495,6 +496,53 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertNotSame( array(), State::originals( $id ), 'The originals are kept.' );
 	}
 
+	public function test_originals_stay_while_a_restore_is_running(): void {
+		// A full batch, so the restore has another request to come.
+		$ids = self::factory()->attachment->create_many( RestoreAll::BATCH );
+		foreach ( $ids as $id ) {
+			update_post_meta( $id, State::ORIGINALS_META, array() );
+		}
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$this->assertFalse( $batch['done'] );
+
+		$refused = $this->as( 'administrator', 'DELETE', '/originals' );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $refused->get_data()['code'] );
+		$this->assertNotSame( '', get_post_meta( $ids[0], State::ORIGINALS_META, true ), 'Nothing was deleted.' );
+
+		// The last batch ends it.
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_data();
+		$this->assertTrue( $batch['done'] );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
+	}
+
+	public function test_a_restore_stopped_by_a_job_still_holds_the_originals(): void {
+		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $attachment ) {
+			update_post_meta( $attachment, State::ORIGINALS_META, array() );
+		}
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$id    = $this->upload_as( 'author' );
+		$job   = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$this->assertSame( 409, $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_status() );
+		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+
+		// The images it didn't reach can still be put back by starting again.
+		$this->assertSame( 'open_optimizer_restoring', $this->as( 'administrator', 'DELETE', '/originals' )->get_data()['code'] ?? '' );
+	}
+
+	public function test_an_abandoned_restore_stops_holding_the_originals(): void {
+		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $id ) {
+			update_post_meta( $id, State::ORIGINALS_META, array() );
+		}
+		$this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) );
+		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
+		$this->assertLessThanOrEqual( time() + 2 * MINUTE_IN_SECONDS, (int) get_option( '_transient_timeout_' . RestoreAll::RUNNING ) );
+
+		// Its time is up.
+		update_option( '_transient_timeout_' . RestoreAll::RUNNING, time() - 1 );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
+	}
+
 	public function test_a_file_without_its_copy_is_not_optimized_again(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
@@ -579,6 +627,18 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$listed = $status['files'];
 		$this->assertSame( filesize( $copy['path'] ), $listed[0]['copies']->webp['bytes'] );
 		$this->assertEquals( (object) array(), $listed[1]['copies'] );
+		// Served for comparing, as the file's record lists it; none for a file without one.
+		$webp   = array(
+			'key'    => $listed[0]['key'],
+			'format' => 'webp',
+		);
+		$served = $this->as( 'author', 'GET', "/media/$id/file", $webp );
+		$this->assertInstanceOf( FileResponse::class, $served );
+		$this->assertSame( $path . '.webp', $served->path );
+		$this->assertSame( 'image/webp', $served->get_headers()['Content-Type'] );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'webp' ) + array( 'key' => $listed[1]['key'] ) )->get_status() );
+		$this->assertSame( 400, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'avif' ) + $webp )->get_status(), 'Only the formats versions are made in.' );
+		$this->assertSame( 403, $this->as( 'other_author', 'GET', "/media/$id/file", $webp )->get_status() );
 		// The copy's outcome in the job, and after it, for the panel.
 		$done = array(
 			'webp' => array(

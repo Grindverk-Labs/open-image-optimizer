@@ -32,6 +32,7 @@ import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { announcedHere } from '../runner/run-summary';
 import CompareModal from './compare/compare-modal';
+import { qualityKey } from './compare/encodes';
 import { copyText, fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
@@ -309,36 +310,125 @@ export default function OptimizationPanel( {
 			}
 		} );
 
-	// An optimized image: show its file and the original copy, as they are.
+	// An optimized image: show its file, its WebP version and the original
+	// copy, as they are, at the qualities they were made with.
 	const startCompare = () =>
 		perform( 'compare', async () => {
-			const { key, mime } = status.files[ 0 ];
-			const [ original, file ] = await Promise.all(
-				[ true, false ].map(
-					async ( copy ) =>
-						new Blob(
-							[
-								await restApi.mediaFile(
-									attachmentId,
-									key,
-									copy
-								),
-							],
-							{ type: mime }
-						)
-				)
-			);
+			const { key, mime, optimized, copies } = status.files[ 0 ];
+			const formats = Object.keys( copies ?? {} );
+			const report = {
+				mime,
+				encoding: optimized?.encoding,
+				// Each version on disk as a worker report would describe it.
+				...( formats.length && {
+					copies: Object.fromEntries(
+						formats.map( ( format ) => {
+							const { lossy, quality } = copies[ format ];
+							// Unknown when its record doesn't say.
+							return [
+								format,
+								typeof lossy === 'boolean'
+									? { encoding: { lossy, quality } }
+									: {},
+							];
+						} )
+					),
+				} ),
+			};
+			const own = qualityKey( report, 'file' );
+			const bytes = async ( which, type ) =>
+				new Blob(
+					[ await restApi.mediaFile( attachmentId, key, which ) ],
+					{ type }
+				);
+			const [ original, file, ...versions ] = await Promise.all( [
+				bytes( { original: true }, mime ),
+				bytes( {}, mime ),
+				...formats.map( ( format ) =>
+					bytes( { format }, `image/${ format }` )
+				),
+			] );
+			compareHold.current = null;
 			setPreview( {
 				compareOnly: true,
 				original,
 				file,
-				report: { encoding: status.files[ 0 ].optimized?.encoding },
+				copies: Object.fromEntries(
+					formats.map( ( format, i ) => [ format, versions[ i ] ] )
+				),
+				report,
+				quality: {
+					...config.quality,
+					...( own && { [ own ]: optimized.encoding.quality } ),
+					...( copies?.webp?.quality && {
+						webp: copies.webp.quality,
+					} ),
+				},
 			} );
 		} );
 
+	// Comparing holds no job until another quality is asked for. Then it
+	// holds a preview job, as Preview does, and encodes from the original;
+	// the job can optimize the image again with the quality chosen.
+	const compareHold = useRef( null );
+	const holdForCompare = () => {
+		if ( compareHold.current ) {
+			return compareHold.current;
+		}
+		const hold = ( async () => {
+			const job = await createJob( true );
+			setPreviewOpen( attachmentId, job.id );
+			try {
+				const main = job.items.find(
+					( i ) => i.fileKey === status.files[ 0 ].key
+				);
+				if ( ! main ) {
+					throw new Error(
+						__(
+							'The main image file cannot be previewed.',
+							'open-optimizer'
+						)
+					);
+				}
+				const lease = await restApi.claimItem( main.id );
+				return { job, item: { ...lease, status: 'queued' } };
+			} catch ( e ) {
+				setPreviewOpen( attachmentId, false );
+				await cancelJob( job.id ).catch( () => {} );
+				throw e;
+			}
+		} )();
+		compareHold.current = hold;
+		hold.then(
+			( held ) =>
+				// Unless the window was closed meanwhile.
+				compareHold.current === hold &&
+				setPreview( ( shown ) => shown && { ...shown, ...held } ),
+			() => {
+				if ( compareHold.current === hold ) {
+					compareHold.current = null; // The next change tries again.
+				}
+			}
+		);
+		return hold;
+	};
+
+	// Closing cancels the job comparing made, even one still being made.
 	const closeCompare = () => {
+		const hold = compareHold.current;
+		compareHold.current = null;
 		setPreview( null );
 		setFocusAfterModal( previewButton );
+		if ( hold ) {
+			perform( 'cancel', async () => {
+				const held = await hold.catch( () => null );
+				if ( held ) {
+					setPreviewOpen( attachmentId, false );
+					await cancelJob( held.job.id );
+					await refresh();
+				}
+			} );
+		}
 	};
 
 	// Encodes the previewed file at other qualities, in a worker kept while
@@ -352,8 +442,11 @@ export default function OptimizationPanel( {
 	}, [ preview ] );
 	useEffect( () => () => encodeWorker.current?.terminate(), [] );
 	const encodePreview = async ( quality ) => {
+		const { job, item } = preview.compareOnly
+			? await holdForCompare()
+			: preview;
 		encodeWorker.current ??= createWorkerClient( config );
-		const { job, item, original } = preview;
+		const { original } = preview;
 		return splitResult(
 			await encodeWorker.current.optimize(
 				await original.arrayBuffer(),
@@ -372,6 +465,7 @@ export default function OptimizationPanel( {
 	// with the same qualities.
 	const replaceFromPreview = ( { quality, report, file, copies } ) => {
 		const { job, item } = preview;
+		compareHold.current = null;
 		setPreview( null );
 		setFocusAfterModal( summary );
 		perform( 'replace', async () => {
@@ -822,12 +916,15 @@ export default function OptimizationPanel( {
 					optimized={ preview.file }
 					report={ preview.report }
 					copies={ preview.copies }
-					quality={ preview.job?.options.quality }
-					encode={ preview.compareOnly ? null : encodePreview }
-					busy={ false }
-					onReplace={
-						preview.compareOnly ? null : replaceFromPreview
+					quality={
+						preview.compareOnly
+							? preview.quality
+							: preview.job?.options.quality
 					}
+					encode={ encodePreview }
+					onDisk={ preview.compareOnly }
+					busy={ false }
+					onReplace={ preview.job ? replaceFromPreview : null }
 					onCancel={
 						preview.compareOnly ? closeCompare : cancelPreview
 					}

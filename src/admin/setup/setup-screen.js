@@ -23,11 +23,10 @@ import { __, sprintf } from '@wordpress/i18n';
 
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import ChoiceRadios from './choice-radios';
-import CopiesStatus from './copies-status';
 import { presetOf, presets } from './deletion-presets';
 import deletionSummary from './deletion-summary';
 import OriginalsStatus from './originals-status';
-import RestoreOriginals from './restore-originals';
+import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 
 /**
  * The data a deletion can remove, in the order shown.
@@ -60,7 +59,7 @@ const dataChoices = () => [
 /** Why putting the originals back can leave some, and when to do it now. */
 const restoreCaveat = () =>
 	__(
-		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back now, so deleting the plugin does not run out of time.",
+		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back first, so deleting the plugin does not run out of time.",
 		'open-optimizer'
 	);
 
@@ -119,19 +118,41 @@ export default function SetupScreen( {
 	formatsBlocked,
 	savedUrl,
 	confirmedUrl,
+	toolsUrl,
 } ) {
 	const [ settings, setSettings ] = useState( initialSettings );
 	const [ saving, setSaving ] = useState( false );
 	const [ error, setError ] = useState( null );
-	// The Originals card loads these; the deletion card uses them.
-	const [ originals, setOriginals ] = useState( {
-		bytes: null,
-		restorable: null,
-	} );
-	// The Modern formats card loads this; the deletion card names the copies.
+	// For the deletion card's summary, null while unknown. The Originals card
+	// loads the first.
+	const [ originalsBytes, setOriginalsBytes ] = useState( null );
 	const [ copiesBytes, setCopiesBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
+	// Set when a save succeeded and the page reloads on purpose.
+	const leaving = useRef( false );
+	const unsaved = hasUnsavedEdits( settings, initialSettings );
+
+	useEffect( () => {
+		apiFetch( { path: '/open-optimizer/v1/copies' } )
+			.then( ( usage ) => setCopiesBytes( usage.bytes ) )
+			.catch( () => {} ); // The summary leaves them out.
+	}, [] );
+
+	// Edits not saved yet: the browser asks before leaving the page.
+	useEffect( () => {
+		if ( ! unsaved ) {
+			return;
+		}
+		const warn = ( event ) => {
+			if ( ! leaving.current ) {
+				event.preventDefault();
+				event.returnValue = '';
+			}
+		};
+		window.addEventListener( 'beforeunload', warn );
+		return () => window.removeEventListener( 'beforeunload', warn );
+	}, [ unsaved ] );
 
 	// The button is at the bottom of a long page; bring the error into view.
 	useEffect( () => {
@@ -164,7 +185,7 @@ export default function SetupScreen( {
 	const chooseUninstall = ( changes ) => {
 		const next = { ...settings.uninstall, ...changes };
 		set( 'uninstall', next );
-		speak( deletionSummary( next, originals.bytes, copiesBytes ) );
+		speak( deletionSummary( next, originalsBytes, copiesBytes ) );
 	};
 
 	/**
@@ -180,13 +201,19 @@ export default function SetupScreen( {
 		}
 	};
 
-	const restoreOriginals = (
-		<RestoreOriginals
-			restorable={ originals.restorable }
-			onDone={ ( restorable ) =>
-				setOriginals( ( current ) => ( { ...current, restorable } ) )
-			}
-		/>
+	// Actions on existing images are on the tools page, which first-time setup
+	// leaves out.
+	const toolsLink = ( text ) =>
+		confirmed && (
+			<p>
+				<a href={ toolsUrl }>{ text }</a>
+			</p>
+		);
+	const restoreLink = toolsLink(
+		__(
+			'Put the original images back in Tools › Image Optimizer',
+			'open-optimizer'
+		)
 	);
 
 	const confirm = async ( event ) => {
@@ -197,26 +224,11 @@ export default function SetupScreen( {
 			await apiFetch( {
 				path: '/open-optimizer/v1/setup',
 				method: 'POST',
-				data: {
-					automatic: settings.automatic,
-					keep_originals: settings.keep_originals,
-					quality: settings.quality,
-					formats: settings.formats,
-					delivery: settings.delivery,
-					metadata: {
-						mode: settings.metadata.mode,
-						keep_icc: settings.metadata.keep_icc,
-						embedded: settings.metadata.embedded.filter( Boolean ),
-						attachment_meta:
-							settings.metadata.attachment_meta.filter( Boolean ),
-					},
-					capabilities: settings.capabilities,
-					log_retention: settings.log_retention,
-					uninstall: settings.uninstall,
-				},
+				data: settingsPayload( settings ),
 			} );
 			// Reload like core's options.php: the page starts at the top,
 			// with core's "Settings saved." notice or the first confirmation.
+			leaving.current = true;
 			window.location.assign( confirmed ? savedUrl : confirmedUrl );
 		} catch ( e ) {
 			setError(
@@ -227,16 +239,37 @@ export default function SetupScreen( {
 		}
 	};
 
+	// Before the first confirmation there is one at the top too: the same
+	// action, under the same name.
+	const submit = (
+		<div>
+			<Button
+				variant="primary"
+				type="submit"
+				isBusy={ saving }
+				disabled={ saving }
+				__next40pxDefaultSize
+			>
+				{ confirmed
+					? __( 'Save settings', 'open-optimizer' )
+					: __( 'Confirm settings', 'open-optimizer' ) }
+			</Button>
+		</div>
+	);
+
 	return (
 		<form onSubmit={ confirm } className="open-optimizer-setup">
 			<Flex direction="column" gap={ 4 } style={ { maxWidth: '40rem' } }>
 				{ ! confirmed && (
-					<p>
-						{ __(
-							'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. Confirm these settings to start automatic optimization.',
-							'open-optimizer'
-						) }
-					</p>
+					<>
+						<p>
+							{ __(
+								'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization.',
+								'open-optimizer'
+							) }
+						</p>
+						{ submit }
+					</>
 				) }
 
 				{ error && (
@@ -291,7 +324,13 @@ export default function SetupScreen( {
 								set( 'keep_originals', value )
 							}
 						/>
-						<OriginalsStatus onUsage={ setOriginals } />
+						<OriginalsStatus onUsage={ setOriginalsBytes } />
+						{ toolsLink(
+							__(
+								'Put images back or delete originals in Tools › Image Optimizer',
+								'open-optimizer'
+							)
+						) }
 					</CardBody>
 				</Card>
 
@@ -341,23 +380,17 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Modern formats', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Next-gen formats', 'open-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
-							<p>
-								{ __(
-									"The plugin can also make a WebP copy of each JPEG and PNG file, with the WebP quality above, and send it to browsers instead when it's smaller. The JPEG or PNG file stays where it is, at the same address, so posts, links and other plugins keep working, and turning this off returns the site to them.",
-									'open-optimizer'
-								) }
-							</p>
 							{ formatsBlocked && (
 								<Notice
 									status="warning"
 									isDismissible={ false }
 								>
 									{ __(
-										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP copies while it is active.",
+										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active.",
 										'open-optimizer'
 									) }
 								</Notice>
@@ -365,11 +398,11 @@ export default function SetupScreen( {
 							<ToggleControl
 								__nextHasNoMarginBottom
 								label={ __(
-									'Also create WebP copies',
+									'Also create WebP versions',
 									'open-optimizer'
 								) }
 								help={ __(
-									'Images get their copies when they are optimized. A copy is kept only if it is smaller than the file it stands in for. Turning this off stops sending the copies; delete them below to free the space.',
+									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them.',
 									'open-optimizer'
 								) }
 								checked={ settings.formats.webp }
@@ -380,7 +413,7 @@ export default function SetupScreen( {
 							{ settings.formats.webp && (
 								<RadioControl
 									label={ __(
-										'How browsers get the copies',
+										'How browsers get the WebP versions',
 										'open-optimizer'
 									) }
 									selected={ settings.delivery }
@@ -395,7 +428,7 @@ export default function SetupScreen( {
 										{
 											value: 'swap',
 											label: __(
-												'Image addresses replaced by the copies, without a fallback (for themes that break with picture elements)',
+												'Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)',
 												'open-optimizer'
 											),
 										},
@@ -405,7 +438,79 @@ export default function SetupScreen( {
 									}
 								/>
 							) }
-							<CopiesStatus onUsage={ setCopiesBytes } />
+							{ toolsLink(
+								__(
+									'Delete WebP versions in Tools › Image Optimizer',
+									'open-optimizer'
+								)
+							) }
+						</Flex>
+					</CardBody>
+				</Card>
+
+				<Card>
+					<CardHeader>
+						<h2>{ __( 'Large images', 'open-optimizer' ) }</h2>
+					</CardHeader>
+					<CardBody>
+						<Flex direction="column" gap={ 4 }>
+							<p>
+								{ __(
+									'WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always.',
+									'open-optimizer'
+								) }
+							</p>
+							<RadioControl
+								label={ __(
+									'Largest image WordPress keeps',
+									'open-optimizer'
+								) }
+								selected={ settings.max_size.mode }
+								options={ [
+									{
+										value: 'default',
+										label: __(
+											"WordPress's default (2,560 pixels, unless another plugin changes it)",
+											'open-optimizer'
+										),
+									},
+									{
+										value: 'custom',
+										label: __(
+											'Another size',
+											'open-optimizer'
+										),
+									},
+									{
+										value: 'off',
+										label: __(
+											"Don't scale large images",
+											'open-optimizer'
+										),
+									},
+								] }
+								onChange={ ( value ) =>
+									set( 'max_size.mode', value )
+								}
+							/>
+							{ settings.max_size.mode === 'custom' && (
+								<TextControl
+									__nextHasNoMarginBottom
+									__next40pxDefaultSize
+									type="number"
+									min={ 1000 }
+									max={ 10000 }
+									step={ 100 }
+									label={ __(
+										'Largest width or height, in pixels (1,000 to 10,000)',
+										'open-optimizer'
+									) }
+									value={ String( settings.max_size.px ) }
+									onChange={ ( value ) =>
+										set( 'max_size.px', Number( value ) )
+									}
+								/>
+							) }
 						</Flex>
 					</CardBody>
 				</Card>
@@ -647,8 +752,7 @@ export default function SetupScreen( {
 											'open-optimizer'
 										) } ${ restoreCaveat() }`,
 										children:
-											preset === 'noTrace' &&
-											restoreOriginals,
+											preset === 'noTrace' && restoreLink,
 									},
 									{
 										value: 'custom',
@@ -710,7 +814,7 @@ export default function SetupScreen( {
 																	.uninstall
 																	.images ===
 																	'restore' &&
-																restoreOriginals,
+																restoreLink,
 														},
 													] }
 												/>
@@ -774,7 +878,7 @@ export default function SetupScreen( {
 							<p>
 								{ deletionSummary(
 									settings.uninstall,
-									originals.bytes,
+									originalsBytes,
 									copiesBytes
 								) }
 							</p>
@@ -782,19 +886,7 @@ export default function SetupScreen( {
 					</CardBody>
 				</Card>
 
-				<div>
-					<Button
-						variant="primary"
-						type="submit"
-						isBusy={ saving }
-						disabled={ saving }
-						__next40pxDefaultSize
-					>
-						{ confirmed
-							? __( 'Save settings', 'open-optimizer' )
-							: __( 'Confirm settings', 'open-optimizer' ) }
-					</Button>
-				</div>
+				{ submit }
 			</Flex>
 		</form>
 	);

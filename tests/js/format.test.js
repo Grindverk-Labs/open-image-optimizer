@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
 	copyReasonText,
 	copyText,
 	fileText,
+	reasonText,
+	setLimits,
 } from '../../src/admin/media/format';
 
 const file = ( changes = {} ) => ( {
@@ -54,10 +56,10 @@ describe( 'copyText', () => {
 			copies: { webp: { bytes: 400 * 1024, lossy: true, quality: 80 } },
 		} );
 		expect( copyText( copied ) ).toMatch(
-			/^WebP copy: 400 kB \(−60%\), lossy, quality 80$/
+			/^WebP version: 400 kB \(−60%\), lossy, quality 80$/
 		);
 		expect( copyText( copied, { status: 'done' } ) ).toMatch(
-			/^WebP copy: 400 kB \(−60%\), lossy/
+			/^WebP version: 400 kB \(−60%\), lossy/
 		);
 	} );
 
@@ -67,7 +69,7 @@ describe( 'copyText', () => {
 			copies: { webp: { bytes: 900 * 1024, lossy: false } },
 		} );
 		expect( copyText( kept ) ).toMatch(
-			/^WebP copy: 900 kB \(−10%\), lossless$/
+			/^WebP version: 900 kB \(−10%\), lossless$/
 		);
 	} );
 
@@ -77,14 +79,14 @@ describe( 'copyText', () => {
 				status: 'done',
 				copies: { webp: { status: 'skipped', reason: 'not-smaller' } },
 			} )
-		).toBe( 'No WebP copy: not smaller than the file' );
+		).toBe( 'No WebP version: not smaller than the file' );
 		expect(
 			copyText( file(), {
 				status: 'skipped',
 				reason: 'not-smaller',
 				copies: { webp: { status: 'skipped', reason: 'offloaded' } },
 			} )
-		).toBe( 'No WebP copy: the image is served from cloud storage' );
+		).toBe( 'No WebP version: the image is served from cloud storage' );
 	} );
 
 	it( 'says nothing without a copy, or while the file waits', () => {
@@ -106,5 +108,51 @@ describe( 'copyReasonText', () => {
 			'file could not be compressed'
 		);
 		expect( copyReasonText( 'something-new' ) ).toBe( 'something-new' );
+	} );
+} );
+
+describe( 'reasonText for the limits', () => {
+	afterEach( () => setLimits( null ) );
+
+	it( 'names each limit when the page gives it', () => {
+		setLimits( { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 } );
+		expect( reasonText( 'too-many-pixels' ) ).toBe(
+			'image is over the 24-megapixel limit'
+		);
+		expect( reasonText( 'too-large-bytes' ) ).toMatch(
+			/^file is over the 25\sMB limit$/
+		);
+	} );
+
+	it( 'says what the full-size upload is, in the Sizes list too', () => {
+		setLimits( { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 } );
+		const upload = file( {
+			key: '2026/11/photo.jpg',
+			sizeNames: [ 'original_image' ],
+			eligible: false,
+			reason: 'too-many-pixels',
+		} );
+		const expected =
+			'the full-size upload, not shown on the site, is over the 24-megapixel limit';
+		expect( fileText( upload ) ).toBe( expected );
+		expect(
+			fileText( upload, {
+				status: 'skipped',
+				reason: 'too-many-pixels',
+			} )
+		).toBe( `Not replaced: ${ expected }` );
+		// A file that is also another size is not only the upload.
+		expect(
+			reasonText( 'too-many-pixels', [ 'original_image', 'full' ] )
+		).toBe( 'image is over the 24-megapixel limit' );
+	} );
+
+	it( 'keeps the general words without limits', () => {
+		expect( reasonText( 'too-many-pixels', [ 'original_image' ] ) ).toBe(
+			'image is over the pixel limit'
+		);
+		expect( reasonText( 'too-large-bytes' ) ).toBe(
+			'file is over the size limit'
+		);
 	} );
 } );

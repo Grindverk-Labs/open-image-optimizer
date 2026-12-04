@@ -1,5 +1,5 @@
 /**
- * WebP copies: with the setting on, an upload gets a WebP copy beside each
+ * WebP versions: with the setting on, an upload gets a WebP version beside each
  * file whose copy is smaller; the settings turn them off and delete them.
  */
 import { expect, test } from './test.mjs';
@@ -14,6 +14,7 @@ import {
 import { wp, wpJson } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
+const TOOLS = '/wp-admin/tools.php?page=open-optimizer-tools';
 
 test.describe.configure( { mode: 'serial' } );
 
@@ -25,7 +26,7 @@ settingsDuringAll( {
 } );
 
 /**
- * Each file of an attachment, with its WebP copy and the last job's outcome
+ * Each file of an attachment, with its WebP version and the last job's outcome
  * for that copy.
  *
  * @param {number} id Attachment ID.
@@ -54,7 +55,7 @@ const copiesOf = ( id ) =>
 
 let id;
 
-test( 'an upload gets WebP copies beside its files', async ( {
+test( 'an upload gets WebP versions beside its files', async ( {
 	page,
 	request,
 } ) => {
@@ -99,7 +100,7 @@ test( 'the panel and the log show each copy, or why there is none', async ( {
 	const skipped = list.filter(
 		( file ) => file.outcome.status === 'skipped'
 	).length;
-	const size = /WebP copy: [\d.]+ [kM]B \(−\d+%\), lossy, quality \d+/g;
+	const size = /WebP version: [\d.]+ [kM]B \(−\d+%\), lossy, quality \d+/g;
 
 	await page.goto( `/wp-admin/post.php?post=${ id }&action=edit` );
 	const panel = page.locator( '#open-optimizer .open-optimizer-panel' );
@@ -112,7 +113,7 @@ test( 'the panel and the log show each copy, or why there is none', async ( {
 	const text = ( await sizes.allTextContents() ).join( '\n' );
 	expect( text.match( size ) ?? [] ).toHaveLength( copied );
 	expect(
-		text.match( /No WebP copy: not smaller than the file/g ) ?? []
+		text.match( /No WebP version: not smaller than the file/g ) ?? []
 	).toHaveLength( skipped );
 
 	await page.goto(
@@ -122,11 +123,11 @@ test( 'the panel and the log show each copy, or why there is none', async ( {
 		.getByRole( 'table', { name: 'Optimization log records' } )
 		.locator( 'tbody > tr' )
 		.first();
-	await expect( row ).toContainText( 'WebP copies' );
+	await expect( row ).toContainText( 'WebP versions' );
 	await row.getByRole( 'button', { name: /^Show \d+ files?$/ } ).click();
 	const files = page.getByRole( 'table', { name: 'Files' } );
 	await expect(
-		files.getByRole( 'columnheader', { name: 'WebP copy' } )
+		files.getByRole( 'columnheader', { name: 'WebP version' } )
 	).toBeVisible();
 	await expect(
 		files.getByRole( 'cell', { name: /^[\d.]+ [kM]B \(−\d+%\)/ } )
@@ -157,16 +158,14 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	await page.goto( SETUP );
 	const card = page
 		.locator( '.components-card' )
-		.filter( { hasText: 'Modern formats' } );
+		.filter( { hasText: 'Next-gen formats' } );
 	const toggle = card.getByRole( 'checkbox', {
-		name: 'Also create WebP copies',
+		name: 'Also create WebP versions',
 	} );
 	await expect( toggle ).toBeChecked();
 	await expect(
 		card.getByRole( 'radio', { name: /^A picture element/ } )
 	).toBeChecked();
-	const usage = card.getByText( /^WebP copies currently use / );
-	await expect( usage ).toBeVisible();
 
 	// Off: no delivery choice, and saved.
 	await toggle.uncheck();
@@ -187,30 +186,47 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 		)
 	).toEqual( { webp: false } );
 
-	// Delete, with a way back, and focus kept on the card.
-	const ask = card.getByRole( 'button', { name: 'Delete WebP copies…' } );
+	// Delete on the tools page, with a way back, and focus kept on the card.
+	await page.goto( TOOLS );
+	const tools = page.locator( '.components-card' ).filter( {
+		has: page.getByRole( 'heading', { name: 'WebP versions' } ),
+	} );
+	const usage = tools.getByText( /^WebP versions currently use / );
+	const ask = tools.getByRole( 'button', { name: 'Delete WebP versions…' } );
 	await ask.click();
-	const keep = card.getByRole( 'button', { name: 'Keep WebP copies' } );
+	const keep = tools.getByRole( 'button', { name: 'Keep WebP versions' } );
 	await expect( keep ).toBeFocused();
+	// The question and the cache warning, for screen readers.
+	await expect(
+		tools.getByRole( 'group', {
+			name: 'Confirm deleting the WebP versions',
+		} )
+	).toHaveAccessibleDescription(
+		/^Delete every WebP version\? .+ If your site uses a page cache or CDN, purge it afterwards\./
+	);
 	await keep.click();
 	await expect( ask ).toBeFocused();
 	await ask.click();
 	const before = ( await spoken( page ) ).length;
-	await card
-		.getByRole( 'button', { name: 'Delete WebP copies', exact: true } )
+	await tools
+		.getByRole( 'button', { name: 'Delete WebP versions', exact: true } )
 		.click();
 	await expect( usage ).toBeFocused();
 	// The start, then the result.
 	await expect
 		.poll( async () => ( await spoken( page ) ).slice( before ) )
 		.toEqual( [
-			'Deleting the WebP copies.',
+			'Deleting the WebP versions.',
 			images === 1
-				? 'Deleted the WebP copies of 1 image.'
-				: `Deleted the WebP copies of ${ images } images.`,
+				? 'Deleted the WebP versions of 1 image.'
+				: `Deleted the WebP versions of ${ images } images.`,
 		] );
-	await expect( usage ).toHaveText( /^WebP copies currently use 0/ );
+	await expect( usage ).toHaveText( /^WebP versions currently use 0/ );
 	await expect( ask ).toHaveCount( 0 );
+	// Cached pages still name them: what to do stays on screen.
+	await expect(
+		tools.getByText( /^If your site uses a page cache or CDN, purge it/ )
+	).toBeVisible();
 	expect( guard.sent ).toEqual( [ 'DELETE' ] );
 	// Gone for real, or kept by the stub.
 	expect( copiesOf( id ).some( ( file ) => file.onDisk ) ).toBe(

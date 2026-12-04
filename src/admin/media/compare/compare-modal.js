@@ -1,7 +1,9 @@
 /**
- * Before/after comparison of the main file (S2, S3). In a preview, the
- * output shown (the file or its WebP copy) and its quality can be changed;
- * the qualities chosen apply to this run only.
+ * Before/after comparison of the main file (S2, S3). The output shown (the
+ * file or its WebP version) and its quality can be changed; the qualities
+ * chosen apply to this run only. Comparing an optimized image starts on the
+ * files on disk (the file and its WebP version), which can't be posted: only
+ * a new encode can.
  */
 import { speak } from '@wordpress/a11y';
 import {
@@ -29,6 +31,7 @@ import {
 	outputsOf,
 	qualityKey,
 	resultText,
+	sideName,
 	useEncodes,
 } from './encodes';
 import './compare.scss';
@@ -42,10 +45,11 @@ import './compare.scss';
  * @param {Object}                        [props.quality] The qualities the preview used: { jpeg, webp, png_lossy }.
  * @param {?(quality: Object) => Promise} [props.encode]  Encodes the main file at other qualities, or
  *                                                        null when only comparing.
+ * @param {boolean}                       [props.onDisk]  The first result is the file on disk.
  * @param {boolean}                       props.busy      Replacing is in progress.
  * @param {?(choice: Object) => void}     props.onReplace Replaces the files with the result chosen
  *                                                        ({ quality, report, file, copies }), or null
- *                                                        to only compare (an optimized image).
+ *                                                        while there is nothing to replace with.
  * @param {() => void}                    props.onCancel  Cancels, or closes when only comparing.
  */
 export default function CompareModal( {
@@ -55,71 +59,73 @@ export default function CompareModal( {
 	copies = {},
 	quality = {},
 	encode = null,
+	onDisk = false,
 	busy,
 	onReplace,
 	onCancel,
 } ) {
-	const [ output, setOutput ] = useState( 'file' );
+	const [ chosen, setOutput ] = useState( 'file' );
+	// A result may not have the output chosen (a file on disk with no WebP
+	// version, or one that wasn't smaller): it shows its file, and the
+	// choice stays for the results that have it.
+	const outputFor = ( result ) =>
+		outputsOf( result.report ).includes( chosen ) ? chosen : 'file';
 	const encodes = useEncodes( {
 		initial: { report, file: optimized, copies },
 		quality,
 		encode,
 		onShown: ( result ) =>
-			speak( resultText( result, output, original.size ) ),
+			speak( resultText( result, outputFor( result ), original.size ) ),
 	} );
 	const { current, pending } = encodes;
+	const output = outputFor( current );
 	const shown = outputOf( current, output );
 	const name = outputName( current.report, output );
-	// The file keeps the words it had before there were copies.
-	const sideName =
-		output === 'file' ? __( 'Optimized', 'open-optimizer' ) : name;
+	const side = sideName( current.report, output );
 	const key = encode ? qualityKey( current.report, output ) : null;
 	const outputs = encode ? outputsOf( current.report ) : [ 'file' ];
 
-	const sizesText = () => {
-		const { blob } = shown;
-		if ( ! blob ) {
-			return output === 'file'
-				? sprintf(
-						/* translators: %s: reason. */
-						__(
-							'The main file was not made smaller: %s. The other sizes may still be.',
-							'open-optimizer'
-						),
-						reasonText( shown.report.reason )
-					)
-				: sprintf(
-						/* translators: 1: output name, e.g. "WebP copy", 2: reason. */
-						__( 'No %1$s: %2$s.', 'open-optimizer' ),
-						name,
-						copyReasonText( shown.report.reason )
-					);
-		}
-		const sizes = [
-			formatBytes( original.size ),
-			sideName,
-			formatBytes( blob.size ),
-			formatPercent( original.size - blob.size, original.size ),
-		];
-		const encoding = encodingText( shown.report.encoding );
-		return encoding
+	// The side labels show each output's size; this says why one is missing.
+	const missingText = () =>
+		output === 'file'
 			? sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved, 5: encoding, e.g. "lossless". */
+					/* translators: %s: reason. */
 					__(
-						'Original: %1$s. %2$s: %3$s (−%4$s, %5$s).',
+						'The main file was not made smaller: %s. The other sizes may still be.',
 						'open-optimizer'
 					),
-					...sizes,
-					encoding
+					reasonText( shown.report.reason )
 				)
 			: sprintf(
-					/* translators: 1: original size, 2: output name, e.g. "Optimized" or "WebP copy", 3: its size, 4: percentage saved. */
-					__(
-						'Original: %1$s. %2$s: %3$s (−%4$s).',
-						'open-optimizer'
-					),
-					...sizes
+					/* translators: 1: output name, e.g. "WebP version", 2: reason. */
+					__( 'No %1$s: %2$s.', 'open-optimizer' ),
+					name,
+					copyReasonText( shown.report.reason )
 				);
+
+	/**
+	 * A side's size, its saving and how it was encoded.
+	 *
+	 * @param {Blob}    blob     The output.
+	 * @param {Object=} encoding { lossy, quality } from its report.
+	 * @return {string} E.g. "700 kB, −42%, lossy, quality 82".
+	 */
+	const detailText = ( blob, encoding ) => {
+		const size = sprintf(
+			/* translators: 1: size, 2: percentage saved. */
+			__( '%1$s, −%2$s', 'open-optimizer' ),
+			formatBytes( blob.size ),
+			formatPercent( original.size - blob.size, original.size )
+		);
+		const how = encodingText( encoding );
+		return how
+			? sprintf(
+					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
+					__( '%1$s, %2$s', 'open-optimizer' ),
+					size,
+					how
+				)
+			: size;
 	};
 
 	// The view only knows each side's image and what to label it with.
@@ -136,18 +142,10 @@ export default function CompareModal( {
 			// One key for every output, so the view keeps its state.
 			key: 'optimized',
 			src: shown.blob,
-			label: sideName,
+			label: side,
 			detail: pending
 				? __( 'Encoding…', 'open-optimizer' )
-				: sprintf(
-						/* translators: 1: size, 2: percentage saved. */
-						__( '%1$s, −%2$s', 'open-optimizer' ),
-						formatBytes( shown.blob.size ),
-						formatPercent(
-							original.size - shown.blob.size,
-							original.size
-						)
-					),
+				: detailText( shown.blob, shown.report.encoding ),
 		} );
 	}
 
@@ -176,7 +174,11 @@ export default function CompareModal( {
 			className="open-optimizer-compare"
 			overlayClassName="open-optimizer-compare-overlay"
 		>
-			<p className="open-optimizer-compare__sizes">{ sizesText() }</p>
+			{ ! shown.blob && (
+				<p className="open-optimizer-compare__missing">
+					{ missingText() }
+				</p>
+			) }
 
 			{ encode && (
 				<div className="open-optimizer-compare__encode">
@@ -202,13 +204,13 @@ export default function CompareModal( {
 							) ) }
 						</div>
 					) }
-					{ key ? (
+					{ key && (
 						<RangeControl
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 							className="open-optimizer-compare__quality"
 							label={ sprintf(
-								/* translators: %s: output name, e.g. "JPEG" or "WebP copy". */
+								/* translators: %s: output name, e.g. "JPEG" or "WebP version". */
 								__( '%s quality', 'open-optimizer' ),
 								name
 							) }
@@ -223,7 +225,9 @@ export default function CompareModal( {
 								} )
 							}
 						/>
-					) : (
+					) }
+					{ /* Nothing to say of an output made in an unknown way. */ }
+					{ ! key && ( shown.report.encoding || ! shown.blob ) && (
 						<p className="open-optimizer-compare__lossless">
 							{ shown.report.encoding
 								? __(
@@ -267,39 +271,39 @@ export default function CompareModal( {
 
 			<CompareView sides={ sides } />
 
-			<div className="open-optimizer-compare__actions">
-				{ onReplace ? (
-					<>
-						<Button
-							variant="primary"
-							onClick={ () =>
-								onReplace( {
-									quality: current.quality,
-									report: current.report,
-									file: current.file,
-									copies: current.copies,
-								} )
-							}
-							isBusy={ busy }
-							disabled={ busy || pending }
-							{ ...FOCUSABLE_WHEN_DISABLED }
-						>
-							{ __( 'Optimize this image', 'open-optimizer' ) }
-						</Button>
-						<Button
-							variant="tertiary"
-							onClick={ onCancel }
-							disabled={ busy }
-						>
-							{ __( 'Cancel', 'open-optimizer' ) }
-						</Button>
-					</>
-				) : (
-					<Button variant="secondary" onClick={ onCancel }>
-						{ __( 'Close', 'open-optimizer' ) }
+			{ onReplace && (
+				// Until there is a result to optimize with, the header's Close and
+				// Escape are enough.
+				<div className="open-optimizer-compare__actions">
+					<Button
+						variant="primary"
+						onClick={ () =>
+							onReplace( {
+								quality: current.quality,
+								report: current.report,
+								file: current.file,
+								copies: current.copies,
+							} )
+						}
+						isBusy={ busy }
+						disabled={
+							busy ||
+							pending ||
+							( onDisk && current === encodes.results[ 0 ] )
+						}
+						{ ...FOCUSABLE_WHEN_DISABLED }
+					>
+						{ __( 'Optimize this image', 'open-optimizer' ) }
 					</Button>
-				) }
-			</div>
+					<Button
+						variant="tertiary"
+						onClick={ onCancel }
+						disabled={ busy }
+					>
+						{ __( 'Cancel', 'open-optimizer' ) }
+					</Button>
+				</div>
+			) }
 		</Modal>
 	);
 }

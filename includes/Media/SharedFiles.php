@@ -18,9 +18,48 @@ defined( 'ABSPATH' ) || exit;
  *
  * The lookup reads an unindexed meta value (as core's
  * attachment_url_to_postid() does), so it runs when work starts or an
- * attachment is deleted, not when status is shown.
+ * attachment is deleted, not when status is shown. A bulk run looks up
+ * every image it prepares, so it does that in a batch(): one scan lists the
+ * files more than one attachment has, and only those are looked up.
  */
 final class SharedFiles {
+
+	/**
+	 * Files stored by more than one attachment, during a batch().
+	 *
+	 * @var array<string, true>|null
+	 */
+	private static ?array $shared = null;
+
+	/**
+	 * Runs work that looks up many attachments (a bulk run preparing its next
+	 * images) with one scan of the attached files instead of one per lookup.
+	 *
+	 * @template T
+	 * @param callable(): T $work The work.
+	 * @return T Its result.
+	 */
+	public static function batch( callable $work ) {
+		$outer        = self::$shared;
+		self::$shared = $outer ?? self::shared_files();
+		try {
+			return $work();
+		} finally {
+			self::$shared = $outer;
+		}
+	}
+
+	/**
+	 * The files more than one attachment stores, compared as bytes.
+	 *
+	 * @return array<string, true>
+	 */
+	private static function shared_files(): array {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One scan for a batch of lookups.
+		$files = $wpdb->get_col( "SELECT CAST(m.meta_value AS BINARY) AS file FROM {$wpdb->postmeta} m INNER JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_wp_attached_file' AND p.post_type = 'attachment' GROUP BY file HAVING COUNT(*) > 1" );
+		return array_fill_keys( array_map( 'strval', $files ), true );
+	}
 
 	/**
 	 * The attachment that optimizes this attachment's files: itself, unless
@@ -61,6 +100,11 @@ final class SharedFiles {
 		if ( '' === $file ) {
 			return array();
 		}
+		// In a batch, a file nobody else stores has no others, as long as it is
+		// the attachment's own row (a shortcut reports its source's: look it up).
+		if ( null !== self::$shared && ! isset( self::$shared[ $file ] ) && self::stored_file( $attachment_id ) === $file ) {
+			return array();
+		}
 		// BINARY: the default collations ignore case, but Photo.jpg and photo.jpg are different files on most servers.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Changes with every upload; read when work starts.
 		$ids = $wpdb->get_col(
@@ -71,5 +115,17 @@ final class SharedFiles {
 			)
 		);
 		return array_map( 'intval', $ids );
+	}
+
+	/**
+	 * The attached file as stored, without filters.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private static function stored_file( int $attachment_id ): ?string {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- The row itself, past metadata filters; indexed by post_id.
+		$file = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_wp_attached_file' LIMIT 1", $attachment_id ) );
+		return null === $file ? null : (string) $file;
 	}
 }

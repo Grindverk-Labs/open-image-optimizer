@@ -159,6 +159,36 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->as( 'admin2', 'POST', '/bulk/999999/pause' )->get_status() );
 	}
 
+	public function test_a_run_reports_what_its_files_and_versions_saved(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$run = $this->as(
+			'administrator',
+			'POST',
+			'/bulk',
+			array(
+				'scope' => 'selected',
+				'ids'   => array( $id ),
+			)
+		)->get_data();
+		$this->assertSame( 0, $run['sourceBytes'] );
+		$this->assertSame( 0, $run['copiesSaved'] );
+		$this->as( 'administrator', 'POST', '/bulk/advance' );
+		$item = BulkRepository::item_for_job( (int) JobRepository::active_job_for( $id )['id'] );
+		$this->assertIsArray( $item );
+		$this->assertTrue( BulkRepository::finish_item( $item, 'done', 2, 0, 0, 300, 2, 1000, 150 ) );
+
+		$active = $this->as( 'administrator', 'GET', '/bulk' )->get_data()['active'];
+		$this->assertSame(
+			array(
+				'bytesSaved'  => 300,
+				'sourceBytes' => 1000,
+				'copiesMade'  => 2,
+				'copiesSaved' => 150,
+			),
+			array_intersect_key( $active, array_flip( array( 'bytesSaved', 'sourceBytes', 'copiesMade', 'copiesSaved' ) ) )
+		);
+	}
+
 	public function test_the_queue_folds_bulk_jobs_into_their_run_and_pages(): void {
 		$bulk = $this->upload( 'photo.jpg' );
 		wp_set_current_user( $this->users['administrator'] );

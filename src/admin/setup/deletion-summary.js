@@ -29,7 +29,7 @@ const data = ( withCopies = false ) => [
 	...( withCopies
 		? [
 				/* translators: Part of a list of what deleting the plugin removes or keeps. */
-				[ 'copies', __( 'the WebP copies', 'open-optimizer' ) ],
+				[ 'copies', __( 'the WebP versions', 'open-optimizer' ) ],
 			]
 		: [] ),
 ];

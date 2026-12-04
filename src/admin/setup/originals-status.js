@@ -1,14 +1,11 @@
 /**
- * Storage used by original copies, the exposure check (S11), and "delete
- * all original copies".
+ * Where the originals are kept, and the exposure check (S11). Deleting them is
+ * on the tools page.
  */
 import apiFetch from '@wordpress/api-fetch';
-import { Button, Notice } from '@wordpress/components';
-import { useEffect, useId, useState } from '@wordpress/element';
+import { Notice } from '@wordpress/components';
+import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-
-import useConfirmFocus from '../common/confirm-focus';
-import { formatBytes } from '../media/format';
 
 const USAGE = '/open-optimizer/v1/originals/usage';
 
@@ -102,57 +99,21 @@ const moveText = ( { location, folder, subfolder } ) => {
 };
 
 /**
- * @typedef {Object} OriginalsUsage
- * @property {number} bytes      Space the originals use.
- * @property {number} restorable Images still optimized that have originals.
- */
-
-/**
- * @param {Object}                          props
- * @param {(usage: OriginalsUsage) => void} props.onUsage Called when the usage is known or changes.
+ * @param {Object}                  props
+ * @param {(bytes: number) => void} props.onUsage Called with the space the originals use.
  */
 export default function OriginalsStatus( { onUsage } ) {
 	const [ usage, setUsage ] = useState( null );
-	const [ confirming, setConfirming ] = useState( false );
-	const [ deleting, setDeleting ] = useState( false );
 	const [ error, setError ] = useState( null );
-	const focus = useConfirmFocus( confirming );
-	const question = useId();
-
-	const bytes = usage?.bytes;
-	const restorable = usage?.restorable;
-	useEffect( () => {
-		if ( bytes !== undefined ) {
-			onUsage?.( { bytes, restorable } );
-		}
-	}, [ bytes, restorable, onUsage ] );
 
 	useEffect( () => {
 		apiFetch( { path: `${ USAGE }?check=1` } )
-			.then( setUsage )
+			.then( ( result ) => {
+				setUsage( result );
+				onUsage( result.bytes );
+			} )
 			.catch( ( e ) => setError( e.message ) );
-	}, [] );
-
-	const purgeAll = async () => {
-		setDeleting( true );
-		setError( null );
-		try {
-			const result = await apiFetch( {
-				path: '/open-optimizer/v1/originals',
-				method: 'DELETE',
-			} );
-			setUsage( ( current ) => ( {
-				...current,
-				bytes: result.bytes,
-				restorable: 0,
-			} ) );
-			setConfirming( false );
-		} catch ( e ) {
-			setError( e.message );
-		} finally {
-			setDeleting( false );
-		}
-	};
+	}, [ onUsage ] );
 
 	if ( ! usage ) {
 		return error ? (
@@ -194,13 +155,6 @@ export default function OriginalsStatus( { onUsage } ) {
 					</p>
 				</Notice>
 			) }
-			<p ref={ focus.fallback } tabIndex={ -1 }>
-				{ sprintf(
-					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'Original images currently use %s.', 'open-optimizer' ),
-					formatBytes( usage.bytes )
-				) }
-			</p>
 			<p className="description">
 				{ locationText( usage ) }
 				{ privacy && ` ${ privacy }` }
@@ -211,55 +165,6 @@ export default function OriginalsStatus( { onUsage } ) {
 					{ ! exposed && `${ __( 'Optional:', 'open-optimizer' ) } ` }
 					{ moveText( usage ) }
 				</p>
-			) }
-			{ error && (
-				<Notice status="error" isDismissible={ false }>
-					{ error }
-				</Notice>
-			) }
-			{ usage.bytes > 0 && ! confirming && (
-				<Button
-					ref={ focus.trigger }
-					variant="secondary"
-					isDestructive
-					onClick={ () => setConfirming( true ) }
-				>
-					{ __( 'Delete all originals…', 'open-optimizer' ) }
-				</Button>
-			) }
-			{ confirming && (
-				<div
-					role="group"
-					aria-label={ __(
-						'Confirm deleting all originals',
-						'open-optimizer'
-					) }
-					aria-describedby={ question }
-				>
-					<p id={ question }>
-						{ __(
-							'Delete every original? Optimized images stay, but they can no longer be restored or optimized again.',
-							'open-optimizer'
-						) }
-					</p>
-					<Button
-						variant="primary"
-						isDestructive
-						onClick={ purgeAll }
-						isBusy={ deleting }
-						disabled={ deleting }
-					>
-						{ __( 'Delete all originals', 'open-optimizer' ) }
-					</Button>{ ' ' }
-					<Button
-						ref={ focus.safe }
-						variant="tertiary"
-						onClick={ () => setConfirming( false ) }
-						disabled={ deleting }
-					>
-						{ __( 'Keep originals', 'open-optimizer' ) }
-					</Button>
-				</div>
 			) }
 		</div>
 	);

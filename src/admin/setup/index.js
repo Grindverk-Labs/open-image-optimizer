@@ -18,6 +18,7 @@ if ( container ) {
 			formatsBlocked={ window.openOptimizerSetup.formatsBlocked }
 			savedUrl={ window.openOptimizerSetup.savedUrl }
 			confirmedUrl={ window.openOptimizerSetup.confirmedUrl }
+			toolsUrl={ window.openOptimizerSetup.toolsUrl }
 		/>
 	);
 }

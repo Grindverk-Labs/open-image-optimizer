@@ -107,6 +107,50 @@ class SharedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $alone, SharedFiles::owner( $alone ) );
 	}
 
+	public function test_a_batch_finds_the_same_owners_with_one_scan(): void {
+		list( $original, $copy ) = $this->shared_pair();
+		$alone                   = $this->upload( 'photo.jpg' );
+		$cased                   = array();
+		foreach ( array( '2026/11/oo-batch-Photo.jpg', '2026/11/oo-batch-photo.jpg' ) as $file ) {
+			$cased[] = wp_insert_attachment(
+				array(
+					'post_mime_type' => 'image/jpeg',
+					'post_status'    => 'inherit',
+				),
+				$file
+			);
+		}
+		$shortcut = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			)
+		);
+		$alias    = static function ( $check, $object_id, $meta_key, $single ) use ( $shortcut, $alone ) {
+			if ( $shortcut === $object_id && '_wp_attached_file' === $meta_key ) {
+				$meta = get_post_meta( $alone, $meta_key, $single );
+				return $single ? array( $meta ) : $meta;
+			}
+			return $check;
+		};
+		add_filter( 'get_post_metadata', $alias, 10, 4 );
+		$lookups = 0;
+		$count   = static function ( string $query ) use ( &$lookups ): string {
+			$lookups += false !== strpos( $query, 'meta_value = BINARY' ) ? 1 : 0;
+			return $query;
+		};
+		add_filter( 'query', $count );
+
+		$owners = SharedFiles::batch(
+			static fn(): array => array_map( array( SharedFiles::class, 'owner' ), array( $original, $copy, $alone, $cased[0], $cased[1], $shortcut ) )
+		);
+		remove_filter( 'query', $count );
+		remove_filter( 'get_post_metadata', $alias, 10 );
+
+		$this->assertSame( array( $original, $original, $alone, $cased[0], $cased[1], $alone ), $owners );
+		$this->assertSame( 3, $lookups, 'Only the shared pair and the shortcut are looked up.' );
+	}
+
 	public function test_paths_that_differ_only_in_case_are_different_files(): void {
 		$ids = array();
 		foreach ( array( '2026/11/oo-case-Photo.jpg', '2026/11/oo-case-photo.jpg' ) as $file ) {

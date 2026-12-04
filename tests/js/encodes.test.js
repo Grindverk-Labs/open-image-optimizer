@@ -5,6 +5,7 @@ import {
 	outputsOf,
 	qualityKey,
 	resultText,
+	sideName,
 } from '../../src/admin/media/compare/encodes';
 
 const lossy = ( quality, mime = 'image/jpeg' ) => ( {
@@ -34,7 +35,16 @@ describe( 'outputs and qualities', () => {
 			'file',
 		] );
 		expect( outputName( jpeg, 'file' ) ).toBe( 'JPEG' );
-		expect( outputName( jpeg, 'webp' ) ).toBe( 'WebP copy' );
+		expect( outputName( jpeg, 'webp' ) ).toBe( 'WebP version' );
+	} );
+
+	it( 'names the optimized side by its format', () => {
+		expect( sideName( jpeg, 'file' ) ).toBe( 'Optimized JPEG' );
+		expect( sideName( { mime: 'image/png' }, 'file' ) ).toBe(
+			'Optimized PNG'
+		);
+		expect( sideName( jpeg, 'webp' ) ).toBe( 'WebP version' );
+		expect( sideName( {}, 'file' ) ).toBe( 'Optimized' );
 	} );
 
 	it( 'names the quality setting of each lossy output', () => {
@@ -91,7 +101,7 @@ describe( 'resultText', () => {
 			'JPEG, lossy, quality 82: 500 kB (−50%).'
 		);
 		expect( resultText( result, 'webp', 1000 * 1024 ) ).toBe(
-			'WebP copy, lossy, quality 80: 400 kB (−60%).'
+			'WebP version, lossy, quality 80: 400 kB (−60%).'
 		);
 	} );
 
@@ -113,7 +123,7 @@ describe( 'resultText', () => {
 			copies: {},
 		};
 		expect( resultText( none, 'webp', 1000 ) ).toBe(
-			'WebP copy, lossy, quality 95: not smaller than the file.'
+			'WebP version, lossy, quality 95: not smaller than the file.'
 		);
 		expect( resultText( none, 'file', 1000 ) ).toMatch(
 			/^JPEG, lossy, quality 82: .+\.$/

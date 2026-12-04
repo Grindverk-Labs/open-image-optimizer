@@ -1,11 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './test.mjs';
 
-import path from 'node:path';
-
-import { disposableSite } from './disposable.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
-import { wp, wpJson } from './wp.mjs';
+import { wp } from './wp.mjs';
 
 const SETUP = '/wp-admin/options-general.php?page=open-optimizer-setup';
 const INTRO = /^Images are optimized in your browser/;
@@ -46,6 +43,32 @@ const stubUsage = ( page, bytes, restorable ) =>
 				},
 			} )
 	);
+
+/**
+ * The Confirm settings buttons: before the first confirmation, one in the
+ * intro at the top and one at the bottom.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Both buttons.
+ */
+const confirmButtons = ( page ) =>
+	page.getByRole( 'button', { name: 'Confirm settings' } );
+
+/**
+ * The Confirm settings button at the bottom of the page.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Button.
+ */
+const confirmAtBottom = ( page ) => confirmButtons( page ).last();
+
+/**
+ * The Media item of the admin menu, a link away from the page.
+ *
+ * @param {import('@playwright/test').Page} page Page.
+ * @return {import('@playwright/test').Locator} Link.
+ */
+const mediaMenu = ( page ) => page.locator( '#menu-media > a' );
 
 /**
  * The "When the plugin is deleted" card.
@@ -147,7 +170,7 @@ test.describe( 'setup screen', () => {
 		await page
 			.getByRole( 'spinbutton', { name: 'JPEG quality' } )
 			.fill( '75' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 
 		// The page reloads with WordPress's notice; the arg leaves the address.
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
@@ -170,6 +193,133 @@ test.describe( 'setup screen', () => {
 			page.getByRole( 'button', { name: 'Save settings' } )
 		).toBeVisible();
 		await expect( page.locator( '.notice-success' ) ).toHaveCount( 0 );
+	} );
+
+	test( 'confirms from the top of the page without scrolling', async ( {
+		page,
+	} ) => {
+		await page.goto( SETUP );
+		const top = confirmButtons( page ).first();
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
+		await expect( top ).toBeInViewport();
+		await expect( confirmAtBottom( page ) ).not.toBeInViewport();
+		// The button follows the intro.
+		const intro = page.getByText( INTRO );
+		expect( ( await intro.boundingBox() ).y ).toBeLessThan(
+			( await top.boundingBox() ).y
+		);
+
+		expect( await page.evaluate( () => window.scrollY ) ).toBe( 0 );
+		await top.click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		expect( read().setup_complete ).toBe( true );
+		expect( read().quality.jpeg ).toBe( 82 );
+
+		// Confirmed: one Save settings button, at the bottom.
+		await expect( confirmButtons( page ) ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', { name: 'Save settings' } )
+		).toHaveCount( 1 );
+	} );
+
+	test( 'asks before leaving with unsaved edits', async ( { page } ) => {
+		await page.goto( SETUP );
+		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+		await jpeg.fill( '70' );
+
+		// Stay: the page and the edit are still there.
+		const dialogs = [];
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.dismiss();
+		} );
+		await mediaMenu( page ).click();
+		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
+		await expect( jpeg ).toHaveValue( '70' );
+
+		// Leave: the edit is dropped.
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.accept();
+		} );
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+		expect( dialogs ).toEqual( [ 'beforeunload', 'beforeunload' ] );
+		expect( read() ).toBeNull();
+	} );
+
+	test( 'leaves without asking when nothing is unsaved', async ( {
+		page,
+	} ) => {
+		const dialogs = [];
+		page.on( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.accept();
+		} );
+
+		// Looked at, not confirmed.
+		await page.goto( SETUP );
+		await page
+			.getByRole( 'button', { name: 'Confirm settings' } )
+			.first()
+			.focus();
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+
+		// An edit undone.
+		await page.goto( SETUP );
+		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
+		await jpeg.fill( '70' );
+		await jpeg.fill( '82' );
+		await mediaMenu( page ).click();
+		await expect( page ).toHaveURL( /\/wp-admin\/upload\.php$/ );
+
+		// Saved: the page reloads on its own.
+		await page.goto( SETUP );
+		await jpeg.fill( '70' );
+		await confirmAtBottom( page ).click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		expect( read().quality.jpeg ).toBe( 70 );
+
+		expect( dialogs ).toEqual( [] );
+	} );
+
+	test( 'a failed save still asks before leaving', async ( { page } ) => {
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/open-optimizer/v1/setup'
+				),
+			( route ) =>
+				route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: JSON.stringify( {
+						code: 'test_failure',
+						message: 'The test refused this save.',
+					} ),
+				} )
+		);
+		await page.goto( SETUP );
+		await page
+			.getByRole( 'spinbutton', { name: 'JPEG quality' } )
+			.fill( '66' );
+		await confirmAtBottom( page ).click();
+		await expect(
+			page
+				.locator( '#open-optimizer-setup' )
+				.getByText( 'The test refused this save.' )
+		).toBeVisible();
+
+		const dialogs = [];
+		page.once( 'dialog', ( dialog ) => {
+			dialogs.push( dialog.type() );
+			dialog.dismiss();
+		} );
+		await mediaMenu( page ).click();
+		await expect.poll( () => dialogs ).toEqual( [ 'beforeunload' ] );
+		await expect( page ).toHaveURL( /page=open-optimizer-setup$/ );
 	} );
 
 	test( 'a later save goes back to the top and says so', async ( {
@@ -224,7 +374,7 @@ test.describe( 'setup screen', () => {
 		await page.goto( SETUP );
 		const jpeg = page.getByRole( 'spinbutton', { name: 'JPEG quality' } );
 		await jpeg.fill( '66' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 
 		const error = page
 			.locator( '#open-optimizer-setup .components-notice.is-error' )
@@ -233,9 +383,10 @@ test.describe( 'setup screen', () => {
 		// Focus is on the notice's wrapper.
 		await expect( error.locator( '..' ) ).toBeFocused();
 		await expect( jpeg ).toHaveValue( '66' );
-		await expect(
-			page.getByRole( 'button', { name: 'Confirm settings' } )
-		).toBeEnabled();
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
+		for ( const button of await confirmButtons( page ).all() ) {
+			await expect( button ).toBeEnabled();
+		}
 		expect( page.url() ).toMatch( /page=open-optimizer-setup$/ );
 		expect( read() ).toBeNull();
 	} );
@@ -260,7 +411,7 @@ test.describe( 'setup screen', () => {
 		// 0 days: no age limit, only the count limit.
 		await records.fill( '500' );
 		await days.fill( '0' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		expect( read().log_retention ).toEqual( {
 			max_records: 500,
@@ -319,7 +470,7 @@ test.describe( 'setup screen', () => {
 		await page
 			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( embedded ).toHaveValue(
 			'exif:Copyright\nxmp:custom:Key'
@@ -394,7 +545,7 @@ test.describe( 'setup screen', () => {
 			'Deleting the plugin removes the log, and keeps the settings, the queue history, the per-image records, and the originals. The originals keep using 12 MB on the server.',
 			removed,
 		] );
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		await expect( summary ).toBeVisible();
 		await expect(
@@ -427,7 +578,7 @@ test.describe( 'setup screen', () => {
 		).toBeVisible();
 		expect( await spoken( page ) ).toEqual( [ everything ] );
 
-		await page.getByRole( 'button', { name: 'Confirm settings' } ).click();
+		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
 		const after = deletionCard( page );
 		await expect(
@@ -461,238 +612,42 @@ test.describe( 'setup screen', () => {
 		).toBeVisible();
 	} );
 
-	test( 'puts the original images back now, with progress', async ( {
+	test( 'actions on existing images are on the tools page, linked once confirmed', async ( {
 		page,
 	} ) => {
 		await stubUsage( page, 5 * 1024 * 1024, 3 );
-		// Site-wide and destructive: never let it reach the server.
-		let release;
-		const held = new Promise( ( resolve ) => ( release = resolve ) );
-		const asked = [];
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.toString() ).includes(
-					'/originals/restore'
-				),
-			async ( route ) => {
-				const after = route.request().postDataJSON()?.after;
-				asked.push( after );
-				if ( after === 0 ) {
-					return route.fulfill( {
-						json: {
-							after: 5,
-							done: false,
-							restored: 2,
-							partly: 0,
-							unchanged: 0,
-							failed: 0,
-						},
-					} );
-				}
-				await held;
-				return route.fulfill( {
-					json: {
-						after: 9,
-						done: true,
-						restored: 1,
-						partly: 0,
-						unchanged: 0,
-						failed: 0,
-					},
-				} );
-			}
-		);
-		await recordSpeech( page );
 		await page.goto( SETUP );
-		const card = deletionCard( page );
-		await expect(
-			card.getByRole( 'button', {
-				name: 'Put the original images back now',
-			} )
-		).toHaveCount( 0 );
-		await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
-		await expect( card ).toContainText(
-			'3 images are optimized and have their originals.'
-		);
-
-		const button = card.getByRole( 'button', {
-			name: 'Put the original images back now',
+		const screen = page.locator( '#open-optimizer-setup' );
+		const actions = screen.getByRole( 'button', {
+			name: /^(Put the original images back|Delete)/,
 		} );
-		await button.focus();
-		await page.keyboard.press( 'Enter' );
-		await expect( card.getByText( '2 of 3 images' ) ).toBeVisible();
-		await expect(
-			card.getByRole( 'progressbar', {
-				name: 'Putting the original images back',
-			} )
-		).toHaveAttribute( 'value', '2' );
-		release();
-
-		const result = card.getByText( 'Original images put back: 3 images.', {
-			exact: true,
+		const links = screen.getByRole( 'link', {
+			name: /in Tools › Image Optimizer$/,
 		} );
-		await expect( result ).toBeVisible();
-		await expect( button ).toHaveCount( 0 );
-		expect( asked ).toEqual( [ 0, 5 ] );
-		// The button is gone: focus goes to the result.
-		await expect( result.locator( '..' ) ).toBeFocused();
-		expect( await spoken( page ) ).toEqual( [
-			'Deleting the plugin puts the original images back, then removes all its data.',
-			'Putting the original images back.',
-			'Original images put back: 3 images.',
-		] );
-	} );
-
-	test( 'an image put back in part is still to do', async ( { page } ) => {
-		await stubUsage( page, 1024, 1 );
-		// Site-wide and destructive: never let it reach the server.
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.toString() ).includes(
-					'/originals/restore'
-				),
-			( route ) =>
-				route.fulfill( {
-					json: {
-						after: 7,
-						done: true,
-						restored: 0,
-						partly: 1,
-						unchanged: 0,
-						failed: 0,
-						failed_ids: [],
-					},
-				} )
-		);
-		await recordSpeech( page );
-		await page.goto( SETUP );
 		const card = deletionCard( page );
 		await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
-		const button = card.getByRole( 'button', {
-			name: 'Put the original images back now',
-		} );
-		await button.focus();
-		await page.keyboard.press( 'Enter' );
+		await expect( screen.getByText( /^The plugin made/ ) ).toBeVisible();
+		await expect( actions ).toHaveCount( 0 );
+		await expect( links ).toHaveCount( 0 );
 
-		const result =
-			'Original images put back: 0 images. 1 image was put back in part: files changed since it was optimized were left as they are.';
-		await expect( card.getByText( result, { exact: true } ) ).toBeVisible();
-		// Its changed file is still optimized: the button stays, with focus.
-		await expect( button ).toBeEnabled();
-		await expect( button ).toBeFocused();
-		expect( await spoken( page ) ).toEqual( [
-			'Deleting the plugin puts the original images back, then removes all its data.',
-			'Putting the original images back.',
-			result,
+		await confirmAtBottom( page ).click();
+		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
+		await expect( links ).toHaveText( [
+			'Put images back or delete originals in Tools › Image Optimizer',
+			'Delete WebP versions in Tools › Image Optimizer',
+			'Put the original images back in Tools › Image Optimizer',
 		] );
-	} );
-
-	test( 'says why the originals could not be put back', async ( {
-		page,
-	} ) => {
-		await stubUsage( page, 1024, 1 );
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.toString() ).includes(
-					'/originals/restore'
-				),
-			( route ) =>
-				route.fulfill( {
-					status: 409,
-					json: {
-						code: 'open_optimizer_busy',
-						message:
-							'Wait for running optimizations to finish or cancel them first.',
-					},
-				} )
-		);
-		await recordSpeech( page );
-		await page.goto( SETUP );
-		// Also under the images choice in Custom.
-		await deletionCard( page )
-			.getByRole( 'radio', { name: 'Custom' } )
-			.check();
-		await deletionCard( page )
-			.getByRole( 'radio', {
-				name: 'Put the original images back, then delete the originals',
-			} )
-			.check();
-		const button = deletionCard( page ).getByRole( 'button', {
-			name: 'Put the original images back now',
-		} );
-		await button.focus();
-		await page.keyboard.press( 'Enter' );
+		await expect( actions ).toHaveCount( 0 );
+		await links.last().click();
 		await expect(
-			deletionCard( page ).getByText(
-				'Wait for running optimizations to finish or cancel them first.'
-			)
+			page.getByRole( 'heading', { name: 'Open Image Optimizer Tools' } )
 		).toBeVisible();
-		await expect( button ).toBeFocused();
-		await expect
-			.poll( () => spoken( page ) )
-			.toEqual( [
-				'Deleting the plugin puts the original images back, removes the originals, and keeps the settings, the log, the queue history, and the per-image records.',
-				'Putting the original images back.',
-				'Wait for running optimizations to finish or cancel them first.',
-			] );
-	} );
-
-	test( 'puts every image back for real on a throwaway site', async ( {
-		page,
-	} ) => {
-		test.skip(
-			! disposableSite(),
-			'Site-wide: only on a throwaway site (bin/compat test).'
-		);
-		const id = Number(
-			wp(
-				'media',
-				'import',
-				path.resolve( import.meta.dirname, '../fixtures/photo.jpg' ),
-				'--porcelain'
-			)
-		);
-		// Cleaned up from here on, whatever fails.
-		try {
-			const sha1s = () =>
-				wpJson(
-					`echo wp_json_encode( array_map( fn( $f ) => sha1_file( $f['path'] ), OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) ) );`
-				);
-			const before = sha1s();
-			// Optimized as far as Restore can tell: originals kept, files
-			// rewritten, and a record of what was written.
-			wp(
-				'eval',
-				`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id } ) as $key => $f ) {
-					OpenOptimizer\\Originals\\OriginalStore::keep( ${ id }, $f );
-					file_put_contents( $f['path'], 'optimized ' . $key );
-					OpenOptimizer\\Media\\State::record_file( ${ id }, $key, array( 'optimized_sha1' => sha1_file( $f['path'] ) ) );
-				}`
-			);
-			expect( sha1s() ).not.toEqual( before );
-
-			await page.goto( SETUP );
-			const card = deletionCard( page );
-			await card.getByRole( 'radio', { name: 'Leave no trace' } ).check();
-			await card
-				.getByRole( 'button', {
-					name: 'Put the original images back now',
-				} )
-				.click();
-			await expect(
-				card.getByText( /^Original images put back: \d+ images?\.$/ )
-			).toBeVisible();
-			expect( sha1s() ).toEqual( before );
-		} finally {
-			wp( 'post', 'delete', String( id ), '--force' );
-		}
 	} );
 
 	test( 'has no detectable WCAG 2.2 AA violations', async ( { page } ) => {
 		await page.goto( SETUP );
-		await page
-			.getByRole( 'button', { name: 'Confirm settings' } )
-			.waitFor();
+		// Before confirmation: both Confirm buttons.
+		await expect( confirmButtons( page ) ).toHaveCount( 2 );
 		// With every deletion choice shown.
 		await deletionCard( page )
 			.getByRole( 'radio', { name: 'Custom' } )

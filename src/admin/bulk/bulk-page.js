@@ -22,7 +22,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
-import { formatBytes } from '../media/format';
+import { formatBytes, formatPercent } from '../media/format';
 import { announcedHere } from '../runner/run-summary';
 import { slowEngine } from '../../runner/support';
 import { Stats } from '../runner/widget';
@@ -33,7 +33,7 @@ const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, webpCopies: whether WebP copies are made, confirmed: whether the settings are confirmed, settingsUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, webpCopies: whether WebP copies are made, quality: { jpeg, webp } from the settings, confirmed: whether the settings are confirmed, settingsUrl }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -147,6 +147,7 @@ export default function BulkPage( { config } ) {
 					selected={ config.selected ?? [] }
 					keepOriginals={ config.keepOriginals ?? true }
 					webpCopies={ config.webpCopies ?? false }
+					quality={ config.quality }
 					busy={ busy }
 					perform={ perform }
 				/>
@@ -186,6 +187,34 @@ const wholeLibrary = ( supported ) =>
 			);
 
 /**
+ * The settings a run uses, which are set on the Settings screen only.
+ *
+ * @param {Object}  quality    { jpeg, webp } from the settings.
+ * @param {boolean} webpCopies Whether WebP versions are made.
+ * @return {string} Sentence.
+ */
+const settingsText = ( quality, webpCopies ) =>
+	webpCopies
+		? sprintf(
+				/* translators: 1: JPEG quality, 2: WebP quality, 0 to 100. */
+				__(
+					'Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions on.',
+					'open-optimizer'
+				),
+				quality.jpeg,
+				quality.webp
+			)
+		: sprintf(
+				/* translators: 1: JPEG quality, 2: WebP quality, 0 to 100. */
+				__(
+					'Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions off.',
+					'open-optimizer'
+				),
+				quality.jpeg,
+				quality.webp
+			);
+
+/**
  * The form that starts a run, once the settings are confirmed.
  *
  * @param {Object}                                                        props
@@ -195,6 +224,7 @@ const wholeLibrary = ( supported ) =>
  * @param {number[]}                                                      props.selected      Images chosen in the Media list.
  * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
  * @param {boolean}                                                       props.webpCopies    Whether WebP copies are made.
+ * @param {?Object}                                                       props.quality       { jpeg, webp } from the settings.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
  */
@@ -205,6 +235,7 @@ function StartForm( {
 	selected,
 	keepOriginals,
 	webpCopies,
+	quality,
 	busy,
 	perform,
 } ) {
@@ -305,6 +336,15 @@ function StartForm( {
 						// Without a selection there is nothing to choose.
 						<p>{ wholeLibrary( supported ) }</p>
 					) }
+					{ quality && (
+						// The run uses the site's settings; they are set in one place.
+						<p className="open-optimizer-bulk__settings">
+							{ settingsText( quality, webpCopies ) }{ ' ' }
+							<a href={ settingsUrl }>
+								{ __( 'Change settings', 'open-optimizer' ) }
+							</a>
+						</p>
+					) }
 					<CheckboxControl
 						__nextHasNoMarginBottom
 						label={ __(
@@ -335,7 +375,7 @@ function StartForm( {
 						{ webpCopies &&
 							' ' +
 								__(
-									'Images left alone still get the WebP copies they are missing, made from their originals when kept.',
+									'Images left alone still get the WebP versions they are missing, made from their originals when kept.',
 									'open-optimizer'
 								) }
 					</p>
@@ -392,10 +432,10 @@ function endMessage( run ) {
 	const copies = run.copiesMade
 		? ' ' +
 			sprintf(
-				/* translators: %d: number of WebP copies. */
+				/* translators: %d: number of WebP versions. */
 				_n(
-					'%d WebP copy made.',
-					'%d WebP copies made.',
+					'%d WebP version made.',
+					'%d WebP versions made.',
 					run.copiesMade,
 					'open-optimizer'
 				),
@@ -477,16 +517,44 @@ function Counts( { run } ) {
 				run.files.failed
 			),
 		],
-		[ __( 'Saved', 'open-optimizer' ), formatBytes( run.bytesSaved ) ],
+		[
+			// The image files only: the WebP versions have their own row.
+			__( 'Saved on the files', 'open-optimizer' ),
+			run.sourceBytes
+				? sprintf(
+						/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
+						__( '%1$s (−%2$s)', 'open-optimizer' ),
+						formatBytes( run.bytesSaved ),
+						formatPercent( run.bytesSaved, run.sourceBytes )
+					)
+				: formatBytes( run.bytesSaved ),
+		],
 	];
 	if ( run.copiesMade ) {
 		rows.push( [
-			__( 'WebP copies', 'open-optimizer' ),
-			sprintf(
-				/* translators: %d: number of WebP copies. */
-				_n( '%d made', '%d made', run.copiesMade, 'open-optimizer' ),
-				run.copiesMade
-			),
+			__( 'WebP versions', 'open-optimizer' ),
+			run.copiesSaved
+				? sprintf(
+						/* translators: 1: number of WebP versions, 2: bytes, e.g. "18 MB". */
+						_n(
+							'%1$d made, %2$s smaller than the file it stands in for',
+							'%1$d made, %2$s smaller than the files they stand in for',
+							run.copiesMade,
+							'open-optimizer'
+						),
+						run.copiesMade,
+						formatBytes( run.copiesSaved )
+					)
+				: sprintf(
+						/* translators: %d: number of WebP versions. */
+						_n(
+							'%d made',
+							'%d made',
+							run.copiesMade,
+							'open-optimizer'
+						),
+						run.copiesMade
+					),
 		] );
 	}
 	return (

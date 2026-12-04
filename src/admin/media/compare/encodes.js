@@ -64,13 +64,36 @@ export function qualityKey( report, output ) {
  *
  * @param {Object} report Worker report of the main file.
  * @param {string} output 'file' or a copy format.
- * @return {string} "JPEG", "WebP copy", …
+ * @return {string} "JPEG", "WebP version", …
  */
 export function outputName( report, output ) {
 	if ( output === 'webp' ) {
-		return __( 'WebP copy', 'open-optimizer' );
+		return __( 'WebP version', 'open-optimizer' );
 	}
 	return FORMAT_NAMES[ report.mime ] ?? __( 'Optimized', 'open-optimizer' );
+}
+
+/**
+ * The name of an output's side in the view: the file is "Optimized JPEG",
+ * a copy keeps its own name ("WebP version").
+ *
+ * @param {Object} report Worker report of the main file, or { mime, encoding }
+ *                        of the file on disk.
+ * @param {string} output 'file' or a copy format.
+ * @return {string} Side name.
+ */
+export function sideName( report, output ) {
+	if ( output !== 'file' ) {
+		return outputName( report, output );
+	}
+	const format = FORMAT_NAMES[ report.mime ];
+	return format
+		? sprintf(
+				/* translators: %s: image format, e.g. "JPEG". */
+				__( 'Optimized %s', 'open-optimizer' ),
+				format
+			)
+		: __( 'Optimized', 'open-optimizer' );
 }
 
 /**
@@ -95,7 +118,7 @@ export const outputOf = ( result, output ) =>
  * @param {Object} result   { report, file, copies }.
  * @param {string} output   'file' or a copy format.
  * @param {number} original Size of the original file.
- * @return {string} "WebP copy, lossy, quality 75: 324 kB (−60%)."
+ * @return {string} "WebP version, lossy, quality 75: 324 kB (−60%)."
  */
 export function resultText( result, output, original ) {
 	const { blob, report } = outputOf( result, output );
@@ -103,7 +126,7 @@ export function resultText( result, output, original ) {
 	const encoding = encodingText( report.encoding );
 	const label = encoding
 		? sprintf(
-				/* translators: 1: output name, e.g. "WebP copy", 2: encoding, e.g. "lossy, quality 75". */
+				/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
 				__( '%1$s, %2$s', 'open-optimizer' ),
 				name,
 				encoding

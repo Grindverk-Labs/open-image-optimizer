@@ -275,15 +275,15 @@ class DeliveryTest extends WP_UnitTestCase {
 		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
 		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
-		add_filter( 'open_optimizer_copies_blocked', '__return_true' );
+		add_filter( 'open_optimizer_versions_blocked', '__return_true' );
 		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
-		remove_filter( 'open_optimizer_copies_blocked', '__return_true' );
+		remove_filter( 'open_optimizer_versions_blocked', '__return_true' );
 
 		// A theme opting an image out.
 		$opt_out = fn( bool $deliver, int $id ): bool => $id !== $this->id;
-		add_filter( 'open_optimizer_deliver_copies', $opt_out, 10, 2 );
+		add_filter( 'open_optimizer_deliver_versions', $opt_out, 10, 2 );
 		$this->assertStringNotContainsString( '<picture', apply_filters( 'the_content', $block ) );
-		remove_filter( 'open_optimizer_deliver_copies', $opt_out );
+		remove_filter( 'open_optimizer_deliver_versions', $opt_out );
 
 		$this->assertSame( $sent, apply_filters( 'the_content', $block ) );
 	}

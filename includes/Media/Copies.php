@@ -33,12 +33,12 @@ final class Copies {
 	 */
 	public static function blocked(): bool {
 		/**
-		 * Filters whether the plugin makes and serves no copies in other
+		 * Filters whether the plugin makes and serves no versions in other
 		 * formats because another plugin makes modern formats.
 		 *
 		 * @param bool $blocked True while Modern Image Formats is active.
 		 */
-		return (bool) apply_filters( 'open_optimizer_copies_blocked', defined( 'WEBP_UPLOADS_VERSION' ) );
+		return (bool) apply_filters( 'open_optimizer_versions_blocked', defined( 'WEBP_UPLOADS_VERSION' ) );
 	}
 
 	/**
@@ -261,8 +261,10 @@ final class Copies {
 		}
 		State::record_copy( $attachment_id, $key, $format, $record );
 		return array(
-			'status' => 'done',
-			'bytes'  => $bytes,
+			'status'     => 'done',
+			'bytes'      => $bytes,
+			// The file it stands in for, as served now.
+			'file_bytes' => (int) $file['bytes'],
 		);
 	}
 

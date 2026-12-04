@@ -34,11 +34,80 @@ export const formatPercent = ( part, whole ) =>
 		maximumFractionDigits: 0,
 	} ).format( whole ? part / whole : 0 );
 
+/** The site's size limits, as the page's config gives them. */
+let limits = null;
+
 /**
- * @param {string|null} reason Reason code from the server or worker.
+ * Sets the size limits the reasons name. Each page calls it with its config.
+ *
+ * @param {?{maxBytes: number, maxMegapixels: number}} value Limits, or null.
+ */
+export function setLimits( value ) {
+	limits = value ?? null;
+}
+
+/**
+ * Why a file is over a limit, naming the limit when the page gave it. The
+ * full-size upload WordPress keeps beside a scaled image is the file that
+ * usually is, and it is never shown on the site: that is said too.
+ *
+ * @param {string}   reason      'too-large-bytes' or 'too-many-pixels'.
+ * @param {string[]} [sizeNames] The file's size names.
+ * @return {?string} Explanation, or null for another reason.
+ */
+function limitText( reason, sizeNames = [] ) {
+	const fullSize =
+		sizeNames.length === 1 && sizeNames[ 0 ] === 'original_image';
+	if ( reason === 'too-large-bytes' && limits?.maxBytes ) {
+		const limit = formatBytes( limits.maxBytes );
+		return fullSize
+			? sprintf(
+					/* translators: %s: the size limit, e.g. "25 MB". */
+					__(
+						'the full-size upload, not shown on the site, is over the %s limit',
+						'open-optimizer'
+					),
+					limit
+				)
+			: sprintf(
+					/* translators: %s: the size limit, e.g. "25 MB". */
+					__( 'file is over the %s limit', 'open-optimizer' ),
+					limit
+				);
+	}
+	if ( reason === 'too-many-pixels' && limits?.maxMegapixels ) {
+		const limit = new Intl.NumberFormat().format( limits.maxMegapixels );
+		return fullSize
+			? sprintf(
+					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
+					__(
+						'the full-size upload, not shown on the site, is over the %s-megapixel limit',
+						'open-optimizer'
+					),
+					limit
+				)
+			: sprintf(
+					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
+					__(
+						'image is over the %s-megapixel limit',
+						'open-optimizer'
+					),
+					limit
+				);
+	}
+	return null;
+}
+
+/**
+ * @param {string|null} reason      Reason code from the server or worker.
+ * @param {string[]}    [sizeNames] Size names of the file it is about.
  * @return {string} Explanation.
  */
-export function reasonText( reason ) {
+export function reasonText( reason, sizeNames = [] ) {
+	const limit = limitText( reason, sizeNames );
+	if ( limit ) {
+		return limit;
+	}
 	const texts = {
 		'unsupported-format': __( 'format not supported', 'open-optimizer' ),
 		animated: __( 'animated images are not optimized', 'open-optimizer' ),
@@ -70,7 +139,7 @@ export function reasonText( reason ) {
 		),
 		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
 		'copies-only': __(
-			'already optimized; only its missing copies were made',
+			'already optimized; only its missing WebP versions were made',
 			'open-optimizer'
 		),
 		'mime-mismatch': __( 'result had the wrong format', 'open-optimizer' ),
@@ -134,7 +203,7 @@ export function copyReasonText( reason ) {
 	const texts = {
 		'not-smaller': __( 'not smaller than the file', 'open-optimizer' ),
 		'gain-map': __(
-			'HDR images with a gain map get no copies',
+			'HDR images with a gain map get no WebP versions',
 			'open-optimizer'
 		),
 		orientation: __(
@@ -153,13 +222,13 @@ export function copyReasonText( reason ) {
 			'the image is served from cloud storage',
 			'open-optimizer'
 		),
-		'missing-copy': __( 'no copy was received', 'open-optimizer' ),
+		'missing-copy': __( 'no WebP version was received', 'open-optimizer' ),
 		'outside-uploads': __(
-			'the copy would be outside the uploads folder',
+			'the WebP version would be outside the uploads folder',
 			'open-optimizer'
 		),
 		'upload-too-large': __(
-			'the file and its copy are larger than this server accepts as an upload',
+			'the file and its WebP version are larger than this server accepts as an upload',
 			'open-optimizer'
 		),
 	};
@@ -177,7 +246,7 @@ export function copyReasonText( reason ) {
 export const copySize = ( bytes, base ) =>
 	base > bytes
 		? sprintf(
-				/* translators: 1: copy size, e.g. "400 kB", 2: percentage. */
+				/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
 				__( '%1$s (−%2$s)', 'open-optimizer' ),
 				formatBytes( bytes ),
 				formatPercent( base - bytes, base )
@@ -201,7 +270,7 @@ export function copyText( file, last ) {
 	if ( outcome && outcome.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason, e.g. "not smaller than the file". */
-			__( 'No WebP copy: %s', 'open-optimizer' ),
+			__( 'No WebP version: %s', 'open-optimizer' ),
 			copyReasonText( outcome.reason )
 		);
 	}
@@ -219,13 +288,13 @@ export function copyText( file, last ) {
 	return encoding
 		? sprintf(
 				/* translators: 1: size, e.g. "400 kB (−60%)", 2: encoding, e.g. "lossless". */
-				__( 'WebP copy: %1$s, %2$s', 'open-optimizer' ),
+				__( 'WebP version: %1$s, %2$s', 'open-optimizer' ),
 				size,
 				encoding
 			)
 		: sprintf(
 				/* translators: %s: size, e.g. "400 kB (−60%)". */
-				__( 'WebP copy: %s', 'open-optimizer' ),
+				__( 'WebP version: %s', 'open-optimizer' ),
 				size
 			);
 }
@@ -338,7 +407,7 @@ export function fileText( file, last ) {
 		return sprintf(
 			/* translators: %s: reason. */
 			__( 'Not replaced: %s', 'open-optimizer' ),
-			reasonText( last.reason )
+			reasonText( last.reason, file.sizeNames )
 		);
 	}
 	if ( file.optimized ) {
@@ -353,7 +422,7 @@ export function fileText( file, last ) {
 		const encoding = encodingText( file.optimized.encoding );
 		return encoding
 			? sprintf(
-					/* translators: 1: sizes, e.g. "1 MB → 600 kB (−40%)", 2: encoding, e.g. "lossless". */
+					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
 					__( '%1$s, %2$s', 'open-optimizer' ),
 					sizes,
 					encoding
@@ -361,7 +430,7 @@ export function fileText( file, last ) {
 			: sizes;
 	}
 	if ( ! file.eligible ) {
-		return reasonText( file.reason );
+		return reasonText( file.reason, file.sizeNames );
 	}
 	return formatBytes( file.bytes );
 }

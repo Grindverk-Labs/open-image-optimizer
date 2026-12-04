@@ -96,6 +96,14 @@ final class Diagnostics {
 					implode( ', ', $s['metadata']['attachment_meta'] )
 				),
 			),
+			'max_size'           => array(
+				'label' => __( 'Largest image', 'open-optimizer' ),
+				'value' => array(
+					'default' => 'WordPress default',
+					'custom'  => $s['max_size']['px'] . ' px',
+					'off'     => 'not scaled',
+				)[ $s['max_size']['mode'] ],
+			),
 			'limits'             => array(
 				'label' => __( 'Limits', 'open-optimizer' ),
 				'value' => sprintf( '%s, %d MP', size_format( $s['limits']['max_bytes'] ), $s['limits']['max_megapixels'] ),

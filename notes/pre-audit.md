@@ -94,6 +94,8 @@ uploads folder per run, so two checkouts can run PHPUnit together.
   originals of it behave, and whether 7.1's client-side processing reads the filtered threshold.
 - Then the steps that plan lists, each with tests, docs and the constraint wording ("never resizes") updated in
   CLAUDE.md and the project definition.
+- **Changed before 0.9.8:** only the size setting ships. Deleting the full-size upload was removed and waits for a
+  later release (`notes/tools-page.md`).
 
 ### 7. Audit brief (read-only lane, drafted early, finished last)
 
@@ -154,3 +156,42 @@ dev lane. 5 when 2 and 3 are merged into the collector; 4's fixes join it if rea
   ignored and overwritten. Delivery, usage and deletion never read it; complete removal deletes it with the
   rest of the meta. **Deviation:** PHPUnit only, no bulk e2e: a WebP copy reliably not smaller in a bulk run
   needs fragile quality settings, and the runner side didn't change.
+- **Step 4, large library** (`pre-audit/large-library`): tooling (`bin/compat fill`, `tests/perf/`) and
+  measurements at 1,000 and 10,000 images, recorded in `notes/stage-8.md` (step 3). Two fixes: bulk preparation
+  grew with the square of the library (one unindexed shared-file lookup per image, twice); now one scan per
+  advance, 9 ms an image at 10,000 as at 1,000. Cancelling a fully prepared run counted the run once per job;
+  now skipped for a run no longer active.
+- **Step 6, max image size** (`pre-audit/max-size`): built as planned in `notes/max-image-size.md` (its Outcome
+  lists the deviations): the Large images card, `MaxSize` (threshold filter), readme FAQ, Site Health field,
+  constraint wording in CLAUDE.md and the project definition. It also built the deletion of full-size uploads
+  (`FullSize`, REST `/full-size`), which was removed before 0.9.8 (#86, `notes/tools-page.md`).
+- **Step 7, audit brief:** `notes/audit-brief.md`, drafted by a read-only agent during steps 2 to 6 and brought
+  up to date after step 6: the architecture map, deliberate decisions, known issues (with what this push fixed),
+  hotspots, tests and tooling, and an index of the notes.
+- **Step 8, release 0.9.8** (`pre-audit/release-0.9.8`): the second testing round (`notes/testing-feedback/testing_02-*`,
+  PRs #73 to #78) went in first, as decided 2026-12-01. The audit brief is brought up to date (schema 8, "WebP
+  versions" on screen and in hooks while the code keeps `copies`, the S3 check, test counts). Regenerating the POT
+  warned that two shared strings (`%1$s, %2$s` and `%1$s (−%2$s)`) had different translator comments in each
+  place; each now has one comment that fits every use. Checks on the release commit's code: `OO_BROWSERS=all
+  bin/check` passed except one Chromium e2e failure, `progress.spec` "Add New, then a summary" (the strip still
+  shown on a page loaded after the batch), the flake seen in step 1, again while the compat run shared the
+  machine; it passed 4 of 4 alone and in Firefox and WebKit. PHPUnit 366 (single site and multisite), Vitest
+  237, Playwright 389 passed and 19 skipped in three browsers. Compat sites at 59f81fd: WordPress 6.6 124 passed,
+  17 skipped; multisite 129 passed, 12 skipped.
+- **Step 8, the maintainer's server check of 0.9.8** (2026-12-02, Firefox, WordPress 7.1.5, over 0.9.7's data):
+  "Compare with original…" showed only the file on disk, without its WebP version, and offered the JPEG / WebP
+  choice only after a quality change started an encode; the choice then appeared above the slider and moved the
+  window. Just after making a WebP version there, it couldn't be seen in the window that made it (C4 in
+  `notes/testing-feedback/testing_02-triage-0.9.7.md` had compared the file alone). Decided: in 0.9.8, comparing
+  starts on the file and its versions on disk. `GET /media/{id}/file` takes `format=webp` (only a version the
+  file's record lists, on disk); the panel loads it with the file and the original and describes it as a worker
+  report would, so the window has both outputs from the start. `compare-formats.spec` "comparing an optimized image
+  starts on its file and WebP version on disk" replaces the test of the old behavior and failed on it. Also
+  found there (#83): in the media window the panel's field overflowed its row by 2px (WordPress's 1px field
+  margin on a field widened to 100%), and the row clips, so a button at the start of a line lost its left border
+  and focus ring; the field now has no margin and padding for the focus ring.
+- **Copilot review of #84** (handled 2026-12-03 with `/pr-feedback`, before 0.9.8 was tagged): accepted. A version
+  whose record doesn't say how it was encoded was called lossless in the compare window. The plugin's encoder
+  always reports it, so only another client's report could leave it out. The label now leaves it out, and so does
+  the line under the choice (the suggested fix alone would have made it "Not encoded").
+

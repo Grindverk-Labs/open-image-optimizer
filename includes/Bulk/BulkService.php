@@ -153,7 +153,8 @@ final class BulkService {
 						'waiting'  => 0,
 					);
 				}
-				return self::prepare( $run );
+				// One scan for shared files, not one per image (SharedFiles::batch()).
+				return SharedFiles::batch( static fn(): array => self::prepare( $run ) );
 			}
 		);
 	}
@@ -330,18 +331,26 @@ final class BulkService {
 		if ( ! $item || 'queued' !== $item['status'] ) {
 			return;
 		}
-		$counts = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
-		$saved  = 0;
-		$copies = 0;
+		$counts       = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
+		$saved        = 0;
+		$source       = 0;
+		$copies       = 0;
+		$copies_saved = 0;
 		foreach ( JobRepository::items( $job_id ) as $file ) {
 			if ( isset( $counts[ $file['status'] ] ) ) {
 				++$counts[ $file['status'] ];
 			}
 			foreach ( (array) ( $file['result']['copies'] ?? array() ) as $copy ) {
-				$copies += 'done' === ( $copy['status'] ?? null ) ? 1 : 0;
+				if ( 'done' === ( $copy['status'] ?? null ) ) {
+					++$copies;
+					// Against the file browsers would otherwise download.
+					$copies_saved += max( 0, (int) ( $copy['file_bytes'] ?? 0 ) - (int) ( $copy['bytes'] ?? 0 ) );
+				}
 			}
 			if ( 'done' === $file['status'] && is_array( $file['result'] ) ) {
-				$saved += max( 0, (int) ( $file['result']['source_bytes'] ?? 0 ) - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
+				$before  = (int) ( $file['result']['source_bytes'] ?? 0 );
+				$saved  += max( 0, $before - (int) ( $file['result']['optimized_bytes'] ?? 0 ) );
+				$source += $before;
 			}
 		}
 		if ( 'done' !== $status ) {
@@ -351,7 +360,7 @@ final class BulkService {
 		} else {
 			$final = $counts['failed'] ? 'failed' : 'skipped';
 		}
-		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $copies ) ) {
+		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $copies, $source, $copies_saved ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
 	}
@@ -362,6 +371,11 @@ final class BulkService {
 	 * @param int $run_id Run ID.
 	 */
 	public static function maybe_finish( int $run_id ): void {
+		// Cancelling a run finishes its jobs one by one: no counting each time.
+		$run = BulkRepository::run( $run_id );
+		if ( ! $run || ! in_array( $run['status'], BulkRepository::RUN_ACTIVE, true ) ) {
+			return;
+		}
 		$counts = BulkRepository::counts( $run_id );
 		if ( $counts['waiting'] + $counts['preparing'] + $counts['queued'] > 0 ) {
 			return;
@@ -550,18 +564,20 @@ final class BulkService {
 		 *
 		 * @param int                $run_id Run ID.
 		 * @param string             $status done or cancelled.
-		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed, bytes_saved and copies_made.
+		 * @param array<string, int> $counts Images by status, plus files_done, files_skipped, files_failed, bytes_saved, source_bytes, versions_made and versions_saved.
 		 */
 		do_action(
 			'open_optimizer_bulk_finished',
 			$run_id,
 			$status,
 			BulkRepository::counts( $run_id ) + array(
-				'files_done'    => (int) ( $run['files_done'] ?? 0 ),
-				'files_skipped' => (int) ( $run['files_skipped'] ?? 0 ),
-				'files_failed'  => (int) ( $run['files_failed'] ?? 0 ),
-				'bytes_saved'   => (int) ( $run['bytes_saved'] ?? 0 ),
-				'copies_made'   => (int) ( $run['copies_made'] ?? 0 ),
+				'files_done'     => (int) ( $run['files_done'] ?? 0 ),
+				'files_skipped'  => (int) ( $run['files_skipped'] ?? 0 ),
+				'files_failed'   => (int) ( $run['files_failed'] ?? 0 ),
+				'bytes_saved'    => (int) ( $run['bytes_saved'] ?? 0 ),
+				'source_bytes'   => (int) ( $run['source_bytes'] ?? 0 ),
+				'versions_made'  => (int) ( $run['copies_made'] ?? 0 ),
+				'versions_saved' => (int) ( $run['copies_saved'] ?? 0 ),
 			)
 		);
 	}

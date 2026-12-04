@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Settings;
 
+use OpenOptimizer\Media\MaxSize;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -37,6 +39,11 @@ final class Settings {
 			),
 			// How copies are served: picture (with the file as fallback) or swap (URLs replaced).
 			'delivery'       => 'picture',
+			// The largest size WordPress keeps as an upload's main image (see MaxSize).
+			'max_size'       => array(
+				'mode' => 'default',
+				'px'   => 2560,
+			),
 			'metadata'       => array(
 				'mode'            => 'whitelist',
 				'keep_icc'        => true,
@@ -194,6 +201,9 @@ final class Settings {
 			$s['formats'][ $format ] = (bool) $on;
 		}
 		$s['delivery'] = in_array( $s['delivery'], array( 'picture', 'swap' ), true ) ? $s['delivery'] : 'picture';
+
+		$s['max_size']['mode'] = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
+		$s['max_size']['px']   = max( MaxSize::MIN, min( MaxSize::MAX, (int) $s['max_size']['px'] ) );
 
 		$mode                              = $s['metadata']['mode'];
 		$s['metadata']['mode']             = in_array( $mode, array( 'whitelist', 'all', 'strip' ), true ) ? $mode : 'whitelist';

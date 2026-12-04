@@ -86,6 +86,19 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertSame( 'restore, originals, logs', Diagnostics::fields()['uninstall']['value'] );
 	}
 
+	public function test_the_largest_image_setting_is_listed(): void {
+		$this->assertSame( 'WordPress default', Diagnostics::fields()['max_size']['value'] );
+		Settings::update(
+			array(
+				'max_size' => array(
+					'mode' => 'custom',
+					'px'   => 1800,
+				),
+			)
+		);
+		$this->assertSame( '1800 px', Diagnostics::fields()['max_size']['value'] );
+	}
+
 	public function test_log_retention_names_an_age_of_0_as_no_limit(): void {
 		Settings::update(
 			array(

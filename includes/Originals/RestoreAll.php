@@ -14,15 +14,22 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Restores the images that are still optimized and have originals, in
- * batches by attachment ID: from the Settings page ("Put the original images
+ * batches by attachment ID: from the Tools page ("Put the original images
  * back now") and when the plugin is deleted with that choice. Each image is
  * restored as from its media panel, under its lock, so only files the plugin
  * wrote are overwritten and the originals are kept.
  */
 final class RestoreAll {
 
-	/** Images restored per request from the Settings page. */
+	/** Images restored per request from the Tools page. */
 	public const BATCH = 25;
+
+	/**
+	 * Transient set while a restore from the Tools page is under way: it takes
+	 * many requests, and originals deleted between them couldn't be put back.
+	 * It runs out when the restore is abandoned.
+	 */
+	public const RUNNING = 'open_optimizer_restoring';
 
 	/**
 	 * How many images are still optimized and have originals.

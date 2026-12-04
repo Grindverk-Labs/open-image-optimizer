@@ -103,6 +103,11 @@ final class MediaController {
 						'type'        => 'boolean',
 						'default'     => false,
 					),
+					'format'   => array(
+						'description' => 'Send the file\'s version in this format (a WebP version) instead.',
+						'type'        => 'string',
+						'enum'        => array_keys( Copies::FORMATS ),
+					),
 				),
 			)
 		);
@@ -274,18 +279,22 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /media/{id}/file?key=…[&original=1]: one of the attachment's files,
-	 * or its original copy, for comparing an optimized image with its
-	 * original. Served here rather than from its URL, which a cache may
-	 * answer with an older file.
+	 * GET /media/{id}/file?key=…[&original=1|&format=webp]: one of the
+	 * attachment's files, its original copy or its version in another format,
+	 * for comparing an optimized image with its original. Served here rather
+	 * than from its URL, which a cache may answer with an older file.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return FileResponse|WP_Error
 	 */
 	public function get_file( WP_REST_Request $request ) {
-		$file = FileSet::file( (int) $request['id'], (string) $request['key'], false );
-		$path = null;
-		if ( $file ) {
+		$file   = FileSet::file( (int) $request['id'], (string) $request['key'], false );
+		$path   = null;
+		$format = (string) $request['format'];
+		if ( $file && '' !== $format ) {
+			// Only a version the file's record lists (and that is on disk).
+			$path = isset( $file['copies'][ $format ] ) ? Copies::path( $file['path'], $format ) : null;
+		} elseif ( $file ) {
 			$path = $request['original']
 				? ( $file['original'] ? OriginalStore::path( $file['key'] ) : null )
 				: $file['path'];
@@ -462,6 +471,10 @@ final class MediaController {
 			// A running job may be about to read an original copy as its source.
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
+		if ( get_transient( RestoreAll::RUNNING ) ) {
+			// Images the restore hasn't reached would stay optimized for good.
+			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
 		return new WP_REST_Response(
 			array(
 				'purged' => OriginalStore::purge_all(),
@@ -507,7 +520,15 @@ final class MediaController {
 			// A running job would optimize an image again behind the restore.
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
-		return new WP_REST_Response( RestoreAll::batch( (int) $request['after'] ) );
+		// Keeps the originals until the last batch (purge_all()).
+		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+		$batch = RestoreAll::batch( (int) $request['after'] );
+		if ( $batch['done'] ) {
+			delete_transient( RestoreAll::RUNNING );
+		} else {
+			set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+		}
+		return new WP_REST_Response( $batch );
 	}
 
 	/**

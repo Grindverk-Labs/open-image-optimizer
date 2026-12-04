@@ -123,6 +123,11 @@ final class BulkPage {
 					'keepOriginals' => (bool) Settings::get()['keep_originals'],
 					// Missing copies are made for images already optimized.
 					'webpCopies'    => in_array( 'webp', Copies::enabled(), true ),
+					// Shown on the form: a run uses the site's qualities.
+					'quality'       => array(
+						'jpeg' => (int) Settings::get()['quality']['jpeg'],
+						'webp' => (int) Settings::get()['quality']['webp'],
+					),
 					'confirmed'     => Settings::is_setup_complete(),
 					'settingsUrl'   => Setup::url(),
 				)

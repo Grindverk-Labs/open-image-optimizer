@@ -520,7 +520,7 @@ function SettingsCell( { settings } ) {
 			: __( 'PNG lossless', 'open-optimizer' )
 	);
 	if ( settings.copies?.includes( 'webp' ) ) {
-		parts.push( __( 'WebP copies', 'open-optimizer' ) );
+		parts.push( __( 'WebP versions', 'open-optimizer' ) );
 	}
 	return (
 		<>
@@ -563,7 +563,7 @@ function FileTable( { files } ) {
 					<th scope="col">{ __( 'After', 'open-optimizer' ) }</th>
 					{ copies && (
 						<th scope="col">
-							{ __( 'WebP copy', 'open-optimizer' ) }
+							{ __( 'WebP version', 'open-optimizer' ) }
 						</th>
 					) }
 					<th scope="col">{ __( 'Time', 'open-optimizer' ) }</th>
@@ -583,7 +583,10 @@ function FileTable( { files } ) {
 							{ file.reason && (
 								<>
 									{ ': ' }
-									{ reasonText( file.reason ) }
+									{ reasonText(
+										file.reason,
+										file.sizeNames
+									) }
 								</>
 							) }
 							{ file.detail && (
@@ -645,7 +648,7 @@ function CopyCell( { copy, base } ) {
 						/* translators: 1: Skipped or Failed, 2: reason. */
 						_x(
 							'%1$s: %2$s',
-							'copy status and reason',
+							'WebP version status and reason',
 							'open-optimizer'
 						),
 						FILE_STATUSES[ copy.status ] ?? copy.status,

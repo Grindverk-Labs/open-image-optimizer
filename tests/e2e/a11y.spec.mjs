@@ -42,6 +42,10 @@ const SCREENS = {
 		'/wp-admin/options-general.php?page=open-optimizer-setup',
 		'#open-optimizer-setup form',
 	],
+	Tools: [
+		'/wp-admin/tools.php?page=open-optimizer-tools',
+		'#open-optimizer-tools .open-optimizer-tools',
+	],
 	'Optimization Log': [
 		'/wp-admin/upload.php?page=open-optimizer-logs',
 		'#open-optimizer-logs .open-optimizer-logs',
@@ -230,9 +234,7 @@ test( 'deleting all originals: focus follows the confirmation', async ( {
 		purged: 0,
 		bytes: 0,
 	} );
-	await page.goto(
-		'/wp-admin/options-general.php?page=open-optimizer-setup'
-	);
+	await page.goto( '/wp-admin/tools.php?page=open-optimizer-tools' );
 	await expect(
 		page.getByText( /^Original images currently use / )
 	).toBeVisible();
