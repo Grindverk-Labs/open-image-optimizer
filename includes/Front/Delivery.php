@@ -181,7 +181,7 @@ final class Delivery {
 	 * @param WP_HTML_Tag_Processor $img           Processor at the `<img>`.
 	 * @param string                $src           Its src.
 	 * @param string|null           $srcset        Its srcset.
-	 * @param array<string, true>   $copies        File names with a copy.
+	 * @param array<string, true>   $copies        Addresses with a copy (see copies()).
 	 * @param int                   $attachment_id Attachment ID.
 	 */
 	private static function picture( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies, int $attachment_id ): string {
@@ -220,7 +220,7 @@ final class Delivery {
 	 * @param WP_HTML_Tag_Processor $img    Processor at the `<img>`.
 	 * @param string                $src    Its src.
 	 * @param string|null           $srcset Its srcset.
-	 * @param array<string, true>   $copies File names with a copy.
+	 * @param array<string, true>   $copies Addresses with a copy (see copies()).
 	 */
 	private static function swap( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies ): string {
 		$copy = self::copy_url( $src, $copies );
@@ -252,36 +252,56 @@ final class Delivery {
 
 	/**
 	 * The URL of a file's copy, from the file's URL, or null when the file
-	 * has none. Matched by file name: an attachment's files share a folder,
-	 * and a CDN may have changed the host.
+	 * has none or the URL isn't the attachment's own: posts can name another
+	 * site (after a move) or another file of the same name, where there is
+	 * no copy. Browsers don't fall back from a missing one.
 	 *
 	 * @param string              $url    File URL.
-	 * @param array<string, true> $copies File names with a copy.
+	 * @param array<string, true> $copies Addresses with a copy (see copies()).
 	 */
 	private static function copy_url( string $url, array $copies ): ?string {
-		$cut  = strcspn( $url, '?#' );
-		$path = substr( $url, 0, $cut );
-		$name = rawurldecode( wp_basename( (string) wp_parse_url( $path, PHP_URL_PATH ) ) );
-		if ( '' === $name || ! isset( $copies[ $name ] ) ) {
-			return null;
-		}
-		return $path . '.webp' . substr( $url, $cut );
+		$cut     = strcspn( $url, '?#' );
+		$address = self::address( substr( $url, 0, $cut ) );
+		return isset( $copies[ $address ] ) ? substr( $url, 0, $cut ) . '.webp' . substr( $url, $cut ) : null;
 	}
 
 	/**
-	 * The file names of an attachment's files that have a WebP copy on disk.
+	 * A URL without its scheme and "www.", decoded, to compare URLs written
+	 * in different ways. One without a host is the site's own.
+	 *
+	 * @param string $url URL without query or fragment.
+	 */
+	private static function address( string $url ): string {
+		$parts = wp_parse_url( $url );
+		if ( ! is_array( $parts ) ) {
+			return '';
+		}
+		if ( ! isset( $parts['host'] ) ) {
+			$parts = array_intersect_key( (array) wp_parse_url( wp_get_upload_dir()['baseurl'] ), array_flip( array( 'host', 'port' ) ) ) + $parts;
+		}
+		$host = (string) preg_replace( '/^www\./', '', strtolower( $parts['host'] ?? '' ) );
+		return $host . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' ) . rawurldecode( $parts['path'] ?? '' );
+	}
+
+	/**
+	 * The addresses of an attachment's files that have a WebP copy on disk:
+	 * in the uploads folder, and beside the attachment's URL, which CDN
+	 * plugins filter.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return array<string, true>
 	 */
 	private static function copies( int $attachment_id ): array {
-		$names = array();
+		$addresses = array();
+		$uploads   = wp_get_upload_dir()['baseurl'];
+		$folder    = dirname( (string) preg_replace( '/[?#].*/', '', (string) wp_get_attachment_url( $attachment_id ) ) );
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && is_file( Copies::path( $path, 'webp' ) ) ) {
-				$names[ wp_basename( (string) $key ) ] = true;
+				$addresses[ self::address( $uploads . '/' . $key ) ]               = true;
+				$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
 			}
 		}
-		return $names;
+		return $addresses;
 	}
 }
