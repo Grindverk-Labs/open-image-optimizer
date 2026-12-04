@@ -294,7 +294,7 @@ final class Delivery {
 	private static function copies( int $attachment_id ): array {
 		$addresses = array();
 		$uploads   = wp_get_upload_dir()['baseurl'];
-		$folder    = dirname( (string) wp_get_attachment_url( $attachment_id ) );
+		$folder    = dirname( (string) preg_replace( '/[?#].*/', '', (string) wp_get_attachment_url( $attachment_id ) ) );
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && is_file( Copies::path( $path, 'webp' ) ) ) {

@@ -263,7 +263,7 @@ class DeliveryTest extends WP_UnitTestCase {
 		foreach ( array( 'picture', 'swap' ) as $delivery ) {
 			Settings::update( array( 'delivery' => $delivery ) );
 			// Another site (the address before a move), and other folders' files of the same name.
-			foreach ( array( 'https://old-site.example' . $path, str_replace( '/' . gmdate( 'Y' ) . '/', '/2001/', $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
+			foreach ( array( 'https://old-site.example' . $path, dirname( $own ) . '-elsewhere/' . wp_basename( $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
 				$this->assertNotSame( $own, $src );
 				// (WordPress may add a srcset of the site's own URLs, which do have copies.)
 				$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
@@ -274,7 +274,7 @@ class DeliveryTest extends WP_UnitTestCase {
 				$this->assertStringContainsString( '.jpg.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
 			}
 			// A CDN that WordPress knows.
-			$cdn = static fn( string $url ): string => str_replace( $host, 'cdn.example', $url );
+			$cdn = static fn( string $url ): string => str_replace( $host, 'cdn.example', $url ) . '?signed=a/b';
 			add_filter( 'wp_get_attachment_url', $cdn );
 			add_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
 			$this->assertStringContainsString( 'https://cdn.example' . $path . '.webp', apply_filters( 'the_content', $img( 'https://cdn.example' . $path ) ) );
