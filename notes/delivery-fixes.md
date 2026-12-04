@@ -39,4 +39,14 @@ this order. Changelog lines wait for the release.
 
 ## Outcome
 
-Filled in as the PRs are merged.
+All merged into `main` on 2026-12-04, for 0.9.9:
+
+- **PR 1** (#90): as planned. Copilot's reviews led to comparing the whole address (a file of the same name in another folder
+  still matched) and to ignoring a query in a CDN's address.
+- **PR 2** (#91): as planned. GitHub merged #92 into its branch, so it brought the `srcset` fix (PR 3) with it.
+- **PR 4** (#93): as planned. Declined from its review: not sending a WebP version whose source file is gone. It still shows the
+  right picture.
+- **PR 5** (#94): as planned. Emails built by a worker started from the command line aren't covered.
+
+The maintainer tested the 0.9.9 zip on their servers. Not tried: a real browser without WebP; WooCommerce variations and order
+emails were not confirmed separately.
