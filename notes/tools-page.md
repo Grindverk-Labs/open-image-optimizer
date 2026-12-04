@@ -102,3 +102,10 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
   Its second review had two more findings. Accepted: a restore stopped by a new job keeps the originals for two
   minutes too, so it can be started again. Declined: with two restores running, the first to finish lifts the hold
   for both; it has been through every image by then, so the other has next to nothing left to put back.
+  Its third review left two unlikely timing cases, accepted as known limitations: a restore started while the
+  originals are already being deleted finds some of them gone, and a single batch of 25 images that takes over two
+  minutes outlasts the hold, so the originals could be deleted from another tab while it runs. Each needs someone to
+  confirm "Delete every original?" at that moment.
+- **Cache warning** (2026-12-03, before the server test): "Delete WebP versions" and "Put the original images back
+  now" both delete WebP files that cached pages may still name, and a browser doesn't fall back from a missing one.
+  The page now says to purge the page cache afterwards, and that restoring deletes the WebP versions.

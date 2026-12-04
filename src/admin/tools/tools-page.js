@@ -75,7 +75,7 @@ export default function ToolsPage( { config } ) {
 				<CardBody>
 					<p>
 						{ __(
-							'Putting the original images back undoes the optimization of every image that has its originals. The originals are kept, so you can optimize the images again. Files changed by another tool since they were optimized stay as they are.',
+							'Putting the original images back undoes the optimization of every image that has its originals, and deletes their WebP versions. The originals are kept, so you can optimize the images again. Files changed by another tool since they were optimized stay as they are.',
 							'open-optimizer'
 						) }
 					</p>

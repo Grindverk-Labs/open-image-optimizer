@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-02T07:56:06+00:00\n"
+"POT-Creation-Date: 2026-12-03T20:52:04+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -50,6 +50,7 @@ msgstr ""
 
 #: includes/Admin/Diagnostics.php:55
 #: includes/Admin/Setup.php:66
+#: includes/Admin/ToolsPage.php:36
 msgid "Image Optimizer"
 msgstr ""
 
@@ -75,19 +76,19 @@ msgstr ""
 
 #: includes/Admin/Diagnostics.php:84
 #: build/media.js:34
-#: build/setup.js:24
-#: build/setup.js:30
+#: build/setup.js:16
+#: build/tools.js:4
 msgid "Keep originals"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:86
-#: build/setup.js:30
+#: build/setup.js:16
 msgid "Quality"
 msgstr ""
 
 #: includes/Admin/Diagnostics.php:90
 #: build/logs.js:21
-#: build/setup.js:30
+#: build/setup.js:16
 msgid "Metadata"
 msgstr ""
 
@@ -95,80 +96,80 @@ msgstr ""
 msgid "Largest image"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:112
+#: includes/Admin/Diagnostics.php:108
 msgid "Limits"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:116
+#: includes/Admin/Diagnostics.php:112
 msgid "Log retention"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:122
+#: includes/Admin/Diagnostics.php:118
 msgid "Capabilities"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:126
+#: includes/Admin/Diagnostics.php:122
 msgid "Removed on uninstall"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:130
+#: includes/Admin/Diagnostics.php:126
 msgid "Originals location"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:135
+#: includes/Admin/Diagnostics.php:131
 msgid "Originals folder"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:140
+#: includes/Admin/Diagnostics.php:136
 msgid "Original images use"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:146
+#: includes/Admin/Diagnostics.php:142
 msgid "Last privacy check of the originals"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:152
+#: includes/Admin/Diagnostics.php:148
 msgid "Your browser"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:184
+#: includes/Admin/Diagnostics.php:180
 msgid "Unfinished jobs"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:185
-#: includes/Admin/Diagnostics.php:190
-#: includes/Admin/Diagnostics.php:195
-#: includes/Admin/Diagnostics.php:201
-#: includes/Admin/Diagnostics.php:240
+#: includes/Admin/Diagnostics.php:181
+#: includes/Admin/Diagnostics.php:186
+#: includes/Admin/Diagnostics.php:191
+#: includes/Admin/Diagnostics.php:197
+#: includes/Admin/Diagnostics.php:236
 msgid "None"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:189
+#: includes/Admin/Diagnostics.php:185
 msgid "Oldest queued job"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:194
+#: includes/Admin/Diagnostics.php:190
 #: build/queue.js:18
 msgid "Bulk run"
 msgstr ""
 
 #. translators: %d: number of days.
-#: includes/Admin/Diagnostics.php:200
+#: includes/Admin/Diagnostics.php:196
 #, php-format
 msgid "Log outcomes, last %d days"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:230
-#: includes/Admin/Diagnostics.php:236
+#: includes/Admin/Diagnostics.php:226
+#: includes/Admin/Diagnostics.php:232
 msgid "Originals no image refers to"
 msgstr ""
 
-#: includes/Admin/Diagnostics.php:231
+#: includes/Admin/Diagnostics.php:227
 msgid "Unknown: the folder can't be read"
 msgstr ""
 
 #. translators: 1: number of files, 2: size such as "2 MB".
-#: includes/Admin/Diagnostics.php:239
+#: includes/Admin/Diagnostics.php:235
 #, php-format
 msgid "%1$d file, %2$s"
 msgid_plural "%1$d files, %2$s"
@@ -252,26 +253,26 @@ msgid "Review settings"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:191
+#: includes/Admin/Setup.php:192
 #, php-format
 msgid "%s (administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:193
+#: includes/Admin/Setup.php:194
 #, php-format
 msgid "%s (editors and administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:195
-#: includes/Admin/Setup.php:197
+#: includes/Admin/Setup.php:196
+#: includes/Admin/Setup.php:198
 #, php-format
 msgid "%s (authors, editors and administrators)"
 msgstr ""
 
 #. translators: %s: capability name.
-#: includes/Admin/Setup.php:199
+#: includes/Admin/Setup.php:200
 #, php-format
 msgid "%s (contributors and above)"
 msgstr ""
@@ -318,7 +319,7 @@ msgstr ""
 
 #. translators: 1: old folder path, 2: current folder path.
 #: includes/Admin/SiteHealth.php:120
-#: build/setup.js:23
+#: build/setup.js:16
 #, php-format,js-format
 msgid "Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s."
 msgstr ""
@@ -355,6 +356,10 @@ msgstr ""
 #: includes/Admin/SiteHealth.php:184
 #, php-format
 msgid "Or keep them outside the web root: move everything in %1$s to a folder named %2$s inside a folder outside it, then set %3$s in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found."
+msgstr ""
+
+#: includes/Admin/ToolsPage.php:35
+msgid "Open Image Optimizer Tools"
 msgstr ""
 
 #: includes/Bulk/BulkService.php:77
@@ -451,35 +456,38 @@ msgstr ""
 msgid "Confirm the plugin’s settings before a bulk run."
 msgstr ""
 
-#: includes/Rest/MediaController.php:320
-#: includes/Rest/MediaController.php:335
+#: includes/Rest/MediaController.php:303
+#: includes/Rest/MediaController.php:318
 msgid "The file no longer exists."
 msgstr ""
 
-#: includes/Rest/MediaController.php:343
+#: includes/Rest/MediaController.php:326
 msgid "This file can no longer be optimized."
 msgstr ""
 
-#: includes/Rest/MediaController.php:354
+#: includes/Rest/MediaController.php:337
 msgid "The original of this file is missing."
 msgstr ""
 
-#: includes/Rest/MediaController.php:375
+#: includes/Rest/MediaController.php:358
 msgid "The result report is not valid JSON."
 msgstr ""
 
-#: includes/Rest/MediaController.php:445
+#: includes/Rest/MediaController.php:428
 msgid "This image has no originals to restore."
 msgstr ""
 
-#: includes/Rest/MediaController.php:489
-#: includes/Rest/MediaController.php:516
-#: includes/Rest/MediaController.php:534
-#: includes/Rest/MediaController.php:559
+#: includes/Rest/MediaController.php:472
+#: includes/Rest/MediaController.php:503
+#: includes/Rest/MediaController.php:521
 msgid "Wait for running optimizations to finish or cancel them first."
 msgstr ""
 
-#: includes/Rest/MediaController.php:743
+#: includes/Rest/MediaController.php:476
+msgid "The original images are being put back. Try again in a few minutes."
+msgstr ""
+
+#: includes/Rest/MediaController.php:713
 msgid "Wait for the running optimization to finish or cancel it first."
 msgstr ""
 
@@ -667,7 +675,7 @@ msgstr ""
 
 #: build/bulk.js:14
 #: build/queue.js:18
-#: build/setup.js:30
+#: build/setup.js:16
 msgid "Images"
 msgstr ""
 
@@ -732,6 +740,7 @@ msgstr ""
 
 #: build/bulk.js:17
 #: build/logs.js:20
+#: build/tools.js:10
 msgid "WebP versions"
 msgstr ""
 
@@ -1376,7 +1385,6 @@ msgstr ""
 
 #: build/logs.js:26
 #: build/queue.js:18
-#: build/setup.js:18
 msgid "Keep them"
 msgstr ""
 
@@ -2077,8 +2085,7 @@ msgstr ""
 
 #. translators: 1: images finished, 2: images in all.
 #: build/runner.js:7
-#: build/setup.js:18
-#: build/setup.js:29
+#: build/tools.js:9
 #, js-format
 msgid "%1$d of %2$d image"
 msgid_plural "%1$d of %2$d images"
@@ -2133,246 +2140,505 @@ msgstr ""
 msgid "Pause my optimizations"
 msgstr ""
 
-#. translators: %s: storage size, e.g. "12 MB".
+#. translators: Part of a list of what deleting the plugin removes or keeps.
 #: build/setup.js:2
+msgid "the settings"
+msgstr ""
+
+#. translators: Part of a list of what deleting the plugin removes or keeps.
+#: build/setup.js:3
+msgid "the log"
+msgstr ""
+
+#. translators: Part of a list of what deleting the plugin removes or keeps.
+#: build/setup.js:4
+msgid "the queue history"
+msgstr ""
+
+#. translators: Part of a list of what deleting the plugin removes or keeps.
+#: build/setup.js:5
+msgid "the per-image records"
+msgstr ""
+
+#. translators: Part of a list of what deleting the plugin removes or keeps.
+#: build/setup.js:6
+msgid "the originals"
+msgstr ""
+
+#. translators: Part of a list of what deleting the plugin removes or keeps.
+#: build/setup.js:7
+msgid "the WebP versions"
+msgstr ""
+
+#: build/setup.js:7
+msgid "Deleting the plugin puts the original images back, then removes all its data."
+msgstr ""
+
+#: build/setup.js:7
+msgid "Deleting the plugin removes all its data. Optimized images stay in the Media Library."
+msgstr ""
+
+#: build/setup.js:7
+msgid "Deleting the plugin keeps all its data, and reinstalling carries on where it left off."
+msgstr ""
+
+#. translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept.
+#: build/setup.js:8
+#, js-format
+msgid "Deleting the plugin puts the original images back, removes %1$s, and keeps %2$s."
+msgstr ""
+
+#. translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept.
+#: build/setup.js:9
+#, js-format
+msgid "Deleting the plugin removes %1$s, and keeps %2$s."
+msgstr ""
+
+#. translators: %s: storage size, e.g. "12 MB".
+#: build/setup.js:10
+#, js-format
+msgid "Deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using %s on the server."
+msgstr ""
+
+#. translators: %s: storage size, e.g. "12 MB".
+#: build/setup.js:11
+#, js-format
+msgid "The originals keep using %s on the server."
+msgstr ""
+
+#: build/setup.js:11
+msgid "Without the records, a reinstalled plugin can't put the originals back."
+msgstr ""
+
+#: build/setup.js:11
+msgid "They are kept in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php."
+msgstr ""
+
+#: build/setup.js:11
+msgid "They are kept in the folder set by the open_optimizer_originals_dir filter."
+msgstr ""
+
+#. translators: %s: folder path, e.g. wp-content/uploads/open-optimizer-originals-x1y2.
+#: build/setup.js:12
+#, js-format
+msgid "The plugin made this folder for them in the uploads folder, with a random name: %s."
+msgstr ""
+
+#. translators: %s: folder path.
+#: build/setup.js:13
+#, js-format
+msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found."
+msgstr ""
+
+#. translators: 1: folder path, 2: subfolder name.
+#: build/setup.js:14
+#, js-format
+msgid "To keep originals outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found."
+msgstr ""
+
+#. translators: %s: folder path.
+#: build/setup.js:15
+#, js-format
+msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found."
+msgstr ""
+
+#: build/setup.js:15
+msgid "It can't be downloaded from the web."
+msgstr ""
+
+#: build/setup.js:15
+msgid "The plugin could not check whether it can be downloaded from the web."
+msgstr ""
+
+#: build/setup.js:15
+msgid "Originals can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Optional:"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back first, so deleting the plugin does not run out of time."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Put the original images back in Tools › Image Optimizer"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Save settings"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Confirm settings"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Settings could not be saved."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Processing"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Optimize new uploads automatically"
+msgstr ""
+
+#: build/setup.js:16
+msgid "When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize."
+msgstr ""
+
+#: build/setup.js:16
+#: build/tools.js:10
+msgid "Originals"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site."
+msgstr ""
+
+#: build/setup.js:16
+msgid "With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Put images back or delete originals in Tools › Image Optimizer"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces."
+msgstr ""
+
+#: build/setup.js:16
+msgid "JPEG quality"
+msgstr ""
+
+#: build/setup.js:16
+msgid "WebP quality"
+msgstr ""
+
+#: build/setup.js:16
+msgid "PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Next-gen formats"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Also create WebP versions"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them."
+msgstr ""
+
+#: build/setup.js:16
+msgid "How browsers get the WebP versions"
+msgstr ""
+
+#: build/setup.js:16
+msgid "A picture element, with the JPEG or PNG file for browsers without WebP (recommended)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Delete WebP versions in Tools › Image Optimizer"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Large images"
+msgstr ""
+
+#: build/setup.js:16
+msgid "WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Largest image WordPress keeps"
+msgstr ""
+
+#: build/setup.js:16
+msgid "WordPress's default (2,560 pixels, unless another plugin changes it)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Another size"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Don't scale large images"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Largest width or height, in pixels (1,000 to 10,000)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Embedded metadata"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keep rights, layout, and color information (recommended)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keep all metadata"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Remove nonessential metadata"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keep ICC color profiles"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Embedded metadata to keep"
+msgstr ""
+
+#: build/setup.js:16
+msgid "One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Attachment metadata to keep"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Logs"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keep at most this many log records"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Delete log records older than (days, 0 for no limit)"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Access"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Manage the plugin"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Optimize images"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators)."
+msgstr ""
+
+#: build/setup.js:16
+msgid "See everyone's log records"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Without it, users see only the records of their own jobs. Default manage_options (administrators)."
+msgstr ""
+
+#: build/setup.js:16
+msgid "When the plugin is deleted"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only."
+msgstr ""
+
+#: build/setup.js:16
+msgid "What deleting the plugin does"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Keep everything"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Leave no trace"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Puts the original images back, then removes everything the plugin added."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Custom"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Choose what happens to the images, and which data is removed."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Leave them optimized and keep the originals"
+msgstr ""
+
+#: build/setup.js:16
+msgid "A reinstall carries on where it left off."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Leave them optimized and delete the originals"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Original images can't be put back afterwards."
+msgstr ""
+
+#: build/setup.js:16
+msgid "Put the original images back, then delete the originals"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Also remove"
+msgstr ""
+
+#: build/setup.js:16
+msgid "The settings"
+msgstr ""
+
+#: build/setup.js:16
+msgid "The optimization log"
+msgstr ""
+
+#: build/setup.js:16
+msgid "The queue and bulk run history"
+msgstr ""
+
+#: build/setup.js:16
+msgid "The per-image optimization records"
+msgstr ""
+
+#: build/setup.js:16
+msgid "Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall."
+msgstr ""
+
+#. translators: %s: the list's label.
+#: build/setup.js:17
+#, js-format
+msgid "Restore defaults: %s"
+msgstr ""
+
+#: build/setup.js:17
+msgid "Defaults restored."
+msgstr ""
+
+#: build/setup.js:17
+msgid "Restore defaults"
+msgstr ""
+
+#: build/tools.js:1
+msgid "If your site uses a page cache or CDN, purge it afterwards. Cached pages may still point to the deleted WebP versions and show broken images."
+msgstr ""
+
+#. translators: %s: storage size, e.g. "12 MB".
+#: build/tools.js:2
 #, js-format
 msgid "WebP versions currently use %s."
 msgstr ""
 
-#: build/setup.js:2
+#: build/tools.js:2
 msgid "Delete WebP versions…"
 msgstr ""
 
-#: build/setup.js:2
+#: build/tools.js:2
 msgid "Confirm deleting the WebP versions"
 msgstr ""
 
-#: build/setup.js:2
+#: build/tools.js:2
 msgid "Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead."
 msgstr ""
 
-#: build/setup.js:2
+#: build/tools.js:2
 msgid "Deleting the WebP versions."
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/setup.js:3
+#: build/tools.js:3
 #, js-format
 msgid "Deleted the WebP versions of %d image."
 msgid_plural "Deleted the WebP versions of %d images."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/setup.js:3
+#: build/tools.js:3
 msgid "Delete WebP versions"
 msgstr ""
 
-#: build/setup.js:3
+#: build/tools.js:3
 msgid "Keep WebP versions"
 msgstr ""
 
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:4
-msgid "the settings"
-msgstr ""
-
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:5
-msgid "the log"
-msgstr ""
-
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:6
-msgid "the queue history"
-msgstr ""
-
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:7
-msgid "the per-image records"
-msgstr ""
-
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:8
-msgid "the originals"
-msgstr ""
-
-#. translators: Part of a list of what deleting the plugin removes or keeps.
-#: build/setup.js:9
-msgid "the WebP versions"
-msgstr ""
-
-#: build/setup.js:9
-msgid "Deleting the plugin puts the original images back, then removes all its data."
-msgstr ""
-
-#: build/setup.js:9
-msgid "Deleting the plugin removes all its data. Optimized images stay in the Media Library."
-msgstr ""
-
-#: build/setup.js:9
-msgid "Deleting the plugin keeps all its data, and reinstalling carries on where it left off."
-msgstr ""
-
-#. translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept.
-#: build/setup.js:10
-#, js-format
-msgid "Deleting the plugin puts the original images back, removes %1$s, and keeps %2$s."
-msgstr ""
-
-#. translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept.
-#: build/setup.js:11
-#, js-format
-msgid "Deleting the plugin removes %1$s, and keeps %2$s."
-msgstr ""
-
 #. translators: %s: storage size, e.g. "12 MB".
-#: build/setup.js:12
-#, js-format
-msgid "Deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using %s on the server."
-msgstr ""
-
-#. translators: %s: storage size, e.g. "12 MB".
-#: build/setup.js:13
-#, js-format
-msgid "The originals keep using %s on the server."
-msgstr ""
-
-#: build/setup.js:13
-msgid "Without the records, a reinstalled plugin can't put the originals back."
-msgstr ""
-
-#. translators: 1: number of images, 2: storage size, e.g. "12 MB".
-#: build/setup.js:14
-#, js-format
-msgid "Deleted the full-size upload of %1$d image, freeing %2$s."
-msgid_plural "Deleted the full-size uploads of %1$d images, freeing %2$s."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %d: number of images.
-#: build/setup.js:15
-#, js-format
-msgid "%d image kept its full-size upload: another image uses the same files, or it is stored elsewhere."
-msgid_plural "%d images kept their full-size uploads: another image uses the same files, or they are stored elsewhere."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %d: number of images.
-#: build/setup.js:16
-#, js-format
-msgid "%d full-size upload couldn't be deleted. Try again."
-msgid_plural "%d full-size uploads couldn't be deleted. Try again."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: 1: number of images, 2: storage size, e.g. "12 MB".
-#: build/setup.js:17
-#, js-format
-msgid "%1$d image keeps its full-size upload, using %2$s."
-msgid_plural "%1$d images keep their full-size uploads, using %2$s."
-msgstr[0] ""
-msgstr[1] ""
-
-#: build/setup.js:17
-msgid "No image keeps a full-size upload."
-msgstr ""
-
-#: build/setup.js:17
-msgid "Deleting the full-size uploads"
-msgstr ""
-
-#: build/setup.js:18
-msgid "Delete full-size uploads…"
-msgstr ""
-
-#: build/setup.js:18
-msgid "Confirm deleting the full-size uploads"
-msgstr ""
-
-#: build/setup.js:18
-msgid "Delete the full-size uploads? Visitors keep seeing the same images, but the full resolution is gone for good: Restore can't bring it back."
-msgstr ""
-
-#: build/setup.js:18
-msgid "Deleting the full-size uploads."
-msgstr ""
-
-#: build/setup.js:18
-msgid "Delete full-size uploads"
-msgstr ""
-
-#: build/setup.js:18
-msgid "They are kept in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php."
-msgstr ""
-
-#: build/setup.js:18
-msgid "They are kept in the folder set by the open_optimizer_originals_dir filter."
-msgstr ""
-
-#. translators: %s: folder path, e.g. wp-content/uploads/open-optimizer-originals-x1y2.
-#: build/setup.js:19
-#, js-format
-msgid "The plugin made this folder for them in the uploads folder, with a random name: %s."
-msgstr ""
-
-#. translators: %s: folder path.
-#: build/setup.js:20
-#, js-format
-msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found."
-msgstr ""
-
-#. translators: 1: folder path, 2: subfolder name.
-#: build/setup.js:21
-#, js-format
-msgid "To keep originals outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found."
-msgstr ""
-
-#. translators: %s: folder path.
-#: build/setup.js:22
-#, js-format
-msgid "To keep originals outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found."
-msgstr ""
-
-#: build/setup.js:22
-msgid "It can't be downloaded from the web."
-msgstr ""
-
-#: build/setup.js:22
-msgid "The plugin could not check whether it can be downloaded from the web."
-msgstr ""
-
-#: build/setup.js:22
-msgid "Originals can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:"
-msgstr ""
-
-#. translators: %s: storage size, e.g. "12 MB".
-#: build/setup.js:24
+#: build/tools.js:4
 #, js-format
 msgid "Original images currently use %s."
 msgstr ""
 
-#: build/setup.js:24
-msgid "Optional:"
-msgstr ""
-
-#: build/setup.js:24
+#: build/tools.js:4
 msgid "Delete all originals…"
 msgstr ""
 
-#: build/setup.js:24
+#: build/tools.js:4
 msgid "Confirm deleting all originals"
 msgstr ""
 
-#: build/setup.js:24
+#: build/tools.js:4
 msgid "Delete every original? Optimized images stay, but they can no longer be restored or optimized again."
 msgstr ""
 
-#: build/setup.js:24
+#: build/tools.js:4
 msgid "Delete all originals"
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/setup.js:25
+#: build/tools.js:5
 #, js-format
 msgid "Original images put back: %d image."
 msgid_plural "Original images put back: %d images."
@@ -2380,7 +2646,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:26
+#: build/tools.js:6
 #, js-format
 msgid "%d image was put back in part: files changed since it was optimized were left as they are."
 msgid_plural "%d images were put back in part: files changed since they were optimized were left as they are."
@@ -2388,7 +2654,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:27
+#: build/tools.js:7
 #, js-format
 msgid "%d image was changed since it was optimized and was left as it is."
 msgid_plural "%d images were changed since they were optimized and were left as they are."
@@ -2396,339 +2662,49 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/setup.js:28
+#: build/tools.js:8
 #, js-format
 msgid "%d image couldn't be put back. Try again."
 msgid_plural "%d images couldn't be put back. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/setup.js:28
+#: build/tools.js:8
 msgid "Putting the original images back"
 msgstr ""
 
+#: build/tools.js:9
+msgid "No optimized image has originals to put back."
+msgstr ""
+
 #. translators: %d: number of images.
-#: build/setup.js:30
+#: build/tools.js:10
 #, js-format
 msgid "%d image is optimized and has its originals."
 msgid_plural "%d images are optimized and have their originals."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/setup.js:30
+#: build/tools.js:10
 msgid "Putting the original images back."
 msgstr ""
 
-#: build/setup.js:30
+#: build/tools.js:10
 msgid "Put the original images back now"
 msgstr ""
 
-#: build/setup.js:30
-msgid "Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back now, so deleting the plugin does not run out of time."
+#: build/tools.js:10
+msgid "These tools change images already in your library. The settings decide what happens to new ones."
 msgstr ""
 
-#: build/setup.js:30
-msgid "Save settings"
+#: build/tools.js:10
+msgid "Open the settings"
 msgstr ""
 
-#: build/setup.js:30
-msgid "Confirm settings"
+#: build/tools.js:10
+msgid "Optimize the images in your library with Bulk Optimize"
 msgstr ""
 
-#: build/setup.js:30
-msgid "Settings could not be saved."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Processing"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Optimize new uploads automatically"
-msgstr ""
-
-#: build/setup.js:30
-msgid "When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Originals"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site."
-msgstr ""
-
-#: build/setup.js:30
-msgid "With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces."
-msgstr ""
-
-#: build/setup.js:30
-msgid "JPEG quality"
-msgstr ""
-
-#: build/setup.js:30
-msgid "WebP quality"
-msgstr ""
-
-#: build/setup.js:30
-msgid "PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Next-gen formats"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Also create WebP versions"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; delete the WebP versions below to free the space."
-msgstr ""
-
-#: build/setup.js:30
-msgid "How browsers get the WebP versions"
-msgstr ""
-
-#: build/setup.js:30
-msgid "A picture element, with the JPEG or PNG file for browsers without WebP (recommended)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Large images"
-msgstr ""
-
-#: build/setup.js:30
-msgid "WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Largest image WordPress keeps"
-msgstr ""
-
-#: build/setup.js:30
-msgid "WordPress's default (2,560 pixels, unless another plugin changes it)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Another size"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Don't scale large images"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Largest width or height, in pixels (1,000 to 10,000)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Delete the full-size upload"
-msgstr ""
-
-#: build/setup.js:30
-msgid "WordPress keeps each large upload at full size next to the scaled image, though it never shows it. Deleting it frees that space, and the plugin then doesn't optimize it either. This can't be undone: the full resolution is gone, sizes can never be made larger than the scaled image, and Restore can't bring it back. Applies to new uploads; for images already in the library, use the button below."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Embedded metadata"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keep rights, layout, and color information (recommended)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keep all metadata"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Remove nonessential metadata"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keep ICC color profiles"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Embedded metadata to keep"
-msgstr ""
-
-#: build/setup.js:30
-msgid "One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Attachment metadata to keep"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Logs"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keep at most this many log records"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Delete log records older than (days, 0 for no limit)"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Access"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Manage the plugin"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Optimize images"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators)."
-msgstr ""
-
-#: build/setup.js:30
-msgid "See everyone's log records"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Without it, users see only the records of their own jobs. Default manage_options (administrators)."
-msgstr ""
-
-#: build/setup.js:30
-msgid "When the plugin is deleted"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only."
-msgstr ""
-
-#: build/setup.js:30
-msgid "What deleting the plugin does"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Keep everything"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Leave no trace"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Puts the original images back, then removes everything the plugin added."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Custom"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Choose what happens to the images, and which data is removed."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Leave them optimized and keep the originals"
-msgstr ""
-
-#: build/setup.js:30
-msgid "A reinstall carries on where it left off."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Leave them optimized and delete the originals"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Original images can't be put back afterwards."
-msgstr ""
-
-#: build/setup.js:30
-msgid "Put the original images back, then delete the originals"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Also remove"
-msgstr ""
-
-#: build/setup.js:30
-msgid "The settings"
-msgstr ""
-
-#: build/setup.js:30
-msgid "The optimization log"
-msgstr ""
-
-#: build/setup.js:30
-msgid "The queue and bulk run history"
-msgstr ""
-
-#: build/setup.js:30
-msgid "The per-image optimization records"
-msgstr ""
-
-#: build/setup.js:30
-msgid "Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall."
-msgstr ""
-
-#. translators: %s: the list's label.
-#: build/setup.js:31
-#, js-format
-msgid "Restore defaults: %s"
-msgstr ""
-
-#: build/setup.js:31
-msgid "Defaults restored."
-msgstr ""
-
-#: build/setup.js:31
-msgid "Restore defaults"
+#: build/tools.js:10
+msgid "Putting the original images back undoes the optimization of every image that has its originals, and deletes their WebP versions. The originals are kept, so you can optimize the images again. Files changed by another tool since they were optimized stay as they are."
 msgstr ""
