@@ -106,9 +106,9 @@ final class Disk {
 		 * (optimized or restored), or its copies in other formats (`.webp`
 		 * beside the file) were written or deleted. Page caches and CDNs
 		 * should purge these URLs. Page caches should also purge the pages
-		 * that show the attachment when copies are deleted: their `<picture>`
-		 * markup names the copies, and a browser doesn't fall back from a
-		 * missing one.
+		 * that show the attachment when copies are deleted: their images name
+		 * the copies, and without JavaScript a browser doesn't fall back from
+		 * a missing one.
 		 *
 		 * @param int      $attachment_id Attachment ID.
 		 * @param string[] $urls          Changed file URLs.

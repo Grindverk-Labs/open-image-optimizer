@@ -645,11 +645,4 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Copies::enabled() );
 		$this->assertSame( array(), JobService::worker_options()['targets'] );
 	}
-
-	public function test_delivery_is_picture_or_swap(): void {
-		$this->assertSame( 'picture', Settings::get()['delivery'] );
-		$this->assertSame( 'swap', Settings::update( array( 'delivery' => 'swap' ) )['delivery'] );
-		$this->assertSame( 'picture', Settings::update( array( 'delivery' => 'other' ) )['delivery'] );
-		$this->assertTrue( Settings::update( array( 'formats' => array( 'webp' => '1' ) ) )['formats']['webp'] );
-	}
 }

@@ -16,7 +16,6 @@ export default function settingsPayload( settings ) {
 		keep_originals: settings.keep_originals,
 		quality: settings.quality,
 		formats: settings.formats,
-		delivery: settings.delivery,
 		max_size: settings.max_size,
 		metadata: {
 			mode: settings.metadata.mode,

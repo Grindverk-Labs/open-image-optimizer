@@ -163,13 +163,9 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 		name: 'Also create WebP versions',
 	} );
 	await expect( toggle ).toBeChecked();
-	await expect(
-		card.getByRole( 'radio', { name: /^A picture element/ } )
-	).toBeChecked();
 
-	// Off: no delivery choice, and saved.
+	// Off, and saved.
 	await toggle.uncheck();
-	await expect( card.getByRole( 'radio' ) ).toHaveCount( 0 );
 	await page.getByRole( 'button', { name: 'Save settings' } ).click();
 	await expect(
 		page

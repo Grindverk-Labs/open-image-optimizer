@@ -37,8 +37,6 @@ final class Settings {
 			'formats'        => array(
 				'webp' => false,
 			),
-			// How copies are served: picture (with the file as fallback) or swap (URLs replaced).
-			'delivery'       => 'picture',
 			// The largest size WordPress keeps as an upload's main image (see MaxSize).
 			'max_size'       => array(
 				'mode' => 'default',
@@ -200,7 +198,6 @@ final class Settings {
 		foreach ( $s['formats'] as $format => $on ) {
 			$s['formats'][ $format ] = (bool) $on;
 		}
-		$s['delivery'] = in_array( $s['delivery'], array( 'picture', 'swap' ), true ) ? $s['delivery'] : 'picture';
 
 		$s['max_size']['mode'] = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
 		$s['max_size']['px']   = max( MaxSize::MIN, min( MaxSize::MAX, (int) $s['max_size']['px'] ) );

@@ -15,7 +15,6 @@ const loaded = () => ( {
 	setup_complete: false,
 	quality: { jpeg: 82, webp: 80 },
 	formats: { webp: false },
-	delivery: 'picture',
 	max_size: { mode: 'default', px: 2560 },
 	metadata: {
 		mode: 'recommended',
@@ -37,7 +36,6 @@ describe( 'settingsPayload', () => {
 			'keep_originals',
 			'quality',
 			'formats',
-			'delivery',
 			'max_size',
 			'metadata',
 			'capabilities',
