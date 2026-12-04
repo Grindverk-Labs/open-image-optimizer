@@ -1,7 +1,7 @@
 # Bugs found in 0.9.8
 
-Feedback on 0.9.8 (the audit baseline), collected here first. No fixes start until the list is complete and the
-maintainer has approved what to fix.
+Feedback on 0.9.8 (the audit baseline), collected here before any fixes. The plan for fixing them is in
+`notes/delivery-fixes.md`.
 
 Bugs 2 to 10 come from a review of the image HTML (2026-12-04), read against WordPress 7.1.5. "Picture" and "swap" are
 the two delivery settings. All of them need WebP versions turned on.
