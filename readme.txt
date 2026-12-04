@@ -61,7 +61,7 @@ Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers th
 
 = Where are the WebP versions not used? =
 
-WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds or REST API responses, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
+WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
 
 = Why does a file have no WebP version? =
 

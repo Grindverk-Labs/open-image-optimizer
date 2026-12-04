@@ -246,7 +246,7 @@ class DeliveryTest extends WP_UnitTestCase {
 			);
 		}
 		$this->assertSame( "$medium.webp, $large.webp 2x", $srcset( "$medium, $large 2x" ) );
-		// One the plugin has no copy for stays whole.
+		// A URL without a copy stays whole.
 		$cdn = 'https://cdn.example/width=300,quality=75/photo.jpg 300w';
 		$this->assertSame( "$large.webp 1024w, $cdn", $srcset( "$large 1024w, $cdn" ) );
 	}
@@ -285,6 +285,15 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertTrue( is_feed() );
 		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		$this->go_to( '/' );
+
+		// Emails: newsletters built in cron, and WooCommerce's order emails.
+		add_filter( 'wp_doing_cron', '__return_true' );
+		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
+		remove_filter( 'wp_doing_cron', '__return_true' );
+		$email = fn() => print( wp_get_attachment_image( $this->id ) ); // phpcs:ignore WordPress.Security.EscapeOutput
+		add_action( 'woocommerce_email_order_details', $email );
+		$this->assertStringNotContainsString( '.webp', get_echo( 'do_action', array( 'woocommerce_email_order_details' ) ) );
+		remove_action( 'woocommerce_email_order_details', $email );
 
 		// The admin.
 		set_current_screen( 'edit-post' );
