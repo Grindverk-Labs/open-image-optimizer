@@ -1,12 +1,12 @@
 <?php
 /**
  * Plugin Name:       Open Image Optimizer
- * Plugin URI:        https://github.com/schnoggo/open-optimizer
+ * Plugin URI:        https://github.com/lonmakes/open-optimizer
  * Description:       Optimize JPEG, PNG, and WebP Media Library images in your browser with bundled WebAssembly codecs. No accounts, services, or server image libraries required.
  * Version:           0.9.8
  * Requires at least: 6.6
  * Requires PHP:      8.0
- * Author:            schnoggo
+ * Author:            lonmakes
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       open-optimizer

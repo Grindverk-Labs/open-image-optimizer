@@ -10,4 +10,4 @@ cd "$(dirname "$0")/.." || exit 2
 mkdir -p languages
 wp i18n make-pot . languages/open-optimizer.pot \
 	--exclude=src,tests,node_modules,vendor,notes,bin,dist,docs,test-results,playwright-report,.check-logs \
-	--headers='{"Report-Msgid-Bugs-To":"https://github.com/schnoggo/open-optimizer/issues"}'
+	--headers='{"Report-Msgid-Bugs-To":"https://github.com/lonmakes/open-optimizer/issues"}'
