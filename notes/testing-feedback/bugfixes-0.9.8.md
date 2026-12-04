@@ -16,7 +16,7 @@ the two delivery settings. All of them need WebP versions turned on.
 | 6 | A theme's own `<picture>` loses its sources | Picture | Medium | Confirmed |
 | 7 | The lightbox's enlarge button doesn't appear when hovering over the image | Picture | Medium | Confirmed |
 | 8 | Too large a file on ordinary screens when `srcset` lists only a `2x` file | Picture | Low | Confirmed |
-| 9 | An image block gets no WebP when the same image is built earlier in the content | Both | Low | Confirmed for picture |
+| 9 | An image block gets no WebP when the same image is built earlier in the content | Picture | Low | Confirmed |
 | 10 | Emails built in the background get WebP addresses | Swap | Low | From the code |
 
 ## 1. WebP source without `sizes="auto"` for lazy-loaded images built inside post content
