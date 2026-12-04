@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 0.9.8
+Stable tag: 0.9.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,13 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.9 =
+* WebP versions are now sent as plain images: each image's URLs point to its WebP versions, and a small script loads the JPEG or PNG in browsers without WebP. The `<picture>` element and the setting to choose between the two are gone. This fixes product variations and sliders that kept showing the old image, themes whose own `<picture>` elements lost their sources, the enlarge button of WordPress's lightbox, and lazy-loaded galleries that could load larger files than needed.
+* Fixed: images could break when a post still named an old site's address, or a file of the same name in another folder.
+* Fixed: images could break with image CDNs that put commas in their URLs.
+* Fixed: after another plugin replaced an image, visitors could keep getting the WebP version of the old one. Applies to WebP versions made from this release on.
+* WebP versions are no longer sent in WooCommerce order emails or in emails built by WordPress's scheduled tasks.
 
 = 0.9.8 =
 * Large images (Settings › Image Optimizer): choose the size above which WordPress makes a scaled image of an upload (2,560 pixels by default, 1,000 to 10,000, or off). WordPress does the scaling; the plugin still never resizes images. For PNG images this works from WordPress 6.8. Site Health's Info section lists the setting.
