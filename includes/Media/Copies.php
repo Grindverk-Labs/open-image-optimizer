@@ -118,6 +118,22 @@ final class Copies {
 	}
 
 	/**
+	 * Whether a recorded copy can be sent to browsers: it exists, and the
+	 * file it was made from still has the same size. Another plugin may have
+	 * put a new picture there, which the copy doesn't show.
+	 *
+	 * @param array<string, mixed> $record Copy record.
+	 * @param string               $path   Path of the file.
+	 * @param string               $format Copy format.
+	 */
+	public static function is_current( array $record, string $path, string $format ): bool {
+		if ( ! is_file( self::path( $path, $format ) ) ) {
+			return false;
+		}
+		return ! isset( $record['source_bytes'] ) || ! is_file( $path ) || filesize( $path ) === $record['source_bytes'];
+	}
+
+	/**
 	 * Settles the copies of a file once its result is recorded: each target
 	 * format ends with this run's accepted copy or none. Copies are only
 	 * considered when the file stands as served: replaced now, kept because
@@ -247,11 +263,13 @@ final class Copies {
 			return self::outcome( 'failed', 'write-failed' );
 		}
 		// The file it was made from: a kept file has no other record, and a
-		// file rewritten or renamed behind our back is found by it.
+		// file rewritten or renamed behind our back is found by it. Pages
+		// compare the size: hashing is too slow there.
 		$record = array(
-			'bytes'       => $bytes,
-			'sha1'        => $sha1,
-			'source_sha1' => $file['fingerprint'],
+			'bytes'        => $bytes,
+			'sha1'         => $sha1,
+			'source_sha1'  => $file['fingerprint'],
+			'source_bytes' => (int) $file['bytes'],
 		);
 		if ( $encoding && self::FORMATS[ $format ] === $encoding['mime'] ) {
 			$record += array(

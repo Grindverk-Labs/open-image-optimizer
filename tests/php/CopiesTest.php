@@ -137,6 +137,8 @@ class CopiesTest extends WP_UnitTestCase {
 		$this->assertSame( filesize( $copy ), $recorded['bytes'] );
 		$this->assertSame( array( true, 80 ), array( $recorded['lossy'], $recorded['quality'] ) );
 		$this->assertSame( sha1_file( $path ), $recorded['source_sha1'], 'Made from the file now on disk.' );
+		clearstatcache();
+		$this->assertSame( filesize( $path ), $recorded['source_bytes'] );
 		$this->assertSame( array( 'webp' ), array_keys( FileSet::file( $id, $item['file_key'] )['copies'] ) );
 		$listed = MediaController::status( $id )['files'][0]['copies'];
 		$this->assertSame(
