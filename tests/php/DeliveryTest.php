@@ -165,9 +165,23 @@ class DeliveryTest extends WP_UnitTestCase {
 			$img = $this->tags( $html, 'img' )[0];
 			$this->assertStringEndsWith( '.webp', (string) $img['src'] );
 		}
+	}
 
-		// Inside a theme's own <picture>, whose sources stay in effect.
-		$this->assertStringStartsWith( '<img ', wp_get_attachment_image( $this->id, 'large' ) );
+	public function test_an_existing_picture_keeps_its_sources(): void {
+		$this->with_copies();
+		$large  = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		$source = '<source media="(max-width: 600px)" srcset="' . wp_get_attachment_image_url( $this->id, 'medium' ) . '">';
+		$in     = sprintf( '<picture>%s<img src="%s" alt="" class="wp-image-%d"></picture>', $source, $large, $this->id );
+		$built  = '<picture>' . $source . wp_get_attachment_image( $this->id, 'large' ) . '</picture>';
+
+		// In a post, and around an image WordPress built, as themes do.
+		foreach ( array( $in, $built ) as $picture ) {
+			$html = apply_filters( 'the_content', $picture );
+			$this->assertCount( 1, $this->tags( $html, 'picture' ) );
+			$this->assertCount( 1, $this->tags( $html, 'source' ) );
+			$this->assertStringContainsString( $source, $html );
+			$this->assertSame( $large . '.webp', $this->tags( $html, 'img' )[0]['src'] );
+		}
 	}
 
 	public function test_a_lazy_gallery_keeps_the_sizes_wordpress_adds_later(): void {
