@@ -24,9 +24,10 @@ defined( 'ABSPATH' ) || exit;
  * The page keeps its elements, so themes and scripts find what they expect.
  * A script loads the file itself where its copy fails (FALLBACK).
  *
- * Only recorded copies that exist on disk are used. Nothing is rewritten in
- * the admin, feeds, REST responses or embeds, for offloaded attachments, or
- * while copies are off or Modern Image Formats is active.
+ * Only recorded copies that exist on disk, of files that weren't replaced
+ * since, are used. Nothing is rewritten in the admin, feeds, REST responses
+ * or embeds, for offloaded attachments, or while copies are off or Modern
+ * Image Formats is active.
  */
 final class Delivery {
 
@@ -209,7 +210,7 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * The addresses of an attachment's files that have a WebP copy on disk:
+	 * The addresses of an attachment's files that have a WebP copy to send:
 	 * in the uploads folder, and beside the attachment's URL, which CDN
 	 * plugins filter.
 	 *
@@ -222,7 +223,7 @@ document.addEventListener( "error", function ( event ) {
 		$folder    = dirname( (string) preg_replace( '/[?#].*/', '', (string) wp_get_attachment_url( $attachment_id ) ) );
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
-			if ( null !== $path && isset( $formats['webp'] ) && is_file( Copies::path( $path, 'webp' ) ) ) {
+			if ( null !== $path && isset( $formats['webp'] ) && Copies::is_current( $formats['webp'], $path, 'webp' ) ) {
 				$addresses[ self::address( $uploads . '/' . $key ) ]               = true;
 				$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
 			}

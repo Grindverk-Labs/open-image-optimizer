@@ -251,6 +251,29 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertSame( "$large.webp 1024w, $cdn", $srcset( "$large 1024w, $cdn" ) );
 	}
 
+	public function test_a_replaced_file_loses_its_copy(): void {
+		$this->with_copies();
+		$file = (string) get_attached_file( $this->id );
+		State::record_copy(
+			$this->id,
+			(string) FileSet::key_for( $file ),
+			'webp',
+			array(
+				'bytes'        => 4,
+				'source_bytes' => filesize( $file ),
+			)
+		);
+		$img = fn(): array => $this->tags( wp_get_attachment_image( $this->id, 'full' ), 'img' )[0];
+		$this->assertStringEndsWith( '/photo.jpg.webp', (string) $img()['src'] );
+
+		// Another plugin puts a new picture there, and nothing optimizes it.
+		imagejpeg( imagecreatetruecolor( 1600, 900 ), $file );
+		clearstatcache();
+		$this->assertStringEndsWith( '/photo.jpg', (string) $img()['src'] );
+		// The other files are unchanged.
+		$this->assertStringContainsString( '/photo-300x169.jpg.webp 300w', (string) $img()['srcset'] );
+	}
+
 	public function test_nothing_is_rewritten_where_copies_are_not_sent(): void {
 		$this->with_copies();
 		$block = $this->block();
