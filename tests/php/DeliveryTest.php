@@ -254,6 +254,35 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertSame( $html, apply_filters( 'the_content', $html ) );
 	}
 
+	public function test_only_the_attachments_own_urls_get_copies(): void {
+		$this->with_copies();
+		$own  = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		$path = (string) wp_parse_url( $own, PHP_URL_PATH );
+		$img  = fn( string $src ): string => sprintf( '<img src="%s" width="1024" height="576" alt="" class="wp-image-%d">', $src, $this->id );
+
+		foreach ( array( 'picture', 'swap' ) as $delivery ) {
+			Settings::update( array( 'delivery' => $delivery ) );
+			// Another site (the address before a move), and another folder's file of the same name.
+			foreach ( array( 'https://old-site.example' . $path, str_replace( '/' . gmdate( 'Y' ) . '/', '/2001/', $own ) ) as $src ) {
+				$this->assertNotSame( $own, $src );
+				// (WordPress may add a srcset of the site's own URLs, which do have copies.)
+				$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
+			}
+			// The site's own, however it is written.
+			$host = (string) wp_parse_url( $own, PHP_URL_HOST );
+			foreach ( array( $own, $path, '//' . $host . $path, 'https://www.' . $host . $path . '?ver=2' ) as $src ) {
+				$this->assertStringContainsString( '.jpg.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
+			}
+			// A CDN that WordPress knows.
+			$cdn = static fn( string $url ): string => str_replace( $host, 'cdn.example', $url );
+			add_filter( 'wp_get_attachment_url', $cdn );
+			add_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
+			$this->assertStringContainsString( 'https://cdn.example' . $path . '.webp', apply_filters( 'the_content', $img( 'https://cdn.example' . $path ) ) );
+			remove_filter( 'wp_get_attachment_url', $cdn );
+			remove_filter( 'wp_calculate_image_srcset', '__return_empty_array' );
+		}
+	}
+
 	public function test_nothing_is_rewritten_where_copies_are_not_sent(): void {
 		$this->with_copies();
 		$block = $this->block();

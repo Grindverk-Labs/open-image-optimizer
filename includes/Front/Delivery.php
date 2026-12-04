@@ -178,11 +178,11 @@ final class Delivery {
 	/**
 	 * Wraps the `<img>` in a `<picture>` with a WebP source.
 	 *
-	 * @param WP_HTML_Tag_Processor $img           Processor at the `<img>`.
-	 * @param string                $src           Its src.
-	 * @param string|null           $srcset        Its srcset.
-	 * @param array<string, true>   $copies        File names with a copy.
-	 * @param int                   $attachment_id Attachment ID.
+	 * @param WP_HTML_Tag_Processor                               $img           Processor at the `<img>`.
+	 * @param string                                              $src           Its src.
+	 * @param string|null                                         $srcset        Its srcset.
+	 * @param array{keys: array<string, string>, hosts: string[]} $copies See copies().
+	 * @param int                                                 $attachment_id Attachment ID.
 	 */
 	private static function picture( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies, int $attachment_id ): string {
 		// The source offers every width the <img> does: a browser that takes
@@ -217,10 +217,10 @@ final class Delivery {
 	/**
 	 * Points `src` and each `srcset` URL that has a copy to the copy.
 	 *
-	 * @param WP_HTML_Tag_Processor $img    Processor at the `<img>`.
-	 * @param string                $src    Its src.
-	 * @param string|null           $srcset Its srcset.
-	 * @param array<string, true>   $copies File names with a copy.
+	 * @param WP_HTML_Tag_Processor                               $img    Processor at the `<img>`.
+	 * @param string                                              $src    Its src.
+	 * @param string|null                                         $srcset Its srcset.
+	 * @param array{keys: array<string, string>, hosts: string[]} $copies See copies().
 	 */
 	private static function swap( WP_HTML_Tag_Processor $img, string $src, ?string $srcset, array $copies ): string {
 		$copy = self::copy_url( $src, $copies );
@@ -252,36 +252,64 @@ final class Delivery {
 
 	/**
 	 * The URL of a file's copy, from the file's URL, or null when the file
-	 * has none. Matched by file name: an attachment's files share a folder,
-	 * and a CDN may have changed the host.
+	 * has none or the URL isn't the attachment's own: posts can name another
+	 * site (after a move) or another file of the same name, where there is
+	 * no copy. Browsers don't fall back from a missing one.
 	 *
-	 * @param string              $url    File URL.
-	 * @param array<string, true> $copies File names with a copy.
+	 * @param string                                              $url    File URL.
+	 * @param array{keys: array<string, string>, hosts: string[]} $copies See copies().
 	 */
 	private static function copy_url( string $url, array $copies ): ?string {
-		$cut  = strcspn( $url, '?#' );
-		$path = substr( $url, 0, $cut );
-		$name = rawurldecode( wp_basename( (string) wp_parse_url( $path, PHP_URL_PATH ) ) );
-		if ( '' === $name || ! isset( $copies[ $name ] ) ) {
+		$cut   = strcspn( $url, '?#' );
+		$path  = substr( $url, 0, $cut );
+		$parts = wp_parse_url( $path );
+		if ( ! is_array( $parts ) ) {
+			return null;
+		}
+		$file = rawurldecode( $parts['path'] ?? '' );
+		$key  = $copies['keys'][ wp_basename( $file ) ] ?? null;
+		if ( null === $key || ! str_ends_with( $file, '/' . $key ) ) {
+			return null;
+		}
+		if ( isset( $parts['host'] ) && ! in_array( self::host( $path ), $copies['hosts'], true ) ) {
 			return null;
 		}
 		return $path . '.webp' . substr( $url, $cut );
 	}
 
 	/**
-	 * The file names of an attachment's files that have a WebP copy on disk.
+	 * The host of a URL, with its port and without "www.", or ''.
+	 *
+	 * @param string $url URL.
+	 */
+	private static function host( string $url ): string {
+		$parts = wp_parse_url( $url );
+		$host  = is_array( $parts ) ? strtolower( $parts['host'] ?? '' ) : '';
+		return (string) preg_replace( '/^www\./', '', $host ) . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+	}
+
+	/**
+	 * An attachment's files that have a WebP copy on disk, and the hosts
+	 * they are served from: the uploads folder's, and the attachment URL's,
+	 * which CDN plugins filter.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array<string, true>
+	 * @return array{keys: array<string, string>, hosts: string[]}|null File name => file key, and hosts; null without copies.
 	 */
-	private static function copies( int $attachment_id ): array {
-		$names = array();
+	private static function copies( int $attachment_id ): ?array {
+		$keys = array();
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && is_file( Copies::path( $path, 'webp' ) ) ) {
-				$names[ wp_basename( (string) $key ) ] = true;
+				$keys[ wp_basename( (string) $key ) ] = (string) $key;
 			}
 		}
-		return $names;
+		return $keys ? array(
+			'keys'  => $keys,
+			'hosts' => array(
+				self::host( wp_get_upload_dir()['baseurl'] ),
+				self::host( (string) wp_get_attachment_url( $attachment_id ) ),
+			),
+		) : null;
 	}
 }
