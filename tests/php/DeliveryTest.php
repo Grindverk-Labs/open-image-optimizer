@@ -262,8 +262,8 @@ class DeliveryTest extends WP_UnitTestCase {
 
 		foreach ( array( 'picture', 'swap' ) as $delivery ) {
 			Settings::update( array( 'delivery' => $delivery ) );
-			// Another site (the address before a move), and another folder's file of the same name.
-			foreach ( array( 'https://old-site.example' . $path, str_replace( '/' . gmdate( 'Y' ) . '/', '/2001/', $own ) ) as $src ) {
+			// Another site (the address before a move), and other folders' files of the same name.
+			foreach ( array( 'https://old-site.example' . $path, str_replace( '/' . gmdate( 'Y' ) . '/', '/2001/', $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
 				$this->assertNotSame( $own, $src );
 				// (WordPress may add a srcset of the site's own URLs, which do have copies.)
 				$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), "$delivery: $src" );
