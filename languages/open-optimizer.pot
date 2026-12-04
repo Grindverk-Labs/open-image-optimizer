@@ -1,15 +1,15 @@
-# Copyright (C) 2026 schnoggo
+# Copyright (C) 2026 lonmakes
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Open Image Optimizer 0.9.8\n"
-"Report-Msgid-Bugs-To: https://github.com/schnoggo/open-optimizer/issues\n"
+"Project-Id-Version: Open Image Optimizer 0.9.9\n"
+"Report-Msgid-Bugs-To: https://github.com/lonmakes/open-optimizer/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T20:52:04+00:00\n"
+"POT-Creation-Date: 2026-12-04T23:33:52+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -21,7 +21,7 @@ msgstr ""
 
 #. Plugin URI of the plugin
 #: open-optimizer.php
-msgid "https://github.com/schnoggo/open-optimizer"
+msgid "https://github.com/lonmakes/open-optimizer"
 msgstr ""
 
 #. Description of the plugin
@@ -31,7 +31,7 @@ msgstr ""
 
 #. Author of the plugin
 #: open-optimizer.php
-msgid "schnoggo"
+msgid "lonmakes"
 msgstr ""
 
 #: includes/Admin/BulkPage.php:53
@@ -2340,19 +2340,7 @@ msgid "Also create WebP versions"
 msgstr ""
 
 #: build/setup.js:16
-msgid "Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers that support WebP download it instead: smaller images for visitors, for some extra disk space and, with the picture element, slightly larger page HTML. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them."
-msgstr ""
-
-#: build/setup.js:16
-msgid "How browsers get the WebP versions"
-msgstr ""
-
-#: build/setup.js:16
-msgid "A picture element, with the JPEG or PNG file for browsers without WebP (recommended)"
-msgstr ""
-
-#: build/setup.js:16
-msgid "Image addresses replaced by the WebP versions, without a fallback (for themes that break with picture elements)"
+msgid "Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers download it instead: smaller images for visitors, for some extra disk space. A small script loads the JPEG or PNG file in browsers without WebP, such as Safari before version 14. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them."
 msgstr ""
 
 #: build/setup.js:16

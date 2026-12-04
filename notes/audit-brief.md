@@ -2,7 +2,8 @@
 
 Written 2026-11-30 and 2026-12-01 (pre-audit plan, step 7) from branch `chore/pre-audit`: version 0.9.7 plus max
 image size (pre-audit step 6); updated 2026-12-02 for version 0.9.8, which adds the second testing round's changes
-(`notes/testing-feedback/testing_02-*.md`). Drafted by reading the code and the notes, then brought up to date with what the
+(`notes/testing-feedback/testing_02-*.md`), and 2026-12-04 for how 0.9.9 sends WebP versions (`notes/delivery-fixes.md`).
+Drafted by reading the code and the notes, then brought up to date with what the
 pre-audit steps found and changed. Line counts come from `wc -l`; test counts from the last `bin/check` runs.
 The team's process for the audit is in `notes/refactor/refactor.md` and `notes/refactor/refactor-ai.md`;
 this brief is the map they start from.
@@ -14,7 +15,7 @@ account or an outside service. The server lists the files to optimize as jobs; a
 browser (any wp-admin page) leases them over REST, re-encodes each file in a Web Worker with bundled WebAssembly
 codecs, and posts the result back. The server checks the result, keeps a byte-for-byte original, and writes the
 new file over the old one at the same path. Optionally it also writes a WebP copy beside each JPEG and PNG
-(`photo.jpg.webp`) and serves it on the front end with `<picture>` or by swapping URLs. New uploads are queued
+(`photo.jpg.webp`) and points the images on the front end to it. New uploads are queued
 automatically once setup is confirmed; single images are optimized from the Media panel (with a before/after
 preview); a bulk run covers the library and can first generate missing image sizes. Logs, retention, restore,
 and uninstall choices complete it (`notes/project-definition.md`, `readme.txt`).
@@ -103,7 +104,8 @@ Queue, Bulk, Replace
   animated, smaller), keeps the original, writes atomically, records state.
 
 Front, Admin, Rest
-- `Front\Delivery`: rewrites `<img>` tags of attachments with WebP copies (picture or swap mode).
+- `Front\Delivery`: points `<img>` tags of attachments to their WebP copies, and prints the script that loads the JPEG or
+  PNG where a copy can't be shown.
 - `Admin\Runner`: loads the runner bundle on every admin page for optimizers; admin bar node; Heartbeat summary.
 - `Admin\Setup` (Settings > Image Optimizer), `ToolsPage` (Tools > Image Optimizer: actions on existing images), `QueuePage`, `BulkPage`, `LogsPage` (Media submenu pages),
   `MediaIntegration` (list column, modal field, meta box, cache notice), `MediaSettings` (row under Settings >
@@ -275,8 +277,8 @@ JobService::record (Lock, token re-check)
   change (`notes/project-definition.md`, Image Handling; readme FAQ "Does it convert images to WebP?").
 - **Copies only beside files.** Output formats were added as separate copies, recorded apart from `files` in
   `_open_optimizer`, served only by the plugin (`notes/output-formats.md` decisions and Outcome, step 3).
-- **Picture mode lists every width.** A `<source>` without a size's URL made browsers load a smaller WebP
-  (`notes/output-formats.md` Outcome, second review of PR #59).
+- **WebP copies in a plain `<img>`, no `<picture>`.** `<picture>` broke scripts that change images, themes' own `<picture>`
+  elements and the lightbox's button (`notes/delivery-fixes.md` Decisions).
 - **Never fall back to the current file as a source.** It may already be optimized; re-optimization always
   starts from the original (`MediaController::get_source`, `notes/implementation.md` Runner flow).
 - **Retry once, leases with tokens, conditional updates and named locks.** Each guard traces to a review finding
@@ -349,8 +351,7 @@ JobService::record (Lock, token re-check)
 - **Known compatibility issues** documented rather than fixed: N2, N4, N6, N8, N9 (`notes/stage-9.md` Outcome,
   Summary; `readme.txt` "Known compatibility issues": LiteSpeed Auto Rescale, WP Offload Media, Super Page
   Cache, other optimizers, Modern Image Formats, size rebuild plugins).
-- **Minor recorded gaps:** a hand-written `<picture>` in a block theme template isn't detected
-  (`notes/output-formats.md` Outcome, step 6); with a persistent object cache, uninstall can't delete cache
+- **Minor recorded gaps:** with a persistent object cache, uninstall can't delete cache
   notices (they expire in a day, `notes/stage-7.md` Outcome, Q2); the upload baseline doesn't cover the media
   modal's upload tab, WebP uploads or `image_editor_output_format` (`notes/upload-baseline.md`, Known gaps).
 - **Quality chosen in a preview** makes the job's settings hash differ, so a later bulk run re-optimizes that
