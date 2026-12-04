@@ -3,9 +3,9 @@
 Plan for the ten bugs in `notes/testing-feedback/bugfixes-0.9.8.md` (bug numbers below refer to it). Each fix is its own
 branch off `main` and its own PR into `main`, with a Copilot review. Bugs share a PR only where one change fixes both.
 
-## Decision needed: the default delivery
+## Decision: the default delivery
 
-**Proposed: new sites get "swap" (the image's own URLs point to the WebP versions) instead of `<picture>`.** `<picture>`
+**Approved by the maintainer (2026-12-04): new sites get "swap" (the image's own URLs point to the WebP versions) instead of `<picture>`.** `<picture>`
 stays as an option.
 
 - **Why:** bugs 1, 3, 6, 7, 8 and 9 come from the added element. Two of them can't be fixed well inside it: the plugin
@@ -13,20 +13,18 @@ stays as an option.
   the image (3) needs a script on every page.
 - **Cost:** browsers without WebP get a broken image: Safari before 14, Chrome before 32, Firefox before 65. WebP has been
   Baseline Widely Available since March 2023. "Save image as" gives a WebP. When AVIF comes, swap can send only one format.
-- **If `<picture>` stays the default:** PR 6 becomes a small front-end script for bug 3, and bug 6 stays a documented
-  limitation.
 
 ## PRs
 
-| PR | Bugs | Branch | Depends on the decision |
-|---|---|---|---|
-| 1 | 2: image URL isn't where the attachment's files are | `fix/webp-own-urls` | No |
-| 2 | 4 and 8: reading and writing `srcset` | `fix/webp-srcset` | No |
-| 3 | 5: a replaced image keeps its old WebP | `fix/webp-replaced-file` | No |
-| 4 | 1 and 9: images wrapped before WordPress has finished them | `fix/webp-late-wrap` | No |
-| 5 | 7: the lightbox's enlarge button | `fix/webp-lightbox-button` | No |
-| 6 | 3 and 6: what `<picture>` can't do | `fix/webp-default-delivery` | Yes |
-| 7 | 10: emails, and the readme's list of where WebP isn't used | `fix/webp-emails` | No |
+| PR | Bugs | Branch |
+|---|---|---|
+| 1 | 2: image URL isn't where the attachment's files are | `fix/webp-own-urls` |
+| 2 | 4 and 8: reading and writing `srcset` | `fix/webp-srcset` |
+| 3 | 5: a replaced image keeps its old WebP | `fix/webp-replaced-file` |
+| 4 | 1 and 9: images wrapped before WordPress has finished them | `fix/webp-late-wrap` |
+| 5 | 7: the lightbox's enlarge button | `fix/webp-lightbox-button` |
+| 6 | 3 and 6: what `<picture>` can't do | `fix/webp-default-delivery` |
+| 7 | 10: emails, and the readme's list of where WebP isn't used | `fix/webp-emails` |
 
 PRs 1 to 4 and 7 change `includes/Front/Delivery.php`, so each later one is brought up to date with `main` after a merge.
 
