@@ -196,6 +196,14 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	await ask.click();
 	const keep = tools.getByRole( 'button', { name: 'Keep WebP versions' } );
 	await expect( keep ).toBeFocused();
+	// The question and the cache warning, for screen readers.
+	await expect(
+		tools.getByRole( 'group', {
+			name: 'Confirm deleting the WebP versions',
+		} )
+	).toHaveAccessibleDescription(
+		/^Delete every WebP version\? .+ If your site uses a page cache or CDN, purge it afterwards\./
+	);
 	await keep.click();
 	await expect( ask ).toBeFocused();
 	await ask.click();
