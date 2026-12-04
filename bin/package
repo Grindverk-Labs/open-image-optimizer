@@ -30,6 +30,13 @@ if [ -z "$version" ] || [ "$version" != "$stable" ]; then
 	echo "package: header version '$version' and readme Stable tag '$stable' differ" >&2
 	exit 1
 fi
+for file in package.json package-lock.json; do
+	npm=$(node -p "require('./$file').version")
+	if [ "$npm" != "$version" ]; then
+		echo "package: header version '$version' and $file version '$npm' differ" >&2
+		exit 1
+	fi
+done
 
 npm run build
 node tests/build/script-handles.mjs
