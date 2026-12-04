@@ -117,6 +117,9 @@ and an image block showing the same file, only the gallery's image got WebP.
 `Delivery::active()` doesn't exclude cron, so a newsletter plugin that runs `the_content` there gets rewritten images.
 With the swap delivery there is no JPEG to fall back to in mail apps without WebP.
 
+WooCommerce's newer order emails include product photos too. They are built where the order is placed, not in cron (read in
+its trunk).
+
 ## Not bugs, but missing from the readme's "Where are the WebP versions not used?"
 
 Read from the code: the enlarged image in WordPress's lightbox, CSS backgrounds (a fixed or repeated Cover block), content
