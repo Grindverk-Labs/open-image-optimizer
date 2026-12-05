@@ -7,11 +7,15 @@
 #   bin/check php js          groups: php, js, e2e
 #   bin/check phpstan vitest  single checks (names below)
 #   bin/check --fail-fast     stop at the first failure (runs one at a time)
+#   bin/check --mark          show on GitHub that HEAD passed (after pushing it)
 #
 # Checks: phpunit phpunit-ms phpcs phpstan outbound vitest eslint stylelint
 # build playwright. outbound lists code that could reach another server.
 # They run at the same time, after the build; the lines still come in this
 # order. OO_CHECK_SERIAL=1 runs them one at a time.
+# A full run that passes is remembered by the files it saw, not counting notes
+# and other texts no check reads. --mark looks HEAD's files up there and, if
+# they passed, sets a commit status. It costs no GitHub Actions minutes.
 # Full logs go to .check-logs/<check>.log. OO_SAMPLE_IMAGES is passed through
 # to Vitest and Playwright. OO_CHECK_LINES caps each excerpt (default 60).
 #
@@ -35,12 +39,45 @@ js_group="vitest eslint stylelint"
 e2e_group="build playwright"
 all="$php_group $js_group $e2e_group"
 
+# A hash of the files the checks can see, in a commit or (without one) in the
+# checkout, new files included.
+fingerprint() {
+	local tree=${1:-} index
+	if [ -z "$tree" ]; then
+		index=$(mktemp)
+		cp "$(git rev-parse --git-path index)" "$index"
+		GIT_INDEX_FILE=$index git add -A -- . ':!notes' 2>/dev/null
+		tree=$(GIT_INDEX_FILE=$index git write-tree)
+		rm -f "$index"
+	fi
+	git ls-tree -r "$tree" | grep -vE $'\t(notes/|docs/|readme\\.txt$|.*\\.md$)' | git hash-object --stdin
+}
+
+# Sets a commit status on HEAD, if its files passed a full run.
+mark() {
+	local passed
+	passed=$(grep -F "$(fingerprint HEAD)" "$LOGS/passed" 2>/dev/null | tail -1)
+	if [ -z "$passed" ]; then
+		echo "check: no full run has passed with the files of $(git rev-parse --short HEAD)" >&2
+		return 1
+	fi
+	gh api "repos/{owner}/{repo}/statuses/$(git rev-parse HEAD)" -f state=success -f context='bin/check (local)' \
+		-f description="All checks passed on ${passed#* }" --jq '"marked: " + .description' || {
+		echo "check: could not set the status (is the commit pushed?)" >&2
+		return 1
+	}
+}
+
 selected=""
 for arg in "$@"; do
 	case "$arg" in
 		--fail-fast) FAIL_FAST=1 ;;
+		--mark)
+			mark
+			exit
+			;;
 		-h | --help)
-			sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
+			sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'
 			exit 0
 			;;
 		php) selected="$selected $php_group" ;;
@@ -213,6 +250,7 @@ selected_has() {
 }
 
 rm -f "$LOGS"/*.status "$LOGS"/*.secs
+before=$(fingerprint)
 if [ "$FAIL_FAST" -eq 0 ] && [ -z "${OO_CHECK_SERIAL:-}" ]; then
 	parallel=1
 	# The build first (seconds): Playwright runs it, and PHPUnit reads its
@@ -266,4 +304,13 @@ for name in $selected; do
 done
 wait
 
-[ "$failed" -eq 0 ]
+[ "$failed" -eq 0 ] || exit 1
+
+# Remember a full run, unless the files changed meanwhile.
+if [ "$selected" = "$all" ]; then
+	if [ "$(fingerprint)" = "$before" ]; then
+		echo "$before $(date '+%Y-%m-%d %H:%M')" >>"$LOGS/passed"
+	else
+		echo "check: files changed during the run, so it doesn't count for --mark" >&2
+	fi
+fi
