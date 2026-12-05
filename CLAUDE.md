@@ -76,6 +76,25 @@
 - notes/design-notes.md and notes/notes.md are private (gitignored).
 - Never commit user sample photos (they contain GPS).
 - Handle PR review comments with the /pr-feedback skill (.claude/skills/pr-feedback).
+- Branch per change off `main`; PR into `main`. Only the maintainer merges, after the PR's review has arrived and been handled.
+- A PR that builds on another one stays a draft until its base is `main`: GitHub doesn't move it when the first is merged.
+- Skip the full check when it can't catch anything: notes, readme text, version numbers.
+- GitHub costs money per use: no Actions workflows, one Copilot review per PR (a second only if the fixes changed a lot of
+  code), none for docs, version numbers or wording. Group small related steps into one PR.
+- Releases: version and changelog on a `release/x.y.z` branch, zip from `bin/package`. Open the PR once the maintainer has
+  tested the zip on their servers; tag after they merge.
+- Before 1.0, rename and restructure outright: no migrations, aliases or old names.
+
+## Safety
+- The main checkout is the dev site's plugin folder, and its untracked and ignored files have no other copy. Push commits
+  promptly. Never run `git clean` there or delete the plugin from the dev site's Plugins screen.
+- Don't stop a running e2e test or edit files while one runs: it restores settings and removes its images at the end, and
+  the site serves the files being edited.
+- The dev site's library, logs and settings are the maintainer's. Tests that reach every image or log go through
+  `guardSiteWide()`. `apiFetch` sends DELETE as POST with an override header, so a stub that only matches DELETE lets it through.
+- Never print credentials or the files that hold them.
+- Ask before changing anything on the maintainer's other sites or servers.
+- Never commit `notes/testing-feedback/testing_02.md` or paid plugins.
 
 ## Testing notes
 - PHPUnit runs against the live site's wp-content/uploads; tests must delete only what they
