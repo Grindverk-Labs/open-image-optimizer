@@ -18,6 +18,7 @@
 /tests
 /vendor
 /CLAUDE.md
+/GEMINI.md
 /composer.json
 /composer.lock
 /eslint.config.mjs
