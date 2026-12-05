@@ -83,7 +83,10 @@
   code), none for docs, version numbers or wording. Group small related steps into one PR.
 - Releases: version and changelog on a `release/x.y.z` branch, zip from `bin/package`. Open the PR once the maintainer has
   tested the zip on their servers; tag after they merge.
-- Before 1.0, rename and restructure outright: no migrations, aliases or old names.
+- Before 1.0, rename and restructure outright: no migrations, aliases or old names. **Except what restoring originals needs:**
+  the maintainer's servers run 0.9.9 with real images. A change to the `_open_optimizer` or `_open_optimizer_originals` post
+  meta, the `open_optimizer_originals_suffix` option, or the originals folder's name or layout needs a migration, tested by
+  updating a site from the 0.9.9 zip and then putting its originals back.
 
 ## Safety
 - The main checkout is the dev site's plugin folder, and its untracked and ignored files have no other copy. Push commits
