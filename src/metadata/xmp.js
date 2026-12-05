@@ -13,7 +13,7 @@ const XML = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS = 'http://www.w3.org/2000/xmlns/';
 
 /** Preferred prefixes; whitelist keys use these ("xmp:dc:rights"). */
-export const NAMESPACES = {
+const NAMESPACES = {
 	dc: 'http://purl.org/dc/elements/1.1/',
 	photoshop: 'http://ns.adobe.com/photoshop/1.0/',
 	xmpRights: 'http://ns.adobe.com/xap/1.0/rights/',
@@ -123,7 +123,7 @@ function descriptions( node, out = [] ) {
  * @param {string} sourcePrefix
  * @return {string} Whitelist key, e.g. "xmp:dc:rights".
  */
-export function xmpKey( uri, local, sourcePrefix ) {
+function xmpKey( uri, local, sourcePrefix ) {
 	return `xmp:${ PREFIX_FOR[ uri ] || sourcePrefix || 'ns' }:${ local }`;
 }
 
@@ -187,7 +187,7 @@ const escapeAttr = ( s ) => escapeText( s ).replace( /"/g, '&quot;' );
  * @param {XmpNode[]} props
  * @return {string} XMP packet.
  */
-export function writeXmp( props ) {
+function writeXmp( props ) {
 	const prefixes = new Map(); // uri → prefix
 	const used = new Set( [ 'x', 'rdf', 'xml', 'xmlns' ] );
 	prefixes.set( RDF, 'rdf' );

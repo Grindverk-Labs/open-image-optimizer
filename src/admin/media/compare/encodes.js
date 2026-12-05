@@ -15,7 +15,7 @@ import {
 } from '../format';
 
 /** How long the quality must stay put before it is encoded. */
-export const ENCODE_DELAY = 400;
+const ENCODE_DELAY = 400;
 
 const FORMAT_NAMES = {
 	'image/jpeg': 'JPEG',

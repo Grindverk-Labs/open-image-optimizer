@@ -30,9 +30,6 @@ final class BulkRepository {
 	/** Unfinished runs; at most one per site. */
 	public const RUN_ACTIVE = array( 'running', 'paused' );
 
-	/** Images not finished yet. */
-	public const ITEM_OPEN = array( 'waiting', 'preparing', 'queued' );
-
 	/** Rows per INSERT when listing a run's images. */
 	private const CHUNK = 500;
 

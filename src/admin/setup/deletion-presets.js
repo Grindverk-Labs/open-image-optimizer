@@ -4,7 +4,7 @@
  */
 
 /** @return {string[]} The data a deletion can remove, in the order shown. */
-export const dataNames = () => [ 'settings', 'logs', 'queue', 'records' ];
+const dataNames = () => [ 'settings', 'logs', 'queue', 'records' ];
 
 /**
  * @return {Object<string, Object>} Choices for "Keep everything" and "Leave no

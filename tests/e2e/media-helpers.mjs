@@ -21,7 +21,7 @@ const HOOK_LOG = path.join(
 	'wp-content/open-optimizer-hook-log.jsonl'
 );
 
-export const maxId = () =>
+const maxId = () =>
 	Number(
 		wp(
 			'eval',

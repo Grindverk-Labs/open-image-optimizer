@@ -9,7 +9,7 @@
 export const MAX_SCALE = 16;
 
 /** Where the zoom buttons stop: 25% to 1600%. */
-export const ZOOM_STEPS = [ 0.25, 0.5, 1, 2, 4, 8, 16 ];
+const ZOOM_STEPS = [ 0.25, 0.5, 1, 2, 4, 8, 16 ];
 
 // Scales this close count as equal, so a step from 99.99% lands on 200%.
 const NEAR = 1e-3;
@@ -46,7 +46,7 @@ function clampAxis( offset, length, paneSize ) {
  * @param {Object} pane
  * @return {number} The scale, between Fit and MAX_SCALE.
  */
-export function clampScale( scale, image, pane ) {
+function clampScale( scale, image, pane ) {
 	return Math.min( MAX_SCALE, Math.max( fitScale( image, pane ), scale ) );
 }
 

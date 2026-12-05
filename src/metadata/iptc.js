@@ -19,7 +19,7 @@ const HEADER = 'Photoshop 3.0\0';
 const IPTC_RESOURCE = 0x0404;
 
 /** Record 2 dataset names used in whitelists and reports. */
-export const DATASETS = {
+const DATASETS = {
 	5: 'ObjectName',
 	15: 'Category',
 	25: 'Keywords',
