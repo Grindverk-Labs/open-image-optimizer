@@ -99,7 +99,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 
 	public function test_purge_keeps_files_and_frees_usage(): void {
 		$a = $this->upload( 'photo.jpg' );
-		$b = $this->upload( 'photo.png' );
+		$b = $this->upload( 'graphic-alpha.png' );
 		foreach ( array( $a, $b ) as $id ) {
 			foreach ( FileSet::for_attachment( $id ) as $file ) {
 				OriginalStore::keep( $id, $file );

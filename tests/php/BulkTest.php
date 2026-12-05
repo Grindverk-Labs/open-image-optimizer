@@ -171,7 +171,7 @@ class BulkTest extends WP_UnitTestCase {
 		$run  = $this->start( 'selected', array( $bulk ) );
 		BulkService::advance( $this->admin );
 		$manual = JobService::start( $this->upload( 'photo.webp' ), $this->admin );
-		$upload = JobService::start( $this->upload( 'photo.png' ), $this->admin, false, 'upload' );
+		$upload = JobService::start( $this->upload( 'graphic-alpha.png' ), $this->admin, false, 'upload' );
 
 		// One item at a time: each claim takes the highest priority first.
 		// Each file says which bulk run it belongs to, if any.
@@ -238,7 +238,7 @@ class BulkTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {
-		$ids      = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.png' ) );
+		$ids      = array( $this->upload( 'photo.jpg' ), $this->upload( 'graphic-alpha.png' ) );
 		$run      = $this->start( 'selected', $ids );
 		$finished = array();
 		add_action(
@@ -403,7 +403,7 @@ class BulkTest extends WP_UnitTestCase {
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {
-		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.webp' ), $this->upload( 'photo.png' ) );
+		$ids = array( $this->upload( 'photo.jpg' ), $this->upload( 'photo.webp' ), $this->upload( 'graphic-alpha.png' ) );
 		$run = $this->start( 'selected', $ids );
 
 		$this->assertNull( BulkService::pause( $run['id'] ) );

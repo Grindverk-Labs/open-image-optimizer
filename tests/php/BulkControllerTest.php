@@ -317,7 +317,7 @@ class BulkControllerTest extends WP_UnitTestCase {
 		wp_set_current_user( $this->users['administrator'] );
 		$own     = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'] )['id'];
 		$held    = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['administrator'], false, 'manual', 'held' )['id'];
-		$paused  = (int) JobService::start( $this->upload( 'photo.png' ), $this->users['administrator'] )['id'];
+		$paused  = (int) JobService::start( $this->upload( 'graphic-alpha.png' ), $this->users['administrator'] )['id'];
 		$nobody  = (int) JobService::start( $this->upload( 'photo.jpg' ), 0 )['id'];
 		$theirs  = (int) JobService::start( $this->upload( 'photo.jpg' ), $this->users['admin2'] )['id'];
 		$started = $this->as(

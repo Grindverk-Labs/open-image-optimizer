@@ -121,7 +121,7 @@ class FileSetTest extends WP_UnitTestCase {
 			$this->assertSame( 'unsupported-format', $file['reason'] );
 		}
 
-		$id    = $this->upload( 'photo.png' );
+		$id    = $this->upload( 'graphic-alpha.png' );
 		$files = FileSet::for_attachment( $id );
 		$last  = end( $files );
 		wp_delete_file( $last['path'] );
