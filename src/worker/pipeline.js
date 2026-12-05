@@ -17,9 +17,9 @@ import { inspect } from '../formats/inspect';
 import { carryMetadata, orientationOf } from '../metadata';
 
 /** WebP's largest width or height. */
-export const WEBP_MAX_SIDE = 16383;
+const WEBP_MAX_SIDE = 16383;
 
-export const DEFAULT_OPTIONS = {
+const DEFAULT_OPTIONS = {
 	quality: { jpeg: 82, webp: 80, png_lossy: 80 },
 	pngLossy: false,
 	metadata: { mode: 'whitelist', keepIcc: true, embedded: [] },
@@ -33,7 +33,7 @@ export const DEFAULT_OPTIONS = {
  * @param {Object} options Partial options.
  * @return {Object} Options merged over defaults.
  */
-export function withDefaults( options = {} ) {
+function withDefaults( options = {} ) {
 	return {
 		...DEFAULT_OPTIONS,
 		...options,

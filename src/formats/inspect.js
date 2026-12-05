@@ -8,7 +8,7 @@ import { adobeTransform, parseJpeg } from './jpeg';
 import { SIGNATURE as PNG_SIGNATURE, parsePng } from './png';
 import { parseWebp } from './webp';
 
-export const MIME = {
+const MIME = {
 	jpeg: 'image/jpeg',
 	png: 'image/png',
 	webp: 'image/webp',

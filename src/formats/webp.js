@@ -18,7 +18,7 @@ export const VP8X_ICC = 0x20;
 export const VP8X_ALPHA = 0x10;
 export const VP8X_EXIF = 0x08;
 export const VP8X_XMP = 0x04;
-export const VP8X_ANIMATION = 0x02;
+const VP8X_ANIMATION = 0x02;
 
 /**
  * @typedef {Object} WebpChunk

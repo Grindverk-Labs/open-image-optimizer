@@ -29,7 +29,7 @@ const GPS_POINTER = 0x8825;
 const INTEROP_POINTER = 0xa005;
 
 /** Tag names used in whitelists and reports. Unlisted tags report as hex. */
-export const TAG_NAMES = {
+const TAG_NAMES = {
 	ifd0: {
 		0x010e: 'ImageDescription',
 		0x010f: 'Make',
@@ -68,7 +68,7 @@ const POINTERS = new Set( [ EXIF_POINTER, GPS_POINTER, INTEROP_POINTER ] );
  * @param {number} tag Tag number.
  * @return {string} Name for whitelists and reports, e.g. "Copyright" or "GPSLatitude".
  */
-export function tagName( dir, tag ) {
+function tagName( dir, tag ) {
 	if ( dir === 'gps' ) {
 		return 'GPS';
 	}
@@ -158,7 +158,7 @@ export function parseTiff( tiff ) {
  * @param {{ le: boolean, ifd0: TiffEntry[], exif?: TiffEntry[], gps?: TiffEntry[] }} dirs
  * @return {Uint8Array} TIFF bytes.
  */
-export function writeTiff( { le, ifd0, exif = [], gps = [] } ) {
+function writeTiff( { le, ifd0, exif = [], gps = [] } ) {
 	const strip = ( entries ) =>
 		entries.filter( ( e ) => ! POINTERS.has( e.tag ) );
 	const dirs = [ [ 'ifd0', strip( ifd0 ) ] ];

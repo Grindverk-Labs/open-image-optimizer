@@ -123,7 +123,7 @@ export const itemOptions = ( options, item ) => ( {
  * @param {number}               [maxUploadBytes]
  * @return {{ report: Object, file: Blob|null, copies: Object<string, Blob> }} What fits.
  */
-export function fitUpload( report, file, copies, maxUploadBytes ) {
+function fitUpload( report, file, copies, maxUploadBytes ) {
 	if ( ! maxUploadBytes ) {
 		return { report, file, copies };
 	}
