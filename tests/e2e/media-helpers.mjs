@@ -79,7 +79,8 @@ export async function uploadClassic( page, name ) {
 			.first()
 			.getAttribute( 'href' ) ) || '';
 	const match = /[?&]post=(\d+)/.exec( href );
-	const id = match ? Number( match[ 1 ] ) : maxId();
+	expect( match, `Edit link has a post ID: ${ href }` ).not.toBeNull();
+	const id = Number( match[ 1 ] );
 	expect( id ).toBeGreaterThan( 0 );
 	return id;
 }
