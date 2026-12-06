@@ -88,14 +88,20 @@ export function overallFraction( progress, uploading = 0 ) {
 export function nextShown( shown, batch ) {
 	// Uploads known before their first job (id 0) become that job's batch.
 	const same =
-		!! shown && !! batch && ( shown.id === batch.id || shown.id === 0 );
+		!! shown &&
+		!! batch &&
+		batch.total > 0 &&
+		( shown.id === batch.id || shown.id === 0 );
 	if (
 		batchLeft( batch ) &&
 		( same || batch.total > 1 || batch.uploads > 0 )
 	) {
 		return batch;
 	}
-	if ( same ) {
+	// Only treat the batch as newly finished if another image actually finished
+	// (not when `uploading` drops to 0 before the first claim returns and
+	// exposes an empty or earlier already-finished batch).
+	if ( same && batch.finished > shown.finished ) {
 		return batch; // It finished while on screen.
 	}
 	// Another batch, or none: a finished one stays, an unfinished one is

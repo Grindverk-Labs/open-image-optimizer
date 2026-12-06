@@ -77,8 +77,18 @@ describe( 'withUploads', () => {
 		const early = withUploads( none, 2 );
 		const shown = nextShown( null, early );
 		expect( shown.id ).toBe( 0 );
+		// Uploads finishing before the first claim returns must not show "0 images".
+		expect( nextShown( shown, none ) ).toBeNull();
 		const finished = batch( { id: 9, total: 2, finished: 2 } );
 		expect( nextShown( shown, finished ) ).toEqual( finished );
+	} );
+
+	it( 'does not flash an earlier finished batch before new uploads are claimed', () => {
+		const previous = batch( { id: 5, total: 2, finished: 2, uploads: 2 } );
+		const uploading = nextShown( null, withUploads( previous, 2 ) );
+		expect( uploading.total ).toBe( 4 );
+		// Uploading finished, claim has not returned yet: server still reports `previous`.
+		expect( nextShown( uploading, previous ) ).toBeNull();
 	} );
 } );
 

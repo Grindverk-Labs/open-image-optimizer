@@ -33,7 +33,7 @@ test( 'uploads show their progress on Media › Add New, then a summary', async 
 		.locator( '#plupload-upload-ui input[type=file]' )
 		.setInputFiles( [
 			path.join( FIXTURES, 'photo.jpg' ),
-			path.join( FIXTURES, 'photo.png' ),
+			path.join( FIXTURES, 'graphic-alpha.png' ),
 		] );
 
 	// Under the heading, counted in images. Jobs finished in the last minute
