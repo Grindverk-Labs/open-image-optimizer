@@ -1,0 +1,104 @@
+<?php
+/**
+ * Unit tests for Media\FileStore.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Tests;
+
+use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FileStore;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
+use WP_UnitTestCase;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixtures on local disk.
+
+/**
+ * @covers \OpenOptimizer\Media\FileStore
+ */
+class FileStoreTest extends WP_UnitTestCase {
+
+	use UploadsFixtures {
+		set_up as uploads_set_up;
+	}
+
+	public function set_up(): void {
+		$this->uploads_set_up();
+		Installer::install();
+	}
+
+	public function test_replace_optimized_writes_atomically_and_updates_meta_and_state(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'small.jpg' );
+		file_put_contents( $upload, 'smaller-bytes' );
+		$sha1 = (string) sha1_file( $upload );
+
+		$ok = FileStore::replace_optimized(
+			$id,
+			$file,
+			$upload,
+			$sha1,
+			array(
+				'source_bytes'    => (int) $file['bytes'],
+				'optimized_bytes' => strlen( 'smaller-bytes' ),
+				'optimized_sha1'  => $sha1,
+				'settings_hash'   => 'abc',
+			)
+		);
+
+		$this->assertTrue( $ok );
+		$this->assertSame( 'smaller-bytes', file_get_contents( $file['path'] ) );
+		$this->assertSame( strlen( 'smaller-bytes' ), wp_get_attachment_metadata( $id )['filesize'] );
+		$this->assertSame( $sha1, State::get( $id )['files'][ $file['key'] ]['optimized_sha1'] );
+	}
+
+	public function test_write_and_delete_copy_files_keep_disk_and_state_in_sync(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'copy.webp' );
+		file_put_contents( $upload, 'webp-bytes' );
+		$dest = Copies::path( $file['path'], 'webp' );
+		$sha1 = (string) sha1_file( $upload );
+
+		$this->assertTrue(
+			FileStore::write_copy(
+				$id,
+				$file['key'],
+				'webp',
+				$upload,
+				$dest,
+				$sha1,
+				array(
+					'bytes'        => strlen( 'webp-bytes' ),
+					'sha1'         => $sha1,
+					'source_sha1'  => $file['fingerprint'],
+					'source_bytes' => (int) $file['bytes'],
+				)
+			)
+		);
+		$this->assertFileExists( $dest );
+		$this->assertArrayHasKey( 'webp', State::get( $id )['copies'][ $file['key'] ] );
+
+		$deleted = FileStore::delete_copy_files( $id, $file['key'], 'webp', false );
+		$this->assertSame( array( $file['key'] . '.webp' ), $deleted );
+		$this->assertFileDoesNotExist( $dest );
+		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['copies'] );
+	}
+
+	public function test_original_file_operations_reject_unsafe_keys_and_paths(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+
+		$this->assertFalse( FileStore::write_original( $file['path'], ABSPATH . 'escape.jpg', $file['fingerprint'] ) );
+		$this->assertFalse( FileStore::restore_original( ABSPATH . 'wp-config.php', $file['path'], 'bad' ) );
+		$this->assertFalse( FileStore::restore_original( OriginalStore::path( $file['key'] ), ABSPATH . 'escape.jpg', 'bad' ) );
+		$this->assertFalse( FileStore::move_original_file( '../escape.jpg', $file['key'] ) );
+		$this->assertFalse( FileStore::delete_original_file( '../escape.jpg' ) );
+		$this->assertFalse( FileStore::delete_original_file( '' ) );
+	}
+}

@@ -1,0 +1,259 @@
+<?php
+/**
+ * Rules on which files may be replaced, copied, restored, or deleted, and when.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Media;
+
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
+use WP_Error;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Single source of truth for file operation rules across optimization, copy
+ * generation, restoration, and deletion:
+ *
+ * - Path containment: resolved paths inside the uploads folder or the
+ *   originals folder, preventing directory traversal and symlink escapes.
+ * - Upload validation: shared MIME, dimension, animation, and strictly-smaller
+ *   checks for both replaced files (Replacer) and format copies (Copies).
+ * - Restore overwrite safety: never overwrite a file that already matches the
+ *   original or was modified outside this plugin.
+ * - Operation exclusivity: when per-attachment and site-wide file mutations
+ *   may run without colliding with active jobs or site-wide restores.
+ *
+ * Future file-deletion features (such as deleting WordPress's full-size upload
+ * after scaling, see notes/tools-page.md) must add their cross-attachment and
+ * post-content reference checks here alongside SharedFiles.
+ */
+final class FilePolicy {
+
+	/** Site-wide file actions checked by can_run_site_action(). */
+	public const SITE_PURGE_ORIGINALS = 'purge_originals';
+	public const SITE_DELETE_COPIES   = 'delete_copies';
+	public const SITE_RESTORE_ALL     = 'restore_all';
+
+	/** Decisions returned by restore_decision(). */
+	public const RESTORE_APPLY            = 'restore';
+	public const RESTORE_ALREADY_ORIGINAL = 'already-original';
+	public const RESTORE_MODIFIED         = 'modified';
+
+	/**
+	 * Resolves symlinks and `..` / `.` segments in a path, even when the leaf
+	 * file or intermediate folders do not exist yet (resolving the nearest
+	 * existing ancestor via realpath()).
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function resolve_path( string $path ): string {
+		$missing = array();
+		while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
+			array_unshift( $missing, wp_basename( $path ) );
+			$path = dirname( $path );
+		}
+		$real     = realpath( $path );
+		$resolved = false === $real ? $path : $real;
+		foreach ( $missing as $part ) {
+			if ( '..' === $part ) {
+				$resolved = dirname( $resolved );
+			} elseif ( '.' !== $part && '' !== $part ) {
+				$resolved .= '/' . $part;
+			}
+		}
+		return wp_normalize_path( $resolved );
+	}
+
+	/**
+	 * Whether `$path` resolves inside `$dir` (or equals `$dir` when
+	 * `$allow_root` is true).
+	 *
+	 * @param string $path       Absolute path.
+	 * @param string $dir        Root directory.
+	 * @param bool   $allow_root Whether `$path === $dir` counts as inside.
+	 */
+	public static function inside_dir( string $path, string $dir, bool $allow_root = false ): bool {
+		$resolved_dir  = untrailingslashit( self::resolve_path( $dir ) );
+		$resolved_path = untrailingslashit( self::resolve_path( $path ) );
+		if ( $allow_root && $resolved_path === $resolved_dir ) {
+			return true;
+		}
+		return 0 === strpos( $resolved_path, $resolved_dir . '/' );
+	}
+
+	/**
+	 * Path relative to the uploads base directory, or null when `$path` lies
+	 * outside it (after resolving symlinks and `..`).
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function uploads_relative_key( string $path ): ?string {
+		$base = untrailingslashit( self::resolve_path( wp_get_upload_dir()['basedir'] ) );
+		$real = untrailingslashit( self::resolve_path( $path ) );
+		if ( 0 !== strpos( $real, $base . '/' ) ) {
+			return null;
+		}
+		return substr( $real, strlen( $base ) + 1 );
+	}
+
+	/**
+	 * Whether a path resolves strictly inside the uploads directory.
+	 *
+	 * @param string $path Absolute path.
+	 */
+	public static function inside_uploads( string $path ): bool {
+		return null !== self::uploads_relative_key( $path );
+	}
+
+	/**
+	 * Whether a path is the originals folder or inside it.
+	 *
+	 * @param string $path       Absolute path.
+	 * @param bool   $allow_root Whether the originals root directory itself matches.
+	 */
+	public static function inside_originals( string $path, bool $allow_root = true ): bool {
+		return self::inside_dir( $path, OriginalStore::dir(), $allow_root );
+	}
+
+	/**
+	 * Whether a file key is safe to read, move, or delete inside the originals
+	 * folder: non-empty, passes WordPress path validation, and resolves
+	 * strictly inside the originals directory.
+	 *
+	 * @param string $key File key (path relative to uploads).
+	 */
+	public static function is_safe_original_key( string $key ): bool {
+		if ( '' === $key || 0 !== validate_file( $key ) ) {
+			return false;
+		}
+		return self::inside_originals( OriginalStore::path( $key ), false );
+	}
+
+	/**
+	 * Validates an uploaded optimized file or format copy against the file it
+	 * replaces or stands in for: exact expected MIME, identical dimensions,
+	 * not animated, and strictly smaller than `$max_bytes`.
+	 *
+	 * @param array<string, mixed> $file          FileSet record of the target file.
+	 * @param string               $upload        Path of the uploaded candidate file.
+	 * @param string               $expected_mime Expected MIME type.
+	 * @param int                  $max_bytes     Strict upper byte limit (candidate must be smaller).
+	 * @return array{status: string, reason?: string, bytes?: int, mime?: string}
+	 *         `status === 'ok'` with `bytes` and `mime` when valid, else a failure/skip outcome.
+	 */
+	public static function validate_upload( array $file, string $upload, string $expected_mime, int $max_bytes ): array {
+		$bytes = (int) filesize( $upload );
+		$mime  = (string) wp_get_image_mime( $upload );
+		$size  = '' === $mime ? false : wp_getimagesize( $upload );
+
+		if ( $mime !== $expected_mime ) {
+			return self::outcome( 'failed', 'mime-mismatch' );
+		}
+		if ( ! $size || (int) $size[0] !== (int) $file['width'] || (int) $size[1] !== (int) $file['height'] ) {
+			return self::outcome( 'failed', 'dimensions-changed' );
+		}
+		if ( Support::is_animated( $upload, $mime ) ) {
+			return self::outcome( 'failed', 'animated' );
+		}
+		if ( $bytes <= 0 || $bytes >= $max_bytes ) {
+			return self::outcome( 'skipped', 'not-smaller' );
+		}
+		return array(
+			'status' => 'ok',
+			'bytes'  => $bytes,
+			'mime'   => $mime,
+		);
+	}
+
+	/**
+	 * Decides whether restoring `$file` should write its original back, skip
+	 * because the file on disk is already the original, or skip because
+	 * another tool modified the file after optimization.
+	 *
+	 * @param array<string, mixed>      $file             FileSet record with `original`.
+	 * @param array<string, mixed>|null $optimized_record Record from `State::get()['files'][$key]`.
+	 * @return string One of RESTORE_APPLY, RESTORE_ALREADY_ORIGINAL, RESTORE_MODIFIED.
+	 */
+	public static function restore_decision( array $file, ?array $optimized_record ): string {
+		$dest = (string) $file['path'];
+		if ( ! is_file( $dest ) ) {
+			return self::RESTORE_APPLY;
+		}
+		clearstatcache( true, $dest );
+		$current = sha1_file( $dest );
+		if ( ( $file['original']['sha1'] ?? null ) === $current ) {
+			return self::RESTORE_ALREADY_ORIGINAL;
+		}
+		$written = $optimized_record['optimized_sha1'] ?? null;
+		if ( null === $written || $current !== $written ) {
+			return self::RESTORE_MODIFIED;
+		}
+		return self::RESTORE_APPLY;
+	}
+
+	/**
+	 * Whether an attachment may have an optimization job started for it:
+	 * supported format (and not imported from the originals folder) and the
+	 * shared-file owner.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function can_optimize_attachment( int $attachment_id ): ?WP_Error {
+		if ( ! Support::is_supported( $attachment_id ) ) {
+			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
+		}
+		$owner = SharedFiles::owner( $attachment_id );
+		if ( $owner !== $attachment_id ) {
+			return JobService::shared_error( $owner );
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a per-attachment restore or original-purge may run right now
+	 * (called under the attachment's lock).
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function can_mutate_attachment( int $attachment_id ): ?WP_Error {
+		if ( JobRepository::active_job_for( $attachment_id ) ) {
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return null;
+	}
+
+	/**
+	 * Whether a site-wide file action (purge all originals, delete all copies,
+	 * or restore all originals) may run right now.
+	 *
+	 * @param string $action One of SITE_PURGE_ORIGINALS, SITE_DELETE_COPIES, SITE_RESTORE_ALL.
+	 */
+	public static function can_run_site_action( string $action ): ?WP_Error {
+		if ( JobRepository::has_active_jobs() ) {
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		if ( self::SITE_PURGE_ORIGINALS === $action && get_transient( RestoreAll::RUNNING ) ) {
+			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return null;
+	}
+
+	/**
+	 * Standard item or copy outcome without a write.
+	 *
+	 * @param string $status Status (`skipped` or `failed`).
+	 * @param string $reason Reason code.
+	 * @return array{status: string, reason: string}
+	 */
+	public static function outcome( string $status, string $reason ): array {
+		return array(
+			'status' => $status,
+			'reason' => $reason,
+		);
+	}
+}
