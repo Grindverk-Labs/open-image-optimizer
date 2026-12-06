@@ -9,7 +9,6 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Copies;
-use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;

@@ -10,7 +10,6 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobService;
