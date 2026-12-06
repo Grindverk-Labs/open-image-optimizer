@@ -65,16 +65,22 @@ export const attachmentUrl = ( id ) =>
  * @return {Promise<number>} Attachment ID.
  */
 export async function uploadClassic( page, name ) {
-	const since = maxId();
 	await page.goto( '/wp-admin/media-new.php' );
 	await page
 		.locator( '#plupload-upload-ui input[type=file]' )
 		.setInputFiles( source( name ) );
-	await expect(
-		page.locator( '#media-items .media-item:has(.edit-attachment)' )
-	).toHaveCount( 1, { timeout: 60000 } );
-	const id = maxId();
-	expect( id ).toBeGreaterThan( since );
+	const item = page.locator(
+		'#media-items .media-item:has(.edit-attachment)'
+	);
+	await expect( item ).toHaveCount( 1, { timeout: 60000 } );
+	const href =
+		( await item
+			.locator( '.edit-attachment' )
+			.first()
+			.getAttribute( 'href' ) ) || '';
+	const match = /[?&]post=(\d+)/.exec( href );
+	const id = match ? Number( match[ 1 ] ) : maxId();
+	expect( id ).toBeGreaterThan( 0 );
 	return id;
 }
 
@@ -215,13 +221,11 @@ export function settingsDuringAll( overrides ) {
 	test.beforeAll( () => {
 		saved = wp(
 			'eval',
-			"echo wp_json_encode( get_option( 'open_optimizer_settings', null ) );"
-		);
-		wp(
-			'eval',
-			`update_option( 'open_optimizer_settings', array_merge( (array) get_option( 'open_optimizer_settings', array() ), json_decode( '${ JSON.stringify(
+			`$before = get_option( 'open_optimizer_settings', null );
+			update_option( 'open_optimizer_settings', array_merge( (array) ( $before ?? array() ), json_decode( '${ JSON.stringify(
 				overrides
-			) }', true ) ) );`
+			) }', true ) ) );
+			echo wp_json_encode( $before );`
 		);
 	} );
 	test.afterAll( () => {
@@ -252,15 +256,14 @@ export function cleanUpAfterAll( extra = () => {} ) {
 		firstId = maxId();
 	} );
 	test.afterAll( () => {
-		const ids = wpJson(
-			`echo wp_json_encode( array_map( 'intval', get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) ) );`
-		).filter( ( id ) => id > firstId );
-		if ( ids.length ) {
-			wp( 'post', 'delete', ...ids.map( String ), '--force' );
-		}
 		wp(
 			'eval',
-			`foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) { if ( $p > ${ firstId } ) { wp_delete_post( $p, true ); } }`
+			`foreach ( get_posts( array( 'post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) {
+				if ( $id > ${ firstId } ) { wp_delete_attachment( $id, true ); }
+			}
+			foreach ( get_posts( array( 'post_status' => 'auto-draft', 'post_type' => 'post', 'numberposts' => -1, 'fields' => 'ids' ) ) as $p ) {
+				if ( $p > ${ firstId } ) { wp_delete_post( $p, true ); }
+			}`
 		);
 		extra();
 	} );

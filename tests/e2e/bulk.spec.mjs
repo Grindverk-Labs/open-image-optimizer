@@ -17,7 +17,7 @@ import {
 	settingsDuringAll,
 } from './media-helpers.mjs';
 import { recordSpeech, runnerIdle, spoken } from './speech.mjs';
-import { wp, wpJson } from './wp.mjs';
+import { importMedia, wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 5 * 60 * 1000 } );
 
@@ -40,11 +40,7 @@ const BULK_PAGE = '/wp-admin/upload.php?page=open-optimizer-bulk';
  * @return {number[]} Attachment IDs.
  */
 const importFixtures = ( ...names ) =>
-	names.map( ( name ) =>
-		Number(
-			wp( 'media', 'import', path.join( FIXTURES, name ), '--porcelain' )
-		)
-	);
+	importMedia( names.map( ( name ) => path.join( FIXTURES, name ) ) );
 
 /** @return {Object|null} The active run's row, or null. */
 const activeRun = () =>
@@ -117,11 +113,20 @@ async function holdAdvance( page ) {
  */
 async function finished( page ) {
 	const id = activeRun().id;
-	await expect.poll( () => lastRun()?.id, { timeout: 180000 } ).toBe( id );
+	let run;
+	await expect
+		.poll(
+			() => {
+				run = lastRun();
+				return run?.id;
+			},
+			{ timeout: 180000, intervals: [ 500, 1000 ] }
+		)
+		.toBe( id );
 	await expect( page.getByRole( 'button', { name: 'Start' } ) ).toBeVisible( {
 		timeout: 10000,
 	} );
-	return lastRun();
+	return run;
 }
 
 test( 'images selected in the Media list are optimized in bulk', async ( {
@@ -335,8 +340,17 @@ test( 'a run pauses, resumes, and carries on after its page closes', async ( {
 	await page.close();
 	const next = await context.newPage();
 	await next.goto( '/wp-admin/index.php' );
-	await expect.poll( () => lastRun()?.id, { timeout: 180000 } ).toBe( runId );
-	expect( lastRun().status ).toBe( 'done' );
+	let finishedRun;
+	await expect
+		.poll(
+			() => {
+				finishedRun = lastRun();
+				return finishedRun?.id;
+			},
+			{ timeout: 180000, intervals: [ 500, 1000 ] }
+		)
+		.toBe( runId );
+	expect( finishedRun.status ).toBe( 'done' );
 	expect( activeRun() ).toBeNull();
 } );
 
@@ -384,7 +398,9 @@ test( 'the Queue page shows a run as one row, and the widget pauses it', async (
 		.locator( '.open-optimizer-widget__panel' )
 		.getByRole( 'button', { name: 'Pause my optimizations' } )
 		.click();
-	await expect.poll( () => activeRun().status ).toBe( 'paused' );
+	await expect
+		.poll( () => activeRun().status, { intervals: [ 500, 1000 ] } )
+		.toBe( 'paused' );
 	await expect(
 		page
 			.locator( '.open-optimizer-widget__panel' )

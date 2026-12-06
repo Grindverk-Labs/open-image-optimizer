@@ -12,7 +12,7 @@ import path from 'node:path';
 
 import { guardSiteWide } from './disposable.mjs';
 import { cleanUpAfterAll, settingsDuringAll } from './media-helpers.mjs';
-import { authCookies, wp, wpJson } from './wp.mjs';
+import { adminId, authCookies, importMedia, wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 3 * 60 * 1000 } );
 
@@ -21,11 +21,7 @@ settingsDuringAll( { automatic: true, setup_complete: true } );
 
 const FIXTURES = path.resolve( import.meta.dirname, '../fixtures' );
 const LOGS = '/wp-admin/upload.php?page=open-optimizer-logs';
-const ADMIN = () =>
-	wp(
-		'eval',
-		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
-	);
+const ADMIN = adminId;
 
 /**
  * Imports a fixture with WP-CLI as a user, which queues an upload job.
@@ -35,15 +31,7 @@ const ADMIN = () =>
  * @return {number} Attachment ID.
  */
 const importAs = ( user, name ) =>
-	Number(
-		wp(
-			'media',
-			'import',
-			path.join( FIXTURES, name ),
-			`--user=${ user }`,
-			'--porcelain'
-		)
-	);
+	importMedia( [ path.join( FIXTURES, name ) ], { user } )[ 0 ];
 
 /**
  * @param {number} id Attachment ID.
