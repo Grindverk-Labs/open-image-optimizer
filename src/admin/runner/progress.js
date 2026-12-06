@@ -81,21 +81,34 @@ export function overallFraction( progress, uploading = 0 ) {
  * the one shown so far. A batch gets on screen with two or more images, or
  * any upload, and a finished one stays there.
  *
- * @param {Object|null} shown   The batch on screen, if any.
- * @param {Object}      [batch] progress.batch.
+ * @param {Object|null} shown       The batch on screen, if any.
+ * @param {Object}      [batch]     progress.batch (with local uploads folded in).
+ * @param {number}      [uploading] Files still uploading in this tab.
  * @return {Object|null} The batch to show.
  */
-export function nextShown( shown, batch ) {
+export function nextShown( shown, batch, uploading = 0 ) {
 	// Uploads known before their first job (id 0) become that job's batch.
 	const same =
-		!! shown && !! batch && ( shown.id === batch.id || shown.id === 0 );
+		!! shown &&
+		!! batch &&
+		batch.total > 0 &&
+		( shown.id === batch.id || shown.id === 0 );
 	if (
 		batchLeft( batch ) &&
 		( same || batch.total > 1 || batch.uploads > 0 )
 	) {
-		return batch;
+		// Unfinished only because of local uploads (no server jobs left yet).
+		// Cleared as soon as the server has real work or finishes another image.
+		const serverLeft = batch.total - uploading > batch.finished;
+		const hadWork =
+			same &&
+			batchLeft( shown ) &&
+			( ! shown.pendingOnly || batch.finished > shown.finished );
+		return ! serverLeft && ! hadWork
+			? { ...batch, pendingOnly: true }
+			: batch;
 	}
-	if ( same ) {
+	if ( same && ( ! shown.pendingOnly || batch.finished > shown.finished ) ) {
 		return batch; // It finished while on screen.
 	}
 	// Another batch, or none: a finished one stays, an unfinished one is
