@@ -101,7 +101,8 @@ export function nextShown( shown, batch, uploading = 0 ) {
 		// Cleared as soon as the server has real work or finishes another image.
 		const serverLeft = batch.total - uploading > batch.finished;
 		const hadWork =
-			!! shown &&
+			same &&
+			batchLeft( shown ) &&
 			( ! shown.pendingOnly || batch.finished > shown.finished );
 		return ! serverLeft && ! hadWork
 			? { ...batch, pendingOnly: true }

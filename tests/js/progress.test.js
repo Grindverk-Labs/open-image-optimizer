@@ -91,6 +91,25 @@ describe( 'withUploads', () => {
 		expect( nextShown( uploading, previous, 0 ) ).toBeNull();
 	} );
 
+	it( 'does not adopt an unseen finished batch as work for new local uploads', () => {
+		const previous = batch( { id: 5, total: 2, finished: 2 } );
+		const unseen = batch( { id: 9, total: 1, finished: 1, uploads: 1 } );
+		const afterUnseen = nextShown( previous, unseen, 0 );
+		expect( afterUnseen ).toEqual( previous );
+
+		const uploading = nextShown( afterUnseen, withUploads( unseen, 2 ), 2 );
+		expect( uploading.pendingOnly ).toBe( true );
+		// The two uploads finish before their first job is claimed.
+		expect( nextShown( uploading, unseen, 0 ) ).toBeNull();
+	} );
+
+	it( 'does not re-show a finished same-ID batch while new uploads await claims', () => {
+		const done = batch( { id: 5, total: 2, finished: 2 } );
+		const uploading = nextShown( done, withUploads( done, 1 ), 1 );
+		expect( uploading.pendingOnly ).toBe( true );
+		expect( nextShown( uploading, done, 0 ) ).toBeNull();
+	} );
+
 	it( 'keeps the summary when a remaining job is cancelled or a mixed upload has no job', () => {
 		// 1 of 2 server jobs finished, then the second job was cancelled.
 		const active = nextShown(
