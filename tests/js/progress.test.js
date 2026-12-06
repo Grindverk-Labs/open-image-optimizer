@@ -75,20 +75,37 @@ describe( 'withUploads', () => {
 
 	it( 'adopts the first job of uploads that had none yet', () => {
 		const early = withUploads( none, 2 );
-		const shown = nextShown( null, early );
+		const shown = nextShown( null, early, 2 );
 		expect( shown.id ).toBe( 0 );
 		// Uploads finishing before the first claim returns must not show "0 images".
-		expect( nextShown( shown, none ) ).toBeNull();
+		expect( nextShown( shown, none, 0 ) ).toBeNull();
 		const finished = batch( { id: 9, total: 2, finished: 2 } );
-		expect( nextShown( shown, finished ) ).toEqual( finished );
+		expect( nextShown( shown, finished, 0 ) ).toEqual( finished );
 	} );
 
 	it( 'does not flash an earlier finished batch before new uploads are claimed', () => {
 		const previous = batch( { id: 5, total: 2, finished: 2, uploads: 2 } );
-		const uploading = nextShown( null, withUploads( previous, 2 ) );
+		const uploading = nextShown( null, withUploads( previous, 2 ), 2 );
 		expect( uploading.total ).toBe( 4 );
 		// Uploading finished, claim has not returned yet: server still reports `previous`.
-		expect( nextShown( uploading, previous ) ).toBeNull();
+		expect( nextShown( uploading, previous, 0 ) ).toBeNull();
+	} );
+
+	it( 'keeps the summary when a remaining job is cancelled or a mixed upload has no job', () => {
+		// 1 of 2 server jobs finished, then the second job was cancelled.
+		const active = nextShown(
+			null,
+			batch( { id: 10, total: 2, finished: 1 } ),
+			0
+		);
+		const afterCancel = batch( { id: 10, total: 1, finished: 1 } );
+		expect( nextShown( active, afterCancel, 0 ) ).toEqual( afterCancel );
+
+		// Mixed upload: first image finishes optimizing while a second (unsupported) file finishes uploading.
+		let shown = nextShown( null, withUploads( none, 2 ), 2 );
+		const oneDone = batch( { id: 12, total: 1, finished: 1, uploads: 1 } );
+		shown = nextShown( shown, withUploads( oneDone, 1 ), 1 );
+		expect( nextShown( shown, oneDone, 0 ) ).toEqual( oneDone );
 	} );
 } );
 

@@ -45,8 +45,8 @@ export default function ProgressStrip( { store, config, node } ) {
 	const [ shown, setShown ] = useState( null );
 
 	useEffect( () => {
-		setShown( ( was ) => nextShown( was, batch ) );
-	}, [ batch ] );
+		setShown( ( was ) => nextShown( was, batch, uploading ) );
+	}, [ batch, uploading ] );
 
 	const visible = !! shown || !! run;
 	useEffect( () => {
