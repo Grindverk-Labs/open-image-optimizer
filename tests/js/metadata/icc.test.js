@@ -9,16 +9,13 @@ import { iccDescription, isSrgb } from '../../../src/metadata/icc';
  * @param {string}     sig      4-byte tag signature.
  * @param {Uint8Array} payload  Tag payload bytes.
  * @param {number}     [offset] Explicit tag offset (defaults to right after table).
+ * @param {number}     [size]   Declared tag size (defaults to payload length).
  * @return {Uint8Array} ICC bytes.
  */
-function buildIcc( sig, payload, offset = 144 ) {
+function buildIcc( sig, payload, offset = 144, size = payload.length ) {
 	const header = new Uint8Array( 128 );
 	const count = be32( 1 );
-	const entry = concat( [
-		latin1( sig ),
-		be32( offset ),
-		be32( payload.length ),
-	] );
+	const entry = concat( [ latin1( sig ), be32( offset ), be32( size ) ] );
 	return concat( [ header, count, entry, payload ] );
 }
 
@@ -102,6 +99,18 @@ describe( 'iccDescription and isSrgb', () => {
 		// Tag offset past end of buffer.
 		const badOffset = buildIcc( 'desc', v2Desc( 'sRGB' ), 9999 );
 		expect( iccDescription( badOffset ) ).toBe( '' );
+		// Tag size extending past the profile buffer.
+		const badTagSize = buildIcc( 'desc', v2Desc( 'sRGB' ), 144, 9999 );
+		expect( iccDescription( badTagSize ) ).toBe( '' );
+
+		// The bytes are present in the profile, but outside the tag's declared extent.
+		const shortTagExtent = buildIcc(
+			'desc',
+			v2Desc( 'sRGB outside tag extent' ),
+			144,
+			12
+		);
+		expect( iccDescription( shortTagExtent ) ).toBe( '' );
 
 		// v2 desc claiming more bytes than present.
 		const truncatedDesc = buildIcc(
@@ -144,5 +153,29 @@ describe( 'iccDescription and isSrgb', () => {
 			] )
 		);
 		expect( iccDescription( hugeMluc ) ).toBe( '' );
+
+		// The record and string bytes exist, but the tag size excludes the string.
+		const shortMlucExtent = buildIcc(
+			'desc',
+			v4Mluc( 'sRGB outside tag extent' ),
+			144,
+			28
+		);
+		expect( iccDescription( shortMlucExtent ) ).toBe( '' );
+
+		// The tag declares a record table that does not fit inside its extent.
+		const shortRecordTable = buildIcc(
+			'desc',
+			concat( [
+				latin1( 'mluc' ),
+				be32( 0 ),
+				be32( 2 ),
+				be32( 12 ),
+				new Uint8Array( 24 ),
+			] ),
+			144,
+			28
+		);
+		expect( iccDescription( shortRecordTable ) ).toBe( '' );
 	} );
 } );

@@ -107,6 +107,8 @@ describe( 'withUploads', () => {
 		const done = batch( { id: 5, total: 2, finished: 2 } );
 		const uploading = nextShown( done, withUploads( done, 1 ), 1 );
 		expect( uploading.pendingOnly ).toBe( true );
+		const repeated = nextShown( uploading, withUploads( done, 1 ), 1 );
+		expect( repeated.pendingOnly ).toBe( true );
 		expect( nextShown( uploading, done, 0 ) ).toBeNull();
 	} );
 

@@ -21,27 +21,43 @@ export function iccDescription( icc ) {
 			continue;
 		}
 		const offset = u32be( icc, at + 4 );
-		if ( offset + 12 > icc.length ) {
+		const size = u32be( icc, at + 8 );
+		if ( offset > icc.length || size > icc.length - offset || size < 4 ) {
 			return '';
 		}
 		const type = ascii( icc, offset, 4 );
 		if ( type === 'desc' ) {
+			if ( size < 12 ) {
+				return '';
+			}
 			const length = u32be( icc, offset + 8 );
-			if ( length === 0 || offset + 12 + length - 1 > icc.length ) {
+			if ( length === 0 || length > size - 12 ) {
 				return '';
 			}
 			return ascii( icc, offset + 12, length - 1 );
 		}
-		if (
-			type === 'mluc' &&
-			offset + 28 <= icc.length &&
-			u32be( icc, offset + 8 ) > 0
-		) {
-			const length = u32be( icc, offset + 20 );
-			const start = offset + u32be( icc, offset + 24 );
-			if ( start + length > icc.length ) {
+		if ( type === 'mluc' && size >= 16 ) {
+			const records = u32be( icc, offset + 8 );
+			const recordSize = u32be( icc, offset + 12 );
+			if (
+				records === 0 ||
+				recordSize < 12 ||
+				records > Math.floor( ( size - 16 ) / recordSize )
+			) {
 				return '';
 			}
+			const recordsEnd = 16 + records * recordSize;
+			const length = u32be( icc, offset + 20 );
+			const relativeStart = u32be( icc, offset + 24 );
+			if (
+				length % 2 !== 0 ||
+				relativeStart < recordsEnd ||
+				relativeStart > size ||
+				length > size - relativeStart
+			) {
+				return '';
+			}
+			const start = offset + relativeStart;
 			let text = '';
 			for ( let i = 0; i + 1 < length; i += 2 ) {
 				text += String.fromCharCode(
