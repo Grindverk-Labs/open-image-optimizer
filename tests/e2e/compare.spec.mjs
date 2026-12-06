@@ -20,14 +20,10 @@ import {
 	uploadClassic,
 } from './media-helpers.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
-import { wp, wpJson } from './wp.mjs';
+import { adminId, wp, wpJson } from './wp.mjs';
 
 const SAMPLES = process.env.OO_SAMPLE_IMAGES;
-const ADMIN = () =>
-	wp(
-		'eval',
-		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
-	);
+const ADMIN = adminId;
 
 test.describe.configure( { mode: 'serial', timeout: 4 * 60 * 1000 } );
 
@@ -495,7 +491,9 @@ test( 'leaving the page during a preview cancels its held job', async ( {
 
 	page.on( 'dialog', ( dialog ) => dialog.accept() );
 	await page.goto( '/wp-admin/' );
-	await expect.poll( () => job(), { timeout: 10000 } ).toBeNull();
+	await expect
+		.poll( () => job(), { timeout: 10000, intervals: [ 500, 1000 ] } )
+		.toBeNull();
 	const last = wpJson(
 		`echo wp_json_encode( OpenOptimizer\\Queue\\JobRepository::job( OpenOptimizer\\Media\\State::get( ${ id } )['last_job_id'] )['status'] ?? null );`
 	);
@@ -717,7 +715,7 @@ test( 'an optimized image is optimized again from its originals at another quali
 	expect( activeJob() ).toMatchObject( { type: 'manual' } );
 	await dialog.getByRole( 'button', { name: 'Close', exact: true } ).click();
 	await expect( dialog ).toHaveCount( 0 );
-	await expect.poll( activeJob ).toBeNull();
+	await expect.poll( activeJob, { intervals: [ 500, 1000 ] } ).toBeNull();
 	expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
 		optimized.map( ( f ) => f.sha1 )
 	);
@@ -735,7 +733,9 @@ test( 'an optimized image is optimized again from its originals at another quali
 	await expect( label ).toHaveText( /quality 60$/ );
 	await optimizeButton.click();
 	await expect( dialog ).toHaveCount( 0 );
-	await expect.poll( activeJob, { timeout: 180000 } ).toBeNull();
+	await expect
+		.poll( activeJob, { timeout: 180000, intervals: [ 500, 1000 ] } )
+		.toBeNull();
 
 	// Every size at 60, each made from its original (the size before is the
 	// upload's, not the file optimized at 82), and smaller than at 82.

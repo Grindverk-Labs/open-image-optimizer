@@ -18,6 +18,9 @@ export function wp( ...args ) {
 	} ).trim();
 }
 
+const wpVersionChecks = new Map();
+let cachedAdminId;
+
 /**
  * Whether the site under test runs at least a WordPress version (the
  * compat sites run older ones).
@@ -26,12 +29,51 @@ export function wp( ...args ) {
  * @return {boolean} At least that version.
  */
 export function wpAtLeast( version ) {
-	return (
-		wp(
-			'eval',
-			`echo version_compare( get_bloginfo( 'version' ), '${ version }', '>=' ) ? 1 : 0;`
-		) === '1'
+	if ( ! wpVersionChecks.has( version ) ) {
+		wpVersionChecks.set(
+			version,
+			wp(
+				'eval',
+				`echo version_compare( get_bloginfo( 'version' ), '${ version }', '>=' ) ? 1 : 0;`
+			) === '1'
+		);
+	}
+	return wpVersionChecks.get( version );
+}
+
+/**
+ * ID of the first administrator on the site, cached per worker.
+ *
+ * @return {string} User ID.
+ */
+export function adminId() {
+	cachedAdminId ??= wp(
+		'eval',
+		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
 	);
+	return cachedAdminId;
+}
+
+/**
+ * Imports one or more media files in a single WP-CLI call.
+ *
+ * @param {string[]}      paths          Absolute file paths.
+ * @param {Object}        [options]
+ * @param {number|string} [options.user] User ID; 0 or omitted for none.
+ * @return {number[]} Attachment IDs, in the same order.
+ */
+export function importMedia( paths, { user = 0 } = {} ) {
+	if ( ! paths.length ) {
+		return [];
+	}
+	const out = wp(
+		'media',
+		'import',
+		...paths,
+		...( Number( user ) ? [ `--user=${ user }` ] : [] ),
+		'--porcelain'
+	);
+	return out.split( /\s+/ ).filter( Boolean ).map( Number );
 }
 
 /**

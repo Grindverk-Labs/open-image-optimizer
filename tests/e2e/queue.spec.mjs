@@ -13,7 +13,7 @@ import {
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
-import { authCookies, wp, wpJson } from './wp.mjs';
+import { adminId, authCookies, importMedia, wp, wpJson } from './wp.mjs';
 
 test.describe.configure( { mode: 'serial', timeout: 5 * 60 * 1000 } );
 
@@ -21,11 +21,6 @@ cleanUpAfterAll();
 settingsDuringAll( { automatic: true, setup_complete: true } );
 
 const FIXTURES = path.resolve( import.meta.dirname, '../fixtures' );
-const ADMIN = () =>
-	wp(
-		'eval',
-		"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
-	);
 
 /**
  * Imports a fixture with WP-CLI as the signed-in administrator (server
@@ -34,7 +29,7 @@ const ADMIN = () =>
  * @param {string} name Fixture name.
  * @return {number} Attachment ID.
  */
-const importAsAdmin = ( name ) => importAs( ADMIN(), name );
+const importAsAdmin = ( name ) => importAs( adminId(), name );
 
 /**
  * Imports a fixture with WP-CLI as a user.
@@ -44,14 +39,19 @@ const importAsAdmin = ( name ) => importAs( ADMIN(), name );
  * @return {number} Attachment ID.
  */
 const importAs = ( user, name ) =>
-	Number(
-		wp(
-			'media',
-			'import',
-			path.join( FIXTURES, name ),
-			...( Number( user ) ? [ `--user=${ user }` ] : [] ),
-			'--porcelain'
-		)
+	importMedia( [ path.join( FIXTURES, name ) ], { user } )[ 0 ];
+
+/**
+ * Imports several fixtures in one WP-CLI call as a user.
+ *
+ * @param {number|string} user  User ID; 0 for none.
+ * @param {string[]}      names Fixture names.
+ * @return {number[]} Attachment IDs.
+ */
+const importManyAs = ( user, names ) =>
+	importMedia(
+		names.map( ( name ) => path.join( FIXTURES, name ) ),
+		{ user }
 	);
 
 /**
@@ -83,10 +83,16 @@ const queueState = ( id ) =>
  * @return {Object} Final queue state.
  */
 async function expectAutoOptimized( id ) {
+	let state;
 	await expect
-		.poll( () => queueState( id ).outcome, { timeout: 180000 } )
+		.poll(
+			() => {
+				state = queueState( id );
+				return state.outcome;
+			},
+			{ timeout: 180000, intervals: [ 500, 1000 ] }
+		)
 		.toBe( 'optimized' );
-	const state = queueState( id );
 	expect( state.job.type ).toBe( 'upload' );
 	expect( state.job.status ).toBe( 'done' );
 	const main = state.files[ 0 ];
@@ -138,7 +144,11 @@ test.describe( 'block editor pipeline (https)', () => {
 } );
 
 test( 'work resumes on the next admin page', async ( { page } ) => {
-	const ids = [ 'photo.jpg', 'photo.png', 'photo.jpg' ].map( importAsAdmin );
+	const ids = importManyAs( adminId(), [
+		'photo.jpg',
+		'graphic-alpha.png',
+		'photo.jpg',
+	] );
 	const claims = [];
 	page.on( 'request', ( r ) => {
 		// Also ?rest_route=%2F... on sites without pretty permalinks.
@@ -156,14 +166,17 @@ test( 'work resumes on the next admin page', async ( { page } ) => {
 		widget( page ).locator( '.open-optimizer-widget__ring' )
 	).toBeVisible();
 	// Leave once something is done but the queue isn't empty.
+	const idList = ids.join( ',' );
 	await expect
 		.poll(
 			() =>
-				ids
-					.map( queueState )
-					.flatMap( ( s ) => s.items )
-					.filter( ( s ) => s === 'done' ).length,
-			{ timeout: 120000, intervals: [ 250 ] }
+				Number(
+					wp(
+						'eval',
+						`global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE attachment_id IN (${ idList }) AND status = 'done'" );`
+					)
+				),
+			{ timeout: 120000, intervals: [ 500, 1000 ] }
 		)
 		.toBeGreaterThan( 0 );
 	await page.goto( '/wp-admin/plugins.php' );
@@ -260,7 +273,10 @@ test( 'pausing from the widget also pauses unowned jobs for an administrator', a
 		.getByRole( 'button', { name: 'Pause my optimizations' } )
 		.click();
 	await expect
-		.poll( () => queueState( id ).job.status, { timeout: 10000 } )
+		.poll( () => queueState( id ).job.status, {
+			timeout: 10000,
+			intervals: [ 500, 1000 ],
+		} )
 		.toBe( 'paused' );
 	wp( 'eval', `OpenOptimizer\\Queue\\JobService::cancel( ${ job.id } );` );
 } );
@@ -280,14 +296,17 @@ const rowFor = ( table, id ) =>
 	} );
 
 test( 'pause, resume and cancel from the Queue page', async ( { page } ) => {
-	const resumed = importAsAdmin( 'photo.jpg' );
-	const cancelled = importAsAdmin( 'photo.png' );
-	for ( const id of [ resumed, cancelled ] ) {
-		wp(
-			'eval',
-			`OpenOptimizer\\Queue\\JobService::pause( ${ queueState( id ).job.id } );`
-		);
-	}
+	const [ resumed, cancelled ] = importManyAs( adminId(), [
+		'photo.jpg',
+		'graphic-alpha.png',
+	] );
+	wp(
+		'eval',
+		`foreach ( array( ${ resumed }, ${ cancelled } ) as $id ) {
+			$job = OpenOptimizer\\Queue\\JobRepository::active_job_for( $id );
+			if ( $job ) { OpenOptimizer\\Queue\\JobService::pause( $job['id'] ); }
+		}`
+	);
 
 	await page.goto( QUEUE_PAGE );
 	// How the browser runs the queue comes first, before this browser's card.
@@ -428,10 +447,10 @@ test( 'moving the takeover confirmation to another row moves focus with it', asy
 	);
 	try {
 		// Two queued jobs nobody runs: the author's browser never opens.
-		const ids = [
-			importAs( author, 'photo.jpg' ),
-			importAs( author, 'photo.png' ),
-		];
+		const ids = importManyAs( author, [
+			'photo.jpg',
+			'graphic-alpha.png',
+		] );
 		await page.goto( QUEUE_PAGE );
 		const table = page.getByRole( 'table', {
 			name: 'Active optimization jobs',
@@ -483,7 +502,8 @@ test( 'an administrator takes over an author’s running job', async ( {
 	} );
 	try {
 		const id = importAs( author, 'photo.jpg' );
-		expect( Number( queueState( id ).job.owner_id ) ).toBe( author );
+		const authorJob = queueState( id ).job;
+		expect( Number( authorJob.owner_id ) ).toBe( author );
 
 		// The author's browser starts the job, then stalls on a download.
 		const authorPage = await context.newPage();
@@ -496,12 +516,12 @@ test( 'an administrator takes over an author’s running job', async ( {
 			Number(
 				wp(
 					'eval',
-					`global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE job_id = %d AND lease_token <> '' AND lease_expires >= %s", ${
-						queueState( id ).job.id
-					}, gmdate( 'Y-m-d H:i:s' ) ) );`
+					`global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE job_id = %d AND lease_token <> '' AND lease_expires >= %s", ${ authorJob.id }, gmdate( 'Y-m-d H:i:s' ) ) );`
 				)
 			);
-		await expect.poll( leased, { timeout: 30000 } ).toBeGreaterThan( 0 );
+		await expect
+			.poll( leased, { timeout: 30000, intervals: [ 500, 1000 ] } )
+			.toBeGreaterThan( 0 );
 
 		await page.goto( QUEUE_PAGE );
 		const row = rowFor(
@@ -513,9 +533,8 @@ test( 'an administrator takes over an author’s running job', async ( {
 		await expect( row ).toContainText( 'browser is working on this job' );
 		await row.getByRole( 'button', { name: /^Take over:/ } ).click();
 
-		await expectAutoOptimized( id );
-		const state = queueState( id );
-		expect( Number( state.job.owner_id ) ).toBe( Number( ADMIN() ) );
+		const state = await expectAutoOptimized( id );
+		expect( Number( state.job.owner_id ) ).toBe( Number( adminId() ) );
 		expect( Number( state.job.taken_over_from ) ).toBe( author );
 		const log = wpJson(
 			`echo wp_json_encode( OpenOptimizer\\Log\\Logger::for_attachment( ${ id } )[0] );`

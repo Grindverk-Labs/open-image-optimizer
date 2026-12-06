@@ -599,7 +599,7 @@ class CopiesTest extends WP_UnitTestCase {
 
 	public function test_the_settings_count_and_delete_every_copy(): void {
 		$first  = $this->upload( 'photo.jpg' );
-		$second = $this->upload( 'photo.png' );
+		$second = $this->upload( 'graphic-alpha.png' );
 		$paths  = array_merge( $this->planted_copies( $first ), $this->planted_copies( $second ) );
 
 		$this->assertSame( 403, $this->rest( 'author', 'GET', '/copies' )->get_status() );
