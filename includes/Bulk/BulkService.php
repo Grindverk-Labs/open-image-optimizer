@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Bulk;
 
 use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
@@ -227,14 +228,10 @@ final class BulkService {
 				if ( $active ) {
 					return new WP_Error( 'open_optimizer_busy', '', array( 'job_id' => $active['id'] ) );
 				}
-				// Before sizes are made: an image made from an original copy would get them in the originals folder.
-				if ( ! Support::is_supported( $attachment_id ) ) {
-					return new WP_Error( 'open_optimizer_unsupported', '' );
-				}
-				// Before sizes are made: they would be written for the owner's files.
-				$owner = SharedFiles::owner( $attachment_id );
-				if ( $owner !== $attachment_id ) {
-					return JobService::shared_error( $owner );
+				// Before sizes are made: skip unsupported, originals-folder, and shared non-owner attachments.
+				$error = FilePolicy::can_optimize_attachment( $attachment_id );
+				if ( $error ) {
+					return $error;
 				}
 				$skipped = array();
 				if ( $run['options']['regenerate'] ) {

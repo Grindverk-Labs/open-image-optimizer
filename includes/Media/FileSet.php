@@ -142,21 +142,7 @@ final class FileSet {
 	 * @param string $path Absolute path.
 	 */
 	public static function key_for( string $path ): ?string {
-		$base = self::uploads_base();
-		$real = realpath( $path );
-		if ( false === $real ) {
-			// Missing file: resolve its directory instead.
-			$dir  = realpath( dirname( $path ) );
-			$real = false === $dir ? false : $dir . '/' . wp_basename( $path );
-		}
-		if ( false === $real ) {
-			return null;
-		}
-		$real = wp_normalize_path( $real );
-		if ( 0 !== strpos( $real, $base . '/' ) ) {
-			return null;
-		}
-		return substr( $real, strlen( $base ) + 1 );
+		return FilePolicy::uploads_relative_key( $path );
 	}
 
 	/**

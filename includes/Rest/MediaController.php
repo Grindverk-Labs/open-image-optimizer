@@ -11,6 +11,7 @@ use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
@@ -419,7 +420,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = self::busy( $id );
+				$busy = FilePolicy::can_mutate_attachment( $id );
 				if ( $busy ) {
 					return $busy;
 				}
@@ -445,7 +446,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = self::busy( $id );
+				$busy = FilePolicy::can_mutate_attachment( $id );
 				if ( $busy ) {
 					return $busy;
 				}
@@ -467,13 +468,9 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function purge_all() {
-		if ( JobRepository::has_active_jobs() ) {
-			// A running job may be about to read an original copy as its source.
-			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
-		}
-		if ( get_transient( RestoreAll::RUNNING ) ) {
-			// Images the restore hasn't reached would stay optimized for good.
-			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS );
+		if ( $error ) {
+			return $error;
 		}
 		return new WP_REST_Response(
 			array(
@@ -498,9 +495,9 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_copies() {
-		if ( JobRepository::has_active_jobs() ) {
-			// A running job would write new copies behind the deletion.
-			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_DELETE_COPIES );
+		if ( $error ) {
+			return $error;
 		}
 		$deleted = Copies::delete_everywhere();
 		return new WP_REST_Response( array( 'deleted' => $deleted ) + Copies::usage() );
@@ -516,9 +513,9 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function restore_all( WP_REST_Request $request ) {
-		if ( JobRepository::has_active_jobs() ) {
-			// A running job would optimize an image again behind the restore.
-			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
+		if ( $error ) {
+			return $error;
 		}
 		// Keeps the originals until the last batch (purge_all()).
 		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
@@ -699,17 +696,5 @@ final class MediaController {
 			'items'          => $job['items'],
 			'maxUploadBytes' => $job['maxUploadBytes'],
 		);
-	}
-
-	/**
-	 * A 409 when a job is running for the attachment.
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 */
-	private static function busy( int $attachment_id ): ?WP_Error {
-		if ( ! JobRepository::active_job_for( $attachment_id ) ) {
-			return null;
-		}
-		return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-optimizer' ), array( 'status' => 409 ) );
 	}
 }

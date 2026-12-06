@@ -51,7 +51,7 @@ final class FilePolicy {
 	 *
 	 * @param string $path Absolute path.
 	 */
-	public static function resolve_path( string $path ): string {
+	private static function resolve_path( string $path ): string {
 		$missing = array();
 		while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
 			array_unshift( $missing, wp_basename( $path ) );
@@ -77,7 +77,7 @@ final class FilePolicy {
 	 * @param string $dir        Root directory.
 	 * @param bool   $allow_root Whether `$path === $dir` counts as inside.
 	 */
-	public static function inside_dir( string $path, string $dir, bool $allow_root = false ): bool {
+	private static function inside_dir( string $path, string $dir, bool $allow_root = false ): bool {
 		$resolved_dir  = untrailingslashit( self::resolve_path( $dir ) );
 		$resolved_path = untrailingslashit( self::resolve_path( $path ) );
 		if ( $allow_root && $resolved_path === $resolved_dir ) {
