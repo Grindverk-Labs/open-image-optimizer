@@ -191,24 +191,55 @@ test( 'the widget toggle and panel are large enough', async ( { page } ) => {
 test( 'deleting all log records: focus follows the confirmation', async ( {
 	page,
 } ) => {
-	const guard = await guardSiteWide( page, '/open-optimizer/v1/logs', {
-		deleted: 0,
-	} );
-	await page.goto( '/wp-admin/upload.php?page=open-optimizer-logs' );
-	await page.locator( '.open-optimizer-logs__total' ).waitFor();
-	const ask = page.getByRole( 'button', { name: 'Delete all log records…' } );
-	test.skip( ! ( await ask.count() ), 'The log is empty.' );
+	// Ensure at least one record exists on a fresh site, and delete only
+	// this seeded row afterwards so real dev-site records stay intact.
+	const seeded = Number(
+		wp(
+			'eval',
+			`global $wpdb;
+			$wpdb->insert(
+				OpenOptimizer\\Queue\\JobRepository::table( 'oo_log' ),
+				array(
+					'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+					'attachment_id' => ${ imageId },
+					'user_id'       => 0,
+					'outcome'       => 'skipped',
+					'reason'        => 'nothing-to-do',
+					'settings'      => '{}',
+					'files'         => '[]',
+				)
+			);
+			echo (int) $wpdb->insert_id;`
+		)
+	);
+	expect( seeded ).toBeGreaterThan( 0 );
+	try {
+		const guard = await guardSiteWide( page, '/open-optimizer/v1/logs', {
+			deleted: 0,
+		} );
+		await page.goto( '/wp-admin/upload.php?page=open-optimizer-logs' );
+		await page.locator( '.open-optimizer-logs__total' ).waitFor();
+		const ask = page.getByRole( 'button', {
+			name: 'Delete all log records…',
+		} );
+		await expect( ask ).toBeVisible();
 
-	await ask.focus();
-	await page.keyboard.press( 'Enter' );
-	const keep = page.getByRole( 'button', { name: 'Keep them' } );
-	await expect( keep ).toBeFocused();
-	await expect(
-		page.getByRole( 'group', { name: 'Confirm deleting' } )
-	).toHaveAccessibleDescription( /cannot be undone/ );
-	await page.keyboard.press( 'Enter' );
-	await expect( ask ).toBeFocused();
-	expect( guard.sent ).toEqual( [] );
+		await ask.focus();
+		await page.keyboard.press( 'Enter' );
+		const keep = page.getByRole( 'button', { name: 'Keep them' } );
+		await expect( keep ).toBeFocused();
+		await expect(
+			page.getByRole( 'group', { name: 'Confirm deleting' } )
+		).toHaveAccessibleDescription( /cannot be undone/ );
+		await page.keyboard.press( 'Enter' );
+		await expect( ask ).toBeFocused();
+		expect( guard.sent ).toEqual( [] );
+	} finally {
+		wp(
+			'eval',
+			`global $wpdb; $wpdb->delete( OpenOptimizer\\Queue\\JobRepository::table( 'oo_log' ), array( 'id' => ${ seeded } ) );`
+		);
+	}
 } );
 
 test( 'deleting all originals: focus follows the confirmation', async ( {
