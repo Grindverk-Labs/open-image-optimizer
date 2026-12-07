@@ -14,7 +14,6 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
-use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,9 +36,6 @@ final class OriginalStore {
 	public const SUFFIX_OPTION = 'open_optimizer_originals_suffix';
 
 	public const USAGE_OPTION = 'open_optimizer_originals_bytes';
-
-	/** Option holding the last exposure() result, for diagnostics. */
-	public const EXPOSURE_OPTION = 'open_optimizer_originals_exposure';
 
 	/** The default folder's name, before the random part. */
 	public const FOLDER = 'open-optimizer-originals-';
@@ -279,7 +275,7 @@ final class OriginalStore {
 	 *
 	 * @param string[] $keys Keys of deleted copies.
 	 */
-	private static function remove_empty_parents( array $keys ): void {
+	public static function remove_empty_parents( array $keys ): void {
 		$root = self::dir();
 		foreach ( $keys as $key ) {
 			$path = dirname( self::path( $key ) );
@@ -480,122 +476,6 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Settles records and copies kept under names that are no longer the
-	 * attachment's files, after another plugin renamed or deleted them.
-	 * Runs before a job starts and before a restore, under the attachment's
-	 * lock.
-	 *
-	 * A name whose file is gone moves to the current file that holds the
-	 * bytes last known under it, when nothing is recorded for that file yet:
-	 * the file was renamed, so its record and copy follow it. It isn't
-	 * optimized a second time, and Restore still brings back the true
-	 * original. Otherwise the name is forgotten (record and copy).
-	 *
-	 * A name whose file still exists is left alone: the file is no longer
-	 * this attachment's, but the copy may be its only original. Either way
-	 * it is never restored, and its copy is deleted with the attachment.
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 */
-	public static function reconcile( int $attachment_id ): void {
-		$state    = State::get( $attachment_id );
-		$manifest = State::originals( $attachment_id, true );
-		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
-		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['copies'] ) );
-		$old      = array_diff( $known, $current );
-		if ( ! $old ) {
-			return;
-		}
-		// Where a renamed file can have gone: current files nothing is recorded for. Hashed on demand.
-		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
-		$gone      = array();
-		foreach ( $old as $key ) {
-			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
-				continue; // Not a name this plugin wrote; its copy path could leave the folder.
-			}
-			$path = FileSet::path_for( $key );
-			if ( null !== $path && file_exists( $path ) ) {
-				continue;
-			}
-			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
-			if ( null !== $to ) {
-				unset( $unclaimed[ $to ] );
-				self::move( $attachment_id, $key, $to );
-			} else {
-				self::forget_file( $attachment_id, $key );
-			}
-			$gone[] = $key;
-		}
-		self::remove_empty_parents( $gone );
-	}
-
-	/**
-	 * The current file a gone name was renamed to: one nothing is recorded
-	 * for that holds the bytes last known under the old name (what this
-	 * plugin wrote, the original after a restore, or the file a copy in
-	 * another format was made from).
-	 *
-	 * @param string                              $key       Old file key.
-	 * @param array<string, mixed>                $state     Optimization state.
-	 * @param array<string, array<string, mixed>> $manifest  Copies, with stale ones.
-	 * @param array<string, string|null>          $unclaimed Candidate key => SHA-1, null until hashed.
-	 * @return string|null Its key, or null.
-	 */
-	private static function renamed_to( string $key, array $state, array $manifest, array &$unclaimed ): ?string {
-		$entry = $manifest[ $key ] ?? null;
-		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
-		if ( ! $sha1 ) {
-			// A file kept as it was is known by the copies made from it.
-			$sources = array_filter( array_column( (array) ( $state['copies'][ $key ] ?? array() ), 'source_sha1' ) );
-			$sha1    = $sources ? (string) reset( $sources ) : null;
-		}
-		if ( ! $sha1 ) {
-			return null;
-		}
-		foreach ( $unclaimed as $candidate => $hash ) {
-			$candidate = (string) $candidate;
-			if ( null === $hash ) {
-				$path                    = FileSet::path_for( $candidate );
-				$hash                    = null !== $path && is_file( $path ) ? (string) sha1_file( $path ) : '';
-				$unclaimed[ $candidate ] = $hash;
-			}
-			if ( $hash === $sha1 ) {
-				return $candidate;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Moves a file's record, original copy and copies in other formats to
-	 * the name it was renamed to.
-	 *
-	 * The record always moves, so the renamed file is never optimized a
-	 * second time. A copy that can't move (something already holds its new
-	 * place) is dropped: the file is then optimized with no original, as
-	 * with copies turned off, and isn't optimized again.
-	 *
-	 * @param int    $attachment_id Attachment ID.
-	 * @param string $from          Old file key.
-	 * @param string $to            New file key.
-	 */
-	private static function move( int $attachment_id, string $from, string $to ): void {
-		$manifest = State::originals( $attachment_id, true );
-		$entry    = $manifest[ $from ] ?? null;
-		if ( $entry && empty( $entry['stale'] ) && FileStore::move_original_file( $from, $to ) ) {
-			unset( $manifest[ $from ] );
-			$manifest[ $to ] = array( 'file' => $to ) + $entry;
-			State::save_originals( $attachment_id, $manifest );
-		}
-		// Its record, and the record of copies it didn't keep (same file, same
-		// fingerprint), follow the new name.
-		State::move_file_records( $attachment_id, $from, $to );
-		Copies::move( $attachment_id, $from, $to );
-		// A copy left under the old name (stale, or unable to move) goes.
-		self::forget_file( $attachment_id, $from );
-	}
-
-	/**
 	 * Deletes an attachment's original copies and keeps its (optimized) files. An
 	 * entry is dropped only once its file is gone (deleted now, or already
 	 * missing); a file that can't be deleted keeps its entry, so it stays
@@ -771,172 +651,5 @@ final class OriginalStore {
 		if ( $bytes ) {
 			update_option( self::USAGE_OPTION, max( 0, self::usage() + $bytes ), false );
 		}
-	}
-
-	/**
-	 * Whether an original copy can be downloaded over HTTP. Writes a probe file and
-	 * requests it from the site itself (a loopback request, never a third
-	 * party such as a CDN).
-	 *
-	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
-	 */
-	public static function exposure(): array {
-		$result = self::probe_exposure();
-		update_option(
-			self::EXPOSURE_OPTION,
-			array(
-				'status'     => $result['status'],
-				'checked_at' => time(),
-			),
-			false
-		);
-		return $result;
-	}
-
-	/**
-	 * The last exposure() result on this site.
-	 *
-	 * @return array{status: string, checked_at: int}|null
-	 */
-	public static function last_exposure(): ?array {
-		$last = get_option( self::EXPOSURE_OPTION );
-		return is_array( $last ) && isset( $last['status'], $last['checked_at'] ) ? array(
-			'status'     => (string) $last['status'],
-			'checked_at' => (int) $last['checked_at'],
-		) : null;
-	}
-
-	/**
-	 * Runs the exposure check.
-	 *
-	 * @return array{status: string, url: string|null}
-	 */
-	private static function probe_exposure(): array {
-		$dir = self::dir();
-		$url = self::url();
-		if ( null === $url ) {
-			// No web-served directory contains it. Without a document root
-			// (e.g. from the command line) that can't be known.
-			return array(
-				'status' => '' === self::document_root() ? 'unknown' : 'protected',
-				'url'    => null,
-			);
-		}
-
-		if ( ! self::ensure_dir() ) {
-			return array(
-				'status' => 'unknown',
-				'url'    => null,
-			);
-		}
-		$token = wp_generate_password( 32, false );
-		$name  = 'probe-' . strtolower( wp_generate_password( 12, false ) ) . '.jpg';
-		file_put_contents( "$dir/$name", $token );
-		$url      = "$url/$name";
-		$response = self::local_get( $url );
-		wp_delete_file( "$dir/$name" );
-
-		// Only a denial proves protection; errors, login pages and other
-		// answers are inconclusive.
-		$code = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
-		if ( 200 === $code && false !== strpos( wp_remote_retrieve_body( $response ), $token ) ) {
-			$status = 'exposed';
-		} elseif ( in_array( $code, array( 401, 403, 404, 410 ), true ) ) {
-			$status = 'protected';
-		} else {
-			$status = 'unknown';
-		}
-		return array(
-			'status' => $status,
-			'url'    => $url,
-		);
-	}
-
-	/**
-	 * GETs a URL on this site, following up to three redirects (e.g. http to
-	 * https) as long as they stay on this site.
-	 *
-	 * @param string $url URL.
-	 * @return array<string, mixed>|WP_Error Response; an error for a redirect elsewhere.
-	 */
-	private static function local_get( string $url ) {
-		for ( $hops = 0; $hops <= 3; $hops++ ) {
-			$response = wp_remote_get(
-				$url,
-				array(
-					'timeout'     => 10,
-					'redirection' => 0,
-					/** This filter is documented in wp-includes/class-wp-http-streams.php */
-					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
-				)
-			);
-			$code     = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
-			$location = is_wp_error( $response ) ? '' : (string) wp_remote_retrieve_header( $response, 'location' );
-			if ( $code < 300 || $code > 399 || '' === $location ) {
-				return $response;
-			}
-			$url = \WP_Http::make_absolute_url( $location, $url );
-			if ( ! self::is_local( $url ) ) {
-				return new WP_Error( 'open_optimizer_offsite_redirect', 'Redirected to another host.' );
-			}
-		}
-		return new WP_Error( 'open_optimizer_redirect_loop', 'Too many redirects.' );
-	}
-
-	/**
-	 * URL of the originals folder on this site's own host, or null when no
-	 * directory the site serves contains it. Tried in order: uploads, the
-	 * WordPress directory, then the web server's document root. A uploads
-	 * URL on another host (a CDN) is skipped.
-	 */
-	public static function url(): ?string {
-		$dir     = self::dir();
-		$uploads = wp_get_upload_dir();
-		$home    = (array) wp_parse_url( home_url() );
-		$origin  = ( $home['scheme'] ?? 'http' ) . '://' . ( $home['host'] ?? '' ) . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
-		$roots   = array(
-			array( (string) $uploads['basedir'], (string) $uploads['baseurl'] ),
-			array( ABSPATH, site_url() ),
-			array( self::document_root(), $origin ),
-		);
-		foreach ( $roots as list( $root, $root_url ) ) {
-			$root = '' === $root ? '' : wp_normalize_path( untrailingslashit( (string) ( realpath( $root ) ? realpath( $root ) : $root ) ) );
-			if ( '' !== $root && self::is_local( $root_url ) && 0 === strpos( $dir . '/', $root . '/' ) ) {
-				return untrailingslashit( $root_url ) . substr( $dir, strlen( $root ) );
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Whether a URL is on this site's own host.
-	 *
-	 * @param string $url URL.
-	 */
-	private static function is_local( string $url ): bool {
-		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-		return '' !== $host && in_array( $host, array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), strtolower( (string) wp_parse_url( site_url(), PHP_URL_HOST ) ) ), true );
-	}
-
-	/**
-	 * The web server's document root, or '' when unknown.
-	 */
-	private static function document_root(): string {
-		$root = isset( $_SERVER['DOCUMENT_ROOT'] ) ? (string) wp_unslash( $_SERVER['DOCUMENT_ROOT'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- A path, only compared.
-		return '' !== $root && is_dir( $root ) ? $root : '';
-	}
-
-	/**
-	 * An nginx rule that denies the originals folder. The default folder name
-	 * gets a pattern that covers every site of a network; any other location
-	 * gets a rule for its own URL path.
-	 */
-	public static function nginx_rule(): string {
-		$url = self::url();
-		if ( null === $url || 0 === strpos( wp_basename( self::dir() ), self::FOLDER ) ) {
-			return 'location ~ /' . self::FOLDER . " {\n\tdeny all;\n}";
-		}
-		$path = (string) wp_parse_url( $url, PHP_URL_PATH );
-		return 'location ^~ ' . trailingslashit( $path ) . " {\n\tdeny all;\n}";
 	}
 }

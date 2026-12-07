@@ -90,7 +90,7 @@ final class RestoreAll {
 							return $busy;
 						}
 					}
-					OriginalStore::reconcile( $id );
+					Reconciler::reconcile( $id );
 					return OriginalStore::restore( $id );
 				}
 			);

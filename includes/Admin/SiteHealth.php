@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Media\RescaleGuard;
+use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 
 defined( 'ABSPATH' ) || exit;
@@ -64,7 +65,7 @@ final class SiteHealth {
 	 * @return array<string, mixed> Site Health result.
 	 */
 	public static function run(): array {
-		$exposure = OriginalStore::exposure();
+		$exposure = ExposureProbe::exposure();
 		$result   = array(
 			'label'       => __( 'The image optimizer\'s originals are private', 'open-optimizer' ),
 			'status'      => 'good',
@@ -150,7 +151,7 @@ final class SiteHealth {
 	public static function exposed_description(): string {
 		return '<p>' . esc_html__( 'This server ignores the .htaccess and web.config files that protect the originals folder (nginx does). Anyone who knows an original\'s address can download it, including any location data it contains.', 'open-optimizer' ) . '</p>'
 			. '<p>' . esc_html__( 'Add this rule to the site\'s nginx configuration:', 'open-optimizer' ) . '</p>'
-			. '<pre><code>' . esc_html( OriginalStore::nginx_rule() ) . '</code></pre>'
+			. '<pre><code>' . esc_html( ExposureProbe::nginx_rule() ) . '</code></pre>'
 			. '<p>' . self::move_text() . '</p>';
 	}
 

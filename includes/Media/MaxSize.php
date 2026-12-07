@@ -24,9 +24,6 @@ defined( 'ABSPATH' ) || exit;
  */
 final class MaxSize {
 
-	public const MIN = 1000;
-	public const MAX = 10000;
-
 	/**
 	 * Hooks the threshold. Priority 10: another plugin's filter at a later
 	 * priority still has the last word.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Lists calls in the plugin's code that could reach another server. The only
-# one allowed is the Site Health loopback probe in OriginalStore::local_get(),
+# one allowed is the Site Health loopback probe in ExposureProbe::local_get(),
 # which requests this site's own originals folder. Exits 1 when it finds any other.
 
 cd "$(dirname "$0")/../.." || exit 2
@@ -13,8 +13,8 @@ js='(fetch|sendBeacon|importScripts|new EventSource)\( *['"'"'"`]https?:|new Web
 
 # Helpers that read a response or build a URL send nothing.
 helpers='wp_remote_retrieve_[a-z_]+|WP_Http::make_absolute_url'
-# The probe: the one request in OriginalStore::local_get().
-probe='^includes/Originals/OriginalStore\.php:[0-9]+:[[:space:]]*\$response = wp_remote_get\($'
+# The probe: the one request in ExposureProbe::local_get().
+probe='^includes/Originals/ExposureProbe\.php:[0-9]+:[[:space:]]*\$response = wp_remote_get\($'
 
 calls=$(
 	grep -rnE "$php" includes open-optimizer.php uninstall.php |
@@ -28,7 +28,7 @@ found=$(
 	} | grep -v '^$'
 )
 if [ "$probes" -ne 1 ]; then
-	echo "Expected one loopback request in OriginalStore::local_get(), found $probes."
+	echo "Expected one loopback request in ExposureProbe::local_get(), found $probes."
 	exit 1
 fi
 if [ -n "$found" ]; then
