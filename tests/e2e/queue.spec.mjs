@@ -111,7 +111,7 @@ test( 'classic upload is optimized without visiting the Media screen', async ( {
 
 	await expect( widget( page ) ).toBeVisible();
 	const toggle = widget( page ).getByRole( 'button' );
-	await expect( toggle ).toContainText( 'Optimization done' );
+	await expect( toggle ).toContainText( 'Optimizer: Idle' );
 	await toggle.click();
 	await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
 	const panel = page.locator( '.open-optimizer-widget__panel' );
@@ -217,7 +217,7 @@ test( 'only one tab runs the queue', async ( { context } ) => {
 	expect( claimsBy.get( second ) ).toBe( 0 );
 	// The other tab mirrors the leader's widget.
 	await expect( widget( second ).getByRole( 'button' ) ).toContainText(
-		'Optimization done'
+		'Optimizer: Idle'
 	);
 	await first.close();
 	await second.close();
@@ -236,12 +236,12 @@ test( 'opening another admin tab wakes an idle leader and keeps queued status vi
 	} );
 	let releaseClaim = () => {};
 	try {
-		// Tab 1 leads and finishes one image so its widget says "Optimization done".
+		// Tab 1 leads and finishes one image so its widget says "Optimizer: Idle".
 		const id1 = importAsAdmin( 'photo.jpg' );
 		await first.goto( '/wp-admin/index.php' );
 		await expectAutoOptimized( id1 );
 		await expect( widget( first ).getByRole( 'button' ) ).toContainText(
-			'Optimization done'
+			'Optimizer: Idle'
 		);
 
 		// Hold Tab 1's next claim so we can verify Tab 2 wakes it automatically
@@ -281,7 +281,7 @@ test( 'opening another admin tab wakes an idle leader and keeps queued status vi
 		await expectAutoOptimized( id2 );
 		expect( secondClaims ).toBe( 0 );
 		await expect( widget( second ).getByRole( 'button' ) ).toContainText(
-			'Optimization done'
+			'Optimizer: Idle'
 		);
 	} finally {
 		releaseClaim();

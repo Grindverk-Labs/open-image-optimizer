@@ -191,7 +191,7 @@ export default function Widget( { store, config, wake, node } ) {
 	} else if ( paused ) {
 		label = __( 'Optimization paused', 'open-optimizer' );
 	} else {
-		label = __( 'Optimization done', 'open-optimizer' );
+		label = __( 'Optimizer: Idle', 'open-optimizer' );
 	}
 
 	return (
