@@ -16,14 +16,9 @@ import {
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-import {
-	copyReasonText,
-	encodingText,
-	formatBytes,
-	formatPercent,
-	reasonText,
-} from '../format';
 import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
+import { formatBytes, formatPercent } from '../../common/format';
+import { copyReasonText, encodingText, reasonText } from '../format';
 import CompareView from './compare-view';
 import {
 	outputName,

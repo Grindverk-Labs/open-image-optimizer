@@ -24,12 +24,13 @@ import {
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
-import { restApi } from '../../runner/api';
+import { API_BASE, restApi } from '../../runner/api';
 import { CLOSED, itemOptions, runItem, splitResult } from '../../runner/item';
 import { previewFirst } from '../../runner/preview';
 import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
+import { wakeRunner } from '../common/runner-poll';
 import { announcedHere } from '../runner/run-summary';
 import CompareModal from './compare/compare-modal';
 import { qualityKey } from './compare/encodes';
@@ -37,7 +38,7 @@ import { copyText, fileText, hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
 import { setPreviewOpen } from './runs';
 
-const BASE = '/open-optimizer/v1';
+const BASE = API_BASE;
 
 const CACHE_NOTICE = __(
 	'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.',
@@ -45,7 +46,7 @@ const CACHE_NOTICE = __(
 );
 
 /** Tells the runner (in this tab or the leading one) to look for work. */
-const wake = () => window.openOptimizerRunner?.wake?.();
+const wake = wakeRunner;
 
 /**
  * @param {Object}      props

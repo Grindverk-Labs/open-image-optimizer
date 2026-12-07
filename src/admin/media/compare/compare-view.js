@@ -17,7 +17,7 @@ import { __, sprintf } from '@wordpress/i18n';
 
 import { refocusIfLost } from '../../common/confirm-focus';
 import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
-import { formatPercent } from '../format';
+import { formatPercent } from '../../common/format';
 import ImageLayer, { useDecodedImage } from './image-layer';
 import SplitHandle from './split-handle';
 import {

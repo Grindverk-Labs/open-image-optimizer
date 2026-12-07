@@ -3,7 +3,9 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 
-const BASE = '/open-optimizer/v1';
+export const API_BASE = '/open-optimizer/v1';
+
+const BASE = API_BASE;
 
 /**
  * Fetches a file's bytes from a route that sends them instead of JSON.

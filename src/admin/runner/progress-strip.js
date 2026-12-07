@@ -15,7 +15,7 @@ import {
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 import {
 	batchFraction,
 	batchLeft,

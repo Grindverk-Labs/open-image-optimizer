@@ -10,12 +10,13 @@ import { Button, Notice } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import { refocusIfLost } from '../common/confirm-focus';
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import CacheWarning from './cache-warning';
 import resultText from './restore-result';
 
-const RESTORE = '/open-optimizer/v1/originals/restore';
+const RESTORE = `${ API_BASE }/originals/restore`;
 
 /**
  * @param {Object}                      props

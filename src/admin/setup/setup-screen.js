@@ -21,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
 import ChoiceRadios from './choice-radios';
 import { presetOf, presets } from './deletion-presets';
@@ -134,7 +135,7 @@ export default function SetupScreen( {
 	const unsaved = hasUnsavedEdits( settings, initialSettings );
 
 	useEffect( () => {
-		apiFetch( { path: '/open-optimizer/v1/copies' } )
+		apiFetch( { path: `${ API_BASE }/copies` } )
 			.then( ( usage ) => setCopiesBytes( usage.bytes ) )
 			.catch( () => {} ); // The summary leaves them out.
 	}, [] );
@@ -222,7 +223,7 @@ export default function SetupScreen( {
 		setError( null );
 		try {
 			await apiFetch( {
-				path: '/open-optimizer/v1/setup',
+				path: `${ API_BASE }/setup`,
 				method: 'POST',
 				data: settingsPayload( settings ),
 			} );

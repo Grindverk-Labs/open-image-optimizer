@@ -21,15 +21,16 @@ import {
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
-import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
-import { formatBytes, formatPercent } from '../media/format';
-import { announcedHere } from '../runner/run-summary';
+import { API_BASE } from '../../runner/api';
 import { slowEngine } from '../../runner/support';
+import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
+import { formatBytes, formatPercent } from '../common/format';
+import { useRunnerPoll, wakeRunner } from '../common/runner-poll';
+import { announcedHere } from '../runner/run-summary';
 import { Stats } from '../runner/widget';
 
-const BASE = '/open-optimizer/v1';
-
-const wake = () => window.openOptimizerRunner?.wake?.();
+const BASE = API_BASE;
+const wake = wakeRunner;
 
 /**
  * @param {Object} props
@@ -41,7 +42,6 @@ export default function BulkPage( { config } ) {
 	const [ error, setError ] = useState( null );
 	const [ busy, setBusy ] = useState( null );
 	const [ settled, setSettled ] = useState( 0 );
-	const pending = useRef( null );
 	const activeId = useRef( null );
 	const runHeading = useRef( null );
 	const lastHeading = useRef( null );
@@ -60,30 +60,12 @@ export default function BulkPage( { config } ) {
 		setData( fresh );
 	}, [] );
 
-	useEffect( () => {
-		load().catch( ( e ) => setError( e.message ) );
-		const timer = window.setInterval( () => {
-			if ( ! document.hidden ) {
-				load().catch( () => {} );
-			}
-		}, 5000 );
-		const onRunner = ( { detail } ) => {
-			setRunner( detail.state );
-			if ( detail.event?.type === 'finished' ) {
-				window.clearTimeout( pending.current );
-				pending.current = window.setTimeout(
-					() => load().catch( () => {} ),
-					500
-				);
-			}
-		};
-		window.addEventListener( 'open-optimizer:runner', onRunner );
-		return () => {
-			window.clearInterval( timer );
-			window.clearTimeout( pending.current );
-			window.removeEventListener( 'open-optimizer:runner', onRunner );
-		};
-	}, [ load ] );
+	useRunnerPoll( load, {
+		delay: 500,
+		skipHidden: true,
+		onRunnerState: setRunner,
+		onError: setError,
+	} );
 
 	// After an action's reload has rendered: the action may have removed the
 	// focused button (Pause becomes Resume) or the whole panel (Start,

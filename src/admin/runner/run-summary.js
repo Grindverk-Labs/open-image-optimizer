@@ -5,7 +5,7 @@
  */
 import { _n, sprintf } from '@wordpress/i18n';
 
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 
 /**
  * Work whose end this page announces: the jobs of its media panels and the

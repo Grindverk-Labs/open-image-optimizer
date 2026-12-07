@@ -5,18 +5,13 @@
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import {
-	useCallback,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useCallback, useId, useRef, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import Pager from '../common/pager';
+import { useRunnerPoll, wakeRunner } from '../common/runner-poll';
 import { Stats } from '../runner/widget';
 
 const TYPES = {
@@ -34,7 +29,7 @@ const STATUSES = {
 	cancelled: __( 'Cancelled', 'open-optimizer' ),
 };
 
-const wake = () => window.openOptimizerRunner?.wake?.();
+const wake = wakeRunner;
 
 /**
  * @param {string} iso RFC 3339 time.
@@ -58,7 +53,6 @@ export default function QueuePage( { config } ) {
 	const [ busy, setBusy ] = useState( null );
 	const activeHeading = useRef( null );
 	const [ confirming, setConfirming ] = useState( null );
-	const pending = useRef( null );
 	const allFocus = useConfirmFocus( confirming === 'all', activeHeading );
 
 	const load = useCallback( async () => {
@@ -74,29 +68,11 @@ export default function QueuePage( { config } ) {
 		setData( fresh );
 	}, [ config.canManage, page ] );
 
-	useEffect( () => {
-		load().catch( ( e ) => setError( e.message ) );
-		const timer = window.setInterval(
-			() => load().catch( () => {} ),
-			5000
-		);
-		const onRunner = ( { detail } ) => {
-			setRunner( detail.state );
-			if ( detail.event?.type === 'finished' ) {
-				window.clearTimeout( pending.current );
-				pending.current = window.setTimeout(
-					() => load().catch( () => {} ),
-					300
-				);
-			}
-		};
-		window.addEventListener( 'open-optimizer:runner', onRunner );
-		return () => {
-			window.clearInterval( timer );
-			window.clearTimeout( pending.current );
-			window.removeEventListener( 'open-optimizer:runner', onRunner );
-		};
-	}, [ load ] );
+	useRunnerPoll( load, {
+		delay: 300,
+		onRunnerState: setRunner,
+		onError: setError,
+	} );
 
 	/**
 	 * Applies a job action, then reloads.
