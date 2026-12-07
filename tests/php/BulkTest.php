@@ -734,11 +734,18 @@ class BulkTest extends WP_UnitTestCase {
 
 		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
 		try {
-			BulkService::advance( $this->admin );
+			$result = BulkService::advance( $this->admin );
 		} finally {
 			delete_transient( RestoreAll::RUNNING );
 		}
 
+		$this->assertSame(
+			array(
+				'prepared' => 0,
+				'waiting'  => 1,
+			),
+			$result
+		);
 		$counts = BulkRepository::counts( $run['id'] );
 		$this->assertSame( 1, $counts['waiting'], 'Not permanently skipped during restore.' );
 		$this->assertSame( 0, $counts['skipped'] );

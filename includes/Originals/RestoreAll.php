@@ -52,8 +52,11 @@ final class RestoreAll {
 	 * Restores the images after `$after` (an attachment ID), up to `$limit`
 	 * of those with attachment originals.
 	 *
-	 * @param int $after Last attachment ID done, 0 to start.
-	 * @param int $limit Attachments with originals to look at.
+	 * @param int  $after      Last attachment ID done, 0 to start.
+	 * @param int  $limit      Attachments with originals to look at.
+	 * @param bool $check_busy Whether to fail attachments with an active job row.
+	 *                         False during uninstall, when the plugin is
+	 *                         deactivated and no runner can execute queued jobs.
 	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]}
 	 *         Where to carry on, whether that was the last, and images:
 	 *         restored, restored in part (other files changed since they
@@ -62,7 +65,7 @@ final class RestoreAll {
 	 *         its lock is held elsewhere), with their IDs. Images in part, left or failed are
 	 *         still counted by remaining().
 	 */
-	public static function batch( int $after, int $limit = self::BATCH ): array {
+	public static function batch( int $after, int $limit = self::BATCH, bool $check_busy = true ): array {
 		$out = array(
 			'after'      => $after,
 			'done'       => false,
@@ -80,10 +83,12 @@ final class RestoreAll {
 			}
 			$result = Lock::with(
 				$id,
-				static function () use ( $id ) {
-					$busy = FilePolicy::can_restore_attachment( $id );
-					if ( $busy ) {
-						return $busy;
+				static function () use ( $id, $check_busy ) {
+					if ( $check_busy ) {
+						$busy = FilePolicy::can_restore_attachment( $id );
+						if ( $busy ) {
+							return $busy;
+						}
 					}
 					OriginalStore::reconcile( $id );
 					return OriginalStore::restore( $id );
@@ -119,7 +124,9 @@ final class RestoreAll {
 		);
 		$after  = 0;
 		do {
-			$batch                = self::batch( $after, 100 );
+			// Called during uninstall while deactivated: no runner can execute
+			// leftover queued or paused rows in oo_jobs, so skip the active-job check.
+			$batch                = self::batch( $after, 100, false );
 			$totals['failed_ids'] = array_merge( $totals['failed_ids'], $batch['failed_ids'] );
 			foreach ( array( 'restored', 'partly', 'unchanged', 'failed' ) as $name ) {
 				$totals[ $name ] += $batch[ $name ];

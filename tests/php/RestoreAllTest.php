@@ -158,5 +158,14 @@ class RestoreAllTest extends WP_UnitTestCase {
 		foreach ( FileSet::for_attachment( $idle ) as $key => $file ) {
 			$this->assertSame( $idle_originals[ $key ], sha1_file( $file['path'] ), "Idle image $key was restored." );
 		}
+
+		// RestoreAll::all() (used during uninstall while deactivated) skips the active-job check.
+		$all = RestoreAll::all();
+		$this->assertSame( 1, $all['restored'] );
+		$this->assertSame( 0, $all['failed'] );
+		$this->assertSame( array(), $all['failed_ids'] );
+		foreach ( FileSet::for_attachment( $busy ) as $key => $file ) {
+			$this->assertSame( $busy_originals[ $key ], sha1_file( $file['path'] ), "RestoreAll::all() restored $key." );
+		}
 	}
 }

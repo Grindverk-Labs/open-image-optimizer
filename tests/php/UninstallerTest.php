@@ -13,6 +13,7 @@ use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
@@ -218,6 +219,29 @@ class UninstallerTest extends WP_UnitTestCase {
 		$this->assertFalse( metadata_exists( 'post', $id, State::ORIGINALS_META ) );
 		$this->assertFalse( get_option( OriginalStore::SUFFIX_OPTION ) );
 		$this->assertFalse( get_option( Settings::OPTION ) );
+	}
+
+	public function test_putting_the_originals_back_during_uninstall_restores_images_with_unfinished_jobs(): void {
+		list( $queued, $queued_originals ) = $this->replaced_image();
+		list( $paused, $paused_originals ) = $this->replaced_image();
+		$user_id                           = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$this->assertGreaterThan( 0, JobRepository::create( 'manual', $user_id, array(), $queued, FileSet::for_attachment( $queued ), 'queued' ) );
+		$this->assertGreaterThan( 0, JobRepository::create( 'manual', $user_id, array(), $paused, FileSet::for_attachment( $paused ), 'paused' ) );
+		$this->choose( self::DATA, 'restore' );
+
+		Uninstaller::site();
+
+		foreach ( FileSet::for_attachment( $queued ) as $key => $file ) {
+			$this->assertSame( $queued_originals[ $key ], sha1_file( $file['path'] ), "Queued image $key restored." );
+		}
+		foreach ( FileSet::for_attachment( $paused ) as $key => $file ) {
+			$this->assertSame( $paused_originals[ $key ], sha1_file( $file['path'] ), "Paused image $key restored." );
+		}
+		$this->assertFalse( metadata_exists( 'post', $queued, State::META ) );
+		$this->assertFalse( metadata_exists( 'post', $queued, State::ORIGINALS_META ) );
+		$this->assertFalse( metadata_exists( 'post', $paused, State::META ) );
+		$this->assertFalse( metadata_exists( 'post', $paused, State::ORIGINALS_META ) );
+		$this->assertFalse( get_option( OriginalStore::SUFFIX_OPTION ) );
 	}
 
 	public function test_an_image_that_cannot_be_put_back_keeps_its_originals_and_record(): void {

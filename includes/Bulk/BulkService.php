@@ -154,6 +154,13 @@ final class BulkService {
 						'waiting'  => 0,
 					);
 				}
+				if ( FilePolicy::restore_conflict() ) {
+					$counts = BulkRepository::counts( $run['id'] );
+					return array(
+						'prepared' => 0,
+						'waiting'  => $counts['waiting'] + $counts['preparing'],
+					);
+				}
 				// One scan for shared files, not one per image (SharedFiles::batch()).
 				return SharedFiles::batch( static fn(): array => self::prepare( $run ) );
 			}
@@ -177,10 +184,16 @@ final class BulkService {
 
 		// Images whose preparation died (memory, timeout): go on without generating.
 		foreach ( BulkRepository::items_with_status( $run['id'], 'preparing', self::MAX_PER_ADVANCE ) as $item ) {
+			if ( FilePolicy::restore_conflict() ) {
+				break;
+			}
 			self::make_job( $run, $item, true );
 			++$prepared;
 		}
 		while ( $prepared < self::MAX_PER_ADVANCE && microtime( true ) < $deadline ) {
+			if ( FilePolicy::restore_conflict() ) {
+				break;
+			}
 			$item = BulkRepository::items_with_status( $run['id'], 'waiting', 1 )[0] ?? null;
 			if ( ! $item ) {
 				break;
