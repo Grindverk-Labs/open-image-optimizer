@@ -513,12 +513,20 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function restore_all( WP_REST_Request $request ) {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
-		if ( $error ) {
-			return $error;
+		$gate = FilePolicy::with_restore_gate(
+			static function (): ?WP_Error {
+				$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
+				if ( $error ) {
+					return $error;
+				}
+				// Keeps the originals until the last batch (purge_all(), JobService::start()).
+				set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+				return null;
+			}
+		);
+		if ( is_wp_error( $gate ) ) {
+			return $gate;
 		}
-		// Keeps the originals until the last batch (purge_all()).
-		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
 		$batch = RestoreAll::batch( (int) $request['after'] );
 		if ( $batch['done'] ) {
 			delete_transient( RestoreAll::RUNNING );

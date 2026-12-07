@@ -11,6 +11,7 @@ use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -38,6 +39,9 @@ final class FilePolicy {
 	public const SITE_PURGE_ORIGINALS = 'purge_originals';
 	public const SITE_DELETE_COPIES   = 'delete_copies';
 	public const SITE_RESTORE_ALL     = 'restore_all';
+
+	/** Leaf lock serializing restore activation against new job inserts. */
+	public const RESTORE_GATE_LOCK = 'restore-gate';
 
 	/** Decisions returned by restore_decision(). */
 	public const RESTORE_APPLY            = 'restore';
@@ -194,6 +198,20 @@ final class FilePolicy {
 			return self::RESTORE_MODIFIED;
 		}
 		return self::RESTORE_APPLY;
+	}
+
+	/**
+	 * Runs `$work` while holding the short-lived restore gate lock. Always a
+	 * leaf lock (never acquires an attachment lock), serializing restore
+	 * activation (`has_active_jobs()` + setting `RestoreAll::RUNNING`) against
+	 * job admission (`restore_conflict()` + inserting into `oo_jobs`).
+	 *
+	 * @template T
+	 * @param callable(): T $work Work to run under the gate lock.
+	 * @return T|WP_Error The work's result, or a 409 lock error.
+	 */
+	public static function with_restore_gate( callable $work ) {
+		return Lock::with_key( self::RESTORE_GATE_LOCK, $work );
 	}
 
 	/**

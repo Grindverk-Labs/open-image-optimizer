@@ -579,6 +579,32 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
+	public function test_restore_all_checks_active_jobs_under_the_restore_gate(): void {
+		$id     = $this->upload_as( 'author' );
+		$once   = false;
+		$job_id = 0;
+		$author = $this->users['author'];
+		$files  = FileSet::for_attachment( $id );
+		// Simulate a job landing just before restore_all() enters the restore gate.
+		$on_gate = static function ( string $query ) use ( &$once, &$job_id, $author, $id, $files ): string {
+			if ( ! $once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
+				$once   = true;
+				$job_id = JobRepository::create( 'manual', $author, array(), $id, $files );
+			}
+			return $query;
+		};
+		add_filter( 'query', $on_gate );
+		try {
+			$refused = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) );
+		} finally {
+			remove_filter( 'query', $on_gate );
+		}
+		$this->assertGreaterThan( 0, $job_id );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'open_optimizer_busy', $refused->get_data()['code'] );
+		$this->assertFalse( get_transient( RestoreAll::RUNNING ), 'Failed restore start must not set the running marker.' );
+	}
+
 	public function test_a_file_without_its_copy_is_not_optimized_again(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
