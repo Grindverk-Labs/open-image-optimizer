@@ -32,7 +32,7 @@ For every comment, read the code it points at and decide:
   or reading the exact call path. State what you ran. A finding that's real for a different reason than
   the reviewer gives is still real; say which part was wrong.
 - **Is the suggested fix the right one?** Check versions, platform limits and project constraints
-  (CLAUDE.md, the stage plans in `notes/`). The reviewer's fix may be too small, too broad, or against a
+  (AGENTS.md, the stage plans in `notes/`). The reviewer's fix may be too small, too broad, or against a
   decision the project already made.
 - **Is it in scope?** A real issue that belongs to a later stage can be partly fixed now (the part that
   prevents damage) with the rest recorded in that stage's plan.
@@ -42,7 +42,7 @@ Don't verify claims about APIs or versions from memory; read the code, the insta
 
 ## 3. Recommend, then ask once
 
-Present a table, one row per finding, then a single `AskUserQuestion` with one question per finding
+Present a table, one row per finding, then a single call to the question tool (`AskUserQuestion` in Claude Code, `question` in opencode), one question per finding
 (up to four per call; group related findings if there are more):
 
 | # | Finding (plain words) | Real? | Recommendation |
@@ -63,7 +63,7 @@ On the PR's head branch:
 - Fix each accepted finding the way it was described to the user. If the fix needs to change while you
   work, stop and say so before diverging.
 - Add or update tests that would have caught the problem.
-- Run the project's full checks (the "Checks" section of CLAUDE.md) and fix anything that breaks.
+- Run the project's full checks (the "Checks" section of AGENTS.md) and fix anything that breaks.
 - Commit per finding when the fixes are independent, otherwise one commit naming each item. Follow the
   repo's commit rules (no attribution lines here). Push.
 

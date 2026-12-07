@@ -17,8 +17,10 @@
 /test-results
 /tests
 /vendor
+/AGENTS.md
 /CLAUDE.md
-/GEMINI.md
+/.opencode
+/.rtk
 /composer.json
 /composer.lock
 /eslint.config.mjs
