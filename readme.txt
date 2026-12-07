@@ -19,7 +19,7 @@ Open Image Optimizer reduces the size of Media Library images without sending th
 * Originals are kept by default, so optimized images can be restored.
 * No accounts, licenses, telemetry, or outbound requests.
 
-Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media list and choosing Optimize.
+Optimization needs a wp-admin page open in a browser. New uploads are queued automatically and optimized in the uploader's browser on whatever admin page is open; a status item in the admin bar shows progress. Media › Optimization Queue lists every job, and lets you pause, resume, cancel or (for administrators) take over another user's work. Administrators can optimize an existing library from Media › Bulk Optimize, or by selecting images in the Media Library and choosing Optimize.
 
 == Installation ==
 
