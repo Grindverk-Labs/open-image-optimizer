@@ -7,7 +7,9 @@ import { Notice } from '@wordpress/components';
 import { useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
-const USAGE = '/open-optimizer/v1/originals/usage';
+import { API_BASE } from '../../runner/api';
+
+const USAGE = `${ API_BASE }/originals/usage`;
 
 /**
  * Where the copies are, by where the folder is set: the default one is the

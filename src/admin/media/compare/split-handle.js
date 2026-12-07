@@ -5,7 +5,7 @@
 import { useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
-import { formatPercent } from '../format';
+import { formatPercent } from '../../common/format';
 import { ZOOM_KEYS, splitForKey } from './view-math';
 
 /**

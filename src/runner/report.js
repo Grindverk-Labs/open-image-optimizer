@@ -5,6 +5,7 @@
  */
 import apiFetch from '@wordpress/api-fetch';
 
+import { API_BASE } from './api';
 import { browserSupport } from './support';
 
 /**
@@ -33,7 +34,7 @@ export async function reportBrowser(
 	const { supported, missing } = browserSupport( scope );
 	try {
 		await fetch( {
-			path: '/open-optimizer/v1/diagnostics/browser',
+			path: `${ API_BASE }/diagnostics/browser`,
 			method: 'POST',
 			data: {
 				supported,

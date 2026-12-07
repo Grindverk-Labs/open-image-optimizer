@@ -5,18 +5,13 @@
  */
 import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import {
-	useCallback,
-	useEffect,
-	useId,
-	useRef,
-	useState,
-} from '@wordpress/element';
+import { useCallback, useId, useRef, useState } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import Pager from '../common/pager';
+import { useRunnerPoll, wakeRunner } from '../common/runner-poll';
 import { Stats } from '../runner/widget';
 
 const TYPES = {
@@ -34,7 +29,7 @@ const STATUSES = {
 	cancelled: __( 'Cancelled', 'open-optimizer' ),
 };
 
-const wake = () => window.openOptimizerRunner?.wake?.();
+const wake = wakeRunner;
 
 /**
  * @param {string} iso RFC 3339 time.
@@ -58,7 +53,6 @@ export default function QueuePage( { config } ) {
 	const [ busy, setBusy ] = useState( null );
 	const activeHeading = useRef( null );
 	const [ confirming, setConfirming ] = useState( null );
-	const pending = useRef( null );
 	const allFocus = useConfirmFocus( confirming === 'all', activeHeading );
 
 	const load = useCallback( async () => {
@@ -74,56 +68,39 @@ export default function QueuePage( { config } ) {
 		setData( fresh );
 	}, [ config.canManage, page ] );
 
-	useEffect( () => {
-		load().catch( ( e ) => setError( e.message ) );
-		const timer = window.setInterval(
-			() => load().catch( () => {} ),
-			5000
-		);
-		const onRunner = ( { detail } ) => {
-			setRunner( detail.state );
-			if ( detail.event?.type === 'finished' ) {
-				window.clearTimeout( pending.current );
-				pending.current = window.setTimeout(
-					() => load().catch( () => {} ),
-					300
-				);
-			}
-		};
-		window.addEventListener( 'open-optimizer:runner', onRunner );
-		return () => {
-			window.clearInterval( timer );
-			window.clearTimeout( pending.current );
-			window.removeEventListener( 'open-optimizer:runner', onRunner );
-		};
-	}, [ load ] );
+	useRunnerPoll( load, {
+		delay: 300,
+		onRunnerState: setRunner,
+		onError: setError,
+	} );
 
 	/**
-	 * Applies a job action, then reloads.
+	 * Applies a job or bulk-run action, speaks its confirmation, and reloads.
 	 *
-	 * @param {Object} job
-	 * @param {string} action pause, resume, release, cancel or takeover.
+	 * @param {string}              busyKey      Key identifying the active button.
+	 * @param {() => Promise<void>} request      REST action call.
+	 * @param {boolean}             shouldWake   Whether to wake the runner after success.
+	 * @param {string}              message      Screen-reader announcement.
+	 * @param {boolean}             clearConfirm Whether to clear open confirmations.
 	 */
-	const act = async ( job, action ) => {
-		setBusy( `${ job.id }:${ action }` );
+	const runAction = async (
+		busyKey,
+		request,
+		shouldWake,
+		message,
+		clearConfirm = false
+	) => {
+		setBusy( busyKey );
 		setError( null );
-		setConfirming( null );
+		if ( clearConfirm ) {
+			setConfirming( null );
+		}
 		try {
-			await restApi.jobAction( job.id, action );
-			if ( [ 'resume', 'release', 'takeover' ].includes( action ) ) {
+			await request();
+			if ( shouldWake ) {
 				wake();
 			}
-			const done = {
-				pause: __( 'Job paused.', 'open-optimizer' ),
-				resume: __( 'Job resumed.', 'open-optimizer' ),
-				release: __( 'Job queued.', 'open-optimizer' ),
-				cancel: __( 'Job cancelled.', 'open-optimizer' ),
-				takeover: __(
-					'Job taken over. This browser will run it.',
-					'open-optimizer'
-				),
-			};
-			speak( done[ action ] );
+			speak( message );
 			await load();
 		} catch ( e ) {
 			setError( e.message );
@@ -132,36 +109,42 @@ export default function QueuePage( { config } ) {
 		refocusIfLost( activeHeading.current );
 	};
 
-	/**
-	 * Applies a bulk run action, then reloads.
-	 *
-	 * @param {Object} run
-	 * @param {string} action pause, resume, cancel or takeover.
-	 */
-	const actRun = async ( run, action ) => {
-		setBusy( `run:${ run.id }:${ action }` );
-		setError( null );
-		try {
-			await restApi.runAction( run.id, action );
-			if ( action === 'resume' || action === 'takeover' ) {
-				wake();
-			}
-			const done = {
-				pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
-				resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
-				cancel: __( 'Bulk optimization cancelled.', 'open-optimizer' ),
-				takeover: __(
-					'Bulk optimization taken over. This browser will run it.',
-					'open-optimizer'
-				),
-			};
-			speak( done[ action ] );
-			await load();
-		} catch ( e ) {
-			setError( e.message );
-		}
-		setBusy( null );
-		refocusIfLost( activeHeading.current );
+	const act = ( job, action ) => {
+		const done = {
+			pause: __( 'Job paused.', 'open-optimizer' ),
+			resume: __( 'Job resumed.', 'open-optimizer' ),
+			release: __( 'Job queued.', 'open-optimizer' ),
+			cancel: __( 'Job cancelled.', 'open-optimizer' ),
+			takeover: __(
+				'Job taken over. This browser will run it.',
+				'open-optimizer'
+			),
+		};
+		return runAction(
+			`${ job.id }:${ action }`,
+			() => restApi.jobAction( job.id, action ),
+			[ 'resume', 'release', 'takeover' ].includes( action ),
+			done[ action ],
+			true
+		);
+	};
+
+	const actRun = ( run, action ) => {
+		const done = {
+			pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
+			resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
+			cancel: __( 'Bulk optimization cancelled.', 'open-optimizer' ),
+			takeover: __(
+				'Bulk optimization taken over. This browser will run it.',
+				'open-optimizer'
+			),
+		};
+		return runAction(
+			`run:${ run.id }:${ action }`,
+			() => restApi.runAction( run.id, action ),
+			action === 'resume' || action === 'takeover',
+			done[ action ]
+		);
 	};
 
 	/**

@@ -6,8 +6,9 @@ import { Button, Notice } from '@wordpress/components';
 import { useId, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 
 /**
  * @param {Object}                  props
@@ -29,7 +30,7 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 		setError( null );
 		try {
 			const result = await apiFetch( {
-				path: '/open-optimizer/v1/originals',
+				path: `${ API_BASE }/originals`,
 				method: 'DELETE',
 			} );
 			onDeleted( result.bytes );

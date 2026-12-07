@@ -84,6 +84,86 @@ function withDefaults( options = {} ) {
  */
 
 /**
+ * Builds the `finish( outcome, reason, detail )` helper shared by `optimize()`
+ * and `makeCopy()`.
+ *
+ * @param {Object}       target  Result object to mutate.
+ * @param {number}       started Start timestamp.
+ * @param {() => number} now     Clock in milliseconds.
+ * @return {(outcome: string, reason?: string, detail?: string) => Object} Finisher.
+ */
+function makeFinisher( target, started, now ) {
+	return ( outcome, reason, detail ) => {
+		Object.assign( target, { outcome, elapsedMs: now() - started } );
+		if ( reason ) {
+			target.reason = reason;
+		}
+		if ( detail ) {
+			target.detail = detail;
+		}
+		return target;
+	};
+}
+
+/**
+ * Carries metadata into the encoded output and verifies that the result's
+ * header matches the expected format and pixel dimensions.
+ *
+ * @param {Object}     info           inspect() result for the source.
+ * @param {Uint8Array} encoded        Encoded bytes.
+ * @param {Object}     metadataOpts   Metadata options.
+ * @param {string}     expectedFormat Expected output format.
+ * @param {string}     [copyTarget]   Target format when retargeting a copy.
+ * @return {Promise<Object>} `{ ok, bytes?, report?, reason?, detail? }`.
+ */
+async function carryAndVerify(
+	info,
+	encoded,
+	metadataOpts,
+	expectedFormat,
+	copyTarget
+) {
+	let carried;
+	try {
+		carried = await carryMetadata(
+			info,
+			encoded,
+			metadataOpts,
+			copyTarget
+		);
+	} catch ( error ) {
+		return { ok: false, reason: 'metadata-failed', detail: error.message };
+	}
+	const { bytes, report } = carried;
+
+	// The output must be the same format and size, by its own header.
+	let check;
+	try {
+		check = inspect( bytes );
+	} catch ( error ) {
+		return {
+			ok: false,
+			report,
+			reason: 'verify-failed',
+			detail: error.message,
+		};
+	}
+	if (
+		check.format !== expectedFormat ||
+		check.width !== info.width ||
+		check.height !== info.height
+	) {
+		return {
+			ok: false,
+			report,
+			reason: 'verify-failed',
+			detail: `expected ${ expectedFormat } ${ info.width }×${ info.height }, got ${ check.format } ${ check.width }×${ check.height }`,
+		};
+	}
+	return { ok: true, bytes, report };
+}
+
+/**
  * @param {Uint8Array}   source
  * @param {Object}       options Worker options (see DEFAULT_OPTIONS).
  * @param {Object}       codecs  From createCodecs().
@@ -109,16 +189,7 @@ export async function optimize(
 		metadata: { kept: [], dropped: [], unretainable: [] },
 		notes: [],
 	};
-	const finish = ( outcome, reason, detail ) => {
-		Object.assign( result, { outcome, elapsedMs: now() - started } );
-		if ( reason ) {
-			result.reason = reason;
-		}
-		if ( detail ) {
-			result.detail = detail;
-		}
-		return result;
-	};
+	const finish = makeFinisher( result, started, now );
 
 	if ( source.length > opts.limits.maxBytes ) {
 		return finish(
@@ -216,33 +287,19 @@ export async function optimize(
 
 	result.encoding = { mime: info.mime, lossy, quality };
 
-	let carried;
-	try {
-		carried = await carryMetadata( info, encoded, opts.metadata );
-	} catch ( error ) {
-		return finish( 'failed', 'metadata-failed', error.message );
+	const verified = await carryAndVerify(
+		info,
+		encoded,
+		opts.metadata,
+		info.format
+	);
+	if ( verified.report ) {
+		result.metadata = verified.report;
 	}
-	const { bytes, report } = carried;
-	result.metadata = report;
-
-	// The output must be the same format and size, by its own header.
-	let check;
-	try {
-		check = inspect( bytes );
-	} catch ( error ) {
-		return finish( 'failed', 'verify-failed', error.message );
+	if ( ! verified.ok ) {
+		return finish( 'failed', verified.reason, verified.detail );
 	}
-	if (
-		check.format !== info.format ||
-		check.width !== info.width ||
-		check.height !== info.height
-	) {
-		return finish(
-			'failed',
-			'verify-failed',
-			`expected ${ info.format } ${ info.width }×${ info.height }, got ${ check.format } ${ check.width }×${ check.height }`
-		);
-	}
+	const { bytes } = verified;
 
 	result.outputBytes = bytes.length;
 	const smaller = bytes.length < source.length;
@@ -309,16 +366,7 @@ async function makeCopy(
 		metadata: { kept: [], dropped: [], unretainable: [] },
 		notes: [],
 	};
-	const finish = ( outcome, reason, detail ) => {
-		Object.assign( copy, { outcome, elapsedMs: now() - started } );
-		if ( reason ) {
-			copy.reason = reason;
-		}
-		if ( detail ) {
-			copy.detail = detail;
-		}
-		return copy;
-	};
+	const finish = makeFinisher( copy, started, now );
 
 	// The JPEG keeps its HDR; a WebP copy would be SDR only.
 	if ( info.gainMap ) {
@@ -363,32 +411,20 @@ async function makeCopy(
 		copy.notes.push( '16-bit PNG stored at 8 bits per channel' );
 	}
 
-	let carried;
-	try {
-		carried = await carryMetadata( info, encoded, opts.metadata, target );
-	} catch ( error ) {
-		return finish( 'failed', 'metadata-failed', error.message );
+	const verified = await carryAndVerify(
+		info,
+		encoded,
+		opts.metadata,
+		target,
+		target
+	);
+	if ( verified.report ) {
+		copy.metadata = verified.report;
 	}
-	const { bytes, report } = carried;
-	copy.metadata = report;
-
-	let check;
-	try {
-		check = inspect( bytes );
-	} catch ( error ) {
-		return finish( 'failed', 'verify-failed', error.message );
+	if ( ! verified.ok ) {
+		return finish( 'failed', verified.reason, verified.detail );
 	}
-	if (
-		check.format !== target ||
-		check.width !== info.width ||
-		check.height !== info.height
-	) {
-		return finish(
-			'failed',
-			'verify-failed',
-			`expected ${ target } ${ info.width }×${ info.height }, got ${ check.format } ${ check.width }×${ check.height }`
-		);
-	}
+	const { bytes } = verified;
 
 	copy.outputBytes = bytes.length;
 	if ( bytes.length >= served ) {

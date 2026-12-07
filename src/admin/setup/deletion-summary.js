@@ -5,7 +5,7 @@
  */
 import { __, sprintf } from '@wordpress/i18n';
 
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 
 /**
  * The data a deletion can remove, as it reads in a list, in the order shown;

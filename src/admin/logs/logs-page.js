@@ -16,17 +16,13 @@ import {
 } from '@wordpress/element';
 import { __, _n, _x, sprintf } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
+import { formatBytes, formatPercent } from '../common/format';
 import Pager from '../common/pager';
-import {
-	copyReasonText,
-	copySize,
-	formatBytes,
-	formatPercent,
-	reasonText,
-} from '../media/format';
+import { copyReasonText, copySize, reasonText } from '../media/format';
 
-const BASE = '/open-optimizer/v1';
+const BASE = API_BASE;
 
 const OUTCOMES = {
 	optimized: __( 'Optimized', 'open-optimizer' ),

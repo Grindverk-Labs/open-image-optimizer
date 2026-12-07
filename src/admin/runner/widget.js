@@ -16,7 +16,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 import { batchLeft, overallFraction, withUploads } from './progress';
 import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
 

@@ -1,67 +1,28 @@
 /**
  * WordPress dependencies
  */
-import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import {
 	Button,
 	Card,
 	CardBody,
 	CardHeader,
-	CheckboxControl,
 	Flex,
 	Notice,
 	RadioControl,
 	RangeControl,
 	SelectControl,
-	TextareaControl,
 	TextControl,
 	ToggleControl,
 } from '@wordpress/components';
 import { useEffect, useRef, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 
-import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
-import ChoiceRadios from './choice-radios';
-import { presetOf, presets } from './deletion-presets';
-import deletionSummary from './deletion-summary';
+import { API_BASE } from '../../runner/api';
+import DeletionCard from './deletion-card';
+import MetadataCard from './metadata-card';
 import OriginalsStatus from './originals-status';
 import settingsPayload, { hasUnsavedEdits } from './settings-payload';
-
-/**
- * The data a deletion can remove, in the order shown.
- *
- * @return {Array<{name: string, label: string, help?: string}>} Choices.
- */
-const dataChoices = () => [
-	{
-		name: 'settings',
-		label: __( 'The settings', 'open-optimizer' ),
-	},
-	{
-		name: 'logs',
-		label: __( 'The optimization log', 'open-optimizer' ),
-	},
-	{
-		name: 'queue',
-		label: __( 'The queue and bulk run history', 'open-optimizer' ),
-	},
-	{
-		name: 'records',
-		label: __( 'The per-image optimization records', 'open-optimizer' ),
-		help: __(
-			'Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall.',
-			'open-optimizer'
-		),
-	},
-];
-
-/** Why putting the originals back can leave some, and when to do it now. */
-const restoreCaveat = () =>
-	__(
-		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back first, so deleting the plugin does not run out of time.",
-		'open-optimizer'
-	);
 
 /**
  * The plugin capabilities that can be mapped, in the order shown.
@@ -95,22 +56,6 @@ const accessRoles = () => [
 	},
 ];
 
-/**
- * A keep-list as text, one key per line.
- *
- * @param {string[]} keys Keys.
- * @return {string} Text.
- */
-const toLines = ( keys ) => keys.join( '\n' );
-
-/**
- * Keys from text; blank lines are dropped when saved.
- *
- * @param {string} text Text.
- * @return {string[]} Keys.
- */
-const fromLines = ( text ) => text.split( '\n' ).map( ( key ) => key.trim() );
-
 export default function SetupScreen( {
 	initialSettings,
 	defaults,
@@ -134,7 +79,7 @@ export default function SetupScreen( {
 	const unsaved = hasUnsavedEdits( settings, initialSettings );
 
 	useEffect( () => {
-		apiFetch( { path: '/open-optimizer/v1/copies' } )
+		apiFetch( { path: `${ API_BASE }/copies` } )
 			.then( ( usage ) => setCopiesBytes( usage.bytes ) )
 			.catch( () => {} ); // The summary leaves them out.
 	}, [] );
@@ -171,36 +116,6 @@ export default function SetupScreen( {
 			return next;
 		} );
 
-	// Not stored: on load, the preset the saved choices match.
-	const [ preset, setPreset ] = useState( () =>
-		presetOf( initialSettings.uninstall )
-	);
-
-	/**
-	 * Changes deletion choices, and says what deleting would then do (only
-	 * choices are announced, not the size arriving).
-	 *
-	 * @param {Object} changes Choices, by name.
-	 */
-	const chooseUninstall = ( changes ) => {
-		const next = { ...settings.uninstall, ...changes };
-		set( 'uninstall', next );
-		speak( deletionSummary( next, originalsBytes, copiesBytes ) );
-	};
-
-	/**
-	 * Picks an outcome. A preset sets its choices; Custom keeps the current
-	 * ones and shows them.
-	 *
-	 * @param {string} name keep, noTrace or custom.
-	 */
-	const choosePreset = ( name ) => {
-		setPreset( name );
-		if ( name !== 'custom' ) {
-			chooseUninstall( presets()[ name ] );
-		}
-	};
-
 	// Actions on existing images are on the tools page, which first-time setup
 	// leaves out.
 	const toolsLink = ( text ) =>
@@ -222,7 +137,7 @@ export default function SetupScreen( {
 		setError( null );
 		try {
 			await apiFetch( {
-				path: '/open-optimizer/v1/setup',
+				path: `${ API_BASE }/setup`,
 				method: 'POST',
 				data: settingsPayload( settings ),
 			} );
@@ -487,97 +402,11 @@ export default function SetupScreen( {
 					</CardBody>
 				</Card>
 
-				<Card>
-					<CardHeader>
-						<h2>{ __( 'Metadata', 'open-optimizer' ) }</h2>
-					</CardHeader>
-					<CardBody>
-						<Flex direction="column" gap={ 4 }>
-							<p>
-								{ __(
-									'Image files carry information besides the picture: the camera and its settings, the date, often the GPS location where a photo was taken, copyright and credit lines, and color profiles that tell browsers how to show colors. Phones and cameras add most of it; editing apps and photo agencies add more. Removing it makes files smaller and keeps locations private. Some of it is worth keeping: rights information credits the creator, the orientation keeps photos upright, and color profiles keep colors accurate. The recommended setting keeps those and removes the rest.',
-									'open-optimizer'
-								) }
-							</p>
-							<RadioControl
-								label={ __(
-									'Embedded metadata',
-									'open-optimizer'
-								) }
-								selected={ settings.metadata.mode }
-								options={ [
-									{
-										label: __(
-											'Keep rights, layout, and color information (recommended)',
-											'open-optimizer'
-										),
-										value: 'whitelist',
-									},
-									{
-										label: __(
-											'Keep all metadata',
-											'open-optimizer'
-										),
-										value: 'all',
-									},
-									{
-										label: __(
-											'Remove nonessential metadata',
-											'open-optimizer'
-										),
-										value: 'strip',
-									},
-								] }
-								onChange={ ( value ) =>
-									set( 'metadata.mode', value )
-								}
-							/>
-							<ToggleControl
-								__nextHasNoMarginBottom
-								label={ __(
-									'Keep ICC color profiles',
-									'open-optimizer'
-								) }
-								checked={ settings.metadata.keep_icc }
-								onChange={ ( value ) =>
-									set( 'metadata.keep_icc', value )
-								}
-							/>
-							{ settings.metadata.mode === 'whitelist' && (
-								<KeepList
-									label={ __(
-										'Embedded metadata to keep',
-										'open-optimizer'
-									) }
-									help={ __(
-										'One key per line, such as exif:Copyright, iptc:Credit or xmp:dc:rights.',
-										'open-optimizer'
-									) }
-									keys={ settings.metadata.embedded }
-									defaults={ defaults.embedded }
-									onChange={ ( keys ) =>
-										set( 'metadata.embedded', keys )
-									}
-								/>
-							) }
-							<KeepList
-								label={ __(
-									'Attachment metadata to keep',
-									'open-optimizer'
-								) }
-								help={ __(
-									"Keys of the WordPress attachment metadata, one per line, such as image_meta or a focal point plugin's key. They are put back if anything the plugin does changes or removes them. The keys for the files themselves (file, width, height, filesize, sizes, original_image) are always updated.",
-									'open-optimizer'
-								) }
-								keys={ settings.metadata.attachment_meta }
-								defaults={ defaults.attachment_meta }
-								onChange={ ( keys ) =>
-									set( 'metadata.attachment_meta', keys )
-								}
-							/>
-						</Flex>
-					</CardBody>
-				</Card>
+				<MetadataCard
+					metadata={ settings.metadata }
+					defaults={ defaults }
+					onChange={ set }
+				/>
 
 				<Card>
 					<CardHeader>
@@ -675,188 +504,14 @@ export default function SetupScreen( {
 					</CardBody>
 				</Card>
 
-				<Card>
-					<CardHeader>
-						<h2>
-							{ __(
-								'When the plugin is deleted',
-								'open-optimizer'
-							) }
-						</h2>
-					</CardHeader>
-					<CardBody>
-						<Flex direction="column" gap={ 4 }>
-							<p className="description">
-								{ __(
-									'Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only.',
-									'open-optimizer'
-								) }
-							</p>
-							<ChoiceRadios
-								name="open-optimizer-deletion"
-								legend={ __(
-									'What deleting the plugin does',
-									'open-optimizer'
-								) }
-								hideLegend
-								selected={ preset }
-								onChange={ choosePreset }
-								options={ [
-									{
-										value: 'keep',
-										label: __(
-											'Keep everything',
-											'open-optimizer'
-										),
-										description: __(
-											'Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off.',
-											'open-optimizer'
-										),
-									},
-									{
-										value: 'noTrace',
-										label: __(
-											'Leave no trace',
-											'open-optimizer'
-										),
-										description: `${ __(
-											'Puts the original images back, then removes everything the plugin added.',
-											'open-optimizer'
-										) } ${ restoreCaveat() }`,
-										children:
-											preset === 'noTrace' && restoreLink,
-									},
-									{
-										value: 'custom',
-										label: __( 'Custom', 'open-optimizer' ),
-										description: __(
-											'Choose what happens to the images, and which data is removed.',
-											'open-optimizer'
-										),
-										children: preset === 'custom' && (
-											<Flex direction="column" gap={ 4 }>
-												<ChoiceRadios
-													name="open-optimizer-deletion-images"
-													legend={ __(
-														'Images',
-														'open-optimizer'
-													) }
-													selected={
-														settings.uninstall
-															.images
-													}
-													onChange={ ( images ) =>
-														chooseUninstall( {
-															images,
-														} )
-													}
-													options={ [
-														{
-															value: 'keep',
-															label: __(
-																'Leave them optimized and keep the originals',
-																'open-optimizer'
-															),
-															description: __(
-																'A reinstall carries on where it left off.',
-																'open-optimizer'
-															),
-														},
-														{
-															value: 'delete',
-															label: __(
-																'Leave them optimized and delete the originals',
-																'open-optimizer'
-															),
-															description: __(
-																"Original images can't be put back afterwards.",
-																'open-optimizer'
-															),
-														},
-														{
-															value: 'restore',
-															label: __(
-																'Put the original images back, then delete the originals',
-																'open-optimizer'
-															),
-															description:
-																restoreCaveat(),
-															children:
-																settings
-																	.uninstall
-																	.images ===
-																	'restore' &&
-																restoreLink,
-														},
-													] }
-												/>
-												<fieldset>
-													<legend
-														style={ {
-															fontWeight: 600,
-															marginBlockEnd:
-																'0.5rem',
-														} }
-													>
-														{ __(
-															'Also remove',
-															'open-optimizer'
-														) }
-													</legend>
-													<Flex
-														direction="column"
-														gap={ 3 }
-													>
-														{ dataChoices().map(
-															( choice ) => (
-																<CheckboxControl
-																	key={
-																		choice.name
-																	}
-																	__nextHasNoMarginBottom
-																	label={
-																		choice.label
-																	}
-																	help={
-																		choice.help
-																	}
-																	checked={
-																		settings
-																			.uninstall[
-																			choice
-																				.name
-																		]
-																	}
-																	onChange={ (
-																		value
-																	) =>
-																		chooseUninstall(
-																			{
-																				[ choice.name ]:
-																					value,
-																			}
-																		)
-																	}
-																/>
-															)
-														) }
-													</Flex>
-												</fieldset>
-											</Flex>
-										),
-									},
-								] }
-							/>
-							<p>
-								{ deletionSummary(
-									settings.uninstall,
-									originalsBytes,
-									copiesBytes
-								) }
-							</p>
-						</Flex>
-					</CardBody>
-				</Card>
+				<DeletionCard
+					uninstall={ settings.uninstall }
+					initialUninstall={ initialSettings.uninstall }
+					originalsBytes={ originalsBytes }
+					copiesBytes={ copiesBytes }
+					restoreLink={ restoreLink }
+					onChange={ ( next ) => set( 'uninstall', next ) }
+				/>
 
 				{ submit }
 			</Flex>
@@ -875,48 +530,4 @@ function withCurrent( choices, current ) {
 	return choices.some( ( choice ) => choice.value === current )
 		? choices
 		: [ ...choices, { value: current, label: current } ];
-}
-
-/**
- * A text area editing a list of keys, with a way back to the defaults.
- *
- * @param {Object}                   props
- * @param {string}                   props.label    Label.
- * @param {string}                   props.help     Help text.
- * @param {string[]}                 props.keys     Current keys.
- * @param {string[]}                 props.defaults Default keys.
- * @param {(keys: string[]) => void} props.onChange Called with the new keys.
- */
-function KeepList( { label, help, keys, defaults, onChange } ) {
-	const isDefault = toLines( keys.filter( Boolean ) ) === toLines( defaults );
-	return (
-		<div>
-			<TextareaControl
-				__nextHasNoMarginBottom
-				label={ label }
-				help={ help }
-				rows={ Math.min( 12, Math.max( 3, keys.length + 1 ) ) }
-				value={ toLines( keys ) }
-				onChange={ ( text ) => onChange( fromLines( text ) ) }
-			/>
-			<Button
-				variant="secondary"
-				size="compact"
-				disabled={ isDefault }
-				{ ...FOCUSABLE_WHEN_DISABLED }
-				aria-label={ sprintf(
-					/* translators: %s: the list's label. */
-					__( 'Restore defaults: %s', 'open-optimizer' ),
-					label
-				) }
-				onClick={ () => {
-					onChange( [ ...defaults ] );
-					// The button keeps focus, now disabled; the list changed.
-					speak( __( 'Defaults restored.', 'open-optimizer' ) );
-				} }
-			>
-				{ __( 'Restore defaults', 'open-optimizer' ) }
-			</Button>
-		</div>
-	);
 }

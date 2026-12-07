@@ -7,11 +7,12 @@ import { Button, Notice } from '@wordpress/components';
 import { useEffect, useId, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
-import { formatBytes } from '../media/format';
+import { formatBytes } from '../common/format';
 import CacheWarning from './cache-warning';
 
-const COPIES = '/open-optimizer/v1/copies';
+const COPIES = `${ API_BASE }/copies`;
 
 /**
  * @param {Object}                  props

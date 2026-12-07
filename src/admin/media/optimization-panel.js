@@ -24,28 +24,21 @@ import {
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
-import { restApi } from '../../runner/api';
-import { CLOSED, itemOptions, runItem, splitResult } from '../../runner/item';
-import { previewFirst } from '../../runner/preview';
-import { browserSupport } from '../../runner/support';
-import { createWorkerClient } from '../../runner/worker-client';
+import { API_BASE, restApi } from '../../runner/api';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
+import { wakeRunner } from '../common/runner-poll';
 import { announcedHere } from '../runner/run-summary';
+import { ActiveJobControls, JobProgress } from './active-job-section';
 import CompareModal from './compare/compare-modal';
-import { qualityKey } from './compare/encodes';
-import { copyText, fileText, hasLossyPng, summaryText } from './format';
+import FileList from './file-list';
+import { hasLossyPng, summaryText } from './format';
 import { watchJob } from './queue-watch';
-import { setPreviewOpen } from './runs';
-
-const BASE = '/open-optimizer/v1';
+import usePreviewCompare from './use-preview-compare';
 
 const CACHE_NOTICE = __(
 	'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.',
 	'open-optimizer'
 );
-
-/** Tells the runner (in this tab or the leading one) to look for work. */
-const wake = () => window.openOptimizerRunner?.wake?.();
 
 /**
  * @param {Object}      props
@@ -72,10 +65,6 @@ export default function OptimizationPanel( {
 	);
 	const [ confirmPurge, setConfirmPurge ] = useState( false );
 	const [ filesOpen, setFilesOpen ] = useState( false );
-	const [ preview, setPreview ] = useState( null );
-	// Where focus goes when the compare modal closes: the Preview button was
-	// disabled while the preview loaded, so the modal can't restore it.
-	const [ focusAfterModal, setFocusAfterModal ] = useState( null );
 	// Counts finished actions, so focus is checked once each has rendered.
 	const [ settled, setSettled ] = useState( 0 );
 	const previewButton = useRef();
@@ -103,13 +92,13 @@ export default function OptimizationPanel( {
 
 	const refresh = useCallback( async () => {
 		setStatus(
-			await apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
+			await apiFetch( { path: `${ API_BASE }/media/${ attachmentId }` } )
 		);
 	}, [ attachmentId ] );
 
 	useEffect( () => {
 		if ( ! initialStatus ) {
-			apiFetch( { path: `${ BASE }/media/${ attachmentId }` } )
+			apiFetch( { path: `${ API_BASE }/media/${ attachmentId }` } )
 				.then( ( fetched ) => {
 					setStatus( fetched );
 					setPngLossy( hasLossyPng( fetched.files ) );
@@ -146,23 +135,6 @@ export default function OptimizationPanel( {
 			window.clearTimeout( pendingRefresh.current );
 		};
 	}, [ attachmentId, refresh ] );
-
-	// Keep the previewed file's lease while the compare view is open, so the
-	// server doesn't treat the held job as abandoned.
-	const previewItem = preview?.item;
-	useEffect( () => {
-		if ( ! previewItem ) {
-			return undefined;
-		}
-		const timer = window.setInterval(
-			() =>
-				restApi
-					.heartbeat( { [ previewItem.id ]: previewItem.leaseToken } )
-					.catch( () => {} ),
-			30000
-		);
-		return () => window.clearInterval( timer );
-	}, [ previewItem ] );
 
 	// Follow an active job, in case its runner is in another browser. The
 	// page shares one queue poll between its panels.
@@ -258,10 +230,36 @@ export default function OptimizationPanel( {
 
 	const createJob = ( forPreview ) =>
 		apiFetch( {
-			path: `${ BASE }/media/${ attachmentId }/jobs`,
+			path: `${ API_BASE }/media/${ attachmentId }/jobs`,
 			method: 'POST',
 			data: { pngLossy, preview: forPreview },
 		} );
+
+	const cancelJob = ( jobId ) => restApi.jobAction( jobId, 'cancel' );
+
+	const {
+		preview,
+		startPreview,
+		startCompare,
+		closeCompare,
+		encodePreview,
+		replaceFromPreview,
+		cancelPreview,
+	} = usePreviewCompare( {
+		attachmentId,
+		config,
+		status,
+		action,
+		perform,
+		createJob,
+		cancelJob,
+		watch,
+		watching,
+		setLastRun,
+		refresh,
+		summary,
+		previewButton,
+	} );
 
 	const optimize = () =>
 		perform( 'start', async () => {
@@ -269,245 +267,14 @@ export default function OptimizationPanel( {
 			watch( job.id );
 			setLastRun( {} );
 			speak( __( 'Optimization started.', 'open-optimizer' ) );
-			wake();
-			await refresh();
-		} );
-
-	const cancelJob = ( jobId ) => restApi.jobAction( jobId, 'cancel' );
-
-	// Optimizes the main file first and shows it; nothing is replaced yet.
-	const startPreview = () =>
-		perform( 'preview', async () => {
-			const job = await createJob( true );
-			setPreviewOpen( attachmentId, job.id );
-			const main = job.items.find(
-				( i ) => i.fileKey === status.files[ 0 ].key
-			);
-			const worker = createWorkerClient( config );
-			try {
-				if ( ! main ) {
-					throw new Error(
-						__(
-							'The main image file cannot be previewed.',
-							'open-optimizer'
-						)
-					);
-				}
-				const lease = await restApi.claimItem( main.id );
-				setPreview( {
-					job,
-					...( await previewFirst(
-						{ ...job, items: [ { ...lease, status: 'queued' } ] },
-						{ worker, key: main.fileKey }
-					) ),
-				} );
-			} catch ( e ) {
-				setPreviewOpen( attachmentId, false );
-				await cancelJob( job.id ).catch( () => {} );
-				throw e;
-			} finally {
-				worker.terminate();
-			}
-		} );
-
-	// An optimized image: show its file, its WebP version and the original
-	// copy, as they are, at the qualities they were made with.
-	const startCompare = () =>
-		perform( 'compare', async () => {
-			const { key, mime, optimized, copies } = status.files[ 0 ];
-			const formats = Object.keys( copies ?? {} );
-			const report = {
-				mime,
-				encoding: optimized?.encoding,
-				// Each version on disk as a worker report would describe it.
-				...( formats.length && {
-					copies: Object.fromEntries(
-						formats.map( ( format ) => {
-							const { lossy, quality } = copies[ format ];
-							// Unknown when its record doesn't say.
-							return [
-								format,
-								typeof lossy === 'boolean'
-									? { encoding: { lossy, quality } }
-									: {},
-							];
-						} )
-					),
-				} ),
-			};
-			const own = qualityKey( report, 'file' );
-			const bytes = async ( which, type ) =>
-				new Blob(
-					[ await restApi.mediaFile( attachmentId, key, which ) ],
-					{ type }
-				);
-			const [ original, file, ...versions ] = await Promise.all( [
-				bytes( { original: true }, mime ),
-				bytes( {}, mime ),
-				...formats.map( ( format ) =>
-					bytes( { format }, `image/${ format }` )
-				),
-			] );
-			compareHold.current = null;
-			setPreview( {
-				compareOnly: true,
-				original,
-				file,
-				copies: Object.fromEntries(
-					formats.map( ( format, i ) => [ format, versions[ i ] ] )
-				),
-				report,
-				quality: {
-					...config.quality,
-					...( own && { [ own ]: optimized.encoding.quality } ),
-					...( copies?.webp?.quality && {
-						webp: copies.webp.quality,
-					} ),
-				},
-			} );
-		} );
-
-	// Comparing holds no job until another quality is asked for. Then it
-	// holds a preview job, as Preview does, and encodes from the original;
-	// the job can optimize the image again with the quality chosen.
-	const compareHold = useRef( null );
-	const holdForCompare = () => {
-		if ( compareHold.current ) {
-			return compareHold.current;
-		}
-		const hold = ( async () => {
-			const job = await createJob( true );
-			setPreviewOpen( attachmentId, job.id );
-			try {
-				const main = job.items.find(
-					( i ) => i.fileKey === status.files[ 0 ].key
-				);
-				if ( ! main ) {
-					throw new Error(
-						__(
-							'The main image file cannot be previewed.',
-							'open-optimizer'
-						)
-					);
-				}
-				const lease = await restApi.claimItem( main.id );
-				return { job, item: { ...lease, status: 'queued' } };
-			} catch ( e ) {
-				setPreviewOpen( attachmentId, false );
-				await cancelJob( job.id ).catch( () => {} );
-				throw e;
-			}
-		} )();
-		compareHold.current = hold;
-		hold.then(
-			( held ) =>
-				// Unless the window was closed meanwhile.
-				compareHold.current === hold &&
-				setPreview( ( shown ) => shown && { ...shown, ...held } ),
-			() => {
-				if ( compareHold.current === hold ) {
-					compareHold.current = null; // The next change tries again.
-				}
-			}
-		);
-		return hold;
-	};
-
-	// Closing cancels the job comparing made, even one still being made.
-	const closeCompare = () => {
-		const hold = compareHold.current;
-		compareHold.current = null;
-		setPreview( null );
-		setFocusAfterModal( previewButton );
-		if ( hold ) {
-			perform( 'cancel', async () => {
-				const held = await hold.catch( () => null );
-				if ( held ) {
-					setPreviewOpen( attachmentId, false );
-					await cancelJob( held.job.id );
-					await refresh();
-				}
-			} );
-		}
-	};
-
-	// Encodes the previewed file at other qualities, in a worker kept while
-	// the compare view is open.
-	const encodeWorker = useRef( null );
-	useEffect( () => {
-		if ( ! preview ) {
-			encodeWorker.current?.terminate();
-			encodeWorker.current = null;
-		}
-	}, [ preview ] );
-	useEffect( () => () => encodeWorker.current?.terminate(), [] );
-	const encodePreview = async ( quality ) => {
-		const { job, item } = preview.compareOnly
-			? await holdForCompare()
-			: preview;
-		encodeWorker.current ??= createWorkerClient( config );
-		const { original } = preview;
-		return splitResult(
-			await encodeWorker.current.optimize(
-				await original.arrayBuffer(),
-				itemOptions(
-					{
-						...job.options,
-						quality: { ...job.options.quality, ...quality },
-					},
-					item
-				)
-			)
-		);
-	};
-
-	// Posts the previewed file as chosen, then lets the runner do the rest
-	// with the same qualities.
-	const replaceFromPreview = ( { quality, report, file, copies } ) => {
-		const { job, item } = preview;
-		compareHold.current = null;
-		setPreview( null );
-		setFocusAfterModal( summary );
-		perform( 'replace', async () => {
-			const worker = createWorkerClient( config );
-			try {
-				// Always sent: the run's other files use what the server keeps.
-				const { options } = await restApi.setQuality( job.id, quality );
-				const result = await runItem( item, options, {
-					worker,
-					support: browserSupport(),
-					prepared: { report, file, copies },
-					maxUploadBytes: job.maxUploadBytes,
-				} );
-				if ( result !== CLOSED ) {
-					setLastRun( { [ item.fileKey ]: result } );
-				}
-			} finally {
-				worker.terminate();
-				setPreviewOpen( attachmentId, false );
-			}
-			watch( job.id );
-			await restApi.jobAction( job.id, 'release' );
-			wake();
-			await refresh();
-		} );
-	};
-
-	const cancelPreview = () =>
-		perform( 'cancel', async () => {
-			const { job } = preview;
-			setPreview( null );
-			setPreviewOpen( attachmentId, false );
-			setFocusAfterModal( previewButton );
-			watching.current = null;
-			await cancelJob( job.id );
+			wakeRunner();
 			await refresh();
 		} );
 
 	const resume = () =>
 		perform( 'resume', async () => {
 			await restApi.jobAction( status.activeJob.id, 'resume' );
-			wake();
+			wakeRunner();
 			await refresh();
 		} );
 
@@ -516,7 +283,7 @@ export default function OptimizationPanel( {
 		perform( 'release', async () => {
 			watch( status.activeJob.id );
 			await restApi.jobAction( status.activeJob.id, 'release' );
-			wake();
+			wakeRunner();
 			await refresh();
 		} );
 
@@ -530,7 +297,7 @@ export default function OptimizationPanel( {
 	const restore = () =>
 		perform( 'restore', async () => {
 			const result = await apiFetch( {
-				path: `${ BASE }/media/${ attachmentId }/restore`,
+				path: `${ API_BASE }/media/${ attachmentId }/restore`,
 				method: 'POST',
 			} );
 			setStatus( result.media );
@@ -571,7 +338,7 @@ export default function OptimizationPanel( {
 	const purge = () =>
 		perform( 'purge', async () => {
 			const result = await apiFetch( {
-				path: `${ BASE }/media/${ attachmentId }/originals`,
+				path: `${ API_BASE }/media/${ attachmentId }/originals`,
 				method: 'DELETE',
 			} );
 			setStatus( result.media );
@@ -593,15 +360,6 @@ export default function OptimizationPanel( {
 				speak( __( 'Originals deleted.', 'open-optimizer' ) );
 			}
 		} );
-
-	useEffect( () => {
-		// The Preview button can take focus once the buttons are enabled again.
-		const ready = focusAfterModal === summary || action === null;
-		if ( focusAfterModal && ! preview && ready ) {
-			focusAfterModal.current?.focus();
-			setFocusAfterModal( null );
-		}
-	}, [ focusAfterModal, preview, action ] );
 
 	if ( ! status ) {
 		return error ? (
@@ -629,43 +387,6 @@ export default function OptimizationPanel( {
 		main.hasOriginal &&
 		pngLossy === hasLossyPng( status.files );
 	const size = small ? 'small' : 'compact';
-	const counts = activeJob?.counts;
-	const finished = counts
-		? counts.done + counts.skipped + counts.failed + counts.cancelled
-		: 0;
-
-	let jobText = '';
-	if ( activeJob && ! running ) {
-		if ( ! activeJob.mine ) {
-			jobText = sprintf(
-				/* translators: %s: user name. */
-				__( 'Being optimized by %s.', 'open-optimizer' ),
-				activeJob.ownerName ||
-					__( 'the automatic queue', 'open-optimizer' )
-			);
-		} else if ( activeJob.status === 'paused' ) {
-			jobText = sprintf(
-				/* translators: %d: sizes of the image left. */
-				_n(
-					'Optimization is paused with %d size left.',
-					'Optimization is paused with %d sizes left.',
-					counts.queued,
-					'open-optimizer'
-				),
-				counts.queued
-			);
-		} else if ( activeJob.can.release && ! preview ) {
-			jobText = __(
-				'A preview was left without Optimize or Cancel. Continue to optimize every size, or cancel.',
-				'open-optimizer'
-			);
-		} else {
-			jobText = __(
-				'Waiting for a preview to be confirmed.',
-				'open-optimizer'
-			);
-		}
-	}
 
 	return (
 		<div className={ `open-optimizer-panel__body is-${ context }` }>
@@ -691,33 +412,7 @@ export default function OptimizationPanel( {
 					) }
 			</div>
 
-			{ /* Progress is shown, not announced: the start and the end are. */ }
-			{ running && (
-				<div className="open-optimizer-panel__progress">
-					<p>
-						<Spinner className="open-optimizer-panel__spinner" />
-						{ __( 'Optimizing this image…', 'open-optimizer' ) }
-					</p>
-					<progress
-						max={ counts.total }
-						value={ finished }
-						aria-label={ __( 'Sizes optimized', 'open-optimizer' ) }
-					/>
-					<p>
-						{ sprintf(
-							/* translators: 1: finished sizes, 2: all sizes of the image. */
-							_n(
-								'%1$d of %2$d size done',
-								'%1$d of %2$d sizes done',
-								counts.total,
-								'open-optimizer'
-							),
-							finished,
-							counts.total
-						) }
-					</p>
-				</div>
-			) }
+			{ running && <JobProgress counts={ activeJob.counts } /> }
 
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
@@ -739,50 +434,17 @@ export default function OptimizationPanel( {
 			) }
 
 			{ activeJob && (
-				<div className="open-optimizer-panel__job">
-					{ jobText && <p>{ jobText }</p> }
-					<div className="open-optimizer-panel__actions">
-						{ activeJob.can.resume && (
-							<Button
-								variant="secondary"
-								size={ size }
-								onClick={ resume }
-								disabled={ disabled }
-								isBusy={ action === 'resume' }
-							>
-								{ __( 'Resume', 'open-optimizer' ) }
-							</Button>
-						) }
-						{ activeJob.can.release && ! preview && (
-							<Button
-								variant="secondary"
-								size={ size }
-								onClick={ release }
-								disabled={ disabled }
-								isBusy={ action === 'release' }
-							>
-								{ __(
-									'Continue optimizing',
-									'open-optimizer'
-								) }
-							</Button>
-						) }
-						{ activeJob.can.cancel && (
-							<Button
-								variant="tertiary"
-								size={ size }
-								onClick={ cancel }
-								disabled={ disabled || !! preview }
-								isBusy={ action === 'cancel' }
-							>
-								{ __(
-									'Cancel optimization',
-									'open-optimizer'
-								) }
-							</Button>
-						) }
-					</div>
-				</div>
+				<ActiveJobControls
+					activeJob={ activeJob }
+					running={ running }
+					preview={ preview }
+					size={ size }
+					disabled={ disabled }
+					action={ action }
+					onResume={ resume }
+					onRelease={ release }
+					onCancel={ cancel }
+				/>
 			) }
 
 			{ ! activeJob && (
@@ -931,46 +593,13 @@ export default function OptimizationPanel( {
 				/>
 			) }
 
-			{ status.files.length > 0 && (
-				<details
-					className="open-optimizer-panel__files"
-					open={ filesOpen }
-					onToggle={ ( event ) =>
-						setFilesOpen( event.currentTarget.open )
-					}
-				>
-					<summary>{ __( 'Sizes', 'open-optimizer' ) }</summary>
-					<ul>
-						{ status.files.map( ( file ) => {
-							// This browser's result arrives before the refresh.
-							const last =
-								lastRun[ file.key ] ??
-								activeJob?.files?.[ file.key ];
-							const copy = copyText( file, last );
-							return (
-								<li key={ file.key }>
-									<strong>
-										{ file.sizeNames.join( ', ' ) }
-									</strong>
-									{ ': ' }
-									{ last?.status === 'working' && (
-										<Spinner className="open-optimizer-panel__spinner" />
-									) }
-									{ fileText( file, last ) }
-									{ copy && (
-										<>
-											<br />
-											<span className="open-optimizer-panel__copy">
-												{ copy }
-											</span>
-										</>
-									) }
-								</li>
-							);
-						} ) }
-					</ul>
-				</details>
-			) }
+			<FileList
+				files={ status.files }
+				lastRun={ lastRun }
+				activeJob={ activeJob }
+				open={ filesOpen }
+				onToggle={ setFilesOpen }
+			/>
 			{ ! small && config.logsUrl && (
 				<p className="open-optimizer-panel__log">
 					<a

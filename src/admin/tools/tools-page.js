@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
+import { API_BASE } from '../../runner/api';
 import CopiesStatus from './copies-status';
 import DeleteOriginals from './delete-originals';
 import RestoreOriginals from './restore-originals';
@@ -31,7 +32,7 @@ export default function ToolsPage( { config } ) {
 	const [ restores, setRestores ] = useState( 0 );
 
 	useEffect( () => {
-		apiFetch( { path: '/open-optimizer/v1/originals/usage' } )
+		apiFetch( { path: `${ API_BASE }/originals/usage` } )
 			.then( setOriginals )
 			.catch( ( e ) => setError( e.message ) );
 	}, [] );
