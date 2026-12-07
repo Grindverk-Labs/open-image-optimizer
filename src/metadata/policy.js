@@ -121,6 +121,132 @@ function extendedXmp( segments, main ) {
 }
 
 /**
+ * Extracts raw metadata blocks from a JPEG container and populates JPEG-specific
+ * bundle/report fields.
+ *
+ * @param {Object} info    inspect() result.
+ * @param {Object} options Metadata options.
+ * @param {Object} bundle  Target MetadataBundle.
+ * @param {Object} report  Target MetadataReport.
+ * @return {Object} `{ exif, xmp, iptc, icc, xmpPackets }`.
+ */
+function extractJpeg( info, options, bundle, report ) {
+	const all = options.mode === 'all';
+	const { segments } = info.container;
+	const first = ( kind ) => segments.find( ( s ) => s.kind === kind );
+	const exif = first( 'exif' ) && body( first( 'exif' ) );
+	const xmp = first( 'xmp' ) && body( first( 'xmp' ) );
+	const iptc = first( 'iptc' )?.data || null;
+	const icc = readIcc( segments );
+	const xmpPackets = [];
+
+	if ( xmp && ! all ) {
+		const extended = extendedXmp( segments, decoder.decode( xmp ) );
+		if ( extended ) {
+			xmpPackets.push( extended );
+		}
+	}
+	if ( all ) {
+		bundle.xmpExtended = segments
+			.filter( ( s ) => s.kind === 'xmp-ext' )
+			.map( body );
+	}
+	for ( const s of segments ) {
+		if ( s.kind === 'mpf' || s.kind === 'iso-gainmap' ) {
+			// Kept only with the gain map they describe (see gainmap.js).
+			if ( options.keepHdr && s.kind === 'iso-gainmap' ) {
+				bundle.isoGainMap.push( s.data );
+			}
+			( options.keepHdr ? report.kept : report.dropped ).push( s.kind );
+		} else if ( s.kind === 'jumbf' ) {
+			report.dropped.push( 'c2pa' );
+			report.notes.push(
+				'content credentials removed (invalidated by re-encoding)'
+			);
+		} else if ( s.kind === 'comment' || /^app\d+$/.test( s.kind ) ) {
+			if ( all ) {
+				bundle.jpegOther.push( segment( s.marker, s.data ) );
+			}
+			( all ? report.kept : report.dropped ).push( s.kind );
+		}
+	}
+	return { exif, xmp, iptc, icc, xmpPackets };
+}
+
+/**
+ * Extracts raw metadata blocks from a PNG container and collects PNG chunks.
+ *
+ * @param {Object}                   info   inspect() result.
+ * @param {boolean}                  all    Whether mode is 'all'.
+ * @param {(key: string) => boolean} keep   Key filter.
+ * @param {Object}                   bundle Target MetadataBundle.
+ * @param {Object}                   report Target MetadataReport.
+ * @return {Promise<Object>} `{ exif, xmp, icc }`.
+ */
+async function extractPng( info, all, keep, bundle, report ) {
+	let exif = null;
+	let xmp = null;
+	let icc = null;
+	for ( const c of info.container.chunks ) {
+		const keyword = textKeyword( c );
+		if ( c.type === 'eXIf' ) {
+			exif = c.data;
+		} else if ( c.type === 'iTXt' && keyword === 'XML:com.adobe.xmp' ) {
+			// iTXt: keyword\0 flag method lang\0 translated\0 text (uncompressed in practice).
+			let at = c.data.indexOf( 0 ) + 3;
+			at = c.data.indexOf( 0, at ) + 1;
+			at = c.data.indexOf( 0, at ) + 1;
+			if ( c.data[ keyword.length + 1 ] === 0 ) {
+				xmp = c.data.subarray( at );
+			} else {
+				report.dropped.push( 'xmp' );
+				report.notes.push( 'compressed PNG XMP dropped' );
+			}
+		} else if ( c.type === 'iCCP' ) {
+			icc = { chunk: c, profile: await inflateIccp( c.data ) };
+		} else if ( PNG_COLOR.has( c.type ) ) {
+			bundle.pngChunks.push( { type: c.type, data: c.data } );
+		} else if ( c.type === 'pHYs' ) {
+			const yes = keep( 'exif:XResolution' );
+			( yes ? report.kept : report.dropped ).push( 'png:pHYs' );
+			if ( yes ) {
+				bundle.pngChunks.push( { type: c.type, data: c.data } );
+			}
+		} else if ( keyword ) {
+			const key = PNG_TEXT_KEYS[ keyword ] || `png:${ keyword }`;
+			const yes = keep( key );
+			( yes ? report.kept : report.dropped ).push( key );
+			if ( yes ) {
+				bundle.pngChunks.push( { type: c.type, data: c.data } );
+			}
+		} else if ( c.type === 'tIME' ) {
+			( all ? report.kept : report.dropped ).push( 'png:tIME' );
+			if ( all ) {
+				bundle.pngChunks.push( { type: c.type, data: c.data } );
+			}
+		}
+	}
+	return { exif, xmp, icc };
+}
+
+/**
+ * Extracts raw EXIF, XMP, and ICC chunks from a WebP container.
+ *
+ * @param {Object} info inspect() result.
+ * @return {Object} `{ exif, xmp, icc }`.
+ */
+function extractWebp( info ) {
+	const find = ( fourcc ) =>
+		info.container.chunks.find( ( c ) => c.fourcc === fourcc )?.data ||
+		null;
+	let exif = find( 'EXIF' );
+	if ( exif && startsWith( exif, 'Exif\0\0' ) ) {
+		exif = exif.subarray( 6 );
+	}
+	return { exif, xmp: find( 'XMP ' ), icc: find( 'ICCP' ) };
+}
+
+/**
  * @param {Object} info    inspect() result for the source.
  * @param {Object} options { mode, keepIcc, embedded, keepHdr }.
  * @return {Promise<{ bundle: MetadataBundle, report: MetadataReport }>} Bundle and report.
@@ -146,102 +272,18 @@ export async function collectMetadata( info, options ) {
 	};
 
 	// Gather raw blocks per container.
-	let exif = null;
-	let xmp = null;
-	let iptc = null;
-	let icc = null;
-	const xmpPackets = [];
-
+	let raw = { exif: null, xmp: null, iptc: null, icc: null, xmpPackets: [] };
 	if ( info.format === 'jpeg' ) {
-		const { segments } = info.container;
-		const first = ( kind ) => segments.find( ( s ) => s.kind === kind );
-		exif = first( 'exif' ) && body( first( 'exif' ) );
-		xmp = first( 'xmp' ) && body( first( 'xmp' ) );
-		iptc = first( 'iptc' )?.data || null;
-		icc = readIcc( segments );
-		if ( xmp && ! all ) {
-			const extended = extendedXmp( segments, decoder.decode( xmp ) );
-			if ( extended ) {
-				xmpPackets.push( extended );
-			}
-		}
-		if ( all ) {
-			bundle.xmpExtended = segments
-				.filter( ( s ) => s.kind === 'xmp-ext' )
-				.map( body );
-		}
-		for ( const s of segments ) {
-			if ( s.kind === 'mpf' || s.kind === 'iso-gainmap' ) {
-				// Kept only with the gain map they describe (see gainmap.js).
-				if ( options.keepHdr && s.kind === 'iso-gainmap' ) {
-					bundle.isoGainMap.push( s.data );
-				}
-				( options.keepHdr ? report.kept : report.dropped ).push(
-					s.kind
-				);
-			} else if ( s.kind === 'jumbf' ) {
-				report.dropped.push( 'c2pa' );
-				report.notes.push(
-					'content credentials removed (invalidated by re-encoding)'
-				);
-			} else if ( s.kind === 'comment' || /^app\d+$/.test( s.kind ) ) {
-				if ( all ) {
-					bundle.jpegOther.push( segment( s.marker, s.data ) );
-				}
-				( all ? report.kept : report.dropped ).push( s.kind );
-			}
-		}
+		raw = extractJpeg( info, options, bundle, report );
 	} else if ( info.format === 'png' ) {
-		for ( const c of info.container.chunks ) {
-			const keyword = textKeyword( c );
-			if ( c.type === 'eXIf' ) {
-				exif = c.data;
-			} else if ( c.type === 'iTXt' && keyword === 'XML:com.adobe.xmp' ) {
-				// iTXt: keyword\0 flag method lang\0 translated\0 text (uncompressed in practice).
-				let at = c.data.indexOf( 0 ) + 3;
-				at = c.data.indexOf( 0, at ) + 1;
-				at = c.data.indexOf( 0, at ) + 1;
-				if ( c.data[ keyword.length + 1 ] === 0 ) {
-					xmp = c.data.subarray( at );
-				} else {
-					report.dropped.push( 'xmp' );
-					report.notes.push( 'compressed PNG XMP dropped' );
-				}
-			} else if ( c.type === 'iCCP' ) {
-				icc = { chunk: c, profile: await inflateIccp( c.data ) };
-			} else if ( PNG_COLOR.has( c.type ) ) {
-				bundle.pngChunks.push( { type: c.type, data: c.data } );
-			} else if ( c.type === 'pHYs' ) {
-				const yes = keep( 'exif:XResolution' );
-				( yes ? report.kept : report.dropped ).push( 'png:pHYs' );
-				if ( yes ) {
-					bundle.pngChunks.push( { type: c.type, data: c.data } );
-				}
-			} else if ( keyword ) {
-				const key = PNG_TEXT_KEYS[ keyword ] || `png:${ keyword }`;
-				const yes = keep( key );
-				( yes ? report.kept : report.dropped ).push( key );
-				if ( yes ) {
-					bundle.pngChunks.push( { type: c.type, data: c.data } );
-				}
-			} else if ( c.type === 'tIME' ) {
-				( all ? report.kept : report.dropped ).push( 'png:tIME' );
-				if ( all ) {
-					bundle.pngChunks.push( { type: c.type, data: c.data } );
-				}
-			}
-		}
+		raw = {
+			...raw,
+			...( await extractPng( info, all, keep, bundle, report ) ),
+		};
 	} else if ( info.format === 'webp' ) {
-		const find = ( fourcc ) =>
-			info.container.chunks.find( ( c ) => c.fourcc === fourcc )?.data ||
-			null;
-		exif = find( 'EXIF' );
-		if ( exif && startsWith( exif, 'Exif\0\0' ) ) {
-			exif = exif.subarray( 6 );
-		}
-		xmp = find( 'XMP ' );
-		icc = find( 'ICCP' );
+		raw = { ...raw, ...extractWebp( info ) };
 	}
+	const { exif, xmp, iptc, icc, xmpPackets } = raw;
 
 	// EXIF.
 	if ( exif ) {
