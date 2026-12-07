@@ -204,7 +204,8 @@ final class FilePolicy {
 	 * Runs `$work` while holding the short-lived restore gate lock. Always a
 	 * leaf lock (never acquires an attachment lock), serializing restore
 	 * activation (`has_active_jobs()` + setting `RestoreAll::RUNNING`) against
-	 * job admission (`restore_conflict()` + inserting into `oo_jobs`).
+	 * job admission (`restore_conflict()` + inserting into `oo_jobs`) and
+	 * per-image original purges (`can_purge_originals()` + `OriginalStore::purge()`).
 	 *
 	 * @template T
 	 * @param callable(): T $work Work to run under the gate lock.

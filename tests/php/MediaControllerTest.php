@@ -563,6 +563,27 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$started = $this->as( 'author', 'POST', "/media/$id/jobs" );
 		$this->assertSame( 201, $started->get_status() );
 		$this->as( 'author', 'POST', "/jobs/{$started->get_data()['id']}/cancel" );
+
+		// A restore activating right as purge acquires the restore gate still blocks deletion.
+		$gate_once = false;
+		$on_gate   = static function ( string $query ) use ( &$gate_once ): string {
+			if ( ! $gate_once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
+				$gate_once = true;
+				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+			}
+			return $query;
+		};
+		add_filter( 'query', $on_gate );
+		try {
+			$gate_refused = $this->as( 'administrator', 'DELETE', "/media/$id/originals" );
+		} finally {
+			remove_filter( 'query', $on_gate );
+			delete_transient( RestoreAll::RUNNING );
+		}
+		$this->assertSame( 409, $gate_refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $gate_refused->get_data()['code'] );
+		$this->assertSame( $originals_before, State::originals( $id ), 'Gate race leaves originals intact.' );
+
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', "/media/$id/originals" )->get_status() );
 	}
 

@@ -446,11 +446,18 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_purge_originals( $id );
-				if ( $busy ) {
-					return $busy;
+				$purged = FilePolicy::with_restore_gate(
+					static function () use ( $id ) {
+						$busy = FilePolicy::can_purge_originals( $id );
+						if ( $busy ) {
+							return $busy;
+						}
+						return OriginalStore::purge( $id );
+					}
+				);
+				if ( is_wp_error( $purged ) ) {
+					return $purged;
 				}
-				$purged = OriginalStore::purge( $id );
 				return new WP_REST_Response(
 					array(
 						'freedBytes' => $purged['freed'],
