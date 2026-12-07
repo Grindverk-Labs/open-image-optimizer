@@ -309,7 +309,7 @@ export default function OptimizationPanel( {
 						/* translators: %d: number of sizes of the image. */
 						_n(
 							'%d size changed after it was optimized, so it was left as it is.',
-							'%d sizes changed after they were optimized, so it was left as it is.',
+							'%d sizes changed after they were optimized, so they were left as they are.',
 							result.skipped.length,
 							'open-optimizer'
 						),
