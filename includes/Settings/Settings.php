@@ -7,8 +7,6 @@
 
 namespace OpenOptimizer\Settings;
 
-use OpenOptimizer\Media\MaxSize;
-
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -17,6 +15,9 @@ defined( 'ABSPATH' ) || exit;
 final class Settings {
 
 	public const OPTION = 'open_optimizer_settings';
+
+	public const MAX_SIZE_MIN = 1000;
+	public const MAX_SIZE_MAX = 10000;
 
 	/**
 	 * Default settings.
@@ -200,7 +201,7 @@ final class Settings {
 		}
 
 		$s['max_size']['mode'] = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
-		$s['max_size']['px']   = max( MaxSize::MIN, min( MaxSize::MAX, (int) $s['max_size']['px'] ) );
+		$s['max_size']['px']   = max( self::MAX_SIZE_MIN, min( self::MAX_SIZE_MAX, (int) $s['max_size']['px'] ) );
 
 		$mode                              = $s['metadata']['mode'];
 		$s['metadata']['mode']             = in_array( $mode, array( 'whitelist', 'all', 'strip' ), true ) ? $mode : 'whitelist';
