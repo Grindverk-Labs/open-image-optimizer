@@ -35,6 +35,7 @@ use OpenOptimizer\Rest\LogsController;
 use OpenOptimizer\Rest\MediaController;
 use OpenOptimizer\Rest\QueueController;
 use OpenOptimizer\Rest\SettingsController;
+use OpenOptimizer\Rest\StorageController;
 use WP_Post;
 
 defined( 'ABSPATH' ) || exit;
@@ -65,6 +66,7 @@ final class Plugin {
 			static function (): void {
 				( new SettingsController() )->register_routes();
 				( new MediaController() )->register_routes();
+				( new StorageController() )->register_routes();
 				( new QueueController() )->register_routes();
 				( new BulkController() )->register_routes();
 				( new LogsController() )->register_routes();

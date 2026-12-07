@@ -7,16 +7,13 @@
 
 namespace OpenOptimizer\Rest;
 
-use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
-use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\State;
-use OpenOptimizer\Media\Support;
+use OpenOptimizer\Media\StatusPresenter;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
@@ -157,62 +154,6 @@ final class MediaController {
 				'permission_callback' => array( $this, 'can_cancel_job' ),
 			)
 		);
-		register_rest_route(
-			$ns,
-			'/originals',
-			array(
-				'methods'             => WP_REST_Server::DELETABLE,
-				'callback'            => array( $this, 'purge_all' ),
-				'permission_callback' => array( $this, 'can_manage' ),
-			)
-		);
-		register_rest_route(
-			$ns,
-			'/originals/restore',
-			array(
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => array( $this, 'restore_all' ),
-				'permission_callback' => array( $this, 'can_manage' ),
-				'args'                => array(
-					'after' => array(
-						'type'    => 'integer',
-						'minimum' => 0,
-						'default' => 0,
-					),
-				),
-			)
-		);
-		register_rest_route(
-			$ns,
-			'/originals/usage',
-			array(
-				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => array( $this, 'usage' ),
-				'permission_callback' => array( $this, 'can_manage' ),
-				'args'                => array(
-					'check' => array(
-						'type'    => 'boolean',
-						'default' => false,
-					),
-				),
-			)
-		);
-		register_rest_route(
-			$ns,
-			'/copies',
-			array(
-				array(
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'copies_usage' ),
-					'permission_callback' => array( $this, 'can_manage' ),
-				),
-				array(
-					'methods'             => WP_REST_Server::DELETABLE,
-					'callback'            => array( $this, 'delete_copies' ),
-					'permission_callback' => array( $this, 'can_manage' ),
-				),
-			)
-		);
 	}
 
 	/**
@@ -264,7 +205,7 @@ final class MediaController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function get_media( WP_REST_Request $request ): WP_REST_Response {
-		return new WP_REST_Response( self::status( (int) $request['id'] ) );
+		return new WP_REST_Response( StatusPresenter::for_attachment( (int) $request['id'] ) );
 	}
 
 	/**
@@ -431,7 +372,7 @@ final class MediaController {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
 				$result = OriginalStore::restore( $id );
-				return new WP_REST_Response( $result + array( 'media' => self::status( $id ) ) );
+				return new WP_REST_Response( $result + array( 'media' => StatusPresenter::for_attachment( $id ) ) );
 			}
 		);
 	}
@@ -464,239 +405,11 @@ final class MediaController {
 					array(
 						'freedBytes' => $purged['freed'],
 						'failed'     => $purged['kept'],
-						'media'      => self::status( $id ),
+						'media'      => StatusPresenter::for_attachment( $id ),
 					)
 				);
 			}
 		);
-	}
-
-	/**
-	 * DELETE /originals.
-	 *
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function purge_all() {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS );
-		if ( $error ) {
-			return $error;
-		}
-		return new WP_REST_Response(
-			array(
-				'purged' => OriginalStore::purge_all(),
-				'bytes'  => OriginalStore::usage(),
-			)
-		);
-	}
-
-	/**
-	 * GET /copies: the space the copies in other formats use.
-	 */
-	public function copies_usage(): WP_REST_Response {
-		return new WP_REST_Response( Copies::usage() );
-	}
-
-	/**
-	 * DELETE /copies: deletes every image's copies in other formats. The
-	 * files themselves stay as they are. Answers with the number of images
-	 * whose copies were deleted and the usage left.
-	 *
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function delete_copies() {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_DELETE_COPIES );
-		if ( $error ) {
-			return $error;
-		}
-		$deleted = Copies::delete_everywhere();
-		return new WP_REST_Response( array( 'deleted' => $deleted ) + Copies::usage() );
-	}
-
-	/**
-	 * POST /originals/restore: puts the next batch of images' originals back,
-	 * after the attachment ID `after` (0 to start). The answer says where to
-	 * carry on, whether that was the last batch, and how many images were
-	 * restored, left as they were or failed.
-	 *
-	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response|WP_Error
-	 */
-	public function restore_all( WP_REST_Request $request ) {
-		$gate = FilePolicy::with_restore_gate(
-			static function (): ?WP_Error {
-				$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
-				if ( $error ) {
-					return $error;
-				}
-				// Keeps the originals until the last batch (purge_all(), JobService::start()).
-				set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
-				return null;
-			}
-		);
-		if ( is_wp_error( $gate ) ) {
-			return $gate;
-		}
-		$batch = RestoreAll::batch( (int) $request['after'] );
-		if ( $batch['done'] ) {
-			delete_transient( RestoreAll::RUNNING );
-		} else {
-			set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
-		}
-		return new WP_REST_Response( $batch );
-	}
-
-	/**
-	 * GET /originals/usage[?check=1]: bytes used, how many images are still
-	 * optimized and have originals (`restorable`), where the folder is set,
-	 * the folder and multisite subfolder for moving the copies, and the old
-	 * default folder while it still holds copies ('' otherwise).
-	 * With `check`, also tests whether
-	 * original copies can be downloaded (a loopback request).
-	 *
-	 * @param WP_REST_Request $request Request.
-	 */
-	public function usage( WP_REST_Request $request ): WP_REST_Response {
-		$data = array(
-			'bytes'      => OriginalStore::usage(),
-			'restorable' => RestoreAll::remaining(),
-			'location'   => OriginalStore::location(),
-			// For the instructions on moving the copies (admins only).
-			'folder'     => OriginalStore::display_dir(),
-			'subfolder'  => OriginalStore::site_subfolder(),
-			'leftover'   => OriginalStore::leftover_dir(),
-		);
-		if ( $request['check'] ) {
-			$data['exposure']  = ExposureProbe::exposure()['status'];
-			$data['nginxRule'] = ExposureProbe::nginx_rule();
-		}
-		return new WP_REST_Response( $data );
-	}
-
-	/**
-	 * Everything the media panel shows for one attachment. No absolute paths.
-	 *
-	 * @param int $attachment_id Attachment ID.
-	 * @return array<string, mixed>
-	 */
-	public static function status( int $attachment_id ): array {
-		$supported = Support::is_supported( $attachment_id );
-		$files     = $supported ? FileSet::for_attachment( $attachment_id, false ) : array();
-		$totals    = array(
-			'files'          => count( $files ),
-			'eligible'       => 0,
-			'optimized'      => 0,
-			'sourceBytes'    => 0,
-			'optimizedBytes' => 0,
-			'originalBytes'  => 0,
-			'originals'      => 0,
-		);
-		$list      = array();
-		foreach ( $files as $file ) {
-			$totals['eligible'] += $file['eligible'] ? 1 : 0;
-			if ( $file['optimized'] ) {
-				++$totals['optimized'];
-				$totals['sourceBytes']    += (int) $file['optimized']['source_bytes'];
-				$totals['optimizedBytes'] += (int) $file['optimized']['optimized_bytes'];
-			}
-			if ( $file['original'] ) {
-				++$totals['originals'];
-				$totals['originalBytes'] += (int) $file['original']['bytes'];
-			}
-			$list[] = array(
-				'key'         => $file['key'],
-				'sizeNames'   => $file['size_names'],
-				'mime'        => $file['mime'],
-				'bytes'       => $file['bytes'],
-				'width'       => $file['width'],
-				'height'      => $file['height'],
-				'eligible'    => $file['eligible'],
-				'reason'      => $file['reason'],
-				'optimized'   => $file['optimized'],
-				'hasOriginal' => (bool) $file['original'],
-				'copies'      => (object) array_map(
-					static fn( array $copy ): array => array_intersect_key( $copy, array_flip( array( 'bytes', 'lossy', 'quality' ) ) ),
-					$file['copies']
-				),
-			);
-		}
-
-		$job    = $supported ? JobRepository::active_job_for( $attachment_id ) : null;
-		$active = $job ? QueueController::job_summary( (array) JobRepository::job_with_counts( $job['id'] ) ) : null;
-		if ( $active ) {
-			$active['files'] = self::file_states( $job['id'], $attachment_id );
-		}
-
-		// Per-file outcomes of the last finished job, e.g. "file is missing".
-		$last_id  = State::get( $attachment_id )['last_job_id'];
-		$last_run = array();
-		if ( $last_id && ! $job ) {
-			foreach ( JobRepository::items( $last_id ) as $item ) {
-				$last_run[ $item['file_key'] ] = self::item_state( $item, $item['status'] );
-			}
-		}
-
-		return array(
-			'id'        => $attachment_id,
-			'supported' => $supported,
-			'files'     => $list,
-			'totals'    => $totals,
-			'hasPng'    => in_array( 'image/png', array_column( $list, 'mime' ), true ),
-			'activeJob' => $active,
-			'lastRun'   => (object) $last_run,
-			'canManage' => current_user_can( Capabilities::MANAGE ),
-		);
-	}
-
-	/**
-	 * Where each of an attachment's files is in a job, for the panel's list:
-	 * waiting, working (leased) or the item's final status. No lease tokens.
-	 *
-	 * @param int $job_id        Job ID.
-	 * @param int $attachment_id Attachment ID.
-	 * @return object File key => { status, reason }.
-	 */
-	private static function file_states( int $job_id, int $attachment_id ): object {
-		$now    = JobRepository::now();
-		$states = array();
-		foreach ( JobRepository::items( $job_id ) as $item ) {
-			if ( $item['attachment_id'] !== $attachment_id ) {
-				continue;
-			}
-			$status = $item['status'];
-			if ( 'queued' === $status ) {
-				$leased = '' !== $item['lease_token'] && (string) $item['lease_expires'] >= $now;
-				$status = $leased ? 'working' : 'waiting';
-			}
-			$states[ $item['file_key'] ] = self::item_state( $item, $status );
-		}
-		return (object) $states;
-	}
-
-	/**
-	 * A file's state in a job for the panel: its status and reason, and its
-	 * copies' (by format) once it has them.
-	 *
-	 * @param array<string, mixed> $item   Job item.
-	 * @param string               $status Status to show.
-	 * @return array<string, mixed>
-	 */
-	private static function item_state( array $item, string $status ): array {
-		$result = is_array( $item['result'] ) ? $item['result'] : array();
-		$state  = array(
-			'status' => $status,
-			'reason' => (string) ( $result['reason'] ?? '' ),
-		);
-		$copies = array();
-		foreach ( is_array( $result['copies'] ?? null ) ? $result['copies'] : array() as $format => $copy ) {
-			$copies[ $format ] = array(
-				'status' => (string) ( $copy['status'] ?? '' ),
-				'reason' => (string) ( $copy['reason'] ?? '' ),
-			);
-		}
-		if ( $copies ) {
-			$state['copies'] = $copies;
-		}
-		return $state;
 	}
 
 	/**

@@ -8,9 +8,9 @@
 namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\StatusPresenter;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobService;
-use OpenOptimizer\Rest\MediaController;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -119,7 +119,7 @@ final class MediaIntegration {
 		if ( ! Support::is_supported( $attachment_id ) || ! current_user_can( Capabilities::OPTIMIZE, $attachment_id ) ) {
 			return '';
 		}
-		$status = 'modal' === $context ? null : MediaController::status( $attachment_id );
+		$status = 'modal' === $context ? null : StatusPresenter::for_attachment( $attachment_id );
 		return sprintf(
 			'<div class="open-optimizer-panel" data-attachment-id="%d" data-context="%s"%s><span class="spinner is-active" style="float:none;margin:0"></span></div>',
 			$attachment_id,
