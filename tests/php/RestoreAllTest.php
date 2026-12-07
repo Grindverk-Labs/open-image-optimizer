@@ -12,6 +12,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Lock;
 use WP_UnitTestCase;
 
@@ -122,5 +123,49 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $batch['failed'] );
 		$this->assertSame( array( $id ), $batch['failed_ids'] );
 		$this->assertTrue( RestoreAll::restorable( $id ), 'Still to do.' );
+	}
+
+	public function test_batch_skips_busy_image_and_restores_idle_image_while_running_transient_is_set(): void {
+		list( $busy, $busy_originals ) = $this->replaced_image();
+		list( $idle, $idle_originals ) = $this->replaced_image();
+
+		$busy_before = array();
+		foreach ( FileSet::for_attachment( $busy ) as $key => $file ) {
+			$busy_before[ $key ] = sha1_file( $file['path'] );
+		}
+
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$job_id  = JobRepository::create( 'manual', $user_id, array(), $busy, FileSet::for_attachment( $busy ) );
+		$this->assertGreaterThan( 0, $job_id );
+
+		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		try {
+			$batch = RestoreAll::batch( 0 );
+		} finally {
+			delete_transient( RestoreAll::RUNNING );
+		}
+
+		$this->assertSame( 1, $batch['restored'] );
+		$this->assertSame( 1, $batch['failed'] );
+		$this->assertSame( array( $busy ), $batch['failed_ids'] );
+		$this->assertTrue( RestoreAll::restorable( $busy ), 'Busy image remains restorable.' );
+		$this->assertFalse( RestoreAll::restorable( $idle ), 'Idle image was restored.' );
+
+		foreach ( FileSet::for_attachment( $busy ) as $key => $file ) {
+			$this->assertSame( $busy_before[ $key ], sha1_file( $file['path'] ), "Busy image $key was not touched." );
+			$this->assertNotSame( $busy_originals[ $key ], sha1_file( $file['path'] ) );
+		}
+		foreach ( FileSet::for_attachment( $idle ) as $key => $file ) {
+			$this->assertSame( $idle_originals[ $key ], sha1_file( $file['path'] ), "Idle image $key was restored." );
+		}
+
+		// RestoreAll::all() (used during uninstall while deactivated) skips the active-job check.
+		$all = RestoreAll::all();
+		$this->assertSame( 1, $all['restored'] );
+		$this->assertSame( 0, $all['failed'] );
+		$this->assertSame( array(), $all['failed_ids'] );
+		foreach ( FileSet::for_attachment( $busy ) as $key => $file ) {
+			$this->assertSame( $busy_originals[ $key ], sha1_file( $file['path'] ), "RestoreAll::all() restored $key." );
+		}
 	}
 }

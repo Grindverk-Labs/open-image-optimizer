@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
@@ -655,5 +656,64 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_job_payload_tells_the_browser_the_upload_limit(): void {
 		$job = $this->start( $this->upload( 'photo.jpg' ) );
 		$this->assertSame( wp_max_upload_size(), $job['maxUploadBytes'] );
+	}
+
+	public function test_start_is_blocked_while_restore_is_running(): void {
+		$id = $this->upload( 'photo.jpg' );
+
+		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		try {
+			$refused = JobService::start( $id, $this->author );
+			$this->assertWPError( $refused );
+			$this->assertSame( 'open_optimizer_restoring', $refused->get_error_code() );
+			$this->assertSame( 409, $refused->get_error_data()['status'] );
+			$this->assertNull( JobRepository::active_job_for( $id ) );
+		} finally {
+			delete_transient( RestoreAll::RUNNING );
+		}
+
+		// Also caught inside the attachment lock if a restore starts while start() waits for the lock.
+		$once        = false;
+		$set_on_lock = static function ( string $query ) use ( &$once ): string {
+			if ( ! $once && false !== strpos( $query, 'GET_LOCK' ) ) {
+				$once = true;
+				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+			}
+			return $query;
+		};
+		add_filter( 'query', $set_on_lock );
+		try {
+			$raced = JobService::start( $id, $this->author );
+		} finally {
+			remove_filter( 'query', $set_on_lock );
+			delete_transient( RestoreAll::RUNNING );
+		}
+		$this->assertWPError( $raced );
+		$this->assertSame( 'open_optimizer_restoring', $raced->get_error_code() );
+		$this->assertSame( 409, $raced->get_error_data()['status'] );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+
+		// Also caught under the restore gate if a restore activates during reconciliation/hashing.
+		$gate_once   = false;
+		$set_on_gate = static function ( string $query ) use ( &$gate_once ): string {
+			if ( ! $gate_once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
+				$gate_once = true;
+				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+			}
+			return $query;
+		};
+		add_filter( 'query', $set_on_gate );
+		try {
+			$gate_raced = JobService::start( $id, $this->author );
+		} finally {
+			remove_filter( 'query', $set_on_gate );
+			delete_transient( RestoreAll::RUNNING );
+		}
+		$this->assertWPError( $gate_raced );
+		$this->assertSame( 'open_optimizer_restoring', $gate_raced->get_error_code() );
+		$this->assertSame( 409, $gate_raced->get_error_data()['status'] );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+
+		$this->assertIsArray( JobService::start( $id, $this->author ), 'Starting works again once the restore ends.' );
 	}
 }

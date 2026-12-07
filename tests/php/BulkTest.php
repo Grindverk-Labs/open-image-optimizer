@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
@@ -724,5 +725,35 @@ class BulkTest extends WP_UnitTestCase {
 		BulkService::advance( $this->admin );
 		BulkRepository::reassign_run( $run['id'], self::factory()->user->create( array( 'role' => 'administrator' ) ) ); // Its job wasn't moved.
 		$this->assertSame( array(), JobService::claim( 5 )['items'] );
+	}
+
+	public function test_advance_keeps_images_waiting_while_restore_is_running(): void {
+		$id = $this->upload( 'photo.jpg' );
+		add_image_size( 'oo_test', 123, 123, true );
+		$run = $this->start( 'selected', array( $id ), array( 'regenerate' => true ) );
+
+		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		try {
+			$result = BulkService::advance( $this->admin );
+		} finally {
+			delete_transient( RestoreAll::RUNNING );
+		}
+
+		$this->assertSame(
+			array(
+				'prepared' => 0,
+				'waiting'  => 1,
+			),
+			$result
+		);
+		$counts = BulkRepository::counts( $run['id'] );
+		$this->assertSame( 1, $counts['waiting'], 'Not permanently skipped during restore.' );
+		$this->assertSame( 0, $counts['skipped'] );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+		$this->assertArrayNotHasKey( 'oo_test', wp_get_attachment_metadata( $id )['sizes'], 'No sizes generated during restore.' );
+
+		BulkService::advance( $this->admin );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['queued'] );
+		$this->assertNotNull( JobRepository::active_job_for( $id ) );
 	}
 }

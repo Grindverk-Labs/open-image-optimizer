@@ -420,7 +420,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_mutate_attachment( $id );
+				$busy = FilePolicy::can_restore_attachment( $id );
 				if ( $busy ) {
 					return $busy;
 				}
@@ -446,11 +446,18 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_mutate_attachment( $id );
-				if ( $busy ) {
-					return $busy;
+				$purged = FilePolicy::with_restore_gate(
+					static function () use ( $id ) {
+						$busy = FilePolicy::can_purge_originals( $id );
+						if ( $busy ) {
+							return $busy;
+						}
+						return OriginalStore::purge( $id );
+					}
+				);
+				if ( is_wp_error( $purged ) ) {
+					return $purged;
 				}
-				$purged = OriginalStore::purge( $id );
 				return new WP_REST_Response(
 					array(
 						'freedBytes' => $purged['freed'],
@@ -513,12 +520,20 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function restore_all( WP_REST_Request $request ) {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
-		if ( $error ) {
-			return $error;
+		$gate = FilePolicy::with_restore_gate(
+			static function (): ?WP_Error {
+				$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
+				if ( $error ) {
+					return $error;
+				}
+				// Keeps the originals until the last batch (purge_all(), JobService::start()).
+				set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+				return null;
+			}
+		);
+		if ( is_wp_error( $gate ) ) {
+			return $gate;
 		}
-		// Keeps the originals until the last batch (purge_all()).
-		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
 		$batch = RestoreAll::batch( (int) $request['after'] );
 		if ( $batch['done'] ) {
 			delete_transient( RestoreAll::RUNNING );

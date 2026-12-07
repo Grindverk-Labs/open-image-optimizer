@@ -145,6 +145,10 @@ final class JobService {
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status, int $run_id, array $skipped ) {
+		$restoring = FilePolicy::restore_conflict();
+		if ( $restoring ) {
+			return $restoring;
+		}
 		$active = JobRepository::active_job_for( $attachment_id );
 		if ( $active ) {
 			$owner = get_userdata( $active['owner_id'] );
@@ -208,7 +212,18 @@ final class JobService {
 			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 
-		$job_id = JobRepository::create( $type, $user_id, $options, $attachment_id, $files, $status, $run_id, $skipped );
+		$job_id = FilePolicy::with_restore_gate(
+			static function () use ( $type, $user_id, $options, $attachment_id, $files, $status, $run_id, $skipped ) {
+				$restoring = FilePolicy::restore_conflict();
+				if ( $restoring ) {
+					return $restoring;
+				}
+				return JobRepository::create( $type, $user_id, $options, $attachment_id, $files, $status, $run_id, $skipped );
+			}
+		);
+		if ( is_wp_error( $job_id ) ) {
+			return $job_id;
+		}
 		if ( ! $job_id ) {
 			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
