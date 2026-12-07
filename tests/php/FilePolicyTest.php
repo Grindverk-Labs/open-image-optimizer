@@ -54,6 +54,41 @@ class FilePolicyTest extends WP_UnitTestCase {
 		$this->assertFalse( FilePolicy::is_safe_original_key( '2026/../../escape.jpg' ) );
 	}
 
+	public function test_path_containment_blocks_symlink_escapes(): void {
+		$outside_file = $this->temp_path( 'outside.jpg' );
+		file_put_contents( $outside_file, 'outside' );
+		$outside_dir = dirname( $outside_file );
+
+		$uploads      = wp_get_upload_dir()['basedir'];
+		$file_link    = $uploads . '/oo-link-' . wp_generate_password( 8, false ) . '.jpg';
+		$dir_link     = $uploads . '/oo-dir-' . wp_generate_password( 8, false );
+		$orig_key     = 'oo-orig-link-' . wp_generate_password( 8, false ) . '.jpg';
+		$orig_link    = OriginalStore::path( $orig_key );
+		$created_link = array();
+
+		try {
+			OriginalStore::ensure_dir();
+			$this->assertTrue( symlink( $outside_file, $file_link ) );
+			$created_link[] = $file_link;
+			$this->assertTrue( symlink( $outside_dir, $dir_link ) );
+			$created_link[] = $dir_link;
+			$this->assertTrue( symlink( $outside_file, $orig_link ) );
+			$created_link[] = $orig_link;
+
+			$this->assertFalse( FilePolicy::inside_uploads( $file_link ) );
+			$this->assertNull( FilePolicy::uploads_relative_key( $file_link ) );
+			$this->assertFalse( FilePolicy::inside_uploads( $dir_link . '/nested/future.jpg' ) );
+			$this->assertFalse( FilePolicy::inside_originals( $orig_link, false ) );
+			$this->assertFalse( FilePolicy::is_safe_original_key( $orig_key ) );
+		} finally {
+			foreach ( $created_link as $link ) {
+				if ( is_link( $link ) ) {
+					unlink( $link );
+				}
+			}
+		}
+	}
+
 	public function test_validate_upload_checks_mime_dimensions_animation_and_size(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
