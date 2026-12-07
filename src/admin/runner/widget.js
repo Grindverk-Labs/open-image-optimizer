@@ -17,6 +17,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
 import { formatBytes } from '../common/format';
+import OptimizeIcon from './optimize-icon';
 import { batchLeft, overallFraction, withUploads } from './progress';
 import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
 
@@ -200,6 +201,7 @@ export default function Widget( { store, config, wake, node } ) {
 				ref={ toggle }
 				type="button"
 				className="ab-item open-optimizer-widget__toggle"
+				title={ label }
 				aria-expanded={ open }
 				aria-controls={ id }
 				onClick={ () => setOpen( ! open ) }
@@ -207,14 +209,9 @@ export default function Widget( { store, config, wake, node } ) {
 				{ working && fraction !== null ? (
 					<Ring fraction={ fraction } />
 				) : (
-					<span
-						className={ `open-optimizer-widget__dot${
-							working ? ' is-working' : ''
-						}` }
-						aria-hidden="true"
-					/>
+					<OptimizeIcon working={ working } />
 				) }
-				{ label }
+				<span className="ab-label">{ label }</span>
 			</button>
 			{ open &&
 				createPortal(
@@ -227,6 +224,9 @@ export default function Widget( { store, config, wake, node } ) {
 							'open-optimizer'
 						) }
 					>
+						<p className="open-optimizer-widget__status">
+							{ label }
+						</p>
 						<Stats runner={ runner } summary={ summary } />
 						{ ( error || runner?.error ) && (
 							<Notice status="warning" isDismissible={ false }>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+	<path
+		d="M112.119 63.674V12.889C112.119 7.964 108.155 4 103.23 4H12.889C7.964 4 4 7.964 4 12.889v90.342c0 4.925 3.964 8.888 8.889 8.888h51.514"
+		stroke="currentColor"
+		stroke-width="8"
+		stroke-linejoin="round"
+	/>
+	<rect
+		x="83"
+		y="83"
+		width="45"
+		height="45"
+		rx="3.917"
+		ry="3.917"
+		fill="currentColor"
+	/>
+	<path
+		d="M39.352 11.997v26.812H11.379v8.677h36.2V11.997Z"
+		fill="currentColor"
+	/>
+	<path
+		d="M58.443 40.027v18.111H39.547V64H64V40.027Z"
+		fill="currentColor"
+	/>
+	<path
+		d="M73.075 64v8.698H64v2.815h11.744V64Z"
+		fill="currentColor"
+	/>
+</svg>
