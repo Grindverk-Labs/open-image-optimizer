@@ -29,7 +29,7 @@ Supported versions (`open-optimizer.php` header, `readme.txt`, `notes/project-de
 - Multisite: per-site tables, settings, queue, log and originals folder (`Install/Installer.php`).
 - Browsers: APIs limited to Baseline Widely Available (`browserslist` in `package.json`).
 
-Hard constraints (`CLAUDE.md` Constraints, `notes/project-definition.md`):
+Hard constraints (`AGENTS.md` Constraints, `notes/project-definition.md`):
 - Images are only optimized in the browser (WASM in Web Workers). No server-side encoding.
 - No outbound HTTP. The one exception is the Site Health loopback probe to the site itself
   (`OriginalStore::local_get()`, `includes/Originals/OriginalStore.php:951`).
@@ -38,7 +38,7 @@ Hard constraints (`CLAUDE.md` Constraints, `notes/project-definition.md`):
 - The plugin never resizes. WordPress scales uploads over its big image threshold, which the plugin may set.
 - PHP 8.0 compatible; WordPress Coding Standards; PHPStan level 6.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in `docs/hooks.md`.
-- Accessibility: WCAG 2.2 AA for the admin UI; screen reader announcement rules in `CLAUDE.md`.
+- Accessibility: WCAG 2.2 AA for the admin UI; screen reader announcement rules in `AGENTS.md`.
 
 ## 2. Architecture map
 
@@ -288,7 +288,7 @@ JobService::record (Lock, token re-check)
 - **Orientation tag always carried, never pixels rotated.** Decoders keep stored order (`notes/implementation.md`
   Orientation; `src/metadata/policy.js` header).
 - **Announcement rules.** One announcement per event, owned by one part of the UI; no per-file progress in live
-  regions; `refocusIfLost` when an action removes the focused control (`CLAUDE.md` Announcements;
+  regions; `refocusIfLost` when an action removes the focused control (`AGENTS.md` Announcements;
   `notes/stage-7.md` Outcome, Q9). E2E asserts the exact spoken list (`tests/e2e/speech.mjs`).
 - **No legacy or migration code before 1.0.** Only the dev site exists; renames were done outright (backups ->
   originals) and 0.9.0 data is not carried over (`notes/stage-8.md` Outcome, Feedback batch 1, G1).
@@ -338,7 +338,7 @@ JobService::record (Lock, token re-check)
 - **WordPress versions:** large PNGs are scaled only from WordPress 6.8 (6.6 and 6.7 skip them, core #48736), so
   the size limit doesn't apply to PNGs there; tests check the version with `wpAtLeast()`.
 - **Hosts:** Apache `.htaccess` and IIS `web.config` guards are only exercised on real hosts; the dev site is
-  nginx (`notes/stage-8.md` survey table; `CLAUDE.md` Testing notes).
+  nginx (`notes/stage-8.md` survey table; `AGENTS.md` Testing notes).
 - **Lock timeouts are not tested in PHPUnit** (one connection can always retake its own lock), and concurrent
   claims are covered by sequential tests, not two connections (`notes/stage-4.md` and `notes/stage-5.md`
   Outcomes).
@@ -456,7 +456,7 @@ Suites (file counts measured; test counts are grep estimates):
 | Playwright | `tests/e2e` | 18 `*.spec.mjs` (+ helpers, mu-plugin, worker harness) | 141 in Chromium (124 run on WordPress 6.6); 409 with Firefox and WebKit (389 passed, 19 skipped, 1 flaky) | Setup, media, compare, queue, bulk, logs, a11y (axe WCAG 2.2 AA), announcements, delivery, WebP versions, worker in a real browser, multisite, large images |
 | Build checks | `tests/build` | `outbound.sh`, `script-handles.mjs` | n/a | No outbound calls; built scripts use only handles WordPress 6.6 registers |
 
-Running (`CLAUDE.md` Checks, `bin/check`):
+Running (`AGENTS.md` Checks, `bin/check`):
 - `bin/check` runs `phpunit phpunit-ms phpcs phpstan outbound vitest eslint stylelint build playwright`: the build
   first, then the rest at the same time (about 12 minutes; `OO_CHECK_SERIAL=1` or `--fail-fast` for one at a
   time). It prints one line per check in a fixed order; failures show an excerpt and `.check-logs/<check>.log`.
@@ -485,7 +485,7 @@ What runs against the real dev site, and why:
   `/originals/restore` (`tools.spec.mjs`).
 - Why real: uploads, sizes, the two WordPress upload pipelines, and the codecs in a real browser are what the
   plugin depends on (`notes/upload-baseline.md`). The dev site serves only the main checkout, so one e2e run at a
-  time there; other branches run e2e on their own `bin/compat` sites (`CLAUDE.md` Parallel work).
+  time there; other branches run e2e on their own `bin/compat` sites (`AGENTS.md` Parallel work).
 - The main checkout is the dev site's plugin folder: deleting the plugin from the Plugins screen deletes the
   repository. A must-use plugin outside the repository on the dev site blocks that.
 
@@ -497,7 +497,7 @@ with szepeviktor/phpstan-wordpress (`phpstan.neon.dist`); ESLint and Stylelint f
 
 | File | Holds |
 |---|---|
-| `CLAUDE.md` | Constraints, environment, checks, announcement rules, workflow, testing notes |
+| `AGENTS.md` | Constraints, environment, checks, announcement rules, workflow, testing notes |
 | `notes/project-definition.md` | What the plugin must do: formats, flows, queue, limits, metadata, backups, permissions, logs |
 | `notes/implementation.md` | Original plan: stack, layout (partly outdated), data model, runner flow, milestones 1-12 |
 | `notes/upload-baseline.md` | What WordPress 7.1 does with uploads on each pipeline, before the plugin |

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Models for this project: AGENTS.md, "Models and delegation".
+  "model": "google/gemini-4-neon",
+  "agents": {
+    "explore": { "model": "github-copilot/gpt-6-luna" }
+  }
+}

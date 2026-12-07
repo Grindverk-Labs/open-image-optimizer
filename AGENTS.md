@@ -1,5 +1,37 @@
+# Agent instructions
+
+These rules apply to every agent and harness. opencode and VS Code Copilot read this file directly; Claude Code reads it
+through CLAUDE.md, which adds only what is specific to Claude Code. Put a new rule here, not in a harness's own file or
+in a home-folder config, unless it only makes sense for one harness.
+
 ## Git Commits
 - Do not add "Co-Authored-By" lines or any AI attribution to git commit messages.
+
+## Models and delegation
+- The maintainer picks the main model in each harness. Light tasks go to a subagent on a cheaper model:
+
+  | Harness | Main model | Light tasks | Set in |
+  |---|---|---|---|
+  | Claude Code | Opus 5.5 | `runner` on Haiku; Sonnet for medium work | `.claude/settings.json`, `.claude/agents/` |
+  | opencode | `google/gemini-4-neon` | `runner` and `explore` on `github-copilot/gpt-6-luna` | `.opencode/opencode.jsonc`, `.opencode/agents/` |
+  | VS Code Copilot | GPT 6.1 Terra | Copilot Fusion, chosen in the model picker | the model picker |
+
+- A subagent runs on its parent's model unless its agent file names one. For light tasks, call the named `runner` (or
+  `explore` for read-only searches), never a general-purpose subagent.
+- Light tasks: creating a worktree and installing its dependencies (`git worktree add`, `composer install`, `npm ci`),
+  running `bin/check` or a narrowed check, reading `.check-logs/`, `gh` status queries (is the review in, PR state),
+  finding where something is in the code.
+- The main model keeps: plans, decisions, code and test edits, reviewing changes, triaging review comments, and deciding
+  what a failure means. A runner reports check results as printed (each line, and a failure's excerpt and log path); it
+  doesn't call a failure flaky or fix it.
+- To ask the maintainer, use the harness's question tool (`AskUserQuestion` in Claude Code, `question` in opencode), and
+  ask in chat only when there is none. Wait for the answer.
+
+## Command output
+- In Claude Code and opencode, shell commands go through rtk, which condenses their output while keeping every signal.
+  Treat it as the complete result: run commands normally, and batch related commands into one call. A truncated result
+  states how to get the rest. Re-run a command as `rtk bypass <cmd>` only when its result is unusable: empty when output
+  was clearly expected, contradicting its exit code, or garbled.
 
 ## Approach
 - Read existing files before writing. Don't re-read unless changed.
@@ -12,7 +44,9 @@
 ## Environment
 - PHP, wp-cli, composer and mysql come from Local: run `source ../../../../.envrc` first. System PHP is broken.
 - Node: `export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use` (.nvmrc). Don't pipe `nvm use`.
-- Build before e2e: `npm run build` (`bin/check e2e` does both).
+- Build before e2e: `npm run build` (`bin/check e2e` does both). `bin/compat test` doesn't build: after it ran on
+  another branch, build again.
+- The dev site is Local at http://oio.local. `wp db query` can't reach Local's MySQL; query through `wp eval` with `$wpdb`.
 
 ## Checks (run all before committing)
 - `bin/check` runs them all at once (after the build) and prints one line per
@@ -77,8 +111,12 @@
   plan's Outcome section.
 - notes/design-notes.md and notes/notes.md are private (gitignored).
 - Never commit user sample photos (they contain GPS).
-- Handle PR review comments with the /pr-feedback skill (.claude/skills/pr-feedback).
+- Handle PR review comments with the pr-feedback skill (`.claude/skills/pr-feedback/SKILL.md`; opencode loads it as a
+  skill, other harnesses read the file).
 - Branch per change off `main`; PR into `main`. Only the maintainer merges, after the PR's review has arrived and been handled.
+  Request Copilot's review with `gh pr edit <n> --add-reviewer @copilot`. After a merge: check out `main`, pull, and delete
+  the branch locally and on origin.
+- Until 1.0, the maintainer's test feedback comes as Markdown files in `notes/testing-feedback/`, not GitHub issues.
 - A PR that builds on another one stays a draft until its base is `main`: GitHub doesn't move it when the first is merged.
 - Skip the full check when it can't catch anything: notes, readme text, version numbers.
 - GitHub costs money per use: no Actions workflows, one Copilot review per PR (a second only if the fixes changed a lot of
@@ -89,6 +127,15 @@
   the maintainer's servers run 0.9.9 with real images. A change to the `_open_optimizer` or `_open_optimizer_originals` post
   meta, the `open_optimizer_originals_suffix` option, or the originals folder's name or layout needs a migration, tested by
   updating a site from the 0.9.9 zip and then putting its originals back.
+
+## Current work: the refactor
+- The plan is `notes/refactor/refactor-ai.md`. `notes/audit-brief.md` is the map of the code, with the decisions to
+  discuss before changing.
+- That plan's rule against running the WordPress tests (decision 5) was for while another agent used the dev site. Ask
+  the maintainer whether it's free, then run them.
+- Refactoring steps don't change behavior. Changes to the interface or to public names are separate PRs.
+- Part of the refactor: one place for the rules on which files may be replaced or deleted, and when. They are spread over
+  many classes now, and reviews kept finding gaps between them (`notes/tools-page.md`).
 
 ## Safety
 - The main checkout is the dev site's plugin folder, and its untracked and ignored files have no other copy. Push commits
