@@ -7,9 +7,12 @@ import { __ } from '@wordpress/i18n';
 
 /**
  * Supported, non-trashed attachment IDs from a Backbone selection collection.
+ * Prefers the server-computed `openOptimizerSupported` flag when present (so
+ * protected originals-folder attachments and filtered MIME types match
+ * `Support::is_supported()`), falling back strictly to `supportedMimes`.
  *
  * @param {Object|null} selection      wp.media selection collection.
- * @param {string[]}    supportedMimes Allowed MIME types, or empty for any.
+ * @param {string[]}    supportedMimes Allowed MIME types (empty allows none).
  * @return {number[]} Unique attachment IDs.
  */
 export function selectedSupportedIds( selection, supportedMimes ) {
@@ -20,13 +23,16 @@ export function selectedSupportedIds( selection, supportedMimes ) {
 	const ids = [];
 	selection.forEach( ( model ) => {
 		const id = Number( model.get?.( 'id' ) );
-		const mime = model.get?.( 'mime' ) ?? '';
 		const status = model.get?.( 'status' ) ?? '';
-		if (
-			id > 0 &&
-			status !== 'trash' &&
-			( ! allowed.size || allowed.has( mime ) )
-		) {
+		if ( id <= 0 || status === 'trash' ) {
+			return;
+		}
+		const flag = model.get?.( 'openOptimizerSupported' );
+		const supported =
+			typeof flag === 'boolean'
+				? flag
+				: allowed.has( model.get?.( 'mime' ) ?? '' );
+		if ( supported ) {
 			ids.push( id );
 		}
 	} );

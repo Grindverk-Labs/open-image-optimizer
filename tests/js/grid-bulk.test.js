@@ -31,13 +31,37 @@ describe( 'selectedSupportedIds', () => {
 		] );
 	} );
 
-	it( 'allows any non-trashed item when supportedMimes is empty', () => {
+	it( 'allows no items when supportedMimes is empty', () => {
 		const selection = [
 			model( { id: 5, mime: 'image/jpeg', status: 'inherit' } ),
 			model( { id: 6, mime: 'image/gif', status: 'inherit' } ),
 			model( { id: 7, mime: 'image/jpeg', status: 'trash' } ),
 		];
-		expect( selectedSupportedIds( selection, [] ) ).toEqual( [ 5, 6 ] );
+		expect( selectedSupportedIds( selection, [] ) ).toEqual( [] );
+	} );
+
+	it( 'prefers the server openOptimizerSupported flag when present', () => {
+		const selection = [
+			model( {
+				id: 10,
+				mime: 'image/jpeg',
+				status: 'inherit',
+				openOptimizerSupported: false,
+			} ),
+			model( {
+				id: 11,
+				mime: 'image/jpeg',
+				status: 'inherit',
+				openOptimizerSupported: true,
+			} ),
+			model( {
+				id: 12,
+				mime: 'image/jpeg',
+				status: 'trash',
+				openOptimizerSupported: true,
+			} ),
+		];
+		expect( selectedSupportedIds( selection, mimes ) ).toEqual( [ 11 ] );
 	} );
 } );
 

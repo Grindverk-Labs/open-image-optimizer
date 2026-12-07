@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Admin\Assets;
 use OpenOptimizer\Admin\MediaIntegration;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
 
@@ -106,5 +107,19 @@ class MediaIntegrationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"limits":{"maxBytes":' . ( 10 * MB_IN_BYTES ) . ',"maxMegapixels":30}', $inline );
 		// And the qualities "Compare with original" starts from.
 		$this->assertStringContainsString( '"quality":{"jpeg":82,"webp":80,', $inline );
+	}
+
+	public function test_grid_support_flag_matches_support_and_requires_bulk_permission(): void {
+		$jpeg = $this->upload( 'photo.jpg' );
+		$gif  = self::factory()->attachment->create( array( 'post_mime_type' => 'image/gif' ) );
+		$copy = $this->upload( 'photo.jpg' );
+		update_attached_file( $copy, OriginalStore::dir() . '/photo.jpg' );
+
+		$this->assertTrue( MediaIntegration::add_grid_support_flag( array(), get_post( $jpeg ) )['openOptimizerSupported'] );
+		$this->assertFalse( MediaIntegration::add_grid_support_flag( array(), get_post( $gif ) )['openOptimizerSupported'] );
+		$this->assertFalse( MediaIntegration::add_grid_support_flag( array(), get_post( $copy ) )['openOptimizerSupported'] );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		$this->assertArrayNotHasKey( 'openOptimizerSupported', MediaIntegration::add_grid_support_flag( array(), get_post( $jpeg ) ) );
 	}
 }

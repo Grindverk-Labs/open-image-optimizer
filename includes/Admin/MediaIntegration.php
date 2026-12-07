@@ -33,6 +33,7 @@ final class MediaIntegration {
 		add_filter( 'manage_media_columns', array( self::class, 'add_column' ) );
 		add_action( 'manage_media_custom_column', array( self::class, 'render_column' ), 10, 2 );
 		add_filter( 'attachment_fields_to_edit', array( self::class, 'add_modal_field' ), 10, 2 );
+		add_filter( 'wp_prepare_attachment_for_js', array( self::class, 'add_grid_support_flag' ), 10, 2 );
 		add_action( 'add_meta_boxes_attachment', array( self::class, 'add_meta_box' ) );
 		add_action( 'admin_enqueue_scripts', array( self::class, 'maybe_enqueue' ) );
 		add_action( 'wp_enqueue_media', array( self::class, 'enqueue' ) );
@@ -86,6 +87,22 @@ final class MediaIntegration {
 			);
 		}
 		return $fields;
+	}
+
+	/**
+	 * Adds server-validated eligibility to attachment JS payloads for managers
+	 * so the Grid Bulk Select "Optimize" button matches Support::is_supported()
+	 * (including rejecting attachments stored in the originals folder).
+	 *
+	 * @param array<string, mixed> $response   Attachment JS data.
+	 * @param \WP_Post             $attachment Attachment post.
+	 * @return array<string, mixed>
+	 */
+	public static function add_grid_support_flag( array $response, \WP_Post $attachment ): array {
+		if ( BulkPage::allowed() ) {
+			$response['openOptimizerSupported'] = Support::is_supported( $attachment->ID );
+		}
+		return $response;
 	}
 
 	/**
