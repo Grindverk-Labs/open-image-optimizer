@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Admin;
 
+use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Install\Installer;
@@ -243,7 +244,7 @@ final class Diagnostics {
 	 * the settings screen run; this section doesn't run one.
 	 */
 	private static function exposure(): string {
-		$last = OriginalStore::last_exposure();
+		$last = ExposureProbe::last_exposure();
 		if ( ! $last ) {
 			return 'not checked yet';
 		}

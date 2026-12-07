@@ -7,7 +7,9 @@
 
 namespace OpenOptimizer\Rest;
 
+use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Copies;
@@ -424,7 +426,7 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				OriginalStore::reconcile( $id );
+				Reconciler::reconcile( $id );
 				if ( ! array_filter( FileSet::for_attachment( $id, false ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
@@ -564,8 +566,8 @@ final class MediaController {
 			'leftover'   => OriginalStore::leftover_dir(),
 		);
 		if ( $request['check'] ) {
-			$data['exposure']  = OriginalStore::exposure()['status'];
-			$data['nginxRule'] = OriginalStore::nginx_rule();
+			$data['exposure']  = ExposureProbe::exposure()['status'];
+			$data['nginxRule'] = ExposureProbe::nginx_rule();
 		}
 		return new WP_REST_Response( $data );
 	}

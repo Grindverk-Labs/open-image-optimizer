@@ -11,6 +11,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use WP_REST_Request;
@@ -179,7 +180,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$sha1   = sha1_file( $path );
 		$record = State::get( $id )['files'][ $key ];
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 		OriginalStore::restore( $id );
 
 		$this->assertSame( $record, State::get( $id )['files'][ $key ], 'The copy may be the only original of a file still on disk.' );
@@ -191,7 +192,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$id = $this->upload( 'photo.jpg' );
 		update_post_meta( $id, State::ORIGINALS_META, array( '../../escape.jpg' => array( 'sha1' => 'x' ) ) );
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 
 		$this->assertArrayHasKey( '../../escape.jpg', State::originals( $id ) );
 		$this->assertSame( array(), OriginalStore::restore( $id )['restored'] );
@@ -270,7 +271,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		OriginalStore::purge( $id );
 		$new = $this->rename( $id );
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 
 		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
 		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
@@ -283,7 +284,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		OriginalStore::restore( $id );
 		$new = $this->rename( $id );
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 
 		$this->assertSame( $before[ $old ], State::originals( $id )[ $new ]['sha1'] );
 		$this->assertArrayNotHasKey( $new, State::get( $id )['files'] );

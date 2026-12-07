@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Admin\Diagnostics;
+use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
@@ -172,7 +173,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 	public function test_the_last_privacy_check_is_shown(): void {
 		update_option(
-			OriginalStore::EXPOSURE_OPTION,
+			ExposureProbe::EXPOSURE_OPTION,
 			array(
 				'status'     => 'exposed',
 				'checked_at' => gmmktime( 9, 30, 0, 11, 6, 2026 ),
@@ -236,7 +237,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 			)
 		);
 		update_option(
-			OriginalStore::EXPOSURE_OPTION,
+			ExposureProbe::EXPOSURE_OPTION,
 			array(
 				'status'     => 'protected',
 				'checked_at' => time(),
@@ -245,12 +246,12 @@ class DiagnosticsTest extends WP_UnitTestCase {
 
 		Uninstaller::site();
 		$this->assertIsArray( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
-		$this->assertNotNull( OriginalStore::last_exposure() );
+		$this->assertNotNull( ExposureProbe::last_exposure() );
 
 		Settings::update( array( 'uninstall' => array( 'settings' => true ) ) );
 		Uninstaller::site();
 		$this->assertFalse( get_user_option( Diagnostics::BROWSER_OPTION, $user ) );
-		$this->assertNull( OriginalStore::last_exposure() );
+		$this->assertNull( ExposureProbe::last_exposure() );
 	}
 
 	public function test_copies_no_image_refers_to_are_counted_not_deleted(): void {

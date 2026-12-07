@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Admin\SiteHealth;
+use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -168,7 +169,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->fake_server( true );
 		$result = SiteHealth::run();
 		// Kept for Site Health › Info, which doesn't run the check itself.
-		$this->assertSame( 'exposed', OriginalStore::last_exposure()['status'] );
+		$this->assertSame( 'exposed', ExposureProbe::last_exposure()['status'] );
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
 		$this->assertStringContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
@@ -239,7 +240,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 	public function test_site_health_passes_when_refused(): void {
 		$this->fake_server( false );
 		$this->assertSame( 'good', SiteHealth::run()['status'] );
-		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-originals-', (string) OriginalStore::exposure()['url'] );
+		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-originals-', (string) ExposureProbe::exposure()['url'] );
 	}
 
 	/**
@@ -260,8 +261,8 @@ class OriginalStoreTest extends WP_UnitTestCase {
 
 	public function test_outside_every_served_directory_is_protected(): void {
 		add_filter( 'open_optimizer_originals_dir', static fn() => get_temp_dir() . 'oo-private' );
-		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', OriginalStore::exposure()['status'] ) );
-		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', OriginalStore::exposure()['status'], 'Without a document root it cannot be known.' ) );
+		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', ExposureProbe::exposure()['status'] ) );
+		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', ExposureProbe::exposure()['status'], 'Without a document root it cannot be known.' ) );
 	}
 
 	public function test_a_directory_under_the_document_root_is_probed(): void {
@@ -272,7 +273,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			$this->with_document_root(
 				(string) $root,
 				function () {
-					$exposure = OriginalStore::exposure();
+					$exposure = ExposureProbe::exposure();
 					$this->assertSame( 'exposed', $exposure['status'] );
 					$this->assertStringStartsWith( home_url( '/oo-private-' ), (string) $exposure['url'] );
 				}
@@ -304,7 +305,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		OriginalStore::exposure();
+		ExposureProbe::exposure();
 		$this->assertCount( 1, $urls );
 		$this->assertStringStartsWith( site_url( '/' ), $urls[0], 'The probe goes to the site itself.' );
 	}
@@ -467,17 +468,17 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		$this->assertSame( $status, OriginalStore::exposure()['status'] );
+		$this->assertSame( $status, ExposureProbe::exposure()['status'] );
 		foreach ( $urls as $url ) {
 			$this->assertStringStartsWith( home_url( '/' ), $url, 'Only this site is requested.' );
 		}
 	}
 
 	public function test_nginx_rule_matches_the_configured_directory(): void {
-		$this->assertStringContainsString( 'location ~ /open-optimizer-originals- {', OriginalStore::nginx_rule() );
+		$this->assertStringContainsString( 'location ~ /open-optimizer-originals- {', ExposureProbe::nginx_rule() );
 
 		add_filter( 'open_optimizer_originals_dir', static fn() => wp_get_upload_dir()['basedir'] . '/private-originals' );
 		$path = (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH );
-		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", OriginalStore::nginx_rule() );
+		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", ExposureProbe::nginx_rule() );
 	}
 }

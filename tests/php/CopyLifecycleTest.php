@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Queue\JobService;
@@ -244,7 +245,7 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 		update_attached_file( $id, $new );
 		$to = (string) FileSet::key_for( $new );
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 
 		$this->assertFileDoesNotExist( $copies[ $from ] );
 		$this->assertSame( 'webp copy of ' . $from, file_get_contents( Copies::path( $new, 'webp' ) ) );
@@ -284,7 +285,7 @@ class CopyLifecycleTest extends WP_UnitTestCase {
 		update_attached_file( $id, $new );
 		$to = (string) FileSet::key_for( $new );
 
-		OriginalStore::reconcile( $id );
+		Reconciler::reconcile( $id );
 
 		$this->assertFileDoesNotExist( Copies::path( $old, 'webp' ) );
 		$this->assertSame( 'webp copy of ' . $from, file_get_contents( Copies::path( $new, 'webp' ) ) );
