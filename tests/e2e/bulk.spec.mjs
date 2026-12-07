@@ -596,3 +596,43 @@ test( 'Settings › Media explains new image sizes and links to Bulk Optimize', 
 		} )
 	).toBeVisible();
 } );
+
+test( 'Media Library grid Bulk select sends chosen images to Bulk Optimize', async ( {
+	page,
+} ) => {
+	const ids = importFixtures( 'photo.jpg', 'photo.webp' );
+	await page.goto( '/wp-admin/upload.php?mode=grid' );
+	await expect(
+		page.locator( `.attachment[data-id="${ ids[ 0 ] }"]` )
+	).toBeVisible();
+
+	const optimize = page.locator( 'button.open-optimizer-grid-bulk' );
+	await expect( optimize ).toBeHidden();
+
+	await page.getByRole( 'button', { name: 'Bulk select' } ).click();
+	await expect( optimize ).toBeVisible();
+	await expect( optimize ).toHaveText( 'Optimize' );
+	await expect( optimize ).toBeDisabled();
+
+	await page.locator( `.attachment[data-id="${ ids[ 0 ] }"]` ).click();
+	await page.locator( `.attachment[data-id="${ ids[ 1 ] }"]` ).click();
+	await expect( optimize ).toBeEnabled();
+
+	// Cancelling hides the button again and clears the selection.
+	await page.getByRole( 'button', { name: 'Cancel' } ).click();
+	await expect( optimize ).toBeHidden();
+
+	// Re-entering Bulk select starts disabled, then navigates with selected IDs.
+	await page.getByRole( 'button', { name: 'Bulk select' } ).click();
+	await expect( optimize ).toBeVisible();
+	await expect( optimize ).toBeDisabled();
+	await page.locator( `.attachment[data-id="${ ids[ 0 ] }"]` ).click();
+	await page.locator( `.attachment[data-id="${ ids[ 1 ] }"]` ).click();
+	await expect( optimize ).toBeEnabled();
+	await optimize.click();
+
+	await expect( page ).toHaveURL( /page=open-optimizer-bulk/ );
+	await expect(
+		page.getByLabel( 'The 2 images selected in the Media Library' )
+	).toBeChecked();
+} );

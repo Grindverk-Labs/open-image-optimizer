@@ -156,6 +156,10 @@ final class MediaIntegration {
 			// The qualities "Compare with original" starts from.
 			'quality' => JobService::worker_options()['quality'],
 		);
+		if ( BulkPage::allowed() ) {
+			$config['bulkUrl']        = BulkPage::url();
+			$config['supportedMimes'] = Support::mime_types();
+		}
 		wp_add_inline_script( $handle, 'window.openOptimizerMedia = ' . wp_json_encode( $config ) . ';', 'before' );
 	}
 
