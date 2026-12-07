@@ -1,0 +1,53 @@
+// Shared surface, stats-list, and layout mixins using WordPress Design System
+// tokens (--wpds-*). Fallbacks for older WordPress versions are injected at
+// build time by @wordpress/theme-build-tools.
+
+@mixin panel-surface {
+	margin: var(--wpds-dimension-gap-lg) 0 var(--wpds-dimension-gap-xl);
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
+
+	h2 {
+		margin-top: 0;
+	}
+}
+
+@mixin stats-list($margin) {
+	margin: $margin;
+
+	div {
+		display: flex;
+		justify-content: space-between;
+		gap: var(--wpds-dimension-gap-md);
+		padding: 2px 0;
+	}
+
+	dt {
+		color: var(--wpds-color-foreground-content-neutral-weak);
+	}
+
+	dd {
+		margin: 0;
+		text-align: right;
+	}
+}
+
+@mixin action-row($gap: var(--wpds-dimension-gap-sm)) {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: $gap;
+}
+
+@mixin thumb-cell {
+	display: flex;
+	align-items: center;
+	gap: var(--wpds-dimension-gap-sm);
+
+	img {
+		flex: none;
+		object-fit: cover;
+	}
+}

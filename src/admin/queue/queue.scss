@@ -1,74 +1,47 @@
+@use "../common/surface";
+
 .open-optimizer-queue {
 	max-width: 1100px;
 
 	&__intro {
-		max-width: 720px;
+		max-width: var(--wpds-dimension-surface-width-xl);
 	}
 
 	&__runner {
-		max-width: 520px;
-		margin: 16px 0 24px;
-		padding: 12px 16px;
-		border: 1px solid #c3c4c7;
-		background: #fff;
 
-		h2 {
-			margin-top: 0;
-		}
+		@include surface.panel-surface;
+		max-width: var(--wpds-dimension-surface-width-lg);
 	}
 
 	&__image {
-		display: flex;
-		align-items: center;
-		gap: 8px;
 
-		img {
-			flex: none;
-			object-fit: cover;
-		}
+		@include surface.thumb-cell;
 	}
 
 	&__actions,
 	&__confirm {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
+
+		@include surface.action-row(var(--wpds-dimension-gap-xs));
 	}
 
 	&__pager {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		margin: 8px 0 16px;
+		gap: var(--wpds-dimension-gap-sm);
+		margin: var(--wpds-dimension-gap-sm) 0 var(--wpds-dimension-gap-lg);
 	}
 
 	&__table + &__table {
-		margin-top: 16px;
+		margin-top: var(--wpds-dimension-gap-lg);
 	}
 
 	&__confirm p {
 		flex-basis: 100%;
-		margin: 0 0 4px;
+		margin: 0 0 var(--wpds-dimension-gap-xs);
 	}
 
 	.open-optimizer-widget__stats {
-		margin: 0 0 8px;
 
-		div {
-			display: flex;
-			justify-content: space-between;
-			gap: 12px;
-			padding: 2px 0;
-		}
-
-		dt {
-			color: #50575e;
-		}
-
-		dd {
-			margin: 0;
-			text-align: right;
-		}
+		@include surface.stats-list(0 0 var(--wpds-dimension-gap-sm));
 	}
 }

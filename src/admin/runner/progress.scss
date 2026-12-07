@@ -20,17 +20,17 @@
 		display: block;
 		width: 100%;
 		max-width: 480px;
-		height: 8px;
+		height: var(--wpds-dimension-size-4xs);
 		margin: 0 0 0.75em;
-		accent-color: #2271b1;
+		accent-color: var(--wpds-color-background-thumb-brand);
 	}
 }
 
 .open-optimizer-progress__note {
-	margin-left: 12px;
-	color: #50575e;
+	margin-left: var(--wpds-dimension-gap-md);
+	color: var(--wpds-color-foreground-content-neutral-weak);
 }
 
 .open-optimizer-progress__detail {
-	color: #50575e;
+	color: var(--wpds-color-foreground-content-neutral-weak);
 }
