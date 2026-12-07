@@ -159,4 +159,104 @@ final class State {
 		$manifest = is_array( $manifest ) ? $manifest : array();
 		return $with_stale ? $manifest : array_filter( $manifest, static fn( $entry ): bool => empty( $entry['stale'] ) );
 	}
+
+	/**
+	 * Saves or deletes an attachment's originals manifest.
+	 *
+	 * @param int                                 $attachment_id Attachment ID.
+	 * @param array<string, array<string, mixed>> $manifest      Manifest entries keyed by file key.
+	 */
+	public static function save_originals( int $attachment_id, array $manifest ): void {
+		if ( $manifest ) {
+			update_post_meta( $attachment_id, self::ORIGINALS_META, $manifest );
+		} else {
+			delete_post_meta( $attachment_id, self::ORIGINALS_META );
+		}
+	}
+
+	/**
+	 * Drops the optimization records for the listed file keys.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $keys          File keys to drop.
+	 */
+	public static function forget_files( int $attachment_id, array $keys ): void {
+		$state   = self::get( $attachment_id );
+		$changed = false;
+		foreach ( $keys as $key ) {
+			if ( isset( $state['files'][ $key ] ) ) {
+				unset( $state['files'][ $key ] );
+				$changed = true;
+			}
+		}
+		if ( $changed ) {
+			update_post_meta( $attachment_id, self::META, $state );
+		}
+	}
+
+	/**
+	 * Drops a file's optimization record and any declined-copy records.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @return bool Whether an optimization record existed for the file.
+	 */
+	public static function forget_file_records( int $attachment_id, string $key ): bool {
+		$state      = self::get( $attachment_id );
+		$had_file   = isset( $state['files'][ $key ] );
+		$had_change = $had_file || isset( $state['declined'][ $key ] );
+		if ( $had_change ) {
+			unset( $state['files'][ $key ], $state['declined'][ $key ] );
+			update_post_meta( $attachment_id, self::META, $state );
+		}
+		return $had_file;
+	}
+
+	/**
+	 * Moves a file's optimization and declined-copy records to a renamed key.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $from          Old file key.
+	 * @param string $to            New file key.
+	 */
+	public static function move_file_records( int $attachment_id, string $from, string $to ): void {
+		$state = self::get( $attachment_id );
+		$moved = false;
+		foreach ( array( 'files', 'declined' ) as $part ) {
+			if ( isset( $state[ $part ][ $from ] ) ) {
+				$state[ $part ][ $to ] = $state[ $part ][ $from ];
+				unset( $state[ $part ][ $from ] );
+				$moved = true;
+			}
+		}
+		if ( $moved ) {
+			update_post_meta( $attachment_id, self::META, $state );
+		}
+	}
+
+	/**
+	 * Transfers an attachment's optimization records, last job, and originals
+	 * manifest to an heir attachment sharing the same files. The giver's
+	 * entries win because only the owner has any.
+	 *
+	 * @param int $from Attachment being deleted.
+	 * @param int $to   Attachment that keeps the files.
+	 */
+	public static function hand_over( int $from, int $to ): void {
+		$giver    = self::get( $from );
+		$manifest = self::originals( $from, true );
+		$before   = self::get( $to );
+		$state    = array(
+			'files'       => $giver['files'] + $before['files'],
+			'copies'      => $giver['copies'] + $before['copies'],
+			'declined'    => $giver['declined'] + $before['declined'],
+			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
+		);
+		if ( $state !== $before ) {
+			update_post_meta( $to, self::META, $state );
+		}
+		if ( $manifest ) {
+			self::save_originals( $to, $manifest + self::originals( $to, true ) );
+		}
+	}
 }

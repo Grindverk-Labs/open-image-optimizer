@@ -8,10 +8,9 @@
 namespace OpenOptimizer\Replace;
 
 use OpenOptimizer\Originals\OriginalStore;
-use OpenOptimizer\Media\Disk;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\State;
-use OpenOptimizer\Media\Support;
+use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -39,31 +38,24 @@ final class Replacer {
 
 		// The file must be unchanged since the job started.
 		if ( ! $file || $file['fingerprint'] !== $item['fingerprint'] ) {
-			return self::outcome( 'skipped', 'stale' );
+			return FilePolicy::outcome( 'skipped', 'stale' );
 		}
 		// Still allowed? Original copies may have been deleted since the job started.
 		if ( ! $file['eligible'] ) {
-			return self::outcome( 'skipped', (string) $file['reason'] );
+			return FilePolicy::outcome( 'skipped', (string) $file['reason'] );
 		}
 
 		$source_bytes = self::source_bytes( $file );
-		$bytes        = (int) filesize( $upload );
-		$mime         = (string) wp_get_image_mime( $upload );
-		$size         = '' === $mime ? false : wp_getimagesize( $upload );
-
-		if ( $mime !== $file['mime'] ) {
-			return self::outcome( 'failed', 'mime-mismatch' );
+		$check        = FilePolicy::validate_upload( $file, $upload, (string) $file['mime'], min( $source_bytes, (int) $file['bytes'] ) );
+		if ( 'ok' !== $check['status'] ) {
+			if ( 'not-smaller' === ( $check['reason'] ?? '' ) ) {
+				// The size a copy beside the kept file is measured against.
+				return $check + array( 'source_bytes' => $source_bytes );
+			}
+			return $check;
 		}
-		if ( ! $size || (int) $size[0] !== $file['width'] || (int) $size[1] !== $file['height'] ) {
-			return self::outcome( 'failed', 'dimensions-changed' );
-		}
-		if ( Support::is_animated( $upload, $mime ) ) {
-			return self::outcome( 'failed', 'animated' );
-		}
-		if ( $bytes <= 0 || $bytes >= $source_bytes || $bytes >= (int) $file['bytes'] ) {
-			// The size a copy beside the kept file is measured against.
-			return self::outcome( 'skipped', 'not-smaller' ) + array( 'source_bytes' => $source_bytes );
-		}
+		$bytes = (int) $check['bytes'];
+		$mime  = (string) $check['mime'];
 
 		$result = array(
 			'source_bytes'    => $source_bytes,
@@ -79,18 +71,13 @@ final class Replacer {
 		 * @param array<string, int>   $result        { source_bytes, optimized_bytes }.
 		 */
 		if ( ! apply_filters( 'open_optimizer_should_replace', true, $attachment_id, $file, $result ) ) {
-			return self::outcome( 'skipped', 'vetoed' );
+			return FilePolicy::outcome( 'skipped', 'vetoed' );
 		}
 
 		if ( Settings::get()['keep_originals'] && ! OriginalStore::keep( $attachment_id, $file ) ) {
-			return self::outcome( 'failed', 'original-failed' );
+			return FilePolicy::outcome( 'failed', 'original-failed' );
 		}
 		$sha1 = (string) sha1_file( $upload );
-		if ( ! Disk::replace( $upload, $file['path'], $sha1 ) ) {
-			return self::outcome( 'failed', 'write-failed' );
-		}
-
-		Disk::update_filesizes( $attachment_id, array( $file['key'] ) );
 		// The checksum lets Restore tell our file from a later edit of the same size.
 		$record = $result + array(
 			'optimized_sha1' => $sha1,
@@ -100,7 +87,9 @@ final class Replacer {
 		if ( $encoding && $encoding['mime'] === $mime ) {
 			$record['encoding'] = $encoding;
 		}
-		State::record_file( $attachment_id, $file['key'], $record );
+		if ( ! FileStore::replace_optimized( $attachment_id, $file, $upload, $sha1, $record ) ) {
+			return FilePolicy::outcome( 'failed', 'write-failed' );
+		}
 
 		/**
 		 * Fires after a file was replaced with its optimized version.
@@ -122,19 +111,5 @@ final class Replacer {
 	 */
 	public static function source_bytes( array $file ): int {
 		return $file['original'] ? (int) $file['original']['bytes'] : (int) $file['bytes'];
-	}
-
-	/**
-	 * An item outcome without a replacement.
-	 *
-	 * @param string $status Item status.
-	 * @param string $reason Reason code.
-	 * @return array{status: string, reason: string}
-	 */
-	private static function outcome( string $status, string $reason ): array {
-		return array(
-			'status' => $status,
-			'reason' => $reason,
-		);
 	}
 }

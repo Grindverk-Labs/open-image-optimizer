@@ -11,8 +11,8 @@ use OpenOptimizer\Capabilities;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Disk;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
@@ -92,12 +92,9 @@ final class JobService {
 	 */
 	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued', int $run_id = 0, array $skipped = array() ) {
 		self::expire_held();
-		if ( ! Support::is_supported( $attachment_id ) ) {
-			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
-		}
-		$owner = SharedFiles::owner( $attachment_id );
-		if ( $owner !== $attachment_id ) {
-			return self::shared_error( $owner );
+		$error = FilePolicy::can_optimize_attachment( $attachment_id );
+		if ( $error ) {
+			return $error;
 		}
 		// The busy check and the insert must not interleave with another start.
 		return Lock::with( $attachment_id, static fn() => self::create_job( $attachment_id, $user_id, $png_lossy, $type, $status, $run_id, $skipped ) );

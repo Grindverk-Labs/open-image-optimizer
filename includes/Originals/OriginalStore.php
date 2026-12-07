@@ -9,7 +9,9 @@ namespace OpenOptimizer\Originals;
 
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Disk;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use WP_Error;
@@ -74,39 +76,12 @@ final class OriginalStore {
 		self::$deleting[] = $attachment_id;
 		$heir             = SharedFiles::heir( $attachment_id, self::$deleting );
 		if ( $heir ) {
-			self::hand_over( $attachment_id, $heir );
+			State::hand_over( $attachment_id, $heir );
 			return;
 		}
 		self::purge( $attachment_id );
 		// WordPress deletes the files it knows; their copies are ours.
 		Copies::delete_all( $attachment_id );
-	}
-
-	/**
-	 * Gives an attachment's records, last job and original copies to another
-	 * attachment with the same files. The giver's entries win: only an owner
-	 * has any. The last job's per-file outcomes are keyed by file, so they
-	 * still describe the shared files.
-	 *
-	 * @param int $from Attachment being deleted.
-	 * @param int $to   Attachment that keeps the files.
-	 */
-	private static function hand_over( int $from, int $to ): void {
-		$giver    = State::get( $from );
-		$manifest = State::originals( $from, true );
-		$before   = State::get( $to );
-		$state    = array(
-			'files'       => $giver['files'] + $before['files'],
-			'copies'      => $giver['copies'] + $before['copies'],
-			'declined'    => $giver['declined'] + $before['declined'],
-			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
-		);
-		if ( $state !== $before ) {
-			update_post_meta( $to, State::META, $state );
-		}
-		if ( $manifest ) {
-			update_post_meta( $to, State::ORIGINALS_META, $manifest + State::originals( $to, true ) );
-		}
 	}
 
 	/**
@@ -375,27 +350,7 @@ final class OriginalStore {
 	 * @param string $path Absolute path.
 	 */
 	public static function contains( string $path ): bool {
-		$resolve = static function ( string $path ): string {
-			// The missing part can't hold symlinks, so its dots are resolved as text.
-			$missing = array();
-			while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
-				array_unshift( $missing, wp_basename( $path ) );
-				$path = dirname( $path );
-			}
-			$real     = realpath( $path );
-			$resolved = false === $real ? $path : $real;
-			foreach ( $missing as $part ) {
-				if ( '..' === $part ) {
-					$resolved = dirname( $resolved );
-				} elseif ( '.' !== $part && '' !== $part ) {
-					$resolved .= '/' . $part;
-				}
-			}
-			return wp_normalize_path( $resolved );
-		};
-		$dir     = $resolve( self::dir() );
-		$path    = $resolve( $path );
-		return $path === $dir || 0 === strpos( $path, $dir . '/' );
+		return FilePolicy::inside_originals( $path, true );
 	}
 
 	/**
@@ -431,7 +386,7 @@ final class OriginalStore {
 		$target   = self::path( $key );
 		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
 			// A copy of an earlier version of the file: it must go first.
-			if ( ! self::delete_copy( $key ) ) {
+			if ( ! FileStore::delete_original_file( $key ) ) {
 				return false;
 			}
 			self::add_usage( - (int) $manifest[ $key ]['bytes'] );
@@ -451,7 +406,7 @@ final class OriginalStore {
 			$sha1 = (string) sha1_file( $target );
 		} else {
 			$sha1 = (string) sha1_file( $file['path'] );
-			if ( ! Disk::replace( $file['path'], $target, $sha1 ) ) {
+			if ( ! FileStore::write_original( $file['path'], $target, $sha1 ) ) {
 				return false;
 			}
 		}
@@ -461,7 +416,7 @@ final class OriginalStore {
 			'sha1'    => $sha1,
 			'created' => time(),
 		);
-		update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
+		State::save_originals( $attachment_id, $manifest );
 		self::add_usage( $manifest[ $key ]['bytes'] );
 		return true;
 	}
@@ -493,30 +448,21 @@ final class OriginalStore {
 			if ( ! $file['original'] ) {
 				continue;
 			}
-			$key   = (string) $key;
-			$entry = $file['original'];
-			$dest  = $file['path'];
-			if ( is_file( $dest ) ) {
-				clearstatcache( true, $dest );
-				if ( sha1_file( $dest ) === $entry['sha1'] ) {
-					continue; // Already the original.
-				}
-				$written = $state['files'][ $key ]['optimized_sha1'] ?? null;
-				if ( null === $written || sha1_file( $dest ) !== $written ) {
-					$result['skipped'][] = $key;
-					continue;
-				}
+			$key      = (string) $key;
+			$decision = FilePolicy::restore_decision( $file, $state['files'][ $key ] ?? null );
+			if ( FilePolicy::RESTORE_ALREADY_ORIGINAL === $decision ) {
+				continue;
 			}
-			$ok                                      = Disk::replace( self::path( $key ), $dest, (string) $entry['sha1'] );
+			if ( FilePolicy::RESTORE_MODIFIED === $decision ) {
+				$result['skipped'][] = $key;
+				continue;
+			}
+			$ok                                      = FileStore::restore_original( self::path( $key ), (string) $file['path'], (string) $file['original']['sha1'] );
 			$result[ $ok ? 'restored' : 'failed' ][] = $key;
 		}
 		if ( $result['restored'] ) {
 			Disk::update_filesizes( $attachment_id, $result['restored'] );
-			$state = State::get( $attachment_id );
-			foreach ( $result['restored'] as $key ) {
-				unset( $state['files'][ $key ] );
-			}
-			update_post_meta( $attachment_id, State::META, $state );
+			State::forget_files( $attachment_id, $result['restored'] );
 		}
 		// Copies in other formats go with the optimization, except those of
 		// a file still optimized because it couldn't be put back.
@@ -564,7 +510,7 @@ final class OriginalStore {
 		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
 		$gone      = array();
 		foreach ( $old as $key ) {
-			if ( 0 !== validate_file( $key ) ) {
+			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
 				continue; // Not a name this plugin wrote; its copy path could leave the folder.
 			}
 			$path = FileSet::path_for( $key );
@@ -636,27 +582,14 @@ final class OriginalStore {
 	private static function move( int $attachment_id, string $from, string $to ): void {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
-		$target   = self::path( $to );
-		if ( $entry && empty( $entry['stale'] ) && ! file_exists( $target ) && wp_mkdir_p( dirname( $target ) )
-			&& @rename( self::path( $from ), $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled below.
+		if ( $entry && empty( $entry['stale'] ) && FileStore::move_original_file( $from, $to ) ) {
 			unset( $manifest[ $from ] );
 			$manifest[ $to ] = array( 'file' => $to ) + $entry;
-			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
+			State::save_originals( $attachment_id, $manifest );
 		}
 		// Its record, and the record of copies it didn't keep (same file, same
 		// fingerprint), follow the new name.
-		$state = State::get( $attachment_id );
-		$moved = false;
-		foreach ( array( 'files', 'declined' ) as $part ) {
-			if ( isset( $state[ $part ][ $from ] ) ) {
-				$state[ $part ][ $to ] = $state[ $part ][ $from ];
-				unset( $state[ $part ][ $from ] );
-				$moved = true;
-			}
-		}
-		if ( $moved ) {
-			update_post_meta( $attachment_id, State::META, $state );
-		}
+		State::move_file_records( $attachment_id, $from, $to );
 		Copies::move( $attachment_id, $from, $to );
 		// A copy left under the old name (stale, or unable to move) goes.
 		self::forget_file( $attachment_id, $from );
@@ -675,16 +608,12 @@ final class OriginalStore {
 		$manifest = State::originals( $attachment_id, true );
 		$freed    = 0;
 		foreach ( $manifest as $key => $entry ) {
-			if ( self::delete_copy( (string) $key ) ) {
+			if ( FileStore::delete_original_file( (string) $key ) ) {
 				$freed += (int) $entry['bytes'];
 				unset( $manifest[ $key ] );
 			}
 		}
-		if ( $manifest ) {
-			update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
-		} else {
-			delete_post_meta( $attachment_id, State::ORIGINALS_META );
-		}
+		State::save_originals( $attachment_id, $manifest );
 		self::add_usage( -$freed );
 		return array(
 			'freed' => $freed,
@@ -710,50 +639,19 @@ final class OriginalStore {
 		if ( $copied ) {
 			Copies::delete( $attachment_id, $key );
 		}
-		$manifest = State::originals( $attachment_id, true );
-		$state    = State::get( $attachment_id );
-		if ( isset( $state['declined'][ $key ] ) ) {
-			unset( $state['declined'][ $key ] );
-			update_post_meta( $attachment_id, State::META, $state );
-		}
-		if ( ! isset( $manifest[ $key ] ) && ! isset( $state['files'][ $key ] ) ) {
-			return $copied;
-		}
-		if ( isset( $manifest[ $key ] ) ) {
-			if ( self::delete_copy( $key ) ) {
+		$manifest     = State::originals( $attachment_id, true );
+		$had_original = isset( $manifest[ $key ] );
+		if ( $had_original ) {
+			if ( FileStore::delete_original_file( $key ) ) {
 				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
 				unset( $manifest[ $key ] );
 			} else {
 				$manifest[ $key ]['stale'] = true;
 			}
-			if ( $manifest ) {
-				update_post_meta( $attachment_id, State::ORIGINALS_META, $manifest );
-			} else {
-				delete_post_meta( $attachment_id, State::ORIGINALS_META );
-			}
+			State::save_originals( $attachment_id, $manifest );
 		}
-		if ( isset( $state['files'][ $key ] ) ) {
-			unset( $state['files'][ $key ] );
-			update_post_meta( $attachment_id, State::META, $state );
-		}
-		return true;
-	}
-
-	/**
-	 * Deletes one original copy. A key that could leave the originals folder
-	 * (`..`, `./`) is refused, so its entry stays tracked.
-	 *
-	 * @param string $key File key.
-	 * @return bool Whether it is gone (deleted now, or already missing).
-	 */
-	private static function delete_copy( string $key ): bool {
-		if ( 0 !== validate_file( $key ) ) {
-			return false;
-		}
-		$path = self::path( $key );
-		wp_delete_file( $path );
-		clearstatcache( true, $path );
-		return ! is_file( $path );
+		$had_file = State::forget_file_records( $attachment_id, $key );
+		return $copied || $had_original || $had_file;
 	}
 
 	/**

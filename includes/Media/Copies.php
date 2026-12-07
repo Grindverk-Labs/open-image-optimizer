@@ -172,17 +172,17 @@ final class Copies {
 		$skip    = self::skip_reason( $attachment_id );
 		foreach ( $targets as $format ) {
 			if ( null !== $skip ) {
-				$settled[ $format ] = self::outcome( 'skipped', $skip );
+				$settled[ $format ] = FilePolicy::outcome( 'skipped', $skip );
 				continue;
 			}
 			$report = (array) ( $reports[ $format ] ?? array() );
 			$copy   = array_intersect_key( $report, array_flip( array( 'reason', 'detail', 'metadata', 'notes', 'encoding' ) ) );
 			if ( ! $report ) {
-				$outcome = self::outcome( 'failed', 'missing-copy' );
+				$outcome = FilePolicy::outcome( 'failed', 'missing-copy' );
 			} elseif ( 'optimized' !== $report['outcome'] ) {
-				$outcome = self::outcome( $report['outcome'], (string) $report['reason'] );
+				$outcome = FilePolicy::outcome( $report['outcome'], (string) $report['reason'] );
 			} elseif ( ! isset( $uploads[ $format ] ) ) {
-				$outcome = self::outcome( 'failed', 'missing-file' );
+				$outcome = FilePolicy::outcome( 'failed', 'missing-file' );
 			} else {
 				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
 				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $report['encoding'] ?? null, $fingerprint );
@@ -227,41 +227,28 @@ final class Copies {
 	public static function accept( int $attachment_id, string $key, string $format, string $upload, ?array $encoding = null, ?string $fingerprint = null ): array {
 		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key ) : null;
 		if ( ! $file || ! is_file( $file['path'] ) ) {
-			return self::outcome( 'failed', 'missing' );
+			return FilePolicy::outcome( 'failed', 'missing' );
 		}
 		// Made from the pixels the job read: a file changed since gets none.
 		if ( null !== $fingerprint && $file['fingerprint'] !== $fingerprint ) {
-			return self::outcome( 'skipped', 'stale' );
+			return FilePolicy::outcome( 'skipped', 'stale' );
 		}
 		if ( ! in_array( $file['mime'], self::SOURCE_MIMES, true ) ) {
-			return self::outcome( 'failed', 'unsupported-format' );
+			return FilePolicy::outcome( 'failed', 'unsupported-format' );
 		}
 		$dest = self::path( $file['path'], $format );
-		if ( null === FileSet::key_for( $dest ) ) {
-			return self::outcome( 'failed', 'outside-uploads' );
+		if ( ! FilePolicy::inside_uploads( $dest ) ) {
+			return FilePolicy::outcome( 'failed', 'outside-uploads' );
 		}
 
-		$bytes = (int) filesize( $upload );
-		$mime  = (string) wp_get_image_mime( $upload );
-		$size  = '' === $mime ? false : wp_getimagesize( $upload );
-		if ( self::FORMATS[ $format ] !== $mime ) {
-			return self::outcome( 'failed', 'mime-mismatch' );
-		}
-		if ( ! $size || (int) $size[0] !== $file['width'] || (int) $size[1] !== $file['height'] ) {
-			return self::outcome( 'failed', 'dimensions-changed' );
-		}
-		if ( Support::is_animated( $upload, $mime ) ) {
-			return self::outcome( 'failed', 'animated' );
-		}
 		// Smaller than the file served without it (the one now on disk).
-		if ( $bytes <= 0 || $bytes >= (int) $file['bytes'] ) {
-			return self::outcome( 'skipped', 'not-smaller' );
+		$check = FilePolicy::validate_upload( $file, $upload, self::FORMATS[ $format ], (int) $file['bytes'] );
+		if ( 'ok' !== $check['status'] ) {
+			return $check;
 		}
+		$bytes = (int) $check['bytes'];
 
 		$sha1 = (string) sha1_file( $upload );
-		if ( ! Disk::replace( $upload, $dest, $sha1 ) ) {
-			return self::outcome( 'failed', 'write-failed' );
-		}
 		// The file it was made from: a kept file has no other record, and a
 		// file rewritten or renamed behind our back is found by it. Pages
 		// compare the size: hashing is too slow there.
@@ -277,7 +264,9 @@ final class Copies {
 				'quality' => $encoding['quality'],
 			);
 		}
-		State::record_copy( $attachment_id, $key, $format, $record );
+		if ( ! FileStore::write_copy( $attachment_id, $key, $format, $upload, $dest, $sha1, $record ) ) {
+			return FilePolicy::outcome( 'failed', 'write-failed' );
+		}
 		return array(
 			'status'     => 'done',
 			'bytes'      => $bytes,
@@ -298,22 +287,7 @@ final class Copies {
 	 * @return string[] Keys of the copies deleted from disk.
 	 */
 	public static function delete( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
-		$path    = FileSet::path_for( $key );
-		$deleted = array();
-		foreach ( null === $format ? array_keys( self::FORMATS ) : array( $format ) as $name ) {
-			$copy = null === $path ? null : self::path( $path, $name );
-			if ( $copy && is_file( $copy ) && null !== FileSet::key_for( $copy ) ) {
-				wp_delete_file( $copy );
-				if ( ! file_exists( $copy ) ) {
-					$deleted[] = $key . '.' . $name;
-				}
-			}
-		}
-		State::forget_copies( $attachment_id, $key, $format );
-		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
-		}
-		return $deleted;
+		return FileStore::delete_copy_files( $attachment_id, $key, $format, $purge );
 	}
 
 	/**
@@ -422,36 +396,6 @@ final class Copies {
 	 * @param string $to            New file key.
 	 */
 	public static function move( int $attachment_id, string $from, string $to ): void {
-		$records = State::get( $attachment_id )['copies'][ $from ] ?? array();
-		$old     = FileSet::path_for( $from );
-		$new     = FileSet::path_for( $to );
-		foreach ( $records as $format => $record ) {
-			$format = (string) $format;
-			if ( ! isset( self::FORMATS[ $format ] ) || null === $old || null === $new ) {
-				continue;
-			}
-			$source = self::path( $old, $format );
-			$target = self::path( $new, $format );
-			if ( is_file( $source ) && ! file_exists( $target ) && @rename( $source, $target ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- Failure is handled below; a rename inside uploads.
-				State::forget_copies( $attachment_id, $from, $format );
-				State::record_copy( $attachment_id, $to, $format, $record );
-			}
-		}
-		// Whatever couldn't move goes.
-		self::delete( $attachment_id, $from );
-	}
-
-	/**
-	 * A copy outcome without a write.
-	 *
-	 * @param string $status Status.
-	 * @param string $reason Reason code.
-	 * @return array{status: string, reason: string}
-	 */
-	private static function outcome( string $status, string $reason ): array {
-		return array(
-			'status' => $status,
-			'reason' => $reason,
-		);
+		FileStore::move_copy_files( $attachment_id, $from, $to );
 	}
 }
