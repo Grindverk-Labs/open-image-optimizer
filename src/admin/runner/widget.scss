@@ -6,6 +6,10 @@
 		display: none;
 	}
 
+	> .ab-empty-item {
+		padding: 0;
+	}
+
 	.open-optimizer-widget__toggle {
 		display: flex;
 		align-items: center;
@@ -14,50 +18,84 @@
 		padding: 0 var(--wpds-dimension-padding-sm);
 		border: 0;
 		background: none;
-		color: #f0f0f1;
+		color: inherit;
 		cursor: var(--wpds-cursor-control);
 		font: inherit;
 
-		&:hover,
 		&:focus {
-			background: #2c3338;
-			color: #72aee6;
-		}
-
-		&:focus {
-			outline: var(--wpds-border-width-focus) solid #72aee6;
+			outline: var(--wpds-border-width-focus) solid currentcolor;
 			outline-offset: -2px;
 		}
 	}
 
-	.open-optimizer-widget__ring {
+	.open-optimizer-widget__icon {
+		display: block;
 		flex: none;
-		transform: rotate(-90deg);
-
-		circle {
-			fill: none;
-			stroke: #8c8f94;
-			stroke-width: 3;
-
-			+ circle {
-				stroke: #68de7c;
-			}
-		}
-	}
-
-	.open-optimizer-widget__dot {
-		display: inline-block;
-		width: var(--wpds-dimension-size-4xs);
-		height: var(--wpds-dimension-size-4xs);
-		border-radius: 50%;
-		background: #8c8f94;
+		width: 16px;
+		height: 16px;
 
 		&.is-working {
-			background: #68de7c;
+			color: #68de7c;
 
 			@media (prefers-reduced-motion: no-preference) {
 				animation: open-optimizer-pulse 1.2s ease-in-out infinite;
 			}
+		}
+	}
+
+	.open-optimizer-widget__ring {
+		display: block;
+		flex: none;
+		width: 16px;
+		height: 16px;
+		transform: rotate(-90deg);
+
+		circle {
+			fill: none;
+			stroke: currentcolor;
+			stroke-opacity: 0.35;
+			stroke-width: 3;
+
+			+ circle {
+				stroke: #68de7c;
+				stroke-opacity: 1;
+			}
+		}
+	}
+}
+
+.admin-color-light #wpadminbar .open-optimizer-widget {
+
+	.open-optimizer-widget__icon.is-working {
+		color: #008a20;
+	}
+
+	.open-optimizer-widget__ring circle + circle {
+		stroke: #008a20;
+	}
+}
+
+@media screen and (max-width: 782px) {
+
+	// Core hides all non-default top-level admin bar items below 782px; keep
+	// ours visible as a 46x46 icon-only touch target (core hides .ab-label).
+	#wpadminbar #wp-admin-bar-open-optimizer-queue.open-optimizer-widget:not(.is-hidden) {
+		display: block;
+	}
+
+	#wpadminbar .open-optimizer-widget {
+
+		.open-optimizer-widget__toggle {
+			justify-content: center;
+			min-width: 46px;
+			height: 46px;
+			padding: 0;
+		}
+
+		.open-optimizer-widget__icon,
+		.open-optimizer-widget__ring {
+			width: 22px;
+			height: 22px;
 		}
 	}
 }
@@ -88,12 +126,25 @@
 		top: 46px;
 	}
 
+	@media screen and (max-width: 600px) {
+		position: absolute;
+	}
+
 	p {
 		margin: 0 0 var(--wpds-dimension-gap-sm);
 	}
 
 	.components-notice {
 		margin: 0 0 var(--wpds-dimension-gap-sm);
+	}
+}
+
+.open-optimizer-widget__status {
+	display: none;
+	font-weight: var(--wpds-typography-font-weight-emphasis);
+
+	@media screen and (max-width: 782px) {
+		display: block;
 	}
 }
 

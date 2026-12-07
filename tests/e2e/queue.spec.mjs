@@ -612,3 +612,55 @@ test( 'an administrator takes over an author’s running job', async ( {
 		wp( 'user', 'delete', String( author ), '--yes' );
 	}
 } );
+
+test( 'narrow screens show the admin bar widget as a 46x46 icon button and repeat status in the panel', async ( {
+	browser,
+	baseURL,
+} ) => {
+	const id = importAsAdmin( 'photo.jpg' );
+	const job = queueState( id ).job.id;
+	wp( 'eval', `OpenOptimizer\\Queue\\JobService::pause( ${ job } );` );
+	const mobile = await browser.newContext( {
+		baseURL,
+		storageState: 'tests/e2e/.auth/admin.json',
+		viewport: { width: 390, height: 844 },
+	} );
+	try {
+		const page = await mobile.newPage();
+		await page.goto( '/wp-admin/index.php' );
+
+		const toggle = widget( page ).getByRole( 'button', {
+			name: 'Optimization paused',
+		} );
+		await expect( toggle ).toBeVisible();
+		await expect(
+			toggle.locator( '.open-optimizer-widget__icon' )
+		).toBeVisible();
+
+		const box = await toggle.boundingBox();
+		expect( box.width ).toBeGreaterThanOrEqual( 44 );
+		expect( box.height ).toBeGreaterThanOrEqual( 44 );
+
+		// Core hides .ab-label visually below 782px while keeping the accessible name.
+		const labelBox = await toggle.locator( '.ab-label' ).boundingBox();
+		expect( labelBox.width ).toBeLessThanOrEqual( 2 );
+
+		await toggle.click();
+		const panel = page.locator( '.open-optimizer-widget__panel' );
+		await expect(
+			panel.locator( '.open-optimizer-widget__status' )
+		).toBeVisible();
+		await expect(
+			panel.locator( '.open-optimizer-widget__status' )
+		).toHaveText( 'Optimization paused' );
+
+		const axe = await new AxeBuilder( { page } )
+			.include( '.open-optimizer-widget__toggle' )
+			.include( '.open-optimizer-widget__panel' )
+			.analyze();
+		expect( axe.violations ).toEqual( [] );
+	} finally {
+		await mobile.close();
+		wp( 'eval', `OpenOptimizer\\Queue\\JobService::cancel( ${ job } );` );
+	}
+} );
