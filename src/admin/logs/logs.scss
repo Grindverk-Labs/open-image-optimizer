@@ -1,11 +1,13 @@
+@use "../common/surface";
+
 .open-optimizer-logs {
 	max-width: 1200px;
 
 	&__filters {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 16px;
-		margin: 16px 0 8px;
+		gap: var(--wpds-dimension-gap-lg);
+		margin: var(--wpds-dimension-gap-lg) 0 var(--wpds-dimension-gap-sm);
 
 		.components-base-control {
 			min-width: 180px;
@@ -13,22 +15,16 @@
 	}
 
 	&__image {
-		display: flex;
-		align-items: center;
-		gap: 8px;
 
-		img {
-			flex: none;
-			object-fit: cover;
-		}
+		@include surface.thumb-cell;
 	}
 
 	&__reason {
-		color: #50575e;
+		color: var(--wpds-color-foreground-content-neutral-weak);
 	}
 
 	&__files-row > td {
-		padding: 0 8px 12px 24px;
+		padding: 0 var(--wpds-dimension-padding-sm) var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-2xl);
 	}
 
 	&__file-table {
@@ -37,25 +33,23 @@
 
 		th,
 		td {
-			padding: 4px 8px;
+			padding: var(--wpds-dimension-padding-xs) var(--wpds-dimension-padding-sm);
 			text-align: left;
 			vertical-align: top;
-			border-top: 1px solid #dcdcde;
+			border-top: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
 		}
 
 		thead th {
 			border-top: 0;
-			font-weight: 600;
+			font-weight: var(--wpds-typography-font-weight-emphasis);
 		}
 	}
 
 	&__pager,
 	&__confirm {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 8px;
-		margin: 8px 0 16px;
+
+		@include surface.action-row;
+		margin: var(--wpds-dimension-gap-sm) 0 var(--wpds-dimension-gap-lg);
 	}
 
 	&__confirm p {

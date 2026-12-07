@@ -7,6 +7,8 @@
  */
 const path = require( 'path' );
 const CopyPlugin = require( 'copy-webpack-plugin' );
+const dsTokenFallbacks =
+	require( '@wordpress/theme-build-tools/postcss-plugins/postcss-ds-token-fallbacks' ).default;
 const defaultConfig = require( '@wordpress/scripts/config/webpack.config.js' );
 
 // Logical codec file name → npm path. Shared with the Node test loader.
@@ -28,8 +30,40 @@ const codecGlueRule = {
 	parser: { url: false },
 };
 
+// Inject build-time fallbacks into bare var(--wpds-*) references so styles
+// degrade cleanly on WordPress 6.6–7.0 where wp-theme tokens are absent.
+const withTokenFallbacks = ( rules ) =>
+	rules.map( ( rule ) => {
+		if ( ! Array.isArray( rule.use ) ) {
+			return rule;
+		}
+		return {
+			...rule,
+			use: rule.use.map( ( loader ) => {
+				const plugins = loader?.options?.postcssOptions?.plugins;
+				if ( ! Array.isArray( plugins ) ) {
+					return loader;
+				}
+				return {
+					...loader,
+					options: {
+						...loader.options,
+						postcssOptions: {
+							...loader.options.postcssOptions,
+							plugins: [ dsTokenFallbacks(), ...plugins ],
+						},
+					},
+				};
+			} ),
+		};
+	} );
+
 const admin = {
 	...defaultConfig,
+	module: {
+		...defaultConfig.module,
+		rules: withTokenFallbacks( defaultConfig.module.rules ),
+	},
 	entry: {
 		setup: './src/admin/setup/index.js',
 		media: './src/admin/media/index.js',

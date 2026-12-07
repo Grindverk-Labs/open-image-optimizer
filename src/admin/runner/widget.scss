@@ -1,3 +1,5 @@
+@use "../common/surface";
+
 #wpadminbar .open-optimizer-widget {
 
 	&.is-hidden {
@@ -8,12 +10,12 @@
 		display: flex;
 		align-items: center;
 		gap: 6px;
-		height: 32px;
-		padding: 0 8px;
+		height: var(--wpds-dimension-size-md);
+		padding: 0 var(--wpds-dimension-padding-sm);
 		border: 0;
 		background: none;
 		color: #f0f0f1;
-		cursor: pointer;
+		cursor: var(--wpds-cursor-control);
 		font: inherit;
 
 		&:hover,
@@ -23,7 +25,7 @@
 		}
 
 		&:focus {
-			outline: 2px solid #72aee6;
+			outline: var(--wpds-border-width-focus) solid #72aee6;
 			outline-offset: -2px;
 		}
 	}
@@ -45,8 +47,8 @@
 
 	.open-optimizer-widget__dot {
 		display: inline-block;
-		width: 8px;
-		height: 8px;
+		width: var(--wpds-dimension-size-4xs);
+		height: var(--wpds-dimension-size-4xs);
 		border-radius: 50%;
 		background: #8c8f94;
 
@@ -70,54 +72,37 @@
 .open-optimizer-widget__panel {
 	position: fixed;
 	z-index: 100000;
-	top: 32px;
-	right: 8px;
+	top: var(--wpds-dimension-size-md);
+	right: var(--wpds-dimension-padding-sm);
 	box-sizing: border-box;
-	width: min(340px, calc(100vw - 16px));
-	padding: 12px 16px;
-	border: 1px solid #c3c4c7;
-	border-radius: 2px;
-	background: #fff;
+	width: min(340px, calc(100vw - var(--wpds-dimension-padding-lg)));
+	padding: var(--wpds-dimension-padding-md) var(--wpds-dimension-padding-lg);
+	border: var(--wpds-border-width-xs) solid var(--wpds-color-stroke-surface-neutral);
+	border-radius: var(--wpds-border-radius-sm);
+	background: var(--wpds-color-background-surface-neutral-strong);
 	box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
-	color: #1e1e1e;
-	font-size: 13px;
+	color: var(--wpds-color-foreground-content-neutral);
+	font-size: var(--wpds-typography-font-size-md);
 
 	@media screen and (max-width: 782px) {
 		top: 46px;
 	}
 
 	p {
-		margin: 0 0 8px;
+		margin: 0 0 var(--wpds-dimension-gap-sm);
 	}
 
 	.components-notice {
-		margin: 0 0 8px;
+		margin: 0 0 var(--wpds-dimension-gap-sm);
 	}
 }
 
 .open-optimizer-widget__stats {
-	margin: 0 0 12px;
 
-	div {
-		display: flex;
-		justify-content: space-between;
-		gap: 12px;
-		padding: 2px 0;
-	}
-
-	dt {
-		color: #50575e;
-	}
-
-	dd {
-		margin: 0;
-		text-align: right;
-	}
+	@include surface.stats-list(0 0 var(--wpds-dimension-gap-md));
 }
 
 .open-optimizer-widget__actions {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px;
+
+	@include surface.action-row;
 }
