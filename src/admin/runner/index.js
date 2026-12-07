@@ -17,7 +17,7 @@ import { createQueueRunner } from '../../runner/queue-runner';
 import { reportBrowser } from '../../runner/report';
 import { createWorkerClient } from '../../runner/worker-client';
 import ProgressStrip from './progress-strip';
-import { createStore } from './store';
+import { createStore, mergeRunnerState } from './store';
 import Widget from './widget';
 import './progress.scss';
 import './widget.scss';
@@ -51,23 +51,11 @@ let election = null;
  * @param {boolean} [snapshot] Cached state answered to `hello` (may predate this page's summary).
  */
 function publish( state, event, local = false, snapshot = false ) {
-	const changes = { runner: state };
-	const current = store.get();
-	const staleIdle =
-		snapshot &&
-		state.status === 'idle' &&
-		( current.claimable > 0 || current.bulkWaiting > 0 );
-	if ( ! staleIdle ) {
-		if ( state.counted ) {
-			changes.claimable = state.claimable;
-			changes.bulkWaiting = state.bulkWaiting;
-		}
-		const reported = JSON.stringify( state.progress ?? null );
-		if ( state.progress && reported !== runnerProgress ) {
-			runnerProgress = reported;
-			changes.progress = state.progress;
-		}
-	}
+	const { changes, lastProgress } = mergeRunnerState( store.get(), state, {
+		snapshot,
+		lastProgress: runnerProgress,
+	} );
+	runnerProgress = lastProgress;
 	store.set( changes );
 	window.dispatchEvent(
 		new window.CustomEvent( 'open-optimizer:runner', {

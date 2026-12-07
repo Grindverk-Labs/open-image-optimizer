@@ -8,6 +8,7 @@ import {
 	overallFraction,
 	withUploads,
 } from '../../src/admin/runner/progress';
+import { mergeRunnerState } from '../../src/admin/runner/store';
 
 const batch = ( changes = {} ) => ( {
 	id: 5,
@@ -165,5 +166,73 @@ describe( 'nextShown', () => {
 		expect(
 			nextShown( batch(), batch( { id: 9, finished: 4 } ) )
 		).toBeNull();
+	} );
+} );
+
+describe( 'mergeRunnerState', () => {
+	const fresh = {
+		claimable: 5,
+		bulkWaiting: 0,
+		progress: {
+			batch: batch( { id: 8, total: 1, finished: 0 } ),
+			bulk: null,
+		},
+	};
+	const oldProgress = {
+		batch: batch( { id: 7, total: 1, finished: 1 } ),
+		bulk: null,
+	};
+
+	it( 'keeps fresh page counts when a hello snapshot is idle, waiting, error, or stopped', () => {
+		for ( const status of [ 'idle', 'waiting', 'error', 'stopped' ] ) {
+			const state = {
+				status,
+				counted: true,
+				claimable: 0,
+				bulkWaiting: 0,
+				progress: oldProgress,
+			};
+			const { changes, lastProgress } = mergeRunnerState( fresh, state, {
+				snapshot: true,
+				lastProgress: '',
+			} );
+			expect( changes ).toEqual( { runner: state } );
+			expect( lastProgress ).toBe( '' );
+		}
+	} );
+
+	it( 'accepts counts and progress from a working snapshot or any live claim update', () => {
+		const working = {
+			status: 'working',
+			counted: true,
+			claimable: 4,
+			bulkWaiting: 0,
+			progress: fresh.progress,
+		};
+		expect(
+			mergeRunnerState( fresh, working, { snapshot: true } ).changes
+		).toEqual( {
+			runner: working,
+			claimable: 4,
+			bulkWaiting: 0,
+			progress: fresh.progress,
+		} );
+
+		// A live non-snapshot idle answer clears counts when nothing is left to claim.
+		const liveIdle = {
+			status: 'idle',
+			counted: true,
+			claimable: 0,
+			bulkWaiting: 0,
+			progress: oldProgress,
+		};
+		expect(
+			mergeRunnerState( fresh, liveIdle, { snapshot: false } ).changes
+		).toEqual( {
+			runner: liveIdle,
+			claimable: 0,
+			bulkWaiting: 0,
+			progress: oldProgress,
+		} );
 	} );
 } );
