@@ -3,8 +3,14 @@
  */
 import { useEffect, useRef } from '@wordpress/element';
 
-/** Tells the runner (in this tab or the leading one) to look for work. */
-export const wakeRunner = () => window.openOptimizerRunner?.wake?.();
+/**
+ * Tells the runner (in this tab or the leading one) to look for work.
+ *
+ * @param {Object}  [options]
+ * @param {boolean} [options.retry] Skip an error backoff (default true).
+ */
+export const wakeRunner = ( options ) =>
+	window.openOptimizerRunner?.wake?.( options );
 
 /**
  * Loads screen data on mount, polls every 5 seconds, and debounces a reload

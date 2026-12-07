@@ -223,6 +223,73 @@ test( 'only one tab runs the queue', async ( { context } ) => {
 	await second.close();
 } );
 
+test( 'opening another admin tab wakes an idle leader and keeps queued status visible', async ( {
+	context,
+} ) => {
+	const first = await context.newPage();
+	const second = await context.newPage();
+	let secondClaims = 0;
+	second.on( 'request', ( r ) => {
+		if ( decodeURIComponent( r.url() ).includes( 'queue/claim' ) ) {
+			secondClaims++;
+		}
+	} );
+	let releaseClaim = () => {};
+	try {
+		// Tab 1 leads and finishes one image so its widget says "Optimization done".
+		const id1 = importAsAdmin( 'photo.jpg' );
+		await first.goto( '/wp-admin/index.php' );
+		await expectAutoOptimized( id1 );
+		await expect( widget( first ).getByRole( 'button' ) ).toContainText(
+			'Optimization done'
+		);
+
+		// Hold Tab 1's next claim so we can verify Tab 2 wakes it automatically
+		// and does not overwrite its fresh server count with Tab 1's stale idle snapshot.
+		let markClaimed;
+		const claimArrived = new Promise( ( resolve ) => {
+			markClaimed = resolve;
+		} );
+		let holding = true;
+		const held = new Promise( ( resolve ) => {
+			releaseClaim = resolve;
+		} );
+		await first.route(
+			( url ) =>
+				decodeURIComponent( url.toString() ).includes( '/queue/claim' ),
+			async ( route ) => {
+				if ( holding ) {
+					holding = false;
+					markClaimed();
+					await held;
+				}
+				await route.continue();
+			}
+		);
+
+		// A new upload arrives outside core's browser uploaders (e.g. another plugin / WP-CLI).
+		const id2 = importAsAdmin( 'photo.jpg' );
+
+		// Opening Media Library in Tab 2 wakes Tab 1 without any manual wake() call.
+		await second.goto( '/wp-admin/upload.php' );
+		await claimArrived;
+		await expect( widget( second ).getByRole( 'button' ) ).toContainText(
+			'Optimizing'
+		);
+
+		releaseClaim();
+		await expectAutoOptimized( id2 );
+		expect( secondClaims ).toBe( 0 );
+		await expect( widget( second ).getByRole( 'button' ) ).toContainText(
+			'Optimization done'
+		);
+	} finally {
+		releaseClaim();
+		await first.close();
+		await second.close();
+	}
+} );
+
 test( 'paused work waits until it is resumed from the widget', async ( {
 	page,
 } ) => {

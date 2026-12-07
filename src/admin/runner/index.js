@@ -17,7 +17,7 @@ import { createQueueRunner } from '../../runner/queue-runner';
 import { reportBrowser } from '../../runner/report';
 import { createWorkerClient } from '../../runner/worker-client';
 import ProgressStrip from './progress-strip';
-import { createStore } from './store';
+import { createStore, mergeRunnerState } from './store';
 import Widget from './widget';
 import './progress.scss';
 import './widget.scss';
@@ -28,6 +28,8 @@ const config = window.openOptimizerRunner;
 const store = createStore( {
 	runner: null,
 	summary: config.initial,
+	claimable: config.initial?.claimable ?? 0,
+	bulkWaiting: config.initial?.bulkWaiting ?? 0,
 	progress: config.initial?.progress ?? null,
 	uploading: 0, // Files this page is still uploading.
 } );
@@ -43,17 +45,17 @@ let election = null;
 /**
  * Shares runner state with this page's scripts and the other tabs.
  *
- * @param {Object}  state   Runner state.
- * @param {Object}  [event] What just happened ({ type, item, result }).
- * @param {boolean} [local] Only this page (the message came from another tab).
+ * @param {Object}  state      Runner state.
+ * @param {Object}  [event]    What just happened ({ type, item, result }).
+ * @param {boolean} [local]    Only this page (the message came from another tab).
+ * @param {boolean} [snapshot] Cached state answered to `hello` (may predate this page's summary).
  */
-function publish( state, event, local = false ) {
-	const changes = { runner: state };
-	const reported = JSON.stringify( state.progress ?? null );
-	if ( state.progress && reported !== runnerProgress ) {
-		runnerProgress = reported;
-		changes.progress = state.progress;
-	}
+function publish( state, event, local = false, snapshot = false ) {
+	const { changes, lastProgress } = mergeRunnerState( store.get(), state, {
+		snapshot,
+		lastProgress: runnerProgress,
+	} );
+	runnerProgress = lastProgress;
 	store.set( changes );
 	window.dispatchEvent(
 		new window.CustomEvent( 'open-optimizer:runner', {
@@ -114,11 +116,15 @@ function elect() {
 if ( channel ) {
 	channel.onmessage = ( { data } ) => {
 		if ( data?.type === 'state' && ! runner ) {
-			publish( data.state, data.event, true );
+			publish( data.state, data.event, true, !! data.snapshot );
 		} else if ( data?.type === 'wake' ) {
 			runner?.wake( { retry: data.retry !== false } );
 		} else if ( data?.type === 'hello' && runner ) {
-			channel.postMessage( { type: 'state', state: runner.getState() } );
+			channel.postMessage( {
+				type: 'state',
+				state: runner.getState(),
+				snapshot: true,
+			} );
 		}
 	};
 }
@@ -148,7 +154,12 @@ if ( $ ) {
 	$( document ).on( 'heartbeat-tick', ( event, data ) => {
 		const summary = data?.open_optimizer;
 		if ( summary ) {
-			store.set( { summary, progress: summary.progress } );
+			store.set( {
+				summary,
+				claimable: summary.claimable ?? 0,
+				bulkWaiting: summary.bulkWaiting ?? 0,
+				progress: summary.progress,
+			} );
 			// Doesn't cut an error backoff short, but restarts a runner
 			// that stopped while signed out.
 			if ( summary.claimable > 0 || summary.bulkWaiting > 0 ) {
@@ -240,7 +251,10 @@ if ( $ ) {
 	} );
 }
 
-window.openOptimizerRunner = { ...config, wake: () => wake() };
+window.openOptimizerRunner = {
+	...config,
+	wake: ( options ) => wake( options ),
+};
 
 const mount = document.querySelector(
 	'#wp-admin-bar-open-optimizer-queue .open-optimizer-widget-mount'
@@ -265,5 +279,14 @@ if ( strip ) {
 }
 
 elect();
+// If another tab is already leading while idle, wake it right away when
+// this page's server summary already sees queued work (e.g. an upload from
+// another plugin or WP-CLI).
+if (
+	( config.initial?.claimable ?? 0 ) > 0 ||
+	( config.initial?.bulkWaiting ?? 0 ) > 0
+) {
+	wake( { retry: false } );
+}
 // For Site Health › Info: what this browser can do.
 reportBrowser( `${ config.channel }-browser-reported` );

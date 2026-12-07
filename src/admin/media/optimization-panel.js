@@ -162,6 +162,14 @@ export default function OptimizationPanel( {
 		}
 	}, [ activeId, jobRunning, context ] );
 
+	// An upload queued outside core's uploaders (e.g. another plugin or
+	// WP-CLI) won't have woken an idle runner; nudge it right away.
+	useEffect( () => {
+		if ( activeId && jobRunning ) {
+			wakeRunner( { retry: false } );
+		}
+	}, [ activeId, jobRunning ] );
+
 	// The watched job finished.
 	useEffect( () => {
 		if ( ! status || status.activeJob || ! watching.current ) {
