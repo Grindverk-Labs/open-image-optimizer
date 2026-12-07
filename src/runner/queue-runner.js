@@ -47,6 +47,7 @@ export function createQueueRunner( {
 	let maxUploadBytes = 0;
 	let stopped = true;
 	let claiming = false;
+	let wakePending = false;
 	let advancing = false;
 	let bulkWaiting = 0; // Images of the user's bulk run not yet made into jobs.
 	let heartbeat = null;
@@ -169,6 +170,11 @@ export function createQueueRunner( {
 			advance();
 		}
 		if ( ! active.size && ! buffer.length ) {
+			if ( wakePending ) {
+				wakePending = false;
+				pump();
+				return;
+			}
 			set( {
 				status: 'idle',
 				counted: true,
@@ -179,6 +185,7 @@ export function createQueueRunner( {
 			} );
 			return;
 		}
+		wakePending = false;
 		set( {
 			status: 'working',
 			counted: true,
@@ -367,6 +374,7 @@ export function createQueueRunner( {
 			return;
 		}
 		stopped = true;
+		wakePending = false;
 		run.abort();
 		timers.clearInterval( heartbeat );
 		timers.clearTimeout( retryTimer );
@@ -409,6 +417,10 @@ export function createQueueRunner( {
 			}
 			if ( retry ) {
 				backoffUntil = 0;
+			}
+			if ( claiming ) {
+				wakePending = true;
+				return;
 			}
 			pump();
 		},

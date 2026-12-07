@@ -28,10 +28,8 @@ import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
  * @param {HTMLElement} props.node   The admin bar item, hidden when idle.
  */
 export default function Widget( { store, config, wake, node } ) {
-	const { runner, summary, progress, uploading } = useSyncExternalStore(
-		store.subscribe,
-		store.get
-	);
+	const { runner, summary, claimable, bulkWaiting, progress, uploading } =
+		useSyncExternalStore( store.subscribe, store.get );
 	const batch = withUploads( progress?.batch, uploading );
 	const run = progress?.bulk;
 	const [ open, setOpen ] = useState( false );
@@ -44,11 +42,16 @@ export default function Widget( { store, config, wake, node } ) {
 	const working =
 		!! runner?.inFlight?.length ||
 		[ 'working', 'waiting' ].includes( runner?.status );
-	// The runner's counts once it has claimed; the page's summary before.
+	// Counts from whichever answered last: a live runner claim or the page's
+	// server summary (page load, Heartbeat, Pause/Resume).
 	const counted = !! runner?.counted;
-	const left = counted ? runner.claimable : ( summary?.claimable ?? 0 );
+	const left =
+		claimable ??
+		( counted ? runner.claimable : ( summary?.claimable ?? 0 ) );
 	// Bulk images not yet made into jobs.
-	const bulk = counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 );
+	const bulk =
+		bulkWaiting ??
+		( counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 ) );
 	const paused = summary?.paused ?? 0;
 	const visible =
 		open ||
@@ -133,7 +136,12 @@ export default function Widget( { store, config, wake, node } ) {
 		setError( '' );
 		try {
 			const { changed, ...fresh } = await restApi.queueAction( action );
-			store.set( { summary: fresh, progress: fresh.progress } );
+			store.set( {
+				summary: fresh,
+				claimable: fresh.claimable ?? 0,
+				bulkWaiting: fresh.bulkWaiting ?? 0,
+				progress: fresh.progress,
+			} );
 			if ( action === 'resume' ) {
 				wake();
 			}

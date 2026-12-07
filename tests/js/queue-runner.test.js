@@ -669,4 +669,56 @@ describe( 'queue runner', () => {
 		);
 		expect( runner.getState().unsupported ).toBe( true );
 	} );
+
+	it( 're-claims when wake() arrives during an in-flight empty claim', async () => {
+		const server = fakeServer( [] );
+		let releaseFirst;
+		const origClaim = server.claim;
+		let firstCall = true;
+		server.claim = vi.fn( async ( count ) => {
+			if ( firstCall ) {
+				firstCall = false;
+				await new Promise( ( resolve ) => ( releaseFirst = resolve ) );
+				return {
+					items: [],
+					jobs: {},
+					maxUploadBytes: 1e9,
+					claimable: 0,
+				};
+			}
+			return origClaim( count );
+		} );
+		const workers = manualWorkers();
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: workers.createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+
+		runner.start();
+		await settle( 2 );
+		expect( server.claim ).toHaveBeenCalledTimes( 1 );
+
+		// New work arrives and wake() fires while the first claim is still in flight.
+		server.queue.push( {
+			id: 1,
+			jobId: 7,
+			attachmentId: 1,
+			fileKey: 'f1.jpg',
+			width: 1000,
+			height: 1000,
+			status: 'queued',
+			token: '',
+		} );
+		runner.wake( { retry: false } );
+		releaseFirst();
+		await settle();
+
+		expect( server.claim ).toHaveBeenCalledTimes( 2 );
+		expect( runner.getState().inFlight ).toHaveLength( 1 );
+		workers.finishAll();
+		await settle();
+		expect( runner.getState().optimized ).toBe( 1 );
+	} );
 } );

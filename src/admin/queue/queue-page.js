@@ -66,6 +66,9 @@ export default function QueuePage( { config } ) {
 			return;
 		}
 		setData( fresh );
+		if ( fresh.claimable > 0 ) {
+			wake( { retry: false } );
+		}
 	}, [ config.canManage, page ] );
 
 	useRunnerPoll( load, {
