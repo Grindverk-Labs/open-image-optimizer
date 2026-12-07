@@ -12,6 +12,7 @@ use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Rest\FileResponse;
 use OpenOptimizer\Settings\Settings;
@@ -520,14 +521,49 @@ class MediaControllerTest extends WP_UnitTestCase {
 		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $attachment ) {
 			update_post_meta( $attachment, State::ORIGINALS_META, array() );
 		}
-		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
-		$id    = $this->upload_as( 'author' );
-		$job   = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$batch  = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$id     = $this->upload_as( 'author' );
+		$job_id = JobRepository::create( 'manual', $this->users['author'], array(), $id, FileSet::for_attachment( $id ) );
+		$this->assertGreaterThan( 0, $job_id );
 		$this->assertSame( 409, $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_status() );
-		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
+		$this->as( 'author', 'POST', "/jobs/$job_id/cancel" );
 
 		// The images it didn't reach can still be put back by starting again.
 		$this->assertSame( 'open_optimizer_restoring', $this->as( 'administrator', 'DELETE', '/originals' )->get_data()['code'] ?? '' );
+	}
+
+	public function test_per_image_purge_and_new_jobs_are_blocked_while_restore_is_running(): void {
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$originals_before = State::originals( $id );
+		$this->assertNotSame( array(), $originals_before );
+
+		// A full batch so the first restore request leaves RestoreAll::RUNNING active.
+		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $attachment ) {
+			update_post_meta( $attachment, State::ORIGINALS_META, array() );
+		}
+		$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+		$this->assertFalse( $batch['done'] );
+
+		$purge_refused = $this->as( 'administrator', 'DELETE', "/media/$id/originals" );
+		$this->assertSame( 409, $purge_refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $purge_refused->get_data()['code'] );
+		$this->assertSame( $originals_before, State::originals( $id ), 'Per-image originals stay intact.' );
+
+		$job_refused = $this->as( 'author', 'POST', "/media/$id/jobs" );
+		$this->assertSame( 409, $job_refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $job_refused->get_data()['code'] );
+		$this->assertNull( JobRepository::active_job_for( $id ), 'No job was created during restore.' );
+
+		// Finish remaining batches so RestoreAll::RUNNING is cleared.
+		while ( ! $batch['done'] ) {
+			$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => $batch['after'] ) )->get_data();
+		}
+
+		$started = $this->as( 'author', 'POST', "/media/$id/jobs" );
+		$this->assertSame( 201, $started->get_status() );
+		$this->as( 'author', 'POST', "/jobs/{$started->get_data()['id']}/cancel" );
+		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', "/media/$id/originals" )->get_status() );
 	}
 
 	public function test_an_abandoned_restore_stops_holding_the_originals(): void {

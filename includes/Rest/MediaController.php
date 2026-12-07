@@ -420,7 +420,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_mutate_attachment( $id );
+				$busy = FilePolicy::can_restore_attachment( $id );
 				if ( $busy ) {
 					return $busy;
 				}
@@ -446,7 +446,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_mutate_attachment( $id );
+				$busy = FilePolicy::can_purge_originals( $id );
 				if ( $busy ) {
 					return $busy;
 				}

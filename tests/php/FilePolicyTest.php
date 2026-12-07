@@ -167,19 +167,27 @@ class FilePolicyTest extends WP_UnitTestCase {
 
 	public function test_operation_exclusivity_guards(): void {
 		$id = $this->upload( 'photo.jpg' );
+		$this->assertNull( FilePolicy::restore_conflict() );
 		$this->assertNull( FilePolicy::can_optimize_attachment( $id ) );
-		$this->assertNull( FilePolicy::can_mutate_attachment( $id ) );
+		$this->assertNull( FilePolicy::can_restore_attachment( $id ) );
+		$this->assertNull( FilePolicy::can_purge_originals( $id ) );
 		$this->assertNull( FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS ) );
 		$this->assertNull( FilePolicy::can_run_site_action( FilePolicy::SITE_DELETE_COPIES ) );
 		$this->assertNull( FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL ) );
 
-		// Active job blocks attachment mutation and all site-wide actions.
+		// Active job blocks attachment restore/purge and all site-wide actions.
 		$job = JobService::start( $id, get_current_user_id() );
 		$this->assertIsArray( $job );
 
-		$err = FilePolicy::can_mutate_attachment( $id );
-		$this->assertInstanceOf( WP_Error::class, $err );
-		$this->assertSame( 'open_optimizer_busy', $err->get_error_code() );
+		$restore_err = FilePolicy::can_restore_attachment( $id );
+		$this->assertInstanceOf( WP_Error::class, $restore_err );
+		$this->assertSame( 'open_optimizer_busy', $restore_err->get_error_code() );
+		$this->assertSame( 409, $restore_err->get_error_data()['status'] );
+
+		$purge_err = FilePolicy::can_purge_originals( $id );
+		$this->assertInstanceOf( WP_Error::class, $purge_err );
+		$this->assertSame( 'open_optimizer_busy', $purge_err->get_error_code() );
+		$this->assertSame( 409, $purge_err->get_error_data()['status'] );
 
 		foreach ( array( FilePolicy::SITE_PURGE_ORIGINALS, FilePolicy::SITE_DELETE_COPIES, FilePolicy::SITE_RESTORE_ALL ) as $action ) {
 			$site_err = FilePolicy::can_run_site_action( $action );
@@ -189,13 +197,32 @@ class FilePolicyTest extends WP_UnitTestCase {
 
 		JobService::cancel( (int) $job['id'] );
 
-		// Active site-wide restore blocks purging all originals, not deleting copies.
+		// Active site-wide restore blocks new jobs, per-image purge, and site-wide purge,
+		// but allows RestoreAll::batch() (can_restore_attachment) and deleting copies.
 		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
 		try {
-			$purge_err = FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS );
-			$this->assertInstanceOf( WP_Error::class, $purge_err );
-			$this->assertSame( 'open_optimizer_restoring', $purge_err->get_error_code() );
+			$conflict = FilePolicy::restore_conflict();
+			$this->assertInstanceOf( WP_Error::class, $conflict );
+			$this->assertSame( 'open_optimizer_restoring', $conflict->get_error_code() );
+			$this->assertSame( 409, $conflict->get_error_data()['status'] );
+
+			$opt_err = FilePolicy::can_optimize_attachment( $id );
+			$this->assertInstanceOf( WP_Error::class, $opt_err );
+			$this->assertSame( 'open_optimizer_restoring', $opt_err->get_error_code() );
+			$this->assertSame( 409, $opt_err->get_error_data()['status'] );
+
+			$img_purge_err = FilePolicy::can_purge_originals( $id );
+			$this->assertInstanceOf( WP_Error::class, $img_purge_err );
+			$this->assertSame( 'open_optimizer_restoring', $img_purge_err->get_error_code() );
+			$this->assertSame( 409, $img_purge_err->get_error_data()['status'] );
+
+			$this->assertNull( FilePolicy::can_restore_attachment( $id ) );
+
+			$site_purge_err = FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS );
+			$this->assertInstanceOf( WP_Error::class, $site_purge_err );
+			$this->assertSame( 'open_optimizer_restoring', $site_purge_err->get_error_code() );
 			$this->assertNull( FilePolicy::can_run_site_action( FilePolicy::SITE_DELETE_COPIES ) );
+			$this->assertNull( FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL ) );
 		} finally {
 			delete_transient( RestoreAll::RUNNING );
 		}

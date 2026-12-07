@@ -197,13 +197,27 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Returns a 409 error while a site-wide restore is in progress, or null otherwise.
+	 */
+	public static function restore_conflict(): ?WP_Error {
+		if ( get_transient( RestoreAll::RUNNING ) ) {
+			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		return null;
+	}
+
+	/**
 	 * Whether an attachment may have an optimization job started for it:
-	 * supported format (and not imported from the originals folder) and the
-	 * shared-file owner.
+	 * no site-wide restore running, supported format (and not imported from
+	 * the originals folder), and the shared-file owner.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function can_optimize_attachment( int $attachment_id ): ?WP_Error {
+		$restoring = self::restore_conflict();
+		if ( $restoring ) {
+			return $restoring;
+		}
 		if ( ! Support::is_supported( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
@@ -215,16 +229,33 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Whether a per-attachment restore or original-purge may run right now
-	 * (called under the attachment's lock).
+	 * Whether an attachment's originals may be restored right now
+	 * (called under the attachment's lock). Checks only for an active job on
+	 * this attachment so RestoreAll::batch() does not block itself while
+	 * RestoreAll::RUNNING is set.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function can_mutate_attachment( int $attachment_id ): ?WP_Error {
+	public static function can_restore_attachment( int $attachment_id ): ?WP_Error {
 		if ( JobRepository::active_job_for( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
+	}
+
+	/**
+	 * Whether an attachment's original copies may be purged right now
+	 * (called under the attachment's lock). Blocked by an active job on the
+	 * attachment or an active site-wide restore.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function can_purge_originals( int $attachment_id ): ?WP_Error {
+		$busy = self::can_restore_attachment( $attachment_id );
+		if ( $busy ) {
+			return $busy;
+		}
+		return self::restore_conflict();
 	}
 
 	/**
@@ -237,8 +268,8 @@ final class FilePolicy {
 		if ( JobRepository::has_active_jobs() ) {
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
-		if ( self::SITE_PURGE_ORIGINALS === $action && get_transient( RestoreAll::RUNNING ) ) {
-			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+		if ( self::SITE_PURGE_ORIGINALS === $action ) {
+			return self::restore_conflict();
 		}
 		return null;
 	}

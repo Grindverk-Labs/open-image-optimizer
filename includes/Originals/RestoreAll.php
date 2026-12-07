@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\Lock;
 
@@ -57,8 +58,8 @@ final class RestoreAll {
 	 *         Where to carry on, whether that was the last, and images:
 	 *         restored, restored in part (other files changed since they
 	 *         were optimized), left as they were (every file changed), and
-	 *         with a file that couldn't be written (or the image's lock held
-	 *         elsewhere), with their IDs. Images in part, left or failed are
+	 *         with a file that couldn't be written (or the image is busy or
+	 *         its lock is held elsewhere), with their IDs. Images in part, left or failed are
 	 *         still counted by remaining().
 	 */
 	public static function batch( int $after, int $limit = self::BATCH ): array {
@@ -79,7 +80,11 @@ final class RestoreAll {
 			}
 			$result = Lock::with(
 				$id,
-				static function () use ( $id ): array {
+				static function () use ( $id ) {
+					$busy = FilePolicy::can_restore_attachment( $id );
+					if ( $busy ) {
+						return $busy;
+					}
 					OriginalStore::reconcile( $id );
 					return OriginalStore::restore( $id );
 				}

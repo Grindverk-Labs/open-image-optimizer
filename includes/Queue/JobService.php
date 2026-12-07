@@ -145,6 +145,10 @@ final class JobService {
 	 * @return array<string, mixed>|WP_Error
 	 */
 	private static function create_job( int $attachment_id, int $user_id, bool $png_lossy, string $type, string $status, int $run_id, array $skipped ) {
+		$restoring = FilePolicy::restore_conflict();
+		if ( $restoring ) {
+			return $restoring;
+		}
 		$active = JobRepository::active_job_for( $attachment_id );
 		if ( $active ) {
 			$owner = get_userdata( $active['owner_id'] );
