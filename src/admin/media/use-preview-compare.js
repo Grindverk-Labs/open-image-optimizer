@@ -15,20 +15,20 @@ import { qualityKey } from './compare/encodes';
 import { setPreviewOpen } from './runs';
 
 /**
- * @param {Object}   params
- * @param {number}   params.attachmentId
- * @param {Object}   params.config
- * @param {Object}   params.status
- * @param {?string}  params.action
- * @param {Function} params.perform
- * @param {Function} params.createJob
- * @param {Function} params.cancelJob
- * @param {Function} params.watch
- * @param {Object}   params.watching
- * @param {Function} params.setLastRun
- * @param {Function} params.refresh
- * @param {Object}   params.summary
- * @param {Object}   params.previewButton
+ * @param {Object}                                            params
+ * @param {number}                                            params.attachmentId
+ * @param {Object}                                            params.config
+ * @param {Object}                                            params.status
+ * @param {?string}                                           params.action
+ * @param {(name: string, call: () => Promise<void>) => void} params.perform
+ * @param {(forPreview: boolean) => Promise<Object>}          params.createJob
+ * @param {(jobId: number) => Promise<Object>}                params.cancelJob
+ * @param {(jobId: number) => void}                           params.watch
+ * @param {Object}                                            params.watching
+ * @param {(lastRun: Object) => void}                         params.setLastRun
+ * @param {() => Promise<void>}                               params.refresh
+ * @param {Object}                                            params.summary
+ * @param {Object}                                            params.previewButton
  * @return {Object} Preview state and handlers.
  */
 export default function usePreviewCompare( {

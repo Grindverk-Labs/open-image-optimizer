@@ -45,16 +45,16 @@ export function JobProgress( { counts } ) {
 /**
  * Status text and Resume / Continue / Cancel controls for an active job.
  *
- * @param {Object}   props
- * @param {Object}   props.activeJob
- * @param {boolean}  props.running
- * @param {?Object}  props.preview
- * @param {string}   props.size
- * @param {boolean}  props.disabled
- * @param {?string}  props.action
- * @param {Function} props.onResume
- * @param {Function} props.onRelease
- * @param {Function} props.onCancel
+ * @param {Object}     props
+ * @param {Object}     props.activeJob
+ * @param {boolean}    props.running
+ * @param {?Object}    props.preview
+ * @param {string}     props.size
+ * @param {boolean}    props.disabled
+ * @param {?string}    props.action
+ * @param {() => void} props.onResume
+ * @param {() => void} props.onRelease
+ * @param {() => void} props.onCancel
  */
 export function ActiveJobControls( {
 	activeJob,

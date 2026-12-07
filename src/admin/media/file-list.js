@@ -7,12 +7,12 @@ import { __ } from '@wordpress/i18n';
 import { copyText, fileText } from './format';
 
 /**
- * @param {Object}   props
- * @param {Object[]} props.files
- * @param {Object}   props.lastRun
- * @param {?Object}  props.activeJob
- * @param {boolean}  props.open
- * @param {Function} props.onToggle
+ * @param {Object}                  props
+ * @param {Object[]}                props.files
+ * @param {Object}                  props.lastRun
+ * @param {?Object}                 props.activeJob
+ * @param {boolean}                 props.open
+ * @param {(open: boolean) => void} props.onToggle
  */
 export default function FileList( {
 	files,
