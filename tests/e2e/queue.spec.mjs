@@ -636,6 +636,20 @@ test( 'narrow screens show the admin bar widget as a 46x46 icon button and repea
 		await expect(
 			toggle.locator( '.open-optimizer-widget__icon' )
 		).toBeVisible();
+		// Guard against #wpadminbar * { width: auto; height: auto } collapsing SVG shapes.
+		const pathBoxes = await toggle
+			.locator( '.open-optimizer-widget__icon path' )
+			.evaluateAll( ( els ) =>
+				els.map( ( el ) => {
+					const r = el.getBoundingClientRect();
+					return { w: r.width, h: r.height };
+				} )
+			);
+		expect( pathBoxes ).toHaveLength( 5 );
+		for ( const shape of pathBoxes ) {
+			expect( shape.w ).toBeGreaterThan( 1 );
+			expect( shape.h ).toBeGreaterThan( 1 );
+		}
 
 		const box = await toggle.boundingBox();
 		expect( box.width ).toBeGreaterThanOrEqual( 44 );
