@@ -24,13 +24,8 @@ export default function OptimizeIcon( { working = false } ) {
 				strokeWidth="8"
 				strokeLinejoin="round"
 			/>
-			<rect
-				x="83"
-				y="83"
-				width="45"
-				height="45"
-				rx="3.917"
-				ry="3.917"
+			<path
+				d="M86.917 83h37.166A3.917 3.917 0 0 1 128 86.917v37.166A3.917 3.917 0 0 1 124.083 128H86.917A3.917 3.917 0 0 1 83 124.083V86.917A3.917 3.917 0 0 1 86.917 83Z"
 				fill="currentColor"
 			/>
 			<path
