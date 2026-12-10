@@ -16,6 +16,7 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
+import { refocusIfLost } from '../common/confirm-focus';
 import { formatBytes } from '../common/format';
 import OptimizeIcon from './optimize-icon';
 import { batchLeft, overallFraction, withUploads } from './progress';
@@ -54,6 +55,13 @@ export default function Widget( { store, config, wake, node } ) {
 		bulkWaiting ??
 		( counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 ) );
 	const paused = summary?.paused ?? 0;
+	const canPause = working || left > 0 || ( ! paused && bulk > 0 );
+	let queueAction = null;
+	if ( canPause ) {
+		queueAction = 'pause';
+	} else if ( paused > 0 ) {
+		queueAction = 'resume';
+	}
 	const visible =
 		open ||
 		working ||
@@ -61,6 +69,12 @@ export default function Widget( { store, config, wake, node } ) {
 		bulk > 0 ||
 		paused > 0 ||
 		runner?.processed > 0;
+
+	useEffect( () => {
+		if ( open && ! queueAction ) {
+			refocusIfLost( toggle.current );
+		}
+	}, [ open, queueAction ] );
 
 	useEffect( () => {
 		node?.classList.toggle( 'is-hidden', ! visible );
@@ -234,25 +248,23 @@ export default function Widget( { store, config, wake, node } ) {
 							</Notice>
 						) }
 						<div className="open-optimizer-widget__actions">
-							<Button
-								variant="secondary"
-								size="compact"
-								disabled={ busy }
-								onClick={ () => setAll( 'pause' ) }
-							>
-								{ __(
-									'Pause my optimizations',
-									'open-optimizer'
-								) }
-							</Button>
-							{ paused > 0 && (
+							{ queueAction && (
 								<Button
-									variant="primary"
+									variant={
+										queueAction === 'resume'
+											? 'primary'
+											: 'secondary'
+									}
 									size="compact"
 									disabled={ busy }
-									onClick={ () => setAll( 'resume' ) }
+									onClick={ () => setAll( queueAction ) }
 								>
-									{ __( 'Resume', 'open-optimizer' ) }
+									{ queueAction === 'resume'
+										? __( 'Resume', 'open-optimizer' )
+										: __(
+												'Pause my optimizations',
+												'open-optimizer'
+											) }
 								</Button>
 							) }
 							{ config.queueUrl && (
