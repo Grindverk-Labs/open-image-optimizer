@@ -106,11 +106,16 @@ final class UploadHook {
 		if ( 'update' !== $context ) {
 			return false;
 		}
+		// Finalize (idempotent on retry, or after a client-side conversion
+		// that already created sizes) and post-processing retries only queue
+		// when no job has run for this attachment yet.
+		if ( ! empty( State::get( $attachment_id )['last_job_id'] ) ) {
+			return false;
+		}
 		if ( 1 === preg_match( '#^/wp/v2/media/\d+/finalize$#', $route ) ) {
 			return true;
 		}
-		// A retry after the first pass queued a job would only repeat it.
-		return self::is_retry( $route ) && empty( State::get( $attachment_id )['last_job_id'] );
+		return self::is_retry( $route );
 	}
 
 	/**
