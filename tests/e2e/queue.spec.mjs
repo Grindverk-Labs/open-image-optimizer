@@ -141,6 +141,41 @@ test.describe( 'block editor pipeline (https)', () => {
 		const state = await expectAutoOptimized( id );
 		expect( state.items.length ).toBeGreaterThan( 1 ); // Sizes included.
 	} );
+
+	test( 'a REST image edit wakes the runner and leaves the source attachment intact', async ( {
+		page,
+	} ) => {
+		const sourceId = importAsAdmin( 'photo.jpg' );
+		await page.goto( '/wp-admin/post-new.php' );
+		const sourceBefore = await expectAutoOptimized( sourceId );
+		await expect( widget( page ).getByRole( 'button' ) ).toContainText(
+			'Optimizer: Idle'
+		);
+
+		const sourceUrl = wp(
+			'eval',
+			`echo wp_get_attachment_url( ${ sourceId } );`
+		);
+		const editedId = await page.evaluate(
+			async ( { id, src } ) => {
+				const res = await window.wp.apiFetch( {
+					path: `/wp/v2/media/${ id }/edit`,
+					method: 'POST',
+					data: { src, rotation: 90 },
+				} );
+				return res.id;
+			},
+			{ id: sourceId, src: sourceUrl }
+		);
+		expect( editedId ).toBeGreaterThan( 0 );
+		expect( editedId ).not.toBe( sourceId );
+
+		// Wakes via apiFetch middleware without waiting for Heartbeat.
+		const editedState = await expectAutoOptimized( editedId );
+		expect( editedState.items.length ).toBeGreaterThan( 1 );
+		// Source attachment's files and originals stay intact.
+		expect( queueState( sourceId ).files ).toEqual( sourceBefore.files );
+	} );
 } );
 
 test( 'work resumes on the next admin page', async ( { page } ) => {

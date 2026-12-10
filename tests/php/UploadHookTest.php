@@ -122,6 +122,38 @@ class UploadHookTest extends WP_UnitTestCase {
 		$this->assertCount( 1 + count( $meta['sizes'] ), JobRepository::items( $job['id'] ), 'The full file and every new size.' );
 	}
 
+	public function test_finalize_does_not_queue_a_duplicate_job(): void {
+		$this->configure( false, false );
+		$id   = $this->upload( 'photo.jpg' );
+		$meta = wp_get_attachment_metadata( $id );
+		$this->configure( true, true );
+
+		// Initial upload already queued a job (e.g. generate_sub_sizes=true or first finalize).
+		UploadHook::remember_request( null, null, new WP_REST_Request( 'POST', "/wp/v2/media/$id/finalize" ) );
+		UploadHook::on_metadata( $meta, $id, 'update' );
+		$job = $this->job( $id );
+		$this->assertNotNull( $job );
+
+		// A retried /finalize after the first job finished must not queue another job.
+		JobService::cancel( $job['id'] );
+		UploadHook::on_metadata( $meta, $id, 'update' );
+		$this->assertNull( $this->job( $id ) );
+	}
+
+	public function test_rest_media_edit_queues_the_new_attachment(): void {
+		$this->configure( false, false );
+		$source = $this->upload( 'photo.jpg' );
+		$edited = $this->upload( 'photo.jpg' );
+		$meta   = wp_get_attachment_metadata( $edited );
+		$this->configure( true, true );
+
+		UploadHook::remember_request( null, null, new WP_REST_Request( 'POST', "/wp/v2/media/$source/edit" ) );
+		UploadHook::on_metadata( $meta, $edited, 'create' );
+		$job = $this->job( $edited );
+		$this->assertNotNull( $job );
+		$this->assertSame( 'upload', $job['type'] );
+	}
+
 	public function test_uploads_finished_by_a_post_process_retry_are_queued_once(): void {
 		$this->configure( false, false );
 		$id   = $this->upload( 'photo.jpg' );

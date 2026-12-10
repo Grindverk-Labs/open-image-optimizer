@@ -18,6 +18,7 @@ import { reportBrowser } from '../../runner/report';
 import { createWorkerClient } from '../../runner/worker-client';
 import ProgressStrip from './progress-strip';
 import { createStore, mergeRunnerState } from './store';
+import { countUploading, UPLOAD_ROUTE } from './uploads';
 import Widget from './widget';
 import './progress.scss';
 import './widget.scss';
@@ -169,14 +170,14 @@ if ( $ ) {
 	} );
 }
 
-// Uploads in this tab: the block editor and REST go through apiFetch.
-const UPLOAD = /\/wp\/v2\/media(\/\d+\/finalize)?(\?|$)/;
+// Uploads and image edits in this tab: the block editor, WP 7.2's client-side
+// media pipeline, and REST image editing go through apiFetch.
 apiFetch.use( ( options, next ) => {
 	const result = next( options );
 	const path = options.path || options.url || '';
 	if (
 		( options.method || 'GET' ).toUpperCase() === 'POST' &&
-		UPLOAD.test( path )
+		UPLOAD_ROUTE.test( path )
 	) {
 		Promise.resolve( result )
 			.then( () => window.setTimeout( wake, 500 ) )
@@ -185,23 +186,16 @@ apiFetch.use( ( options, next ) => {
 	return result;
 } );
 
-// The classic uploader (Media › Add New) and the media modal's uploader:
-// wake after every file, so a long upload is optimized while it goes on,
-// and count the files still to come for the progress notice.
-const uploading = { classic: null, queue: null };
-const countUploads = () =>
-	store.set( {
-		uploading:
-			( uploading.classic?.files ?? [] ).filter( ( file ) =>
-				[
-					window.plupload?.QUEUED,
-					window.plupload?.UPLOADING,
-				].includes( file.status )
-			).length +
-			( uploading.queue?.filter?.( ( attachment ) =>
-				attachment.get( 'uploading' )
-			).length ?? 0 ),
-	} );
+// The classic uploader (Media › Add New), the media modal/grid uploader, and
+// WP 7.2+'s client-side upload store: wake after every file so a long upload
+// optimizes while it goes on, and count remaining files for the progress strip.
+const uploading = { classic: null, queue: null, pipeline: null };
+const countUploads = () => {
+	const next = countUploading( uploading );
+	if ( next !== store.get().uploading ) {
+		store.set( { uploading: next } );
+	}
+};
 const uploaded = () => {
 	countUploads();
 	wake();
@@ -237,17 +231,30 @@ function followQueue() {
 		return;
 	}
 	uploading.queue = queue;
-	queue.on( 'add remove', countUploads );
+	queue.on( 'add remove change:id', countUploads );
 	queue.on( 'change:uploading', ( attachment, busy ) =>
 		busy ? countUploads() : uploaded()
 	);
 	queue.on( 'reset', uploaded );
 }
 
+/** Follows WordPress 7.2+'s client-side media upload store. */
+function followPipeline() {
+	const uploadStore = window.wp?.uploadMedia?.store;
+	const data = window.wp?.data;
+	if ( ! uploadStore || ! data?.subscribe || ! data?.select ) {
+		return;
+	}
+	uploading.pipeline = () => data.select( uploadStore )?.getItems?.() ?? [];
+	data.subscribe( countUploads, uploadStore );
+	countUploads();
+}
+
 if ( $ ) {
 	$( () => {
 		followClassic();
 		followQueue();
+		followPipeline();
 	} );
 }
 
