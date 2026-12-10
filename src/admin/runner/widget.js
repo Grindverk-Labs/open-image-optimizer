@@ -247,8 +247,8 @@ export default function Widget( { store, config, wake, node } ) {
 								{ error || runner.error }
 							</Notice>
 						) }
-						<div className="open-optimizer-widget__actions">
-							{ queueAction && (
+						{ queueAction && (
+							<div className="open-optimizer-widget__actions">
 								<Button
 									variant={
 										queueAction === 'resume'
@@ -266,13 +266,16 @@ export default function Widget( { store, config, wake, node } ) {
 												'open-optimizer'
 											) }
 								</Button>
-							) }
-							{ config.queueUrl && (
-								<a href={ config.queueUrl }>
-									{ __( 'Open the queue', 'open-optimizer' ) }
-								</a>
-							) }
-						</div>
+								{ config.queueUrl && (
+									<a href={ config.queueUrl }>
+										{ __(
+											'Open the queue',
+											'open-optimizer'
+										) }
+									</a>
+								) }
+							</div>
+						) }
 					</section>,
 					document.body
 				) }

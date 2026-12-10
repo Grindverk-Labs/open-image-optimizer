@@ -117,8 +117,9 @@ test( 'classic upload is optimized without visiting the Media screen', async ( {
 	const panel = page.locator( '.open-optimizer-widget__panel' );
 	await expect( panel ).toContainText( 'optimized, 0 skipped, 0 failed' );
 	await expect( panel ).toContainText( 'megapixels per second' );
-	// Idle queue: no Pause or Resume button in the panel.
+	// Idle queue: no Pause/Resume button or queue link in the panel.
 	await expect( panel.getByRole( 'button' ) ).toHaveCount( 0 );
+	await expect( panel.getByRole( 'link' ) ).toHaveCount( 0 );
 
 	const axe = await new AxeBuilder( { page } )
 		.include( '.open-optimizer-widget__panel' )
