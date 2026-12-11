@@ -175,11 +175,15 @@ describe( 'collectMetadata: PNG and WebP', () => {
 			iccp,
 			base.subarray( chunks[ 0 ].end ),
 		] );
-		const { bundle } = await collect( crafted, {
+		const { bundle, report } = await collect( crafted, {
 			mode: 'whitelist',
 			keepIcc: true,
 		} );
 		expect( bundle.icc ).toBeNull();
+		expect( bundle.pngChunks.some( ( c ) => c.type === 'iCCP' ) ).toBe(
+			false
+		);
+		expect( report.dropped ).toContain( 'icc' );
 	} );
 
 	it( 'ignores malformed PNG iTXt XMP chunks missing NUL separators', async () => {

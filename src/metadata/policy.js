@@ -83,17 +83,15 @@ const MAX_EXTENDED_XMP_BYTES = 2 * 1024 * 1024;
 
 /**
  * @param {Uint8Array} data iCCP chunk data: name, NUL, method, zlib stream.
- * @return {Promise<Uint8Array|null>} Decompressed profile.
+ * @return {Promise<{ status: 'ok', profile: Uint8Array }|{ status: 'unsupported' }|{ status: 'invalid' }>} Decompression outcome.
  */
 async function inflateIccp( data ) {
 	const nul = data.indexOf( 0 );
-	if (
-		nul < 0 ||
-		nul + 2 >= data.length ||
-		data[ nul + 1 ] !== 0 ||
-		typeof DecompressionStream === 'undefined'
-	) {
-		return null;
+	if ( nul < 0 || nul + 2 >= data.length || data[ nul + 1 ] !== 0 ) {
+		return { status: 'invalid' };
+	}
+	if ( typeof DecompressionStream === 'undefined' ) {
+		return { status: 'unsupported' };
 	}
 	let reader;
 	try {
@@ -111,16 +109,16 @@ async function inflateIccp( data ) {
 			total += value.byteLength;
 			if ( total > MAX_ICC_BYTES ) {
 				await reader.cancel();
-				return null;
+				return { status: 'invalid' };
 			}
 			chunks.push( value );
 		}
-		return concat( chunks );
+		return { status: 'ok', profile: concat( chunks ) };
 	} catch {
 		if ( reader ) {
 			reader.cancel().catch( () => {} );
 		}
-		return null;
+		return { status: 'invalid' };
 	}
 }
 
@@ -252,7 +250,13 @@ async function extractPng( info, all, keep, bundle, report ) {
 				}
 			}
 		} else if ( c.type === 'iCCP' ) {
-			icc = { chunk: c, profile: await inflateIccp( c.data ) };
+			const inflated = await inflateIccp( c.data );
+			if ( inflated.status === 'invalid' ) {
+				report.dropped.push( 'icc' );
+				report.notes.push( 'unreadable ICC profile dropped' );
+			} else {
+				icc = { chunk: c, profile: inflated.profile || null };
+			}
 		} else if ( PNG_COLOR.has( c.type ) ) {
 			bundle.pngChunks.push( { type: c.type, data: c.data } );
 		} else if ( c.type === 'pHYs' ) {
