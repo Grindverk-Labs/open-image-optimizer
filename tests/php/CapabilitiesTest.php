@@ -49,4 +49,27 @@ class CapabilitiesTest extends WP_UnitTestCase {
 
 		$this->assertFalse( current_user_can( Capabilities::OPTIMIZE ) );
 	}
+
+	public function test_zero_attachment_id_does_not_bypass_edit_post(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$this->assertFalse( current_user_can( Capabilities::OPTIMIZE, 0 ) );
+	}
+
+	public function test_invalid_or_self_referential_capability_map_denies_access(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$bad = static fn(): array => array(
+			Capabilities::MANAGE        => '',
+			Capabilities::OPTIMIZE      => Capabilities::OPTIMIZE,
+			Capabilities::VIEW_ALL_LOGS => Capabilities::MANAGE,
+		);
+		add_filter( 'open_optimizer_capability_map', $bad );
+		try {
+			$this->assertContains( 'do_not_allow', map_meta_cap( Capabilities::MANAGE, get_current_user_id() ) );
+			$this->assertContains( 'do_not_allow', map_meta_cap( Capabilities::OPTIMIZE, get_current_user_id() ) );
+			$this->assertContains( 'do_not_allow', map_meta_cap( Capabilities::VIEW_ALL_LOGS, get_current_user_id() ) );
+		} finally {
+			remove_filter( 'open_optimizer_capability_map', $bad );
+		}
+	}
 }

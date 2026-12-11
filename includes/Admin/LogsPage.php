@@ -40,10 +40,11 @@ final class LogsPage {
 	 * Adds the page under Media.
 	 */
 	public static function add_page(): void {
+		$cap  = current_user_can( Capabilities::OPTIMIZE ) ? Capabilities::OPTIMIZE : Capabilities::VIEW_ALL_LOGS;
 		$hook = add_media_page(
 			__( 'Open Image Optimizer: Log', 'open-optimizer' ),
 			__( 'Optimization Log', 'open-optimizer' ),
-			Capabilities::OPTIMIZE,
+			$cap,
 			self::PAGE,
 			array( self::class, 'render' )
 		);

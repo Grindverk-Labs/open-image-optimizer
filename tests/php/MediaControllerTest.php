@@ -775,4 +775,41 @@ class MediaControllerTest extends WP_UnitTestCase {
 		);
 		$this->assertFileDoesNotExist( get_attached_file( $id ) . '.webp' );
 	}
+
+	public function test_unowned_jobs_cannot_be_cancelled_without_authentication(): void {
+		$id     = $this->upload_as( 'author' );
+		$job_id = JobRepository::create( 'upload', 0, array(), $id, FileSet::for_attachment( $id ) );
+		$this->assertGreaterThan( 0, $job_id );
+
+		wp_set_current_user( 0 );
+		$anon = rest_get_server()->dispatch( new WP_REST_Request( 'POST', "/open-optimizer/v1/jobs/$job_id/cancel" ) );
+		$this->assertSame( 401, $anon->get_status() );
+		$this->assertSame( 'queued', JobRepository::job( $job_id )['status'] );
+
+		$this->assertSame( 403, $this->as( 'author', 'POST', "/jobs/$job_id/cancel" )->get_status() );
+		$this->assertSame( 200, $this->as( 'administrator', 'POST', "/jobs/$job_id/cancel" )->get_status() );
+	}
+
+	public function test_revoked_optimize_capability_cannot_cancel_previous_job(): void {
+		$id  = $this->upload_as( 'author' );
+		$job = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+
+		$user = get_userdata( $this->users['author'] );
+		$user->set_role( 'subscriber' );
+		wp_set_current_user( 0 );
+
+		$this->assertSame( 403, $this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
+		$this->assertSame( 'queued', JobRepository::job( (int) $job['id'] )['status'] );
+	}
+
+	public function test_purge_media_originals_requires_attachment_and_edit_post(): void {
+		$post_id = self::factory()->post->create();
+		$this->assertSame( 403, $this->as( 'administrator', 'DELETE', "/media/$post_id/originals" )->get_status(), 'Non-attachments are refused.' );
+
+		$own = $this->upload_as( 'author' );
+		// Delegate MANAGE to authors (who cannot edit_post on another author's media).
+		Settings::update( array( 'capabilities' => array( 'manage' => 'upload_files' ) ) );
+		$this->assertSame( 403, $this->as( 'other_author', 'DELETE', "/media/$own/originals" )->get_status() );
+		$this->assertSame( 200, $this->as( 'author', 'DELETE', "/media/$own/originals" )->get_status() );
+	}
 }

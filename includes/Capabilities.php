@@ -69,8 +69,14 @@ final class Capabilities {
 			return $caps;
 		}
 
-		$required = array( $map[ $cap ] );
-		if ( self::OPTIMIZE === $cap && ! empty( $args[0] ) ) {
+		$target = sanitize_key( (string) $map[ $cap ] );
+		$own    = array( self::MANAGE, self::OPTIMIZE, self::VIEW_ALL_LOGS );
+		if ( '' === $target || in_array( $target, $own, true ) ) {
+			return array( 'do_not_allow' );
+		}
+
+		$required = array( $target );
+		if ( self::OPTIMIZE === $cap && array_key_exists( 0, $args ) ) {
 			$required = array_merge( $required, map_meta_cap( 'edit_post', $user_id, (int) $args[0] ) );
 		}
 		return array_values( array_unique( $required ) );

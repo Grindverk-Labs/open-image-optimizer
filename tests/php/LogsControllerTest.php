@@ -194,4 +194,19 @@ class LogsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $this->as( 'administrator', 'DELETE' )->get_data()['deleted'] );
 		$this->assertSame( 0, $this->as( 'administrator', 'GET' )->get_data()['total'] );
 	}
+
+	public function test_user_with_view_all_logs_only_can_read_logs(): void {
+		$this->logged( 'author' );
+		\OpenOptimizer\Settings\Settings::update(
+			array(
+				'capabilities' => array(
+					'optimize'      => 'manage_options',
+					'view_all_logs' => 'read',
+				),
+			)
+		);
+		$response = $this->as( 'subscriber', 'GET' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 1, $response->get_data()['total'] );
+	}
 }

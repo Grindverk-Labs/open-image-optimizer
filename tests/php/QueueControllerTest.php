@@ -208,4 +208,21 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'queued', $taken['status'] );
 		$this->assertCount( count( $items ), $this->as( 'administrator', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data()['items'] );
 	}
+
+	public function test_manager_without_optimize_can_still_pause_and_resume_jobs(): void {
+		$job = $this->job_for( 'author' );
+		Settings::update(
+			array(
+				'capabilities' => array(
+					'manage'   => 'manage_options',
+					'optimize' => 'open_optimizer_custom_opt',
+				),
+			)
+		);
+		// Grant custom cap to author only, not administrator (in single-site, admin doesn't have unregistered caps).
+		get_userdata( $this->users['author'] )->add_cap( 'open_optimizer_custom_opt' );
+
+		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/jobs/$job/pause" )->get_data()['status'] );
+		$this->assertSame( 'queued', $this->as( 'administrator', 'POST', "/jobs/$job/resume" )->get_data()['status'] );
+	}
 }

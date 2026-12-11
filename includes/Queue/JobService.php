@@ -324,7 +324,8 @@ final class JobService {
 	 * @param array<string, mixed> $job Job row.
 	 */
 	public static function may_run( array $job ): bool {
-		return get_current_user_id() === $job['owner_id'] || current_user_can( Capabilities::MANAGE );
+		$user_id = get_current_user_id();
+		return ( $user_id > 0 && $user_id === $job['owner_id'] ) || current_user_can( Capabilities::MANAGE );
 	}
 
 	/**
@@ -663,7 +664,8 @@ final class JobService {
 		$error   = self::locked_change(
 			$job_id,
 			static function ( array $job ) use ( $job_id, $quality, &$options ): ?WP_Error {
-				if ( get_current_user_id() !== $job['owner_id'] ) {
+				$user_id = get_current_user_id();
+				if ( $user_id <= 0 || $user_id !== $job['owner_id'] ) {
 					return new WP_Error( 'open_optimizer_not_owner', __( 'Only the user previewing this image can change its qualities.', 'open-optimizer' ), array( 'status' => 403 ) );
 				}
 				if ( 'held' !== $job['status'] ) {

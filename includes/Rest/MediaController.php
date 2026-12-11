@@ -82,7 +82,7 @@ final class MediaController {
 			array(
 				'methods'             => WP_REST_Server::DELETABLE,
 				'callback'            => array( $this, 'purge' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_purge_media' ),
 			)
 		);
 		register_rest_route(
@@ -167,10 +167,13 @@ final class MediaController {
 	}
 
 	/**
-	 * Permission: manage the plugin.
+	 * Permission: manage the plugin and edit this attachment.
+	 *
+	 * @param WP_REST_Request $request Request.
 	 */
-	public function can_manage(): bool {
-		return current_user_can( Capabilities::MANAGE );
+	public function can_purge_media( WP_REST_Request $request ): bool {
+		$id = (int) $request['id'];
+		return 'attachment' === get_post_type( $id ) && current_user_can( Capabilities::MANAGE ) && current_user_can( 'edit_post', $id );
 	}
 
 	/**
@@ -190,13 +193,15 @@ final class MediaController {
 	}
 
 	/**
-	 * Permission: the job's owner or a manager.
+	 * Permission: the job's owner (with OPTIMIZE) or a manager.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function can_cancel_job( WP_REST_Request $request ): bool {
 		$job = JobRepository::job( (int) $request['id'] );
-		return $job && JobService::may_run( $job );
+		return $job
+			&& ( current_user_can( Capabilities::OPTIMIZE ) || current_user_can( Capabilities::MANAGE ) )
+			&& JobService::may_run( $job );
 	}
 
 	/**

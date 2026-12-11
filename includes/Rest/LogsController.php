@@ -75,10 +75,11 @@ final class LogsController {
 	}
 
 	/**
-	 * Permission: anyone who may optimize media reads (their own) records.
+	 * Permission: anyone who may optimize media reads their own records; anyone
+	 * who may view all logs reads everyone's.
 	 */
 	public function can_read(): bool {
-		return current_user_can( Capabilities::OPTIMIZE );
+		return current_user_can( Capabilities::OPTIMIZE ) || current_user_can( Capabilities::VIEW_ALL_LOGS );
 	}
 
 	/**

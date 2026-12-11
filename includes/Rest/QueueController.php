@@ -218,13 +218,13 @@ final class QueueController {
 	}
 
 	/**
-	 * Permission: pause, resume or release a job (its owner or a manager).
+	 * Permission: pause, resume or release a job (its owner with OPTIMIZE, or a manager).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function can_change_job( WP_REST_Request $request ): bool {
 		$job = JobRepository::job( (int) $request['id'] );
-		return $job && $this->can_run() && JobService::may_run( $job );
+		return $job && ( $this->can_run() || current_user_can( Capabilities::MANAGE ) ) && JobService::may_run( $job );
 	}
 
 	/**
@@ -487,7 +487,8 @@ final class QueueController {
 		$owner   = $job['owner_id'] ? get_userdata( $job['owner_id'] ) : false;
 		$from    = $job['taken_over_from'] ? get_userdata( $job['taken_over_from'] ) : false;
 		$manager = current_user_can( Capabilities::MANAGE );
-		$mine    = get_current_user_id() === $job['owner_id'];
+		$user_id = get_current_user_id();
+		$mine    = $user_id > 0 && $user_id === $job['owner_id'];
 		$active  = in_array( $job['status'], JobRepository::JOB_ACTIVE, true );
 		$post    = $job['attachment_id'] ? get_post( $job['attachment_id'] ) : null;
 		return array(
