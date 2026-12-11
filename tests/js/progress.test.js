@@ -8,7 +8,10 @@ import {
 	overallFraction,
 	withUploads,
 } from '../../src/admin/runner/progress';
-import { mergeRunnerState } from '../../src/admin/runner/store';
+import {
+	mergeRunnerState,
+	widgetQueueAction,
+} from '../../src/admin/runner/store';
 
 const batch = ( changes = {} ) => ( {
 	id: 5,
@@ -234,5 +237,56 @@ describe( 'mergeRunnerState', () => {
 			bulkWaiting: 0,
 			progress: oldProgress,
 		} );
+	} );
+} );
+
+describe( 'widgetQueueAction', () => {
+	it( 'returns null when the queue is empty', () => {
+		expect(
+			widgetQueueAction( {
+				working: false,
+				left: 0,
+				bulk: 0,
+				paused: 0,
+			} )
+		).toBeNull();
+	} );
+
+	it( 'returns resume when only paused work exists', () => {
+		expect(
+			widgetQueueAction( {
+				working: false,
+				left: 0,
+				bulk: 0,
+				paused: 1,
+			} )
+		).toBe( 'resume' );
+	} );
+
+	it( 'returns pause when work is active, queued, or a running bulk run coexists with paused jobs', () => {
+		expect(
+			widgetQueueAction( {
+				working: true,
+				left: 0,
+				bulk: 0,
+				paused: 0,
+			} )
+		).toBe( 'pause' );
+		expect(
+			widgetQueueAction( {
+				working: false,
+				left: 3,
+				bulk: 0,
+				paused: 1,
+			} )
+		).toBe( 'pause' );
+		expect(
+			widgetQueueAction( {
+				working: false,
+				left: 0,
+				bulk: 5,
+				paused: 1,
+			} )
+		).toBe( 'pause' );
 	} );
 } );

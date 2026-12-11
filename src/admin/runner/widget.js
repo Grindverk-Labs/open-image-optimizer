@@ -21,6 +21,7 @@ import { formatBytes } from '../common/format';
 import OptimizeIcon from './optimize-icon';
 import { batchLeft, overallFraction, withUploads } from './progress';
 import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
+import { widgetQueueAction } from './store';
 
 /**
  * @param {Object}      props
@@ -55,13 +56,7 @@ export default function Widget( { store, config, wake, node } ) {
 		bulkWaiting ??
 		( counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 ) );
 	const paused = summary?.paused ?? 0;
-	const canPause = working || left > 0 || ( ! paused && bulk > 0 );
-	let queueAction = null;
-	if ( canPause ) {
-		queueAction = 'pause';
-	} else if ( paused > 0 ) {
-		queueAction = 'resume';
-	}
+	const queueAction = widgetQueueAction( { working, left, bulk, paused } );
 	const visible =
 		open ||
 		working ||
