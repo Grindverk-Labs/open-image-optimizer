@@ -58,6 +58,9 @@ final class FilePolicy {
 	 * @param string $path Absolute path.
 	 */
 	public static function resolve_path( string $path ): string {
+		if ( '' === trim( $path ) ) {
+			return '';
+		}
 		$missing = array();
 		while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
 			if ( is_link( $path ) ) {
@@ -90,6 +93,11 @@ final class FilePolicy {
 	 * @param bool   $allow_root Whether `$path === $dir` counts as inside.
 	 */
 	private static function inside_dir( string $path, string $dir, bool $allow_root = false ): bool {
+		$trimmed_dir  = trim( $dir );
+		$trimmed_path = trim( $path );
+		if ( '' === $trimmed_dir || '' === $trimmed_path || '/' === wp_normalize_path( $trimmed_dir ) ) {
+			return false;
+		}
 		$resolved_dir  = untrailingslashit( self::resolve_path( $dir ) );
 		$resolved_path = untrailingslashit( self::resolve_path( $path ) );
 		if ( '' === $resolved_dir || '' === $resolved_path ) {
@@ -108,7 +116,11 @@ final class FilePolicy {
 	 * @param string $path Absolute path.
 	 */
 	public static function uploads_relative_key( string $path ): ?string {
-		$base = untrailingslashit( self::resolve_path( wp_get_upload_dir()['basedir'] ) );
+		$basedir = (string) wp_get_upload_dir()['basedir'];
+		if ( '' === trim( $basedir ) || '' === trim( $path ) || '/' === wp_normalize_path( trim( $basedir ) ) ) {
+			return null;
+		}
+		$base = untrailingslashit( self::resolve_path( $basedir ) );
 		$real = untrailingslashit( self::resolve_path( $path ) );
 		if ( '' === $base || '' === $real || 0 !== strpos( $real, $base . '/' ) ) {
 			return null;

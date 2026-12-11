@@ -100,13 +100,24 @@ class FilePolicyTest extends WP_UnitTestCase {
 			}
 		}
 
-		// A misconfigured root ('/') originals dir must not match arbitrary paths.
+		// A misconfigured root ('/') or empty ('') originals dir must not match arbitrary paths.
 		$root_filter = static fn(): string => '/';
 		add_filter( 'open_optimizer_originals_dir', $root_filter );
 		try {
 			$this->assertFalse( FilePolicy::inside_originals( '/etc/passwd', false ) );
 		} finally {
 			remove_filter( 'open_optimizer_originals_dir', $root_filter );
+		}
+
+		$empty_filter = static fn(): string => '';
+		add_filter( 'open_optimizer_originals_dir', $empty_filter );
+		try {
+			$this->assertSame( '', FilePolicy::resolve_path( '' ) );
+			$this->assertFalse( FilePolicy::inside_originals( (string) getcwd() . '/file.jpg', true ) );
+			$this->assertFalse( FilePolicy::inside_originals( (string) getcwd(), true ) );
+			$this->assertFalse( FilePolicy::inside_uploads( '' ) );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $empty_filter );
 		}
 	}
 
