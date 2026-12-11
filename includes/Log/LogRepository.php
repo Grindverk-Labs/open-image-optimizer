@@ -38,10 +38,12 @@ final class LogRepository {
 	 */
 	public static function query( int $viewer, bool $all, array $filters, int $page, int $per_page ): array {
 		global $wpdb;
-		$table = self::table();
-		$where = self::where( $viewer, $all, $filters );
-		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE {$where}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and a condition built with prepare().
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $per_page, max( 0, $page - 1 ) * $per_page ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and a condition built with prepare().
+		$table                  = self::table();
+		list( $where, $params ) = self::where( $viewer, $all, $filters );
+		$count_sql              = "SELECT COUNT(*) FROM {$table} WHERE {$where}";
+		$total                  = (int) $wpdb->get_var( $params ? $wpdb->prepare( $count_sql, $params ) : $count_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Table name and placeholder clauses built in where().
+		$rows_params            = array_merge( $params, array( $per_page, max( 0, $page - 1 ) * $per_page ) );
+		$rows                   = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE {$where} ORDER BY id DESC LIMIT %d OFFSET %d", $rows_params ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name and placeholder clauses built in where().
 		return array(
 			'rows'  => array_map( array( self::class, 'decode' ), (array) $rows ),
 			'total' => $total,
@@ -131,21 +133,28 @@ final class LogRepository {
 	}
 
 	/**
-	 * The WHERE condition for a viewer and filters.
+	 * The WHERE condition and bound parameters for a viewer and filters.
 	 *
 	 * @param int                  $viewer  User ID.
 	 * @param bool                 $all     Whether the viewer sees every user's records.
 	 * @param array<string, mixed> $filters Filters.
+	 * @return array{0: string, 1: mixed[]} SQL clause with placeholders and its parameter values.
 	 */
-	private static function where( int $viewer, bool $all, array $filters ): string {
-		global $wpdb;
-		$parts = array( '1 = 1' );
-		$user  = $all ? (int) ( $filters['user'] ?? 0 ) : $viewer;
-		if ( $user ) {
-			$parts[] = $wpdb->prepare( '( user_id = %d OR taken_over_from = %d )', $user, $user );
+	private static function where( int $viewer, bool $all, array $filters ): array {
+		if ( ! $all && $viewer <= 0 ) {
+			return array( '1 = 0', array() );
+		}
+		$parts  = array( '1 = 1' );
+		$params = array();
+		$user   = $all ? (int) ( $filters['user'] ?? 0 ) : $viewer;
+		if ( $user > 0 ) {
+			$parts[]  = '( user_id = %d OR taken_over_from = %d )';
+			$params[] = $user;
+			$params[] = $user;
 		}
 		if ( in_array( $filters['outcome'] ?? '', self::OUTCOMES, true ) ) {
-			$parts[] = $wpdb->prepare( 'outcome = %s', $filters['outcome'] );
+			$parts[]  = 'outcome = %s';
+			$params[] = $filters['outcome'];
 		}
 		$columns = array(
 			'attachment' => 'attachment_id',
@@ -153,10 +162,11 @@ final class LogRepository {
 		);
 		foreach ( $columns as $filter => $column ) {
 			if ( ! empty( $filters[ $filter ] ) ) {
-				$parts[] = $wpdb->prepare( "{$column} = %d", (int) $filters[ $filter ] ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Column name from the list above.
+				$parts[]  = "{$column} = %d";
+				$params[] = (int) $filters[ $filter ];
 			}
 		}
-		return implode( ' AND ', $parts );
+		return array( implode( ' AND ', $parts ), $params );
 	}
 
 	/**

@@ -208,4 +208,46 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'queued', $taken['status'] );
 		$this->assertCount( count( $items ), $this->as( 'administrator', 'POST', '/queue/claim', array( 'count' => 8 ) )->get_data()['items'] );
 	}
+
+	public function test_manager_without_optimize_can_still_pause_and_resume_jobs(): void {
+		$job = $this->job_for( 'author' );
+		Settings::update(
+			array(
+				'capabilities' => array(
+					'manage'   => 'manage_options',
+					'optimize' => 'open_optimizer_custom_opt',
+				),
+			)
+		);
+		// Grant custom cap to author only, not administrator (in single-site, admin doesn't have unregistered caps).
+		get_userdata( $this->users['author'] )->add_cap( 'open_optimizer_custom_opt' );
+
+		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/jobs/$job/pause" )->get_data()['status'] );
+		$this->assertSame( 'queued', $this->as( 'administrator', 'POST', "/jobs/$job/resume" )->get_data()['status'] );
+
+		// A manager without OPTIMIZE cannot change quality even on a held preview they own.
+		$held = JobService::start( JobRepository::job( $job )['attachment_id'], $this->users['administrator'], false, 'manual', 'held' );
+		if ( is_wp_error( $held ) ) {
+			JobService::cancel( $job );
+			$held = JobService::start( JobRepository::job( $job )['attachment_id'], $this->users['administrator'], false, 'manual', 'held' );
+		}
+		$this->assertIsArray( $held );
+		$this->assertSame( 403, $this->as( 'administrator', 'POST', "/jobs/{$held['id']}/quality", array( 'quality' => array( 'jpeg' => 70 ) ) )->get_status() );
+	}
+
+	public function test_another_user_cannot_renew_or_release_a_lease_even_with_its_token(): void {
+		$job    = $this->job_for( 'author' );
+		$leased = $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 1 ) )->get_data()['items'][0];
+		$leases = array( $leased['id'] => $leased['leaseToken'] );
+
+		$beat = $this->as( 'author2', 'POST', '/queue/heartbeat', array( 'leases' => $leases ) )->get_data();
+		$this->assertSame( array( $leased['id'] ), $beat['lost'] );
+
+		$this->as( 'author2', 'POST', '/queue/release', array( 'leases' => $leases ) );
+		$this->assertTrue( JobRepository::holds( $leased['id'], $leased['leaseToken'], $this->users['author'], false ), 'Still leased to the owner.' );
+
+		$this->as( 'author', 'POST', "/jobs/$job/pause" );
+		$items = JobRepository::items( $job );
+		$this->assertSame( 409, $this->as( 'author', 'POST', "/items/{$items[1]['id']}/claim" )->get_status(), 'Paused jobs cannot be claimed.' );
+	}
 }

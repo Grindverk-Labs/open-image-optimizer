@@ -132,6 +132,8 @@ class SettingsControllerTest extends WP_UnitTestCase {
 			'own manage'        => array( array( 'manage' => Capabilities::MANAGE ) ),
 			'own optimize'      => array( array( 'optimize' => Capabilities::OPTIMIZE ) ),
 			'own view all logs' => array( array( 'view_all_logs' => Capabilities::VIEW_ALL_LOGS ) ),
+			'meta edit_post'    => array( array( 'manage' => 'edit_post' ) ),
+			'meta do_not_allow' => array( array( 'optimize' => 'do_not_allow' ) ),
 		);
 	}
 

@@ -31,12 +31,13 @@ final class FileResponse extends WP_REST_Response {
 	 * @param string $mime Content type.
 	 */
 	public function __construct( string $path, string $mime ) {
+		$size = is_file( $path ) ? filesize( $path ) : false;
 		parent::__construct(
 			null,
 			200,
 			array(
 				'Content-Type'           => $mime,
-				'Content-Length'         => (string) filesize( $path ),
+				'Content-Length'         => (string) ( false === $size ? 0 : $size ),
 				'Cache-Control'          => 'no-store',
 				'X-Content-Type-Options' => 'nosniff',
 			)
@@ -61,7 +62,9 @@ final class FileResponse extends WP_REST_Response {
 		if ( $served || ! $result instanceof self ) {
 			return $served;
 		}
-		readfile( $result->path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- Streams a local image.
+		if ( is_file( $result->path ) && ! is_link( $result->path ) && is_readable( $result->path ) ) {
+			readfile( $result->path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- Streams a local image.
+		}
 		return true;
 	}
 }

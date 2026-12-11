@@ -281,7 +281,7 @@ final class JobRepository {
 				$manager ? 0 : $user_id
 			)
 		);
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = %s ORDER BY id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = BINARY %s ORDER BY id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		$rows = array_map( array( self::class, 'decode_item' ), $rows );
 		foreach ( array_unique( array_column( $rows, 'job_id' ) ) as $job_id ) {
 			self::transition( (int) $job_id, array( 'queued' ), 'running' );
@@ -290,26 +290,36 @@ final class JobRepository {
 	}
 
 	/**
-	 * Leases one item of an active job (the preview of a held job, or a
-	 * specific file).
+	 * Leases one item of an active, unpaused job (the preview of a held job,
+	 * or a specific file). Checks job status and ownership atomically inside
+	 * the UPDATE so a concurrent pause, cancel, or takeover cannot race it.
 	 *
-	 * @param int $item_id Item ID.
-	 * @param int $seconds Lease length.
+	 * @param int      $item_id Item ID.
+	 * @param int      $seconds Lease length.
+	 * @param int|null $user_id Caller user ID, or null to skip owner check.
+	 * @param bool     $manager Whether the caller may work on any job.
 	 * @return array<string, mixed>|null The leased item, or null when it isn't free.
 	 */
-	public static function claim_item( int $item_id, int $seconds ): ?array {
+	public static function claim_item( int $item_id, int $seconds, ?int $user_id = null, bool $manager = false ): ?array {
 		global $wpdb;
+		if ( null !== $user_id && ! $manager && $user_id <= 0 ) {
+			return null;
+		}
 		$items = self::table( 'oo_job_items' );
+		$jobs  = self::table( 'oo_jobs' );
 		$now   = self::now();
 		$token = wp_generate_password( 32, false );
+		$scope = null !== $user_id && ! $manager;
 		$wpdb->query(
 			$wpdb->prepare(
-				"UPDATE {$items} SET lease_token = %s, lease_expires = %s, updated_at = %s WHERE id = %d AND status = 'queued' AND ( lease_expires IS NULL OR lease_expires < %s )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+				"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = %s, i.lease_expires = %s, i.updated_at = %s WHERE i.id = %d AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) AND j.status IN ('held','queued','running') AND ( %d = 0 OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
 				$token,
 				self::now( $seconds ),
 				$now,
 				$item_id,
-				$now
+				$now,
+				$scope ? 1 : 0,
+				(int) $user_id
 			)
 		);
 		$item = self::item( $item_id );
@@ -321,29 +331,40 @@ final class JobRepository {
 	}
 
 	/**
-	 * Extends leases still held with these tokens.
+	 * Extends live leases still held with these tokens.
 	 *
 	 * @param array<int, string> $leases  Item ID => lease token.
 	 * @param int                $seconds Lease length from now.
-	 * @return int[] IDs of items whose lease is gone (finished, cancelled, paused job's lease revoked, taken over).
+	 * @param int|null           $user_id Caller user ID, or null to skip owner check.
+	 * @param bool               $manager Whether the caller may renew any job's lease.
+	 * @return int[] IDs of items whose lease is gone (finished, cancelled, expired, taken over).
 	 */
-	public static function renew( array $leases, int $seconds ): array {
+	public static function renew( array $leases, int $seconds, ?int $user_id = null, bool $manager = false ): array {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
 		$items  = self::table( 'oo_job_items' );
 		$jobs   = self::table( 'oo_jobs' );
+		$now    = self::now();
+		$scope  = null !== $user_id && ! $manager;
 		$lost   = array();
 		foreach ( $leases as $item_id => $token ) {
+			if ( $scope && $user_id <= 0 ) {
+				$lost[] = (int) $item_id;
+				continue;
+			}
 			$updated = $wpdb->query(
 				$wpdb->prepare(
-					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_expires = %s WHERE i.id = %d AND i.lease_token = %s AND i.lease_token <> '' AND i.status = 'queued' AND j.status IN ({$active})", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_expires = %s WHERE i.id = %d AND i.lease_token = BINARY %s AND i.lease_token <> '' AND i.status = 'queued' AND i.lease_expires >= %s AND j.status IN ({$active}) AND ( %d = 0 OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 					self::now( $seconds ),
 					(int) $item_id,
-					(string) $token
+					(string) $token,
+					$now,
+					$scope ? 1 : 0,
+					(int) $user_id
 				)
 			);
 			// MySQL reports 0 changed rows when the time didn't change, so check again.
-			if ( ! $updated && ! self::holds( (int) $item_id, (string) $token ) ) {
+			if ( ! $updated && ! self::holds( (int) $item_id, (string) $token, $user_id, $manager ) ) {
 				$lost[] = (int) $item_id;
 			}
 		}
@@ -353,28 +374,55 @@ final class JobRepository {
 	/**
 	 * Gives leased items back to the queue.
 	 *
-	 * @param array<int, string> $leases Item ID => lease token.
+	 * @param array<int, string> $leases  Item ID => lease token.
+	 * @param int|null           $user_id Caller user ID, or null to skip owner check.
+	 * @param bool               $manager Whether the caller may release any job's lease.
 	 */
-	public static function release( array $leases ): void {
+	public static function release( array $leases, ?int $user_id = null, bool $manager = false ): void {
 		global $wpdb;
+		$scope = null !== $user_id && ! $manager;
+		if ( $scope && $user_id <= 0 ) {
+			return;
+		}
 		$items = self::table( 'oo_job_items' );
+		$jobs  = self::table( 'oo_jobs' );
 		foreach ( $leases as $item_id => $token ) {
 			if ( '' === (string) $token ) {
 				continue;
 			}
-			$wpdb->query( $wpdb->prepare( "UPDATE {$items} SET lease_token = '', lease_expires = NULL WHERE id = %d AND lease_token = %s AND status = 'queued'", (int) $item_id, (string) $token ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+			$wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$items} i JOIN {$jobs} j ON j.id = i.job_id SET i.lease_token = '', i.lease_expires = NULL WHERE i.id = %d AND i.lease_token = BINARY %s AND i.status = 'queued' AND ( %d = 0 OR j.owner_id = %d )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
+					(int) $item_id,
+					(string) $token,
+					$scope ? 1 : 0,
+					(int) $user_id
+				)
+			);
 		}
 	}
 
 	/**
-	 * Whether an item is queued and leased with this token.
+	 * Whether an item is queued and holds an unexpired lease with this token.
 	 *
-	 * @param int    $item_id Item ID.
-	 * @param string $token   Lease token.
+	 * @param int      $item_id Item ID.
+	 * @param string   $token   Lease token.
+	 * @param int|null $user_id Caller user ID, or null to skip owner check.
+	 * @param bool     $manager Whether the caller may hold any job's lease.
 	 */
-	public static function holds( int $item_id, string $token ): bool {
+	public static function holds( int $item_id, string $token, ?int $user_id = null, bool $manager = false ): bool {
 		$item = self::item( $item_id );
-		return $item && 'queued' === $item['status'] && '' !== $token && hash_equals( (string) $item['lease_token'], $token );
+		if ( ! $item || 'queued' !== $item['status'] || '' === $token || ! hash_equals( (string) $item['lease_token'], $token ) ) {
+			return false;
+		}
+		if ( empty( $item['lease_expires'] ) || (string) $item['lease_expires'] < self::now() ) {
+			return false;
+		}
+		if ( null !== $user_id && ! $manager ) {
+			$job = self::job( (int) $item['job_id'] );
+			return $user_id > 0 && $job && $job['owner_id'] === $user_id;
+		}
+		return true;
 	}
 
 	/**

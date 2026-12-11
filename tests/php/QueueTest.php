@@ -264,4 +264,40 @@ class QueueTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $list[0]['counts']['leased'] );
 		$this->assertSame( array(), JobRepository::list_jobs( $this->users['administrator'], JobRepository::JOB_ACTIVE ) );
 	}
+
+	public function test_paused_jobs_cannot_have_individual_items_claimed(): void {
+		$job   = $this->job( $this->users['author'] );
+		$items = JobRepository::items( $job );
+		$this->assertNull( JobService::pause( $job ) );
+
+		$result = JobService::claim_item( $items[0] );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'open_optimizer_not_active', $result->get_error_code() );
+		$this->assertNull( JobRepository::claim_item( $items[0]['id'], 60, $this->users['author'], false ) );
+	}
+
+	public function test_expired_leases_cannot_be_resurrected_and_tokens_are_case_sensitive(): void {
+		$job    = $this->job( $this->users['author'] );
+		$leased = JobService::claim( 1 )['items'][0];
+		$id     = $leased['id'];
+		$token  = $leased['leaseToken'];
+
+		// Flip ASCII letter case: BINARY comparison must reject it.
+		$flipped = strtr( $token, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz' );
+		if ( $flipped !== $token ) {
+			$this->assertSame( array( $id ), JobRepository::renew( array( $id => $flipped ), 60, $this->users['author'], false ) );
+			JobRepository::release( array( $id => $flipped ), $this->users['author'], false );
+			$this->assertTrue( JobRepository::holds( $id, $token, $this->users['author'], false ) );
+		}
+
+		// Expired lease cannot be renewed even before another runner reclaims it.
+		JobRepository::update_item( $id, array( 'lease_expires' => JobRepository::now( -1 ) ) );
+		$this->assertSame( array( $id ), JobRepository::renew( array( $id => $token ), 60, $this->users['author'], false ) );
+		$this->assertFalse( JobRepository::holds( $id, $token, $this->users['author'], false ) );
+	}
+
+	public function test_lock_accepts_long_keys(): void {
+		$ok = \OpenOptimizer\Queue\Lock::with_key( str_repeat( 'k', 80 ), static fn(): bool => true );
+		$this->assertTrue( $ok );
+	}
 }

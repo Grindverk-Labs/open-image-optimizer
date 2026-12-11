@@ -103,7 +103,7 @@ final class BulkPage {
 	 */
 	public static function selection(): array {
 		$raw = isset( $_GET['ids'] ) ? sanitize_text_field( wp_unslash( $_GET['ids'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only prefill; starting a run is a nonce-checked REST call.
-		$ids = array_unique( array_filter( array_map( 'intval', explode( ',', $raw ) ) ) );
+		$ids = array_slice( array_unique( array_filter( array_map( 'intval', explode( ',', $raw ) ) ) ), 0, 5000 );
 		return array_values( array_filter( $ids, array( Support::class, 'is_supported' ) ) );
 	}
 
@@ -130,7 +130,8 @@ final class BulkPage {
 					),
 					'confirmed'     => Settings::is_setup_complete(),
 					'settingsUrl'   => Setup::url(),
-				)
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP
 			) . ';',
 			'before'
 		);
