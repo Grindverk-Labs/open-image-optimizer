@@ -26,11 +26,25 @@ final class Disk {
 	 * @param string|null $sha1   Expected SHA-1 of the copy.
 	 */
 	public static function replace( string $source, string $dest, ?string $sha1 = null ): bool {
-		if ( is_link( $dest ) ) {
+		if ( is_link( $dest ) || is_link( $source ) || ! is_file( $source ) ) {
 			return false;
 		}
 		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
-		if ( ! @copy( $source, $tmp ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		$in  = @fopen( $source, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		if ( false === $in ) {
+			return false;
+		}
+		// Exclusive open ('x') fails if the temp path already exists or is a symlink.
+		$out = @fopen( $tmp, 'xb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		if ( false === $out ) {
+			fclose( $in );
+			return false;
+		}
+		$copied = stream_copy_to_stream( $in, $out );
+		$closed = fclose( $out );
+		fclose( $in );
+		if ( false === $copied || ! $closed ) {
+			wp_delete_file( $tmp );
 			return false;
 		}
 		if ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) {

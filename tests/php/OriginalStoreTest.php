@@ -577,4 +577,29 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	public function test_disk_replace_refuses_symlink_source_and_dest(): void {
+		$real = $this->temp_path( 'real.jpg' );
+		$dest = $this->temp_path( 'dest.jpg' );
+		file_put_contents( $real, 'real-bytes' );
+		file_put_contents( $dest, 'dest-bytes' );
+
+		$src_link  = $this->temp_path( 'src-link.jpg' );
+		$dest_link = $this->temp_path( 'dest-link.jpg' );
+		$this->assertTrue( symlink( $real, $src_link ) );
+		$this->assertTrue( symlink( $dest, $dest_link ) );
+		try {
+			$this->assertFalse( \OpenOptimizer\Media\Disk::replace( $src_link, $dest ) );
+			$this->assertFalse( \OpenOptimizer\Media\Disk::replace( $real, $dest_link ) );
+			$this->assertSame( 'dest-bytes', file_get_contents( $dest ) );
+			$this->assertTrue( \OpenOptimizer\Media\Disk::replace( $real, $dest, sha1( 'real-bytes' ) ) );
+			$this->assertSame( 'real-bytes', file_get_contents( $dest ) );
+		} finally {
+			foreach ( array( $src_link, $dest_link ) as $link ) {
+				if ( is_link( $link ) ) {
+					unlink( $link );
+				}
+			}
+		}
+	}
 }
