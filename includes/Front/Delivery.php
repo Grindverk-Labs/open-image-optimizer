@@ -207,6 +207,9 @@ document.addEventListener( "error", function ( event ) {
 		if ( ! is_array( $parts ) ) {
 			return '';
 		}
+		if ( isset( $parts['scheme'] ) && ! in_array( strtolower( (string) $parts['scheme'] ), array( 'http', 'https' ), true ) ) {
+			return '';
+		}
 		if ( ! isset( $parts['host'] ) ) {
 			$parts = array_intersect_key( (array) wp_parse_url( wp_get_upload_dir()['baseurl'] ), array_flip( array( 'host', 'port' ) ) ) + $parts;
 		}
@@ -223,14 +226,17 @@ document.addEventListener( "error", function ( event ) {
 	 * @return array<string, true>
 	 */
 	private static function copies( int $attachment_id ): array {
-		$addresses = array();
-		$uploads   = wp_get_upload_dir()['baseurl'];
-		$folder    = dirname( (string) preg_replace( '/[?#].*/', '', (string) wp_get_attachment_url( $attachment_id ) ) );
+		$addresses      = array();
+		$uploads        = wp_get_upload_dir()['baseurl'];
+		$attachment_url = (string) wp_get_attachment_url( $attachment_id );
+		$folder         = '' === $attachment_url ? '' : dirname( (string) preg_replace( '/[?#].*/', '', $attachment_url ) );
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && Copies::is_current( $formats['webp'], $path, 'webp' ) ) {
-				$addresses[ self::address( $uploads . '/' . $key ) ]               = true;
-				$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
+				$addresses[ self::address( $uploads . '/' . $key ) ] = true;
+				if ( '' !== $folder ) {
+					$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
+				}
 			}
 		}
 		return $addresses;

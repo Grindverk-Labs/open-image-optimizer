@@ -177,7 +177,7 @@ final class MediaIntegration {
 			$config['bulkUrl']        = BulkPage::url();
 			$config['supportedMimes'] = Support::mime_types();
 		}
-		wp_add_inline_script( $handle, 'window.openOptimizerMedia = ' . wp_json_encode( $config ) . ';', 'before' );
+		wp_add_inline_script( $handle, 'window.openOptimizerMedia = ' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP ) . ';', 'before' );
 	}
 
 	/**

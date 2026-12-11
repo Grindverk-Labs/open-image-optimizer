@@ -61,7 +61,7 @@ final class Runner {
 		$handle = Assets::enqueue( 'runner' );
 		wp_enqueue_script( 'heartbeat' );
 		wp_enqueue_script( 'wp-a11y' );
-		wp_add_inline_script( $handle, 'window.openOptimizerRunner = ' . wp_json_encode( self::config() ) . ';', 'before' );
+		wp_add_inline_script( $handle, 'window.openOptimizerRunner = ' . wp_json_encode( self::config(), JSON_HEX_TAG | JSON_HEX_AMP ) . ';', 'before' );
 	}
 
 	/**
