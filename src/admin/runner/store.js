@@ -57,3 +57,23 @@ export function mergeRunnerState(
 	}
 	return { changes, lastProgress: nextProgress };
 }
+
+/**
+ * Which single queue action the admin bar widget panel should offer:
+ * `'pause'` whenever work is running, queued, or waiting in a running bulk
+ * run (`BulkService::waiting_for()` already returns 0 when a bulk run is
+ * paused), `'resume'` when only paused work exists, or `null` when idle.
+ *
+ * @param {Object}  counts
+ * @param {boolean} counts.working Runner is actively working or waiting.
+ * @param {number}  counts.left    Claimable queued items.
+ * @param {number}  counts.bulk    Waiting images of a running bulk run.
+ * @param {number}  counts.paused  Paused jobs and/or paused bulk run.
+ * @return {'pause'|'resume'|null} Action to show, or null when idle.
+ */
+export function widgetQueueAction( { working, left, bulk, paused } ) {
+	if ( working || left > 0 || bulk > 0 ) {
+		return 'pause';
+	}
+	return paused > 0 ? 'resume' : null;
+}

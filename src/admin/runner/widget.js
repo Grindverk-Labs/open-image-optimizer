@@ -16,10 +16,12 @@ import {
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 import { restApi } from '../../runner/api';
+import { refocusIfLost } from '../common/confirm-focus';
 import { formatBytes } from '../common/format';
 import OptimizeIcon from './optimize-icon';
 import { batchLeft, overallFraction, withUploads } from './progress';
 import { addFile, announcedHere, emptyRun, runMessage } from './run-summary';
+import { widgetQueueAction } from './store';
 
 /**
  * @param {Object}      props
@@ -54,6 +56,7 @@ export default function Widget( { store, config, wake, node } ) {
 		bulkWaiting ??
 		( counted ? runner.bulkWaiting : ( summary?.bulkWaiting ?? 0 ) );
 	const paused = summary?.paused ?? 0;
+	const queueAction = widgetQueueAction( { working, left, bulk, paused } );
 	const visible =
 		open ||
 		working ||
@@ -61,6 +64,12 @@ export default function Widget( { store, config, wake, node } ) {
 		bulk > 0 ||
 		paused > 0 ||
 		runner?.processed > 0;
+
+	useEffect( () => {
+		if ( open && ! queueAction ) {
+			refocusIfLost( toggle.current );
+		}
+	}, [ open, queueAction ] );
 
 	useEffect( () => {
 		node?.classList.toggle( 'is-hidden', ! visible );
@@ -233,34 +242,35 @@ export default function Widget( { store, config, wake, node } ) {
 								{ error || runner.error }
 							</Notice>
 						) }
-						<div className="open-optimizer-widget__actions">
-							<Button
-								variant="secondary"
-								size="compact"
-								disabled={ busy }
-								onClick={ () => setAll( 'pause' ) }
-							>
-								{ __(
-									'Pause my optimizations',
-									'open-optimizer'
-								) }
-							</Button>
-							{ paused > 0 && (
+						{ queueAction && (
+							<div className="open-optimizer-widget__actions">
 								<Button
-									variant="primary"
+									variant={
+										queueAction === 'resume'
+											? 'primary'
+											: 'secondary'
+									}
 									size="compact"
 									disabled={ busy }
-									onClick={ () => setAll( 'resume' ) }
+									onClick={ () => setAll( queueAction ) }
 								>
-									{ __( 'Resume', 'open-optimizer' ) }
+									{ queueAction === 'resume'
+										? __( 'Resume', 'open-optimizer' )
+										: __(
+												'Pause my optimizations',
+												'open-optimizer'
+											) }
 								</Button>
-							) }
-							{ config.queueUrl && (
-								<a href={ config.queueUrl }>
-									{ __( 'Open the queue', 'open-optimizer' ) }
-								</a>
-							) }
-						</div>
+								{ config.queueUrl && (
+									<a href={ config.queueUrl }>
+										{ __(
+											'Open the queue',
+											'open-optimizer'
+										) }
+									</a>
+								) }
+							</div>
+						) }
 					</section>,
 					document.body
 				) }

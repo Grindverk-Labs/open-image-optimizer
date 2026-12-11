@@ -151,6 +151,10 @@
 .open-optimizer-widget__stats {
 
 	@include surface.stats-list(0 0 var(--wpds-dimension-gap-md));
+
+	&:last-child {
+		margin-bottom: 0;
+	}
 }
 
 .open-optimizer-widget__actions {
