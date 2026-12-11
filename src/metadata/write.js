@@ -85,7 +85,7 @@ function writeJpeg( encoded, bundle, lost ) {
 	for ( const iso of bundle.isoGainMap || [] ) {
 		inserted.push( segment( 0xe2, iso ) );
 	}
-	if ( bundle.iptc ) {
+	if ( bundle.iptc && fits( new Uint8Array( 0 ), bundle.iptc, 'iptc' ) ) {
 		inserted.push( segment( 0xed, bundle.iptc ) );
 	}
 	inserted.push( ...bundle.jpegOther );

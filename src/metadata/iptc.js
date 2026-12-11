@@ -49,6 +49,9 @@ function resources( payload ) {
 		const id = u16be( payload, i + 4 );
 		const nameLength = payload[ i + 6 ];
 		const nameEnd = i + 6 + 1 + nameLength + ( ( nameLength + 1 ) & 1 ); // Pascal string, padded to even.
+		if ( nameEnd + 4 > payload.length ) {
+			break;
+		}
 		const size = u32be( payload, nameEnd );
 		const dataStart = nameEnd + 4;
 		if ( dataStart + size > payload.length ) {
@@ -75,6 +78,9 @@ function records( iim ) {
 		const length = u16be( iim, i + 3 );
 		if ( length & 0x8000 ) {
 			break; // Extended-length datasets are not used for text fields.
+		}
+		if ( i + 5 + length > iim.length ) {
+			break;
 		}
 		out.push( {
 			record: iim[ i + 1 ],

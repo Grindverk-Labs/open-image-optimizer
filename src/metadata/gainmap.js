@@ -11,19 +11,32 @@ import { concat } from '../formats/bytes';
 import { parseJpeg } from '../formats/jpeg';
 
 const MP_ENTRY = 0xb002;
+const MAX_MPF_ENTRIES = 512;
 
 /**
  * @param {Uint8Array} mp MPF payload after "MPF\0" (a TIFF structure).
  * @return {{ le: boolean, entriesAt: number, entries: Array<{size: number, offset: number}> }} Index.
  */
 function parseIndex( mp ) {
-	const le = mp[ 0 ] === 0x49;
-	if ( ! le && mp[ 0 ] !== 0x4d ) {
+	if ( mp.length < 8 ) {
+		throw new Error( 'short MPF header' );
+	}
+	const le = mp[ 0 ] === 0x49 && mp[ 1 ] === 0x49;
+	if ( ! le && ! ( mp[ 0 ] === 0x4d && mp[ 1 ] === 0x4d ) ) {
 		throw new Error( 'bad MPF byte order' );
 	}
 	const view = new DataView( mp.buffer, mp.byteOffset, mp.byteLength );
+	if ( view.getUint16( 2, le ) !== 42 ) {
+		throw new Error( 'bad MPF TIFF magic' );
+	}
 	const ifd = view.getUint32( 4, le );
+	if ( ifd + 2 > mp.length ) {
+		throw new Error( 'truncated MPF IFD' );
+	}
 	const count = view.getUint16( ifd, le );
+	if ( count > MAX_MPF_ENTRIES || ifd + 2 + count * 12 > mp.length ) {
+		throw new Error( 'invalid MPF IFD entry count' );
+	}
 	for ( let n = 0; n < count; n++ ) {
 		const at = ifd + 2 + n * 12;
 		if ( view.getUint16( at, le ) !== MP_ENTRY ) {
@@ -31,8 +44,17 @@ function parseIndex( mp ) {
 		}
 		const bytes = view.getUint32( at + 4, le );
 		const entriesAt = bytes <= 4 ? at + 8 : view.getUint32( at + 8, le );
+		if (
+			bytes < 16 ||
+			bytes % 16 !== 0 ||
+			entriesAt > mp.length ||
+			bytes > mp.length - entriesAt
+		) {
+			throw new Error( 'invalid MPF entry table' );
+		}
+		const entryCount = bytes / 16;
 		const entries = [];
-		for ( let e = 0; e < bytes / 16; e++ ) {
+		for ( let e = 0; e < entryCount; e++ ) {
 			entries.push( {
 				size: view.getUint32( entriesAt + e * 16 + 4, le ),
 				offset: view.getUint32( entriesAt + e * 16 + 8, le ),
@@ -91,9 +113,15 @@ export function attachGainMap( primary, plan ) {
 	const mpfSegment = parseJpeg( out ).segments.find(
 		( s ) => s.kind === 'mpf'
 	);
+	if ( ! mpfSegment ) {
+		throw new Error( 're-encoded JPEG missing MPF segment' );
+	}
 	const header = mpfSegment.offset + 8;
 	const mp = out.subarray( header, mpfSegment.end );
-	const { le, entriesAt } = parseIndex( mp );
+	const { le, entriesAt, entries } = parseIndex( mp );
+	if ( entries.length < plan.images.length + 1 ) {
+		throw new Error( 'MPF entry count mismatch' );
+	}
 	const view = new DataView( mp.buffer, mp.byteOffset, mp.byteLength );
 
 	view.setUint32( entriesAt + 4, out.length, le );

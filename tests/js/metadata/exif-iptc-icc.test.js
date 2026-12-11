@@ -101,6 +101,53 @@ describe( 'EXIF', () => {
 	it( 'builds an Orientation-only block', () => {
 		expect( orientation( orientationTiff( 8 ) ) ).toBe( 8 );
 	} );
+
+	it( 'rejects EXIF quadratic memory amplification from overlapping entries', () => {
+		// 100 Copyright entries (whitelisted) all pointing to offset 0 with size 2000 (> 64 KB output).
+		const entries = 100;
+		const buf = new Uint8Array( 2000 );
+		const view = new DataView( buf.buffer );
+		buf[ 0 ] = 0x4d;
+		buf[ 1 ] = 0x4d;
+		view.setUint16( 2, 42, false );
+		view.setUint32( 4, 8, false );
+		view.setUint16( 8, entries, false );
+		for ( let i = 0; i < entries; i++ ) {
+			const at = 10 + i * 12;
+			view.setUint16( at, 0x8298, false ); // Copyright
+			view.setUint16( at + 2, 2, false ); // ASCII
+			view.setUint32( at + 4, 2000, false );
+			view.setUint32( at + 8, 0, false );
+		}
+		expect( () => filterExif( buf, whitelist ) ).toThrow(
+			/EXIF block too large/
+		);
+	} );
+
+	it( 'handles truncated EXIF pointer and numeric entries safely', () => {
+		// IFD0 with 1 entry: EXIF_POINTER (0x8769) with type BYTE and count 1 (byteLength 1 < 4).
+		const buf = new Uint8Array( 26 );
+		const view = new DataView( buf.buffer );
+		buf[ 0 ] = 0x4d;
+		buf[ 1 ] = 0x4d;
+		view.setUint16( 2, 42, false );
+		view.setUint32( 4, 8, false );
+		view.setUint16( 8, 1, false );
+		view.setUint16( 10, 0x8769, false );
+		view.setUint16( 12, 1, false );
+		view.setUint32( 14, 1, false );
+		buf[ 18 ] = 8;
+		const parsed = parseTiff( buf );
+		expect( parsed.exif ).toEqual( [] );
+		expect( () =>
+			entryNumber( parsed, {
+				tag: 0x0112,
+				type: 3,
+				count: 0,
+				value: new Uint8Array( 0 ),
+			} )
+		).toThrow( /Truncated/ );
+	} );
 } );
 
 describe( 'IPTC', () => {
@@ -122,6 +169,20 @@ describe( 'IPTC', () => {
 		expect(
 			filterIptc( block( 'meta-be.jpg', 'iptc' ), strip ).payload
 		).toBeNull();
+	} );
+
+	it( 'drops truncated IPTC records without emitting corrupt lengths', () => {
+		const header = new TextEncoder().encode( 'Photoshop 3.0\0' );
+		// 8BIM 0x0404 resource containing one truncated IIM record (claims 50 bytes, only 3 present).
+		const iim = new Uint8Array( [ 0x1c, 2, 116, 0, 50, 65, 66, 67 ] );
+		const res = new Uint8Array( header.length + 12 + iim.length );
+		res.set( header, 0 );
+		res.set(
+			[ 0x38, 0x42, 0x49, 0x4d, 0x04, 0x04, 0, 0, 0, 0, 0, iim.length ],
+			header.length
+		);
+		res.set( iim, header.length + 12 );
+		expect( filterIptc( res, whitelist ).payload ).toBeNull();
 	} );
 } );
 

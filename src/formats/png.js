@@ -14,6 +14,9 @@ import {
 
 export const SIGNATURE = '\x89PNG\r\n\x1a\n';
 
+/** Maximum chunks accepted in one PNG file. */
+const MAX_CHUNKS = 10000;
+
 /**
  * @typedef {Object} PngChunk
  * @property {string}     type   Four-letter chunk type.
@@ -34,6 +37,9 @@ export function parsePng( bytes ) {
 	let animated = false;
 	let seenIdat = false;
 	for ( let i = 8; i < bytes.length; ) {
+		if ( chunks.length >= MAX_CHUNKS ) {
+			throw new FormatError( 'Too many PNG chunks' );
+		}
 		if ( i + 12 > bytes.length ) {
 			throw new FormatError( 'Truncated PNG chunk' );
 		}

@@ -27,6 +27,21 @@ const SIGNATURES = {
 /** Largest ICC chunk payload per APP2 segment: 65535 - 2 (length) - 14 (header). */
 export const ICC_CHUNK = 65519;
 
+/** Maximum header segments accepted in one JPEG file. */
+const MAX_SEGMENTS = 10000;
+
+/**
+ * Markers that carry no length field (TEM, SOI, EOI, RST0..RST7).
+ *
+ * @param {number} marker Second marker byte.
+ * @return {boolean} True when the marker has no payload length.
+ */
+const isStandaloneMarker = ( marker ) =>
+	marker === 0x01 ||
+	marker === 0xd8 ||
+	marker === 0xd9 ||
+	( marker >= 0xd0 && marker <= 0xd7 );
+
 /**
  * @param {number}     marker
  * @param {Uint8Array} data   Segment payload (after the length field).
@@ -94,12 +109,25 @@ export function parseJpeg( bytes ) {
 		while ( bytes[ i ] === 0xff && bytes[ i + 1 ] === 0xff ) {
 			i++; // Fill bytes.
 		}
-		if ( i + 4 > bytes.length || bytes[ i ] !== 0xff ) {
+		if ( i + 2 > bytes.length || bytes[ i ] !== 0xff ) {
 			throw new FormatError( 'Truncated JPEG header' );
 		}
 		const marker = bytes[ i + 1 ];
 		if ( marker === 0xda ) {
 			break;
+		}
+		if ( marker === 0xd9 ) {
+			throw new FormatError( 'JPEG ended before scan' );
+		}
+		if ( isStandaloneMarker( marker ) ) {
+			i += 2;
+			continue;
+		}
+		if ( i + 4 > bytes.length ) {
+			throw new FormatError( 'Truncated JPEG header' );
+		}
+		if ( segments.length >= MAX_SEGMENTS ) {
+			throw new FormatError( 'Too many JPEG segments' );
 		}
 		const length = u16be( bytes, i + 2 );
 		const end = i + 2 + length;
@@ -108,6 +136,9 @@ export function parseJpeg( bytes ) {
 		}
 		const data = bytes.subarray( i + 4, end );
 		if ( SOF_MARKERS.has( marker ) ) {
+			if ( data.length < 6 ) {
+				throw new FormatError( 'Truncated JPEG frame header' );
+			}
 			sof = {
 				marker,
 				precision: data[ 0 ],
@@ -135,12 +166,25 @@ export function parseJpeg( bytes ) {
 	// Walk scans and inter-scan segments until the primary EOI.
 	let eoi = -1;
 	while ( i < bytes.length - 1 ) {
+		if ( bytes[ i ] !== 0xff ) {
+			throw new FormatError( 'Bad JPEG marker in scan' );
+		}
 		const marker = bytes[ i + 1 ];
 		if ( marker === 0xd9 ) {
 			eoi = i + 2;
 			break;
 		}
+		if ( isStandaloneMarker( marker ) ) {
+			i += 2;
+			continue;
+		}
+		if ( i + 4 > bytes.length ) {
+			throw new FormatError( 'Truncated JPEG segment' );
+		}
 		const length = u16be( bytes, i + 2 );
+		if ( length < 2 || i + 2 + length > bytes.length ) {
+			throw new FormatError( 'Bad JPEG segment length' );
+		}
 		i += 2 + length;
 		if ( marker === 0xda ) {
 			// Entropy-coded data: stop at a marker that isn't stuffing or RSTn.
@@ -178,7 +222,7 @@ export function parseJpeg( bytes ) {
  */
 export function readIcc( segments ) {
 	const chunks = segments
-		.filter( ( s ) => s.kind === 'icc' )
+		.filter( ( s ) => s.kind === 'icc' && s.data.length >= 14 )
 		.map( ( s ) => ( { seq: s.data[ 12 ], bytes: s.data.subarray( 14 ) } ) )
 		.sort( ( a, b ) => a.seq - b.seq );
 	return chunks.length ? concat( chunks.map( ( c ) => c.bytes ) ) : null;

@@ -63,6 +63,12 @@ const TAG_NAMES = {
 
 const POINTERS = new Set( [ EXIF_POINTER, GPS_POINTER, INTEROP_POINTER ] );
 
+/** Maximum entries parsed from a single TIFF IFD. */
+const MAX_IFD_ENTRIES = 512;
+
+/** Absolute upper bound on a rebuilt TIFF block (4 MB). */
+const MAX_TIFF_OUTPUT_BYTES = 4 * 1024 * 1024;
+
 /**
  * @param {string} dir Directory name (ifd0, exif, gps).
  * @param {number} tag Tag number.
@@ -107,6 +113,9 @@ export function parseTiff( tiff ) {
 			return { entries: [], next: 0 };
 		}
 		const count = u16( offset );
+		if ( count > MAX_IFD_ENTRIES ) {
+			throw new FormatError( 'Too many EXIF directory entries' );
+		}
 		const entries = [];
 		for ( let n = 0; n < count; n++ ) {
 			const at = offset + 2 + n * 12;
@@ -134,7 +143,7 @@ export function parseTiff( tiff ) {
 
 	const pointer = ( entries, tag ) => {
 		const e = entries.find( ( entry ) => entry.tag === tag );
-		return e
+		return e && e.value.byteLength >= 4
 			? new DataView( e.value.buffer, e.value.byteOffset, 4 ).getUint32(
 					0,
 					le
@@ -156,9 +165,13 @@ export function parseTiff( tiff ) {
  * Writes a TIFF with IFD0, and optional Exif and GPS directories.
  *
  * @param {{ le: boolean, ifd0: TiffEntry[], exif?: TiffEntry[], gps?: TiffEntry[] }} dirs
+ * @param {number}                                                                    [maxBytes] Maximum output byte size.
  * @return {Uint8Array} TIFF bytes.
  */
-function writeTiff( { le, ifd0, exif = [], gps = [] } ) {
+function writeTiff(
+	{ le, ifd0, exif = [], gps = [] },
+	maxBytes = MAX_TIFF_OUTPUT_BYTES
+) {
 	const strip = ( entries ) =>
 		entries.filter( ( e ) => ! POINTERS.has( e.tag ) );
 	const dirs = [ [ 'ifd0', strip( ifd0 ) ] ];
@@ -199,6 +212,9 @@ function writeTiff( { le, ifd0, exif = [], gps = [] } ) {
 	for ( const [ name, entries ] of dirs ) {
 		offsets[ name ] = cursor;
 		cursor += 2 + entries.length * 12 + 4 + dataSize( entries );
+	}
+	if ( cursor > maxBytes ) {
+		throw new FormatError( 'EXIF block too large' );
 	}
 
 	const out = new Uint8Array( cursor );
@@ -241,6 +257,10 @@ function writeTiff( { le, ifd0, exif = [], gps = [] } ) {
  * @return {number} First value of a SHORT or LONG entry.
  */
 export function entryNumber( { le }, entry ) {
+	const needed = entry.type === 3 ? 2 : 4;
+	if ( entry.value.byteLength < needed ) {
+		throw new FormatError( 'Truncated EXIF numeric entry' );
+	}
 	const view = new DataView(
 		entry.value.buffer,
 		entry.value.byteOffset,
@@ -303,8 +323,12 @@ export function filterExif( tiff, keep ) {
 	const unique = ( list ) => [ ...new Set( list ) ];
 	const empty =
 		! result.ifd0.length && ! result.exif.length && ! result.gps.length;
+	const maxOutput = Math.min(
+		MAX_TIFF_OUTPUT_BYTES,
+		Math.max( 65536, tiff.length * 2 )
+	);
 	return {
-		tiff: empty ? null : writeTiff( result ),
+		tiff: empty ? null : writeTiff( result, maxOutput ),
 		kept: unique( kept ),
 		dropped: unique( dropped ),
 	};

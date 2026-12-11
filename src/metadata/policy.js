@@ -15,7 +15,7 @@
  * Always dropped: C2PA/JUMBF content credentials, which re-encoding
  * invalidates (D2), and EXIF thumbnails outside "all" mode (D7).
  */
-import { ascii, startsWith, u32be } from '../formats/bytes';
+import { ascii, concat, startsWith, u32be } from '../formats/bytes';
 import { body, readIcc, segment } from '../formats/jpeg';
 import { textKeyword } from '../formats/png';
 import { filterExif } from './exif';
@@ -75,22 +75,50 @@ export function keyFilter( { mode, embedded = [], keepHdr = false } ) {
 		hdr.some( ( p ) => key.startsWith( p ) );
 }
 
+/** Maximum decompressed size of a PNG iCCP profile (4 MB). */
+const MAX_ICC_BYTES = 4 * 1024 * 1024;
+
+/** Maximum reassembled size of JPEG Extended XMP (2 MB). */
+const MAX_EXTENDED_XMP_BYTES = 2 * 1024 * 1024;
+
 /**
  * @param {Uint8Array} data iCCP chunk data: name, NUL, method, zlib stream.
- * @return {Promise<Uint8Array|null>} Decompressed profile.
+ * @return {Promise<{ status: 'ok', profile: Uint8Array }|{ status: 'unsupported' }|{ status: 'invalid' }>} Decompression outcome.
  */
 async function inflateIccp( data ) {
 	const nul = data.indexOf( 0 );
-	if ( nul < 0 || typeof DecompressionStream === 'undefined' ) {
-		return null;
+	if ( nul < 0 || nul + 2 >= data.length || data[ nul + 1 ] !== 0 ) {
+		return { status: 'invalid' };
 	}
+	if ( typeof DecompressionStream === 'undefined' ) {
+		return { status: 'unsupported' };
+	}
+	let reader;
 	try {
 		const stream = new Blob( [ data.subarray( nul + 2 ) ] )
 			.stream()
 			.pipeThrough( new DecompressionStream( 'deflate' ) );
-		return new Uint8Array( await new Response( stream ).arrayBuffer() );
+		reader = stream.getReader();
+		const chunks = [];
+		let total = 0;
+		for (;;) {
+			const { done, value } = await reader.read();
+			if ( done ) {
+				break;
+			}
+			total += value.byteLength;
+			if ( total > MAX_ICC_BYTES ) {
+				await reader.cancel();
+				return { status: 'invalid' };
+			}
+			chunks.push( value );
+		}
+		return { status: 'ok', profile: concat( chunks ) };
 	} catch {
-		return null;
+		if ( reader ) {
+			reader.cancel().catch( () => {} );
+		}
+		return { status: 'invalid' };
 	}
 }
 
@@ -109,13 +137,30 @@ function extendedXmp( segments, main ) {
 	const parts = segments
 		.filter( ( s ) => s.kind === 'xmp-ext' )
 		.map( body )
-		.filter( ( b ) => ascii( b, 0, 32 ) === guid );
+		.filter( ( b ) => b.length >= 40 && ascii( b, 0, 32 ) === guid );
 	if ( ! parts.length ) {
 		return null;
 	}
-	const full = new Uint8Array( u32be( parts[ 0 ], 32 ) );
+	const totalLength = u32be( parts[ 0 ], 32 );
+	const availableBytes = parts.reduce(
+		( sum, part ) => sum + ( part.length - 40 ),
+		0
+	);
+	if (
+		totalLength === 0 ||
+		totalLength > MAX_EXTENDED_XMP_BYTES ||
+		totalLength > availableBytes
+	) {
+		return null;
+	}
+	const full = new Uint8Array( totalLength );
 	for ( const part of parts ) {
-		full.set( part.subarray( 40 ), u32be( part, 36 ) );
+		const offset = u32be( part, 36 );
+		const chunk = part.subarray( 40 );
+		if ( offset > totalLength || chunk.length > totalLength - offset ) {
+			return null;
+		}
+		full.set( chunk, offset );
 	}
 	return decoder.decode( full );
 }
@@ -193,17 +238,25 @@ async function extractPng( info, all, keep, bundle, report ) {
 			exif = c.data;
 		} else if ( c.type === 'iTXt' && keyword === 'XML:com.adobe.xmp' ) {
 			// iTXt: keyword\0 flag method lang\0 translated\0 text (uncompressed in practice).
-			let at = c.data.indexOf( 0 ) + 3;
-			at = c.data.indexOf( 0, at ) + 1;
-			at = c.data.indexOf( 0, at ) + 1;
-			if ( c.data[ keyword.length + 1 ] === 0 ) {
-				xmp = c.data.subarray( at );
-			} else {
-				report.dropped.push( 'xmp' );
-				report.notes.push( 'compressed PNG XMP dropped' );
+			const nul1 = c.data.indexOf( 0 );
+			const nul2 = nul1 >= 0 ? c.data.indexOf( 0, nul1 + 3 ) : -1;
+			const nul3 = nul2 >= 0 ? c.data.indexOf( 0, nul2 + 1 ) : -1;
+			if ( nul3 >= 0 && nul1 + 1 < c.data.length ) {
+				if ( c.data[ nul1 + 1 ] === 0 ) {
+					xmp = c.data.subarray( nul3 + 1 );
+				} else {
+					report.dropped.push( 'xmp' );
+					report.notes.push( 'compressed PNG XMP dropped' );
+				}
 			}
 		} else if ( c.type === 'iCCP' ) {
-			icc = { chunk: c, profile: await inflateIccp( c.data ) };
+			const inflated = await inflateIccp( c.data );
+			if ( inflated.status === 'invalid' ) {
+				report.dropped.push( 'icc' );
+				report.notes.push( 'unreadable ICC profile dropped' );
+			} else {
+				icc = { chunk: c, profile: inflated.profile || null };
+			}
 		} else if ( PNG_COLOR.has( c.type ) ) {
 			bundle.pngChunks.push( { type: c.type, data: c.data } );
 		} else if ( c.type === 'pHYs' ) {

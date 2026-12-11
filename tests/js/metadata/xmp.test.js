@@ -99,4 +99,26 @@ describe( 'XMP filter', () => {
 			filterXmp( [ '<x:xmpmeta><rdf:RDF>' ], whitelist )
 		).toThrow();
 	} );
+
+	it( 'rejects excessively nested XML without overflowing the stack', () => {
+		const depth = 80;
+		const xml =
+			'<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+			'<a>'.repeat( depth ) +
+			'</a>'.repeat( depth ) +
+			'</x:xmpmeta>';
+		expect( () => filterXmp( [ xml ], everything ) ).toThrow(
+			/nesting too deep/
+		);
+	} );
+
+	it( 'writes un-namespaced child elements without invalid empty xmlns declarations', () => {
+		const xml =
+			'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+			'<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:rights><plain>ok</plain></dc:rights></rdf:Description>' +
+			'</rdf:RDF></x:xmpmeta>';
+		const result = filterXmp( [ xml ], whitelist );
+		expect( result.packet ).toContain( '<plain>ok</plain>' );
+		expect( result.packet ).not.toContain( 'xmlns:ns=""' );
+	} );
 } );

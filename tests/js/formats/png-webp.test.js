@@ -61,6 +61,20 @@ describe( 'parsePng', () => {
 			parsePng( fixture( 'rgb8.png' ).subarray( 0, 30 ) )
 		).toThrow( /Truncated/ );
 	} );
+
+	it( 'rejects PNGs with excessive chunk counts', () => {
+		const base = fixture( 'rgb8.png' );
+		const emptyChunk = chunk( 'tEXt', new Uint8Array( 0 ) );
+		const count = 10005;
+		const out = new Uint8Array( 8 + 25 + count * emptyChunk.length );
+		out.set( base.subarray( 0, 33 ), 0 );
+		let offset = 33;
+		for ( let i = 0; i < count; i++ ) {
+			out.set( emptyChunk, offset );
+			offset += emptyChunk.length;
+		}
+		expect( () => parsePng( out ) ).toThrow( /Too many PNG chunks/ );
+	} );
 } );
 
 describe( 'parseWebp', () => {
@@ -100,5 +114,22 @@ describe( 'parseWebp', () => {
 				.map( ( c ) => riffChunk( c.fourcc, c.data ) ),
 		] );
 		expect( rebuilt ).toEqual( fixture( 'meta.webp' ) );
+	} );
+
+	it( 'detects ANMF/ANIM chunks even without VP8X animation flag', () => {
+		const simple = parseWebp( fixture( 'lossy.webp' ) );
+		const withAnmf = riffFile( [
+			...simple.chunks.map( ( c ) => riffChunk( c.fourcc, c.data ) ),
+			riffChunk( 'ANMF', new Uint8Array( 16 ) ),
+		] );
+		expect( parseWebp( withAnmf ).animated ).toBe( true );
+	} );
+
+	it( 'rejects WebPs with excessive chunk counts', () => {
+		const emptyChunk = riffChunk( 'JUNK', new Uint8Array( 0 ) );
+		const chunks = Array.from( { length: 10005 }, () => emptyChunk );
+		expect( () => parseWebp( riffFile( chunks ) ) ).toThrow(
+			/Too many WebP chunks/
+		);
 	} );
 } );

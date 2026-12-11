@@ -20,6 +20,9 @@ export const VP8X_EXIF = 0x08;
 export const VP8X_XMP = 0x04;
 const VP8X_ANIMATION = 0x02;
 
+/** Maximum chunks accepted in one WebP RIFF container. */
+const MAX_CHUNKS = 10000;
+
 /**
  * @typedef {Object} WebpChunk
  * @property {string}     fourcc Chunk type (note 'VP8 ' and 'XMP ' end in a space).
@@ -38,6 +41,9 @@ export function parseWebp( bytes ) {
 	const riffEnd = Math.min( bytes.length, 8 + u32le( bytes, 4 ) );
 	const chunks = [];
 	for ( let i = 12; i + 8 <= riffEnd; ) {
+		if ( chunks.length >= MAX_CHUNKS ) {
+			throw new FormatError( 'Too many WebP chunks' );
+		}
 		const fourcc = ascii( bytes, i, 4 );
 		const size = u32le( bytes, i + 4 );
 		if ( i + 8 + size > riffEnd ) {
@@ -58,13 +64,14 @@ export function parseWebp( bytes ) {
 	const vp8x = find( 'VP8X' );
 	const vp8 = find( 'VP8 ' );
 	const vp8l = find( 'VP8L' );
+	const hasAnimChunk = Boolean( find( 'ANIM' ) || find( 'ANMF' ) );
 	const info = {
 		chunks,
 		flags: 0,
 		width: 0,
 		height: 0,
 		alpha: false,
-		animated: false,
+		animated: hasAnimChunk,
 		lossless: !! vp8l,
 	};
 
@@ -76,7 +83,7 @@ export function parseWebp( bytes ) {
 		info.width = u24le( vp8x.data, 4 ) + 1;
 		info.height = u24le( vp8x.data, 7 ) + 1;
 		info.alpha = !! ( info.flags & VP8X_ALPHA ) || !! find( 'ALPH' );
-		info.animated = !! ( info.flags & VP8X_ANIMATION ) || !! find( 'ANIM' );
+		info.animated = !! ( info.flags & VP8X_ANIMATION ) || hasAnimChunk;
 	} else if ( vp8 ) {
 		// Key frame: 3-byte frame tag, start code 9d 01 2a, then 14-bit dimensions.
 		const d = vp8.data;
