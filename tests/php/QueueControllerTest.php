@@ -224,6 +224,15 @@ class QueueControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/jobs/$job/pause" )->get_data()['status'] );
 		$this->assertSame( 'queued', $this->as( 'administrator', 'POST', "/jobs/$job/resume" )->get_data()['status'] );
+
+		// A manager without OPTIMIZE cannot change quality even on a held preview they own.
+		$held = JobService::start( JobRepository::job( $job )['attachment_id'], $this->users['administrator'], false, 'manual', 'held' );
+		if ( is_wp_error( $held ) ) {
+			JobService::cancel( $job );
+			$held = JobService::start( JobRepository::job( $job )['attachment_id'], $this->users['administrator'], false, 'manual', 'held' );
+		}
+		$this->assertIsArray( $held );
+		$this->assertSame( 403, $this->as( 'administrator', 'POST', "/jobs/{$held['id']}/quality", array( 'quality' => array( 'jpeg' => 70 ) ) )->get_status() );
 	}
 
 	public function test_another_user_cannot_renew_or_release_a_lease_even_with_its_token(): void {

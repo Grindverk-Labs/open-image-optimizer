@@ -154,7 +154,7 @@ final class QueueController {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'set_quality' ),
-				'permission_callback' => array( $this, 'can_change_job' ),
+				'permission_callback' => array( $this, 'can_set_quality' ),
 				'args'                => array(
 					'quality' => array(
 						'type'                 => 'object',
@@ -225,6 +225,16 @@ final class QueueController {
 	public function can_change_job( WP_REST_Request $request ): bool {
 		$job = JobRepository::job( (int) $request['id'] );
 		return $job && ( $this->can_run() || current_user_can( Capabilities::MANAGE ) ) && JobService::may_run( $job );
+	}
+
+	/**
+	 * Permission: change quality on a held preview (requires OPTIMIZE, and ownership is enforced by JobService::set_quality).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 */
+	public function can_set_quality( WP_REST_Request $request ): bool {
+		$job = JobRepository::job( (int) $request['id'] );
+		return $job && $this->can_run() && JobService::may_run( $job );
 	}
 
 	/**
