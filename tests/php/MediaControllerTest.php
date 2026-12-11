@@ -888,6 +888,14 @@ class MediaControllerTest extends WP_UnitTestCase {
 				unlink( $orig );
 			}
 		}
+
+		// Corrupted/non-image original copy must also be refused by get_source().
+		file_put_contents( $orig, '<html>not an image</html>' );
+		try {
+			$this->assertSame( 404, $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) )->get_status() );
+		} finally {
+			wp_delete_file( $orig );
+		}
 	}
 
 	public function test_result_caps_report_size_sanitizes_lists_and_handles_copy_size_errors(): void {

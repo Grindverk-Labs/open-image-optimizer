@@ -301,7 +301,11 @@ final class MediaController {
 		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
-		return new FileResponse( $path, $file['mime'] );
+		$mime = (string) wp_get_image_mime( $path );
+		if ( ! in_array( $mime, Support::DEFAULT_MIME_TYPES, true ) ) {
+			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		return new FileResponse( $path, $mime );
 	}
 
 	/**
