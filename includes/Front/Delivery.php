@@ -193,6 +193,9 @@ document.addEventListener( "error", function ( event ) {
 	private static function copy_url( string $url, array $copies ): ?string {
 		$cut     = strcspn( $url, '?#' );
 		$address = self::address( substr( $url, 0, $cut ) );
+		if ( '' === $address ) {
+			return null;
+		}
 		return isset( $copies[ $address ] ) ? substr( $url, 0, $cut ) . '.webp' . substr( $url, $cut ) : null;
 	}
 
@@ -233,9 +236,15 @@ document.addEventListener( "error", function ( event ) {
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && Copies::is_current( $formats['webp'], $path, 'webp' ) ) {
-				$addresses[ self::address( $uploads . '/' . $key ) ] = true;
+				$upload_addr = self::address( $uploads . '/' . $key );
+				if ( '' !== $upload_addr ) {
+					$addresses[ $upload_addr ] = true;
+				}
 				if ( '' !== $folder ) {
-					$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
+					$folder_addr = self::address( $folder . '/' . wp_basename( $key ) );
+					if ( '' !== $folder_addr ) {
+						$addresses[ $folder_addr ] = true;
+					}
 				}
 			}
 		}
