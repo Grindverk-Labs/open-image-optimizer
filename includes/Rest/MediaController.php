@@ -14,6 +14,7 @@ use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\StatusPresenter;
+use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
@@ -32,6 +33,9 @@ defined( 'ABSPATH' ) || exit;
 final class MediaController {
 
 	private const ID = '(?P<id>\d+)';
+
+	/** Maximum byte length of a worker JSON report posted to /items/{id}/result. */
+	private const MAX_REPORT_BYTES = 65536;
 
 	/**
 	 * Registers routes.
@@ -237,21 +241,29 @@ final class MediaController {
 	 * @return FileResponse|WP_Error
 	 */
 	public function get_file( WP_REST_Request $request ) {
-		$file   = FileSet::file( (int) $request['id'], (string) $request['key'], false );
-		$path   = null;
-		$format = (string) $request['format'];
+		$file        = FileSet::file( (int) $request['id'], (string) $request['key'], false );
+		$path        = null;
+		$is_original = false;
+		$format      = (string) $request['format'];
 		if ( $file && '' !== $format ) {
 			// Only a version the file's record lists (and that is on disk).
 			$path = isset( $file['copies'][ $format ] ) ? Copies::path( $file['path'], $format ) : null;
 		} elseif ( $file ) {
-			$path = $request['original']
+			$is_original = (bool) $request['original'];
+			$path        = $is_original
 				? ( $file['original'] ? OriginalStore::path( $file['key'] ) : null )
 				: $file['path'];
 		}
-		if ( ! $path || ! is_readable( $path ) ) {
+		$contained = $path && ( $is_original ? FilePolicy::inside_originals( $path, false ) : FilePolicy::inside_uploads( $path ) );
+		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
-		return new FileResponse( $path, (string) wp_get_image_mime( $path ) );
+		$mime    = (string) wp_get_image_mime( $path );
+		$allowed = array_merge( Support::DEFAULT_MIME_TYPES, array_values( Copies::FORMATS ) );
+		if ( ! in_array( $mime, $allowed, true ) ) {
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		return new FileResponse( $path, $mime );
 	}
 
 	/**
@@ -261,7 +273,10 @@ final class MediaController {
 	 * @return FileResponse|WP_Error
 	 */
 	public function get_source( WP_REST_Request $request ) {
-		$item = (array) JobRepository::item( (int) $request['id'] );
+		$item = JobRepository::item( (int) $request['id'] );
+		if ( ! $item ) {
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
 		$file = FileSet::file( $item['attachment_id'], (string) $item['file_key'], false );
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
@@ -281,8 +296,9 @@ final class MediaController {
 		}
 		// Never fall back to the current file: it may already be optimized
 		// (except for copies, from a file whose original isn't kept).
-		$path = OriginalStore::source_for( $file );
-		if ( ! is_readable( $path ) ) {
+		$path      = OriginalStore::source_for( $file );
+		$contained = $file['original'] ? FilePolicy::inside_originals( $path, false ) : FilePolicy::inside_uploads( $path );
+		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
 			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $file['mime'] );
@@ -297,21 +313,27 @@ final class MediaController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function post_result( WP_REST_Request $request ) {
-		$item  = (array) JobRepository::item( (int) $request['id'] );
+		$item = JobRepository::item( (int) $request['id'] );
+		if ( ! $item ) {
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
 		$error = JobService::authorize( $item, (string) $request['leaseToken'] );
 		if ( $error ) {
 			return $error;
 		}
-		$report = json_decode( (string) $request['report'], true );
+		$raw_report = (string) $request['report'];
+		if ( strlen( $raw_report ) > self::MAX_REPORT_BYTES ) {
+			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is too large.', 'open-optimizer' ), array( 'status' => 400 ) );
+		}
+		$report = json_decode( $raw_report, true, 16 );
 		if ( ! is_array( $report ) ) {
 			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is not valid JSON.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
 		$files  = $request->get_file_params();
-		$upload = null;
-		$status = $files['file']['error'] ?? null;
-		if ( UPLOAD_ERR_OK === $status && is_readable( (string) $files['file']['tmp_name'] ) ) {
-			$upload = (string) $files['file']['tmp_name'];
-		} elseif ( in_array( $status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
+		$entry  = $files['file'] ?? null;
+		$status = self::upload_error( $entry );
+		$upload = self::uploaded_file( $entry );
+		if ( null === $upload && in_array( $status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
 			// PHP refused the file; don't retry what can't fit.
 			$report = array(
 				'outcome' => 'skipped',
@@ -322,9 +344,20 @@ final class MediaController {
 		// Copies in other formats, one field per format ("webp").
 		$copies = array();
 		foreach ( array_keys( Copies::FORMATS ) as $format ) {
-			$copy = $files[ $format ] ?? null;
-			if ( UPLOAD_ERR_OK === ( $copy['error'] ?? null ) && is_readable( (string) $copy['tmp_name'] ) ) {
-				$copies[ $format ] = (string) $copy['tmp_name'];
+			$copy        = $files[ $format ] ?? null;
+			$copy_status = self::upload_error( $copy );
+			$copy_path   = self::uploaded_file( $copy );
+			if ( null !== $copy_path ) {
+				$copies[ $format ] = $copy_path;
+			} elseif ( in_array( $copy_status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
+				if ( ! isset( $report['copies'] ) || ! is_array( $report['copies'] ) ) {
+					$report['copies'] = array();
+				}
+				$existing                    = isset( $report['copies'][ $format ] ) && is_array( $report['copies'][ $format ] ) ? $report['copies'][ $format ] : array();
+				$report['copies'][ $format ] = array(
+					'outcome' => 'skipped',
+					'reason'  => 'upload-too-large',
+				) + $existing;
 			}
 		}
 
@@ -339,6 +372,32 @@ final class MediaController {
 				'jobStatus' => $job['status'],
 			)
 		);
+	}
+
+	/**
+	 * Extracts the integer upload error code from a multipart file entry, or
+	 * null when malformed (e.g. nested array input such as `file[]`).
+	 *
+	 * @param mixed $entry Single entry from get_file_params().
+	 */
+	private static function upload_error( $entry ): ?int {
+		return is_array( $entry ) && isset( $entry['error'] ) && is_int( $entry['error'] ) ? $entry['error'] : null;
+	}
+
+	/**
+	 * Returns a verified uploaded file's temporary path, or null.
+	 *
+	 * @param mixed $entry Single entry from get_file_params().
+	 */
+	private static function uploaded_file( $entry ): ?string {
+		if ( ! is_array( $entry ) || UPLOAD_ERR_OK !== ( $entry['error'] ?? null ) || ! is_string( $entry['tmp_name'] ?? null ) ) {
+			return null;
+		}
+		$tmp = $entry['tmp_name'];
+		if ( '' === $tmp || ( 'cli' !== PHP_SAPI && ! is_uploaded_file( $tmp ) ) || ! is_readable( $tmp ) ) {
+			return null;
+		}
+		return $tmp;
 	}
 
 	/**

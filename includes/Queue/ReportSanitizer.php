@@ -19,6 +19,15 @@ defined( 'ABSPATH' ) || exit;
  */
 final class ReportSanitizer {
 
+	/** Maximum length of a report `detail` string. */
+	private const MAX_DETAIL_LENGTH = 500;
+
+	/** Maximum length of a single note or metadata key string. */
+	private const MAX_ITEM_LENGTH = 100;
+
+	/** Maximum number of entries in any notes or metadata list. */
+	private const MAX_LIST_ITEMS = 100;
+
 	/**
 	 * Keeps the known fields of a worker report, sanitized.
 	 *
@@ -46,13 +55,17 @@ final class ReportSanitizer {
 	 * @return array<string, mixed>
 	 */
 	private static function clean_outcome( array $report ): array {
-		$strings  = static fn( $values ): array => array_values( array_map( 'sanitize_text_field', array_filter( is_array( $values ) ? $values : array(), 'is_scalar' ) ) );
+		$trim     = static fn( string $value, int $max ): string => function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max, 'UTF-8' ) : substr( $value, 0, $max );
+		$strings  = static function ( $values ) use ( $trim ): array {
+			$list = array_slice( array_values( array_filter( is_array( $values ) ? $values : array(), 'is_scalar' ) ), 0, self::MAX_LIST_ITEMS );
+			return array_map( static fn( $value ): string => $trim( sanitize_text_field( (string) $value ), self::MAX_ITEM_LENGTH ), $list );
+		};
 		$outcome  = in_array( $report['outcome'] ?? '', array( 'optimized', 'skipped', 'failed' ), true ) ? $report['outcome'] : 'failed';
 		$metadata = is_array( $report['metadata'] ?? null ) ? $report['metadata'] : array();
 		return array(
 			'outcome'    => $outcome,
-			'reason'     => sanitize_key( (string) ( $report['reason'] ?? '' ) ),
-			'detail'     => sanitize_text_field( (string) ( $report['detail'] ?? '' ) ),
+			'reason'     => substr( sanitize_key( (string) ( $report['reason'] ?? '' ) ), 0, self::MAX_ITEM_LENGTH ),
+			'detail'     => $trim( sanitize_text_field( (string) ( $report['detail'] ?? '' ) ), self::MAX_DETAIL_LENGTH ),
 			'elapsed_ms' => max( 0, (int) ( $report['elapsedMs'] ?? 0 ) ),
 			'metadata'   => array(
 				'kept'         => $strings( $metadata['kept'] ?? array() ),

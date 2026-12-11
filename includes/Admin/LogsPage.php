@@ -123,7 +123,8 @@ final class LogsPage {
 					'filters'    => self::filters(),
 					'perPage'    => self::per_page(),
 					'limits'     => Assets::limits(),
-				)
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP
 			) . ';',
 			'before'
 		);

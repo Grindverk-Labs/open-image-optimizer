@@ -228,11 +228,15 @@ final class BulkRepository {
 	 */
 	public static function transition_run( int $run_id, array $from, string $to ): bool {
 		global $wpdb;
-		$table    = self::table( 'oo_bulk_runs' );
-		$in       = "'" . implode( "','", array_map( 'esc_sql', $from ) ) . "'";
-		$now      = JobRepository::now();
-		$finished = in_array( $to, array( 'done', 'cancelled' ), true ) ? $now : null;
-		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s, finished_at = IF( %d = 1, %s, finished_at ) WHERE id = %d AND status IN ({$in})", $to, $now, null === $finished ? 0 : 1, $now, $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+		if ( ! $from ) {
+			return false;
+		}
+		$table        = self::table( 'oo_bulk_runs' );
+		$placeholders = implode( ',', array_fill( 0, count( $from ), '%s' ) );
+		$now          = JobRepository::now();
+		$finished     = in_array( $to, array( 'done', 'cancelled' ), true ) ? $now : null;
+		$args         = array_merge( array( $to, $now, null === $finished ? 0 : 1, $now, $run_id ), array_values( $from ) );
+		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s, finished_at = IF( %d = 1, %s, finished_at ) WHERE id = %d AND status IN ({$placeholders})", $args ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Table name and one %s placeholder per status.
 	}
 
 	/**
@@ -370,9 +374,10 @@ final class BulkRepository {
 	 */
 	public static function active_job_ids( int $run_id ): array {
 		global $wpdb;
-		$jobs   = JobRepository::table( 'oo_jobs' );
-		$active = "'" . implode( "','", array_map( 'esc_sql', JobRepository::JOB_ACTIVE ) ) . "'";
-		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND status IN ({$active}) ORDER BY id", $run_id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+		$jobs         = JobRepository::table( 'oo_jobs' );
+		$placeholders = implode( ',', array_fill( 0, count( JobRepository::JOB_ACTIVE ), '%s' ) );
+		$args         = array_merge( array( $run_id ), JobRepository::JOB_ACTIVE );
+		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND status IN ({$placeholders}) ORDER BY id", $args ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and one %s placeholder per status.
 	}
 
 	/**

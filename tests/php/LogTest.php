@@ -109,6 +109,7 @@ class LogTest extends WP_UnitTestCase {
 		$this->assertSame( array( $taken, $own ), $this->seen( $author, false, array( 'user' => $this->admin ) ), 'A user filter does not widen what they see.' );
 		$this->assertSame( array( $unowned, $admins, $taken, $own ), $this->seen( $this->admin, true ) );
 		$this->assertSame( array( $taken, $own ), $this->seen( $this->admin, true, array( 'user' => $author ) ) );
+		$this->assertSame( array(), $this->seen( 0, false ), 'Viewer 0 without view-all fails closed.' );
 	}
 
 	public function test_filters_and_pages(): void {

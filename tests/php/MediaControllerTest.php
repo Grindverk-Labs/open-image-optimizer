@@ -812,4 +812,147 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $this->as( 'other_author', 'DELETE', "/media/$own/originals" )->get_status() );
 		$this->assertSame( 200, $this->as( 'author', 'DELETE', "/media/$own/originals" )->get_status() );
 	}
+
+	public function test_get_file_and_get_source_refuse_symlinks_and_non_images(): void {
+		$id   = $this->upload_as( 'author' );
+		$file = $this->first_file( $id );
+		$key  = (string) $file['key'];
+
+		// Symlink copy pointing outside uploads must be refused.
+		$outside = $this->temp_path( 'secret.txt' );
+		file_put_contents( $outside, 'secret' );
+		$copy_link = $file['path'] . '.webp';
+		State::record_copy( $id, $key, 'webp', array( 'bytes' => 6 ) );
+		$this->assertTrue( symlink( $outside, $copy_link ) );
+		try {
+			$this->assertSame(
+				404,
+				$this->as(
+					'author',
+					'GET',
+					"/media/$id/file",
+					array(
+						'key'    => $key,
+						'format' => 'webp',
+					)
+				)->get_status()
+			);
+		} finally {
+			if ( is_link( $copy_link ) ) {
+				unlink( $copy_link );
+			}
+		}
+
+		// Non-image copy inside uploads must also be refused (no empty Content-Type).
+		file_put_contents( $copy_link, '<html>not an image</html>' );
+		try {
+			$this->assertSame(
+				404,
+				$this->as(
+					'author',
+					'GET',
+					"/media/$id/file",
+					array(
+						'key'    => $key,
+						'format' => 'webp',
+					)
+				)->get_status()
+			);
+		} finally {
+			wp_delete_file( $copy_link );
+		}
+
+		// Symlink original must be refused by both get_file(original=1) and get_source().
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$orig = OriginalStore::path( $key );
+		wp_delete_file( $orig );
+		$this->assertTrue( symlink( $outside, $orig ) );
+		try {
+			$this->assertSame(
+				404,
+				$this->as(
+					'author',
+					'GET',
+					"/media/$id/file",
+					array(
+						'key'      => $key,
+						'original' => true,
+					)
+				)->get_status()
+			);
+			$job   = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+			$first = $this->leased( 'author', $job['items'][0] );
+			$this->assertSame( 404, $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) )->get_status() );
+		} finally {
+			if ( is_link( $orig ) ) {
+				unlink( $orig );
+			}
+		}
+	}
+
+	public function test_result_caps_report_size_sanitizes_lists_and_handles_copy_size_errors(): void {
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $this->leased( 'author', $job['items'][0] );
+
+		// Oversized report JSON is rejected.
+		$huge = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode(
+					array(
+						'outcome' => 'skipped',
+						'detail'  => str_repeat( 'a', 70000 ),
+					)
+				),
+			)
+		);
+		$this->assertSame( 400, $huge->get_status() );
+
+		// ReportSanitizer bounds detail length and list sizes, and nested multipart arrays don't crash.
+		$long_notes = array_fill( 0, 150, str_repeat( 'n', 150 ) );
+		$response   = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode(
+					array(
+						'outcome' => 'skipped',
+						'reason'  => 'not-smaller',
+						'detail'  => str_repeat( 'd', 800 ),
+						'notes'   => $long_notes,
+						'copies'  => array(
+							'webp' => array( 'outcome' => 'optimized' ),
+						),
+					)
+				),
+			),
+			array(
+				'file' => array(
+					'name'     => array( 'nested' ),
+					'tmp_name' => array( '/tmp/nope' ),
+					'error'    => array( UPLOAD_ERR_OK ),
+				),
+				'webp' => array(
+					'name'     => 'copy.webp',
+					'tmp_name' => '',
+					'error'    => UPLOAD_ERR_INI_SIZE,
+					'size'     => 0,
+				),
+			)
+		);
+		$this->assertSame( 200, $response->get_status() );
+		$recorded = $response->get_data()['item'];
+		$this->assertSame( 500, strlen( $recorded['detail'] ) );
+		$this->assertCount( 100, $recorded['notes'] );
+		$this->assertSame( 100, strlen( $recorded['notes'][0] ) );
+		$this->assertSame( 'skipped', $recorded['copies']['webp']['status'] );
+		$this->assertSame( 'upload-too-large', $recorded['copies']['webp']['reason'] );
+	}
 }

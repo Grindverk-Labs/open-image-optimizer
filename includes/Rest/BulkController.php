@@ -52,9 +52,10 @@ final class BulkController {
 							'default' => 'all',
 						),
 						'ids'        => array(
-							'type'    => 'array',
-							'items'   => array( 'type' => 'integer' ),
-							'default' => array(),
+							'type'     => 'array',
+							'items'    => array( 'type' => 'integer' ),
+							'maxItems' => 5000,
+							'default'  => array(),
 						),
 						'regenerate' => array(
 							'type'    => 'boolean',
