@@ -72,6 +72,26 @@ describe( 'parseJpeg', () => {
 			/Not a JPEG/
 		);
 	} );
+
+	it( 'rejects truncated SOF segments and standalone EOI before scan', () => {
+		// SOI + truncated SOF0 (length 4 => 2-byte payload, < 6 required).
+		const shortSof = new Uint8Array( [
+			0xff, 0xd8, 0xff, 0xc0, 0x00, 0x04, 0x08, 0x00,
+		] );
+		expect( () => parseJpeg( shortSof ) ).toThrow( /frame header/ );
+
+		// SOI + EOI before any scan.
+		const earlyEoi = new Uint8Array( [ 0xff, 0xd8, 0xff, 0xd9 ] );
+		expect( () => parseJpeg( earlyEoi ) ).toThrow( /before scan/ );
+	} );
+
+	it( 'skips truncated ICC chunks safely', () => {
+		const shortIcc = {
+			kind: 'icc',
+			data: latin1( 'ICC_PROFILE\0' ),
+		};
+		expect( readIcc( [ shortIcc ] ) ).toBeNull();
+	} );
 } );
 
 describe( 'ICC chunks', () => {
