@@ -542,6 +542,19 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			chmod( $ro, 0755 );
 			rmdir( $ro );
 		}
+
+		// A directory occupying a guard path must also cause ensure_dir() to fail.
+		$dir_guard = $this->temp_path( 'dir-guard-originals' );
+		mkdir( $dir_guard . '/.htaccess', 0755, true );
+		$guard_filter = static fn(): string => $dir_guard;
+		add_filter( 'open_optimizer_originals_dir', $guard_filter );
+		try {
+			$this->assertFalse( OriginalStore::ensure_dir() );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $guard_filter );
+			rmdir( $dir_guard . '/.htaccess' );
+			rmdir( $dir_guard );
+		}
 	}
 
 	public function test_keep_refuses_unsafe_keys_and_symlink_targets(): void {

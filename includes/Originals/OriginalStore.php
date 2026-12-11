@@ -339,7 +339,7 @@ final class OriginalStore {
 		}
 		foreach ( self::GUARDS as $name => $contents ) {
 			$guard = "$dir/$name";
-			if ( is_link( $guard ) ) {
+			if ( is_link( $guard ) || ( file_exists( $guard ) && ! is_file( $guard ) ) ) {
 				return false;
 			}
 			if ( ! file_exists( $guard ) && false === @file_put_contents( $guard, $contents ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
