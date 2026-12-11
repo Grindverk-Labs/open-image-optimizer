@@ -7,10 +7,17 @@
  * namespace URI, so the prefixes a file happens to use don't matter.
  */
 import { SaxesParser } from 'saxes';
+import { FormatError } from '../formats/bytes';
 
 const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 const XML = 'http://www.w3.org/XML/1998/namespace';
 const XMLNS = 'http://www.w3.org/2000/xmlns/';
+
+/** Maximum XML element nesting depth in an XMP packet. */
+const MAX_XML_DEPTH = 64;
+
+/** Maximum XML element count in an XMP packet. */
+const MAX_XML_NODES = 10000;
 
 /** Preferred prefixes; whitelist keys use these ("xmp:dc:rights"). */
 const NAMESPACES = {
@@ -56,10 +63,22 @@ function parse( packet ) {
 	const parser = new SaxesParser( { xmlns: true } );
 	const stack = [ { children: [] } ];
 	let failure = null;
+	let nodes = 0;
 	parser.on( 'error', ( error ) => {
 		failure = failure || error;
 	} );
 	parser.on( 'opentag', ( tag ) => {
+		if ( failure ) {
+			return;
+		}
+		if ( stack.length - 1 >= MAX_XML_DEPTH ) {
+			failure = new FormatError( 'XMP nesting too deep' );
+			return;
+		}
+		if ( ++nodes > MAX_XML_NODES ) {
+			failure = new FormatError( 'Too many XMP elements' );
+			return;
+		}
 		const node = {
 			uri: tag.uri,
 			local: tag.local,
@@ -82,13 +101,21 @@ function parse( packet ) {
 		stack[ stack.length - 1 ].children.push( node );
 		stack.push( node );
 	} );
-	parser.on( 'closetag', () => stack.pop() );
-	parser.on( 'text', ( text ) =>
-		stack[ stack.length - 1 ].children.push( text )
-	);
-	parser.on( 'cdata', ( text ) =>
-		stack[ stack.length - 1 ].children.push( text )
-	);
+	parser.on( 'closetag', () => {
+		if ( ! failure && stack.length > 1 ) {
+			stack.pop();
+		}
+	} );
+	parser.on( 'text', ( text ) => {
+		if ( ! failure ) {
+			stack[ stack.length - 1 ].children.push( text );
+		}
+	} );
+	parser.on( 'cdata', ( text ) => {
+		if ( ! failure ) {
+			stack[ stack.length - 1 ].children.push( text );
+		}
+	} );
 
 	// Strip the xpacket wrapper's processing instructions; saxes handles the rest.
 	parser.write( packet.replace( /^\uFEFF/, '' ) ).close();
@@ -205,7 +232,9 @@ function writeXmp( props ) {
 	};
 
 	const element = ( node ) => {
-		const name = `${ prefixOf( node.uri, node.prefix ) }:${ node.local }`;
+		const name = node.uri
+			? `${ prefixOf( node.uri, node.prefix ) }:${ node.local }`
+			: node.local;
 		const attrs = node.attrs
 			.map(
 				( a ) =>
