@@ -438,15 +438,21 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			'response' => array( 'code' => $code ),
 			'cookies'  => array(),
 		);
+		$host   = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		return array(
-			'forbidden'    => array( $answer( 403 ), 'protected' ),
-			'not found'    => array( $answer( 404 ), 'protected' ),
-			'server error' => array( $answer( 500 ), 'unknown' ),
-			'login page'   => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
-			'redirect'     => array( $answer( 302 ), 'unknown' ),
-			'to this site' => array( array( $answer( 301, '', home_url( '/elsewhere' ) ), $answer( 403 ) ), 'protected' ),
-			'to elsewhere' => array( array( $answer( 302, '', 'https://example.com/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
-			'no answer'    => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
+			'forbidden'       => array( $answer( 403 ), 'protected' ),
+			'not found'       => array( $answer( 404 ), 'protected' ),
+			'server error'    => array( $answer( 500 ), 'unknown' ),
+			'login page'      => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
+			'redirect'        => array( $answer( 302 ), 'unknown' ),
+			'to this site'    => array( array( $answer( 301, '', home_url( '/elsewhere' ) ), $answer( 403 ) ), 'protected' ),
+			'to https'        => array( array( $answer( 301, '', 'https://' . $host . '/elsewhere' ), $answer( 403 ) ), 'protected' ),
+			'to other port'   => array( array( $answer( 302, '', 'http://' . $host . ':6379/' ), $answer( 403 ) ), 'unknown' ),
+			'with userinfo'   => array( array( $answer( 302, '', 'http://user:pass@' . $host . '/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
+			'non-http scheme' => array( array( $answer( 302, '', 'file://' . $host . '/etc/passwd' ), $answer( 403 ) ), 'unknown' ),
+			'with backslash'  => array( array( $answer( 302, '', 'http://' . $host . '\\evil.example/' ), $answer( 403 ) ), 'unknown' ),
+			'to elsewhere'    => array( array( $answer( 302, '', 'https://example.com/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
+			'no answer'       => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
 		);
 	}
 
@@ -459,18 +465,46 @@ class OriginalStoreTest extends WP_UnitTestCase {
 	public function test_only_a_denial_counts_as_protected( $answer, string $status ): void {
 		$answers = is_array( $answer ) && isset( $answer[0] ) ? $answer : array( $answer );
 		$urls    = array();
+		$limits  = array();
 		add_filter(
 			'pre_http_request',
-			static function ( $pre, $request, $url ) use ( &$answers, &$urls ) {
-				$urls[] = $url;
+			static function ( $pre, $request, $url ) use ( &$answers, &$urls, &$limits ) {
+				$urls[]   = $url;
+				$limits[] = $request['limit_response_size'] ?? null;
 				return 0 === $request['redirection'] ? array_shift( $answers ) : new \WP_Error( 'unexpected', 'Redirects are followed by hand.' );
 			},
 			10,
 			3
 		);
 		$this->assertSame( $status, ExposureProbe::exposure()['status'] );
+		$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		foreach ( $urls as $url ) {
-			$this->assertStringStartsWith( home_url( '/' ), $url, 'Only this site is requested.' );
+			$this->assertSame( $host, strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ), 'Only this site is requested.' );
+			$this->assertNull( wp_parse_url( $url, PHP_URL_PORT ), 'Only default ports are requested.' );
+		}
+		$this->assertSame( array_fill( 0, count( $limits ), 65536 ), $limits, 'Response body size is capped.' );
+	}
+
+	public function test_exposure_url_resolves_symlinks_in_originals_dir(): void {
+		$uploads  = wp_get_upload_dir()['basedir'];
+		$real_dir = $uploads . '/oo-real-orig-' . wp_generate_password( 8, false );
+		$link_dir = $this->temp_path( 'symlink-to-webroot-orig' );
+		wp_mkdir_p( $real_dir );
+		$this->assertTrue( symlink( $real_dir, $link_dir ) );
+		$filter = static fn(): string => $link_dir;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			$url = ExposureProbe::url();
+			$this->assertNotNull( $url, 'Symlinked originals dir inside webroot must still be detected as web-reachable.' );
+			$this->assertStringEndsWith( '/' . wp_basename( $real_dir ), $url );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			if ( is_link( $link_dir ) ) {
+				unlink( $link_dir );
+			}
+			if ( is_dir( $real_dir ) ) {
+				rmdir( $real_dir );
+			}
 		}
 	}
 
