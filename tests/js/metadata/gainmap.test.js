@@ -110,6 +110,17 @@ describe( 'Ultra HDR gain map (D1)', () => {
 			result.metadata.kept.some( ( k ) => k.startsWith( 'xmp:hdrgm' ) )
 		).toBe( false );
 	} );
+
+	it( 'rejects MPF headers whose TIFF magic is not 42', () => {
+		const broken = fixture( 'ultrahdr.jpg' ).slice();
+		const mpfAt =
+			inspect( broken ).container.segments.find(
+				( s ) => s.kind === 'mpf'
+			).offset + 8;
+		broken[ mpfAt + 2 ] = 0;
+		broken[ mpfAt + 3 ] = 0;
+		expect( planGainMap( inspect( broken ) ) ).toBeNull();
+	} );
 } );
 
 describe.runIf( SAMPLES )( 'Ultra HDR real samples', () => {

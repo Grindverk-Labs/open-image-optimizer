@@ -26,6 +26,9 @@ function parseIndex( mp ) {
 		throw new Error( 'bad MPF byte order' );
 	}
 	const view = new DataView( mp.buffer, mp.byteOffset, mp.byteLength );
+	if ( view.getUint16( 2, le ) !== 42 ) {
+		throw new Error( 'bad MPF TIFF magic' );
+	}
 	const ifd = view.getUint32( 4, le );
 	if ( ifd + 2 > mp.length ) {
 		throw new Error( 'truncated MPF IFD' );
