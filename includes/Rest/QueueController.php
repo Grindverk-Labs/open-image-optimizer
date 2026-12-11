@@ -412,10 +412,12 @@ final class QueueController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function heartbeat( WP_REST_Request $request ): WP_REST_Response {
+		$user_id = get_current_user_id();
+		$manager = current_user_can( Capabilities::MANAGE );
 		return new WP_REST_Response(
 			array(
-				'lost'      => JobRepository::renew( self::leases( $request ), JobService::lease_seconds() ),
-				'claimable' => JobRepository::claimable_count( get_current_user_id(), current_user_can( Capabilities::MANAGE ) ),
+				'lost'      => JobRepository::renew( self::leases( $request ), JobService::lease_seconds(), $user_id, $manager ),
+				'claimable' => JobRepository::claimable_count( $user_id, $manager ),
 			)
 		);
 	}
@@ -426,7 +428,7 @@ final class QueueController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function release( WP_REST_Request $request ): WP_REST_Response {
-		JobRepository::release( self::leases( $request ) );
+		JobRepository::release( self::leases( $request ), get_current_user_id(), current_user_can( Capabilities::MANAGE ) );
 		return new WP_REST_Response( null, 204 );
 	}
 
@@ -471,7 +473,11 @@ final class QueueController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function claim_item( WP_REST_Request $request ) {
-		$lease = JobService::claim_item( (array) JobRepository::item( (int) $request['id'] ) );
+		$item = JobRepository::item( (int) $request['id'] );
+		if ( ! $item ) {
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		$lease = JobService::claim_item( $item );
 		return is_wp_error( $lease ) ? $lease : new WP_REST_Response( $lease );
 	}
 

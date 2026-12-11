@@ -225,4 +225,20 @@ class QueueControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'paused', $this->as( 'administrator', 'POST', "/jobs/$job/pause" )->get_data()['status'] );
 		$this->assertSame( 'queued', $this->as( 'administrator', 'POST', "/jobs/$job/resume" )->get_data()['status'] );
 	}
+
+	public function test_another_user_cannot_renew_or_release_a_lease_even_with_its_token(): void {
+		$job    = $this->job_for( 'author' );
+		$leased = $this->as( 'author', 'POST', '/queue/claim', array( 'count' => 1 ) )->get_data()['items'][0];
+		$leases = array( $leased['id'] => $leased['leaseToken'] );
+
+		$beat = $this->as( 'author2', 'POST', '/queue/heartbeat', array( 'leases' => $leases ) )->get_data();
+		$this->assertSame( array( $leased['id'] ), $beat['lost'] );
+
+		$this->as( 'author2', 'POST', '/queue/release', array( 'leases' => $leases ) );
+		$this->assertTrue( JobRepository::holds( $leased['id'], $leased['leaseToken'], $this->users['author'], false ), 'Still leased to the owner.' );
+
+		$this->as( 'author', 'POST', "/jobs/$job/pause" );
+		$items = JobRepository::items( $job );
+		$this->assertSame( 409, $this->as( 'author', 'POST', "/items/{$items[1]['id']}/claim" )->get_status(), 'Paused jobs cannot be claimed.' );
+	}
 }

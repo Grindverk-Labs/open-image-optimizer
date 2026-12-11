@@ -373,7 +373,11 @@ final class JobService {
 		if ( $error ) {
 			return $error;
 		}
-		$leased = JobRepository::claim_item( (int) $item['id'], self::lease_seconds() );
+		$job = JobRepository::job( (int) $item['job_id'] );
+		if ( ! $job || ! in_array( $job['status'], array( 'held', 'queued', 'running' ), true ) ) {
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		$leased = JobRepository::claim_item( (int) $item['id'], self::lease_seconds(), get_current_user_id(), current_user_can( Capabilities::MANAGE ) );
 		if ( ! $leased ) {
 			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}

@@ -37,7 +37,11 @@ final class Lock {
 	 */
 	private static function key_name( string $key ): string {
 		global $wpdb;
-		return 'oo_' . md5( $wpdb->dbname . $wpdb->prefix ) . '_' . $key;
+		$prefix = 'oo_' . md5( $wpdb->dbname . $wpdb->prefix ) . '_';
+		if ( strlen( $key ) > 64 - strlen( $prefix ) ) {
+			$key = substr( md5( $key ), 0, 64 - strlen( $prefix ) );
+		}
+		return $prefix . $key;
 	}
 
 	/**
