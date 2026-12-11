@@ -2,9 +2,9 @@
 Contributors: lonkoenig
 Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.9
+Stable tag: 0.9.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,17 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.10 =
+* WordPress 7.2 compatibility: tracks client-side media pipeline uploads on Media › Add New and Media Library grid view accurately without double-counting, wakes optimization immediately when saving image edits in the Block Editor, and guards against duplicate jobs on retried finalize requests.
+* Media Library grid view: Bulk select now includes an "Optimize" button beside "Delete permanently" to open Media › Bulk Optimize with the selected images prefilled, matching List view.
+* Admin bar status: added an optimizer icon, responsive icon-only mode below 782px (with full status repeated in the opened panel), WordPress Admin Color Scheme support (including the Light scheme), renamed the idle label from "Optimization done" to "Optimizer: Idle", and hid the Pause/Resume button and queue link when the queue is empty.
+* Fixed: images added by other plugins (such as Instant Images) or WP-CLI while another admin tab held the queue runner no longer wait for Heartbeat to start optimizing, and the admin bar updates right away instead of staying idle.
+* Fixed: starting a bulk run, deleting WebP versions, or saving optimization results while "Put the original images back now" is running is now blocked cleanly so concurrent actions cannot interfere with restoring originals.
+* Fixed: fast uploads on Media › Add New could briefly flash "Optimization finished: 0 images, 0 kB saved." before the batch summary appeared.
+* Fixed: malformed ICC color profiles with out-of-bounds tag offsets are now skipped safely instead of throwing during metadata inspection.
+* Admin styles now use WordPress Design System tokens with automatic fallbacks for WordPress 6.6 through 7.0.
+* Internal cleanup across PHP and admin scripts to unify file-replacement and deletion rules, with no changes to settings, hooks, or stored originals from 0.9.9.
 
 = 0.9.9 =
 * WebP versions are now sent as plain images: each image's URLs point to its WebP versions, and a small script loads the JPEG or PNG in browsers without WebP. The `<picture>` element and the setting to choose between the two are gone. This fixes product variations and sliders that kept showing the old image, themes whose own `<picture>` elements lost their sources, the enlarge button of WordPress's lightbox, and lazy-loaded galleries that could load larger files than needed.
