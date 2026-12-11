@@ -481,4 +481,53 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$path = (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH );
 		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", ExposureProbe::nginx_rule() );
 	}
+
+	public function test_remove_empty_parents_refuses_traversal_keys(): void {
+		$outside = wp_get_upload_dir()['basedir'] . '/oo-outside-' . wp_generate_password( 8, false );
+		wp_mkdir_p( $outside );
+		OriginalStore::ensure_dir();
+		try {
+			OriginalStore::remove_empty_parents( array( '../' . wp_basename( $outside ) . '/photo.jpg' ) );
+			$this->assertDirectoryExists( $outside, 'Traversal key must not remove directories outside originals.' );
+		} finally {
+			if ( is_dir( $outside ) ) {
+				rmdir( $outside );
+			}
+		}
+	}
+
+	public function test_ensure_dir_fails_when_guards_cannot_be_written(): void {
+		$ro = $this->temp_path( 'ro-originals' );
+		mkdir( $ro, 0555 );
+		$filter = static fn(): string => $ro;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			$this->assertFalse( OriginalStore::ensure_dir() );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			chmod( $ro, 0755 );
+			rmdir( $ro );
+		}
+	}
+
+	public function test_keep_refuses_unsafe_keys_and_symlink_targets(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertFalse( OriginalStore::keep( $id, array( 'key' => '../escape.jpg' ) + $file ) );
+
+		$outside = $this->temp_path( 'target.jpg' );
+		file_put_contents( $outside, 'outside' );
+		OriginalStore::ensure_dir();
+		$target = OriginalStore::path( $file['key'] );
+		wp_mkdir_p( dirname( $target ) );
+		$this->assertTrue( symlink( $outside, $target ) );
+		try {
+			$this->assertFalse( OriginalStore::keep( $id, $file ) );
+			$this->assertSame( array(), State::originals( $id, true ) );
+		} finally {
+			if ( is_link( $target ) ) {
+				unlink( $target );
+			}
+		}
+	}
 }

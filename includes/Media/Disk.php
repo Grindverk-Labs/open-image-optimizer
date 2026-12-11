@@ -26,6 +26,9 @@ final class Disk {
 	 * @param string|null $sha1   Expected SHA-1 of the copy.
 	 */
 	public static function replace( string $source, string $dest, ?string $sha1 = null ): bool {
+		if ( is_link( $dest ) ) {
+			return false;
+		}
 		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
 		if ( ! @copy( $source, $tmp ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 			return false;
@@ -36,6 +39,8 @@ final class Disk {
 		}
 		if ( file_exists( $dest ) ) {
 			chmod( $tmp, fileperms( $dest ) & 0777 );
+		} else {
+			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
 		}
 		if ( ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 			wp_delete_file( $tmp );
