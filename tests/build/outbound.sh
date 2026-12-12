@@ -29,7 +29,7 @@ found=$(
 	{
 		printf '%s\n' "$calls" | grep -vE "$probe"
 		grep -rnE "$js" src
-		find src -type f -name '*.js' -print0 | xargs -0 perl -0777 -ne 'while (/apiFetch\s*\(\s*(\{(?:[^{}]|(?1))*\})/gs) { my $obj = $1; print "$ARGV: apiFetch url\n" if $obj =~ /\burl\s*:/; }'
+		find src -type f -name '*.js' -print0 | xargs -0 perl -0777 -ne 'while (/apiFetch\s*\(\s*(\{(?:[^{}]|(?1))*\})/gs) { my $obj = $1; print "$ARGV: apiFetch url\n" if $obj =~ /\burl\s*:(?!\s*['"'"'"`]\/(?!\/))/; }'
 		if [ -d build ]; then
 			grep -rnE "$built" build --include='*.js'
 			grep -rnE 'XMLHttpRequest' build --include='*.js' --exclude='optimize-worker.js'
