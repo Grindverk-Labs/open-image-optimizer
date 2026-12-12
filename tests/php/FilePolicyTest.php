@@ -90,7 +90,9 @@ class FilePolicyTest extends WP_UnitTestCase {
 			$created_link[] = OriginalStore::path( $broken_orig );
 
 			$this->assertFalse( FilePolicy::inside_uploads( $broken_upload ) );
+			$this->assertFalse( FilePolicy::inside_uploads( $broken_upload . '/' ) );
 			$this->assertFalse( FilePolicy::inside_originals( OriginalStore::path( $broken_orig ), false ) );
+			$this->assertFalse( FilePolicy::inside_originals( OriginalStore::path( $broken_orig ) . '/', false ) );
 			$this->assertFalse( FilePolicy::is_safe_original_key( $broken_orig ) );
 		} finally {
 			foreach ( $created_link as $link ) {

@@ -61,7 +61,9 @@ final class FilePolicy {
 		if ( '' === trim( $path ) ) {
 			return '';
 		}
-		$missing = array();
+		$normalized = wp_normalize_path( $path );
+		$path       = '/' === $normalized ? '/' : untrailingslashit( $normalized );
+		$missing    = array();
 		while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
 			if ( is_link( $path ) ) {
 				return '';
