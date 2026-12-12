@@ -64,7 +64,8 @@ final class QueuePage {
 					'canManage' => current_user_can( Capabilities::MANAGE ),
 					'userId'    => get_current_user_id(),
 					'bulkUrl'   => BulkPage::url(),
-				)
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP
 			) . ';',
 			'before'
 		);

@@ -391,4 +391,33 @@ class DeliveryTest extends WP_UnitTestCase {
 			$result['copies']['webp']
 		);
 	}
+
+	public function test_non_http_schemes_and_missing_attachment_url_are_not_rewritten(): void {
+		$this->with_copies();
+		$own  = (string) wp_get_attachment_image_url( $this->id, 'large' );
+		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
+		$path = (string) wp_parse_url( $own, PHP_URL_PATH );
+		$img  = fn( string $src ): string => sprintf( '<img src="%s" alt="" class="wp-image-%d">', $src, $this->id );
+
+		$ftp = 'ftp://' . $host . $path;
+		$this->assertStringNotContainsString( $ftp . '.webp', \OpenOptimizer\Front\Delivery::content_image( $img( $ftp ), 'the_content', $this->id ) );
+
+		// When wp_get_attachment_url() returns false, a root-level /filename.jpg must not match.
+		add_filter( 'wp_get_attachment_url', '__return_false' );
+		try {
+			$root = '/' . wp_basename( $own );
+			$this->assertStringNotContainsString( $root . '.webp', \OpenOptimizer\Front\Delivery::content_image( $img( $root ), 'the_content', $this->id ) );
+		} finally {
+			remove_filter( 'wp_get_attachment_url', '__return_false' );
+		}
+
+		// A filtered non-HTTP attachment URL must not poison the lookup map with an empty key.
+		$ftp_filter = static fn(): string => 'ftp://' . $host . $path;
+		add_filter( 'wp_get_attachment_url', $ftp_filter );
+		try {
+			$this->assertStringNotContainsString( '.webp', \OpenOptimizer\Front\Delivery::content_image( $img( 'ftp://other.example/file.jpg' ), 'the_content', $this->id ) );
+		} finally {
+			remove_filter( 'wp_get_attachment_url', $ftp_filter );
+		}
+	}
 }

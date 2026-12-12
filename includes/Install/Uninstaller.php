@@ -41,6 +41,9 @@ final class Uninstaller {
 	 * Uninstalls on the site, or on every site of a network.
 	 */
 	public static function run(): void {
+		if ( function_exists( 'set_time_limit' ) ) {
+			set_time_limit( 0 );
+		}
 		if ( ! is_multisite() ) {
 			self::site();
 			return;
@@ -119,10 +122,26 @@ final class Uninstaller {
 			delete_post_meta_by_key( State::META );
 			return;
 		}
-		$ids = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s", State::META ) ) );
-		foreach ( array_diff( $ids, $except ) as $id ) {
-			delete_post_meta( $id, State::META );
-		}
+		$skip  = array_fill_keys( array_map( 'intval', $except ), true );
+		$after = 0;
+		do {
+			$ids = array_map(
+				'intval',
+				$wpdb->get_col(
+					$wpdb->prepare(
+						"SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 500",
+						State::META,
+						$after
+					)
+				)
+			);
+			foreach ( $ids as $id ) {
+				$after = $id;
+				if ( ! isset( $skip[ $id ] ) ) {
+					delete_post_meta( $id, State::META );
+				}
+			}
+		} while ( $ids );
 	}
 
 	/**

@@ -193,6 +193,9 @@ document.addEventListener( "error", function ( event ) {
 	private static function copy_url( string $url, array $copies ): ?string {
 		$cut     = strcspn( $url, '?#' );
 		$address = self::address( substr( $url, 0, $cut ) );
+		if ( '' === $address ) {
+			return null;
+		}
 		return isset( $copies[ $address ] ) ? substr( $url, 0, $cut ) . '.webp' . substr( $url, $cut ) : null;
 	}
 
@@ -205,6 +208,9 @@ document.addEventListener( "error", function ( event ) {
 	private static function address( string $url ): string {
 		$parts = wp_parse_url( $url );
 		if ( ! is_array( $parts ) ) {
+			return '';
+		}
+		if ( isset( $parts['scheme'] ) && ! in_array( strtolower( (string) $parts['scheme'] ), array( 'http', 'https' ), true ) ) {
 			return '';
 		}
 		if ( ! isset( $parts['host'] ) ) {
@@ -223,14 +229,23 @@ document.addEventListener( "error", function ( event ) {
 	 * @return array<string, true>
 	 */
 	private static function copies( int $attachment_id ): array {
-		$addresses = array();
-		$uploads   = wp_get_upload_dir()['baseurl'];
-		$folder    = dirname( (string) preg_replace( '/[?#].*/', '', (string) wp_get_attachment_url( $attachment_id ) ) );
+		$addresses      = array();
+		$uploads        = wp_get_upload_dir()['baseurl'];
+		$attachment_url = (string) wp_get_attachment_url( $attachment_id );
+		$folder         = '' === $attachment_url ? '' : dirname( (string) preg_replace( '/[?#].*/', '', $attachment_url ) );
 		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
 			if ( null !== $path && isset( $formats['webp'] ) && Copies::is_current( $formats['webp'], $path, 'webp' ) ) {
-				$addresses[ self::address( $uploads . '/' . $key ) ]               = true;
-				$addresses[ self::address( $folder . '/' . wp_basename( $key ) ) ] = true;
+				$upload_addr = self::address( $uploads . '/' . $key );
+				if ( '' !== $upload_addr ) {
+					$addresses[ $upload_addr ] = true;
+				}
+				if ( '' !== $folder ) {
+					$folder_addr = self::address( $folder . '/' . wp_basename( $key ) );
+					if ( '' !== $folder_addr ) {
+						$addresses[ $folder_addr ] = true;
+					}
+				}
 			}
 		}
 		return $addresses;

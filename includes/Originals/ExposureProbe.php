@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Media\FilePolicy;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -82,10 +83,18 @@ final class ExposureProbe {
 		}
 		$token = wp_generate_password( 32, false );
 		$name  = 'probe-' . strtolower( wp_generate_password( 12, false ) ) . '.jpg';
-		file_put_contents( "$dir/$name", $token );
-		$url      = "$url/$name";
-		$response = self::local_get( $url );
-		wp_delete_file( "$dir/$name" );
+		if ( false === @file_put_contents( "$dir/$name", $token ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure returns unknown.
+			return array(
+				'status' => 'unknown',
+				'url'    => null,
+			);
+		}
+		$url = "$url/$name";
+		try {
+			$response = self::local_get( $url );
+		} finally {
+			wp_delete_file( "$dir/$name" );
+		}
 
 		// Only a denial proves protection; errors, login pages and other
 		// answers are inconclusive.
@@ -111,18 +120,23 @@ final class ExposureProbe {
 	 * @return array<string, mixed>|WP_Error Response; an error for a redirect elsewhere.
 	 */
 	private static function local_get( string $url ) {
+		if ( ! self::is_local( $url ) ) {
+			return new WP_Error( 'open_optimizer_offsite_redirect', 'Target URL is not on this site.' );
+		}
 		for ( $hops = 0; $hops <= 3; $hops++ ) {
 			$response = wp_remote_get(
 				$url,
 				array(
-					'timeout'     => 10,
-					'redirection' => 0,
+					'timeout'             => 10,
+					'redirection'         => 0,
+					'limit_response_size' => 65536,
 					/** This filter is documented in wp-includes/class-wp-http-streams.php */
-					'sslverify'   => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
+					'sslverify'           => apply_filters( 'https_local_ssl_verify', false ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core filter.
 				)
 			);
 			$code     = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
-			$location = is_wp_error( $response ) ? '' : (string) wp_remote_retrieve_header( $response, 'location' );
+			$raw_loc  = is_wp_error( $response ) ? '' : wp_remote_retrieve_header( $response, 'location' );
+			$location = is_array( $raw_loc ) ? (string) end( $raw_loc ) : (string) $raw_loc;
 			if ( $code < 300 || $code > 399 || '' === $location ) {
 				return $response;
 			}
@@ -141,7 +155,10 @@ final class ExposureProbe {
 	 * URL on another host (a CDN) is skipped.
 	 */
 	public static function url(): ?string {
-		$dir     = OriginalStore::dir();
+		$dir = untrailingslashit( FilePolicy::resolve_path( OriginalStore::dir() ) );
+		if ( '' === $dir ) {
+			return null;
+		}
 		$uploads = wp_get_upload_dir();
 		$home    = (array) wp_parse_url( home_url() );
 		$origin  = ( $home['scheme'] ?? 'http' ) . '://' . ( $home['host'] ?? '' ) . ( isset( $home['port'] ) ? ':' . $home['port'] : '' );
@@ -151,7 +168,7 @@ final class ExposureProbe {
 			array( self::document_root(), $origin ),
 		);
 		foreach ( $roots as list( $root, $root_url ) ) {
-			$root = '' === $root ? '' : wp_normalize_path( untrailingslashit( (string) ( realpath( $root ) ? realpath( $root ) : $root ) ) );
+			$root = '' === $root ? '' : untrailingslashit( FilePolicy::resolve_path( $root ) );
 			if ( '' !== $root && self::is_local( $root_url ) && 0 === strpos( $dir . '/', $root . '/' ) ) {
 				return untrailingslashit( $root_url ) . substr( $dir, strlen( $root ) );
 			}
@@ -160,13 +177,74 @@ final class ExposureProbe {
 	}
 
 	/**
-	 * Whether a URL is on this site's own host.
+	 * Whether a URL is an http(s) URL on this site's own host and port, with
+	 * no userinfo, control characters, backslashes, or cloud-metadata IP.
 	 *
 	 * @param string $url URL.
 	 */
 	private static function is_local( string $url ): bool {
-		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-		return '' !== $host && in_array( $host, array( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), strtolower( (string) wp_parse_url( site_url(), PHP_URL_HOST ) ) ), true );
+		if ( '' === $url || 1 === preg_match( '/[\x00-\x1F\x7F\\\\]/', $url ) ) {
+			return false;
+		}
+		$parts = wp_parse_url( $url );
+		if ( ! is_array( $parts ) || isset( $parts['user'] ) || isset( $parts['pass'] ) ) {
+			return false;
+		}
+		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+		$host   = strtolower( (string) ( $parts['host'] ?? '' ) );
+		if ( '' === $host || ! in_array( $scheme, array( 'http', 'https' ), true ) || self::is_blocked_ip( $host ) ) {
+			return false;
+		}
+		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
+		foreach ( array( home_url(), site_url() ) as $allowed ) {
+			$a = wp_parse_url( $allowed );
+			if ( ! is_array( $a ) || strtolower( (string) ( $a['host'] ?? '' ) ) !== $host ) {
+				continue;
+			}
+			$a_scheme       = strtolower( (string) ( $a['scheme'] ?? 'http' ) );
+			$a_default      = 'https' === $a_scheme ? 443 : 80;
+			$a_port         = isset( $a['port'] ) ? (int) $a['port'] : $a_default;
+			$uses_default   = $a_port === $a_default;
+			$target_default = 'https' === $scheme ? 443 : 80;
+			if ( $port === $a_port || ( $uses_default && $target_default === $port ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a host literal is a cloud metadata or link-local IP address.
+	 *
+	 * @param string $host Lowercase host from wp_parse_url().
+	 */
+	private static function is_blocked_ip( string $host ): bool {
+		$ip = trim( $host, '[]' );
+		if ( false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return false;
+		}
+		$packed = inet_pton( $ip );
+		if ( false === $packed ) {
+			return true;
+		}
+		// Unwrap IPv4-mapped IPv6 literals (::ffff:0:0/96) to their 4-byte IPv4 address.
+		if ( 16 === strlen( $packed ) && "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff" === substr( $packed, 0, 12 ) ) {
+			$packed = substr( $packed, 12 );
+		}
+		if ( 4 === strlen( $packed ) ) {
+			// 169.254.0.0/16 (link-local / cloud metadata) and 100.100.100.200 (Alibaba metadata).
+			if ( 169 === ord( $packed[0] ) && 254 === ord( $packed[1] ) ) {
+				return true;
+			}
+			return "\x64\x64\x64\xc8" === $packed;
+		}
+		// fe80::/10 (IPv6 link-local) or fd00:ec2::/32 (AWS IMDSv2 IPv6).
+		$b0 = ord( $packed[0] );
+		$b1 = ord( $packed[1] );
+		if ( 0xfe === $b0 && 0x80 === ( $b1 & 0xc0 ) ) {
+			return true;
+		}
+		return 0xfd === $b0 && 0x00 === $b1 && 0x0e === ord( $packed[2] ) && 0xc2 === ord( $packed[3] );
 	}
 
 	/**

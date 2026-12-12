@@ -20,6 +20,9 @@ final class Support {
 
 	public const DEFAULT_MIME_TYPES = array( 'image/jpeg', 'image/png', 'image/webp' );
 
+	/** Maximum container chunks walked when probing for animation. */
+	private const MAX_CHUNKS = 10000;
+
 	/**
 	 * MIME types the plugin optimizes.
 	 *
@@ -97,7 +100,7 @@ final class Support {
 		if ( "\x89PNG\r\n\x1a\n" !== fread( $handle, 8 ) ) {
 			return false;
 		}
-		while ( true ) {
+		for ( $i = 0; $i < self::MAX_CHUNKS; $i++ ) {
 			$header = fread( $handle, 8 );
 			if ( false === $header || 8 !== strlen( $header ) ) {
 				return false;
@@ -110,10 +113,11 @@ final class Support {
 				return false;
 			}
 			$length = unpack( 'N', $header )[1];
-			if ( 0 !== fseek( $handle, $length + 4, SEEK_CUR ) ) {
+			if ( $length < 0 || 0 !== fseek( $handle, $length + 4, SEEK_CUR ) ) {
 				return false;
 			}
 		}
+		return false;
 		// phpcs:enable
 	}
 
@@ -129,7 +133,7 @@ final class Support {
 		if ( false === $riff || 12 !== strlen( $riff ) || 'RIFF' !== substr( $riff, 0, 4 ) || 'WEBP' !== substr( $riff, 8, 4 ) ) {
 			return false;
 		}
-		while ( true ) {
+		for ( $i = 0; $i < self::MAX_CHUNKS; $i++ ) {
 			$header = fread( $handle, 8 );
 			if ( false === $header || 8 !== strlen( $header ) ) {
 				return false;
@@ -139,6 +143,9 @@ final class Support {
 				return true;
 			}
 			$size = unpack( 'V', substr( $header, 4, 4 ) )[1];
+			if ( $size < 0 ) {
+				return false;
+			}
 			$skip = $size + ( $size & 1 );
 			if ( 'VP8X' === $type ) {
 				$flags = (string) fread( $handle, 1 );
@@ -151,6 +158,7 @@ final class Support {
 				return false;
 			}
 		}
+		return false;
 		// phpcs:enable
 	}
 

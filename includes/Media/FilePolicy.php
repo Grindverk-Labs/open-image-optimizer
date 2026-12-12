@@ -12,6 +12,7 @@ use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
+use OpenOptimizer\Settings\Settings;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -51,15 +52,27 @@ final class FilePolicy {
 	/**
 	 * Resolves symlinks and `..` / `.` segments in a path, even when the leaf
 	 * file or intermediate folders do not exist yet (resolving the nearest
-	 * existing ancestor via realpath()).
+	 * existing ancestor via realpath()). Returns '' when any missing segment
+	 * is a broken symlink so broken symlinks never appear inside a root.
 	 *
 	 * @param string $path Absolute path.
 	 */
-	private static function resolve_path( string $path ): string {
-		$missing = array();
+	public static function resolve_path( string $path ): string {
+		if ( '' === trim( $path ) ) {
+			return '';
+		}
+		$normalized = wp_normalize_path( $path );
+		$path       = '/' === $normalized ? '/' : untrailingslashit( $normalized );
+		$missing    = array();
 		while ( false === realpath( $path ) && dirname( $path ) !== $path ) {
+			if ( is_link( $path ) ) {
+				return '';
+			}
 			array_unshift( $missing, wp_basename( $path ) );
 			$path = dirname( $path );
+		}
+		if ( is_link( $path ) && false === realpath( $path ) ) {
+			return '';
 		}
 		$real     = realpath( $path );
 		$resolved = false === $real ? $path : $real;
@@ -82,8 +95,16 @@ final class FilePolicy {
 	 * @param bool   $allow_root Whether `$path === $dir` counts as inside.
 	 */
 	private static function inside_dir( string $path, string $dir, bool $allow_root = false ): bool {
+		$trimmed_dir  = trim( $dir );
+		$trimmed_path = trim( $path );
+		if ( '' === $trimmed_dir || '' === $trimmed_path || '/' === wp_normalize_path( $trimmed_dir ) ) {
+			return false;
+		}
 		$resolved_dir  = untrailingslashit( self::resolve_path( $dir ) );
 		$resolved_path = untrailingslashit( self::resolve_path( $path ) );
+		if ( '' === $resolved_dir || '' === $resolved_path ) {
+			return false;
+		}
 		if ( $allow_root && $resolved_path === $resolved_dir ) {
 			return true;
 		}
@@ -97,9 +118,13 @@ final class FilePolicy {
 	 * @param string $path Absolute path.
 	 */
 	public static function uploads_relative_key( string $path ): ?string {
-		$base = untrailingslashit( self::resolve_path( wp_get_upload_dir()['basedir'] ) );
+		$basedir = (string) wp_get_upload_dir()['basedir'];
+		if ( '' === trim( $basedir ) || '' === trim( $path ) || '/' === wp_normalize_path( trim( $basedir ) ) ) {
+			return null;
+		}
+		$base = untrailingslashit( self::resolve_path( $basedir ) );
 		$real = untrailingslashit( self::resolve_path( $path ) );
-		if ( 0 !== strpos( $real, $base . '/' ) ) {
+		if ( '' === $base || '' === $real || 0 !== strpos( $real, $base . '/' ) ) {
 			return null;
 		}
 		return substr( $real, strlen( $base ) + 1 );
@@ -152,8 +177,12 @@ final class FilePolicy {
 	 */
 	public static function validate_upload( array $file, string $upload, string $expected_mime, int $max_bytes ): array {
 		$bytes = (int) filesize( $upload );
-		$mime  = (string) wp_get_image_mime( $upload );
-		$size  = '' === $mime ? false : wp_getimagesize( $upload );
+		$cap   = max( $max_bytes, (int) Settings::get()['limits']['max_bytes'] );
+		if ( $bytes <= 0 || $bytes > $cap ) {
+			return self::outcome( 'skipped', 'not-smaller' );
+		}
+		$mime = (string) wp_get_image_mime( $upload );
+		$size = '' === $mime ? false : wp_getimagesize( $upload );
 
 		if ( $mime !== $expected_mime ) {
 			return self::outcome( 'failed', 'mime-mismatch' );
@@ -164,7 +193,7 @@ final class FilePolicy {
 		if ( Support::is_animated( $upload, $mime ) ) {
 			return self::outcome( 'failed', 'animated' );
 		}
-		if ( $bytes <= 0 || $bytes >= $max_bytes ) {
+		if ( $bytes >= $max_bytes ) {
 			return self::outcome( 'skipped', 'not-smaller' );
 		}
 		return array(

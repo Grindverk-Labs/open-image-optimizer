@@ -174,7 +174,8 @@ final class Setup {
 					'savedUrl'       => add_query_arg( 'updated', '1', self::url() ),
 					'confirmedUrl'   => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),
 					'toolsUrl'       => ToolsPage::url(),
-				)
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP
 			) . ';',
 			'before'
 		);

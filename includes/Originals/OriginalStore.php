@@ -214,7 +214,10 @@ final class OriginalStore {
 		}
 		$guards = array_filter(
 			$left,
-			static fn( string $name ): bool => isset( self::GUARDS[ $name ] ) && file_get_contents( "$dir/$name" ) === self::GUARDS[ $name ]
+			static fn( string $name ): bool => isset( self::GUARDS[ $name ] )
+				&& ! is_link( "$dir/$name" )
+				&& is_file( "$dir/$name" )
+				&& file_get_contents( "$dir/$name" ) === self::GUARDS[ $name ]
 		);
 		foreach ( array_diff( $left, $guards ) as $name ) {
 			if ( self::holds_files( "$dir/$name" ) ) {
@@ -276,10 +279,13 @@ final class OriginalStore {
 	 * @param string[] $keys Keys of deleted copies.
 	 */
 	public static function remove_empty_parents( array $keys ): void {
-		$root = self::dir();
 		foreach ( $keys as $key ) {
+			$key = (string) $key;
+			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
+				continue;
+			}
 			$path = dirname( self::path( $key ) );
-			while ( 0 === strpos( $path, $root . '/' ) && ! is_link( $path ) && array() === self::entries( $path ) ) {
+			while ( FilePolicy::inside_originals( $path, false ) && ! is_link( $path ) && array() === self::entries( $path ) ) {
 				rmdir( $path );
 				$path = dirname( $path );
 			}
@@ -332,8 +338,12 @@ final class OriginalStore {
 			return false;
 		}
 		foreach ( self::GUARDS as $name => $contents ) {
-			if ( ! file_exists( "$dir/$name" ) ) {
-				file_put_contents( "$dir/$name", $contents );
+			$guard = "$dir/$name";
+			if ( is_link( $guard ) || ( file_exists( $guard ) && ! is_file( $guard ) ) ) {
+				return false;
+			}
+			if ( ! file_exists( $guard ) && false === @file_put_contents( $guard, $contents ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+				return false;
 			}
 		}
 		return true;
@@ -378,8 +388,14 @@ final class OriginalStore {
 	 */
 	public static function keep( int $attachment_id, array $file ): bool {
 		$manifest = State::originals( $attachment_id, true );
-		$key      = $file['key'];
-		$target   = self::path( $key );
+		$key      = (string) $file['key'];
+		if ( ! FilePolicy::is_safe_original_key( $key ) ) {
+			return false;
+		}
+		$target = self::path( $key );
+		if ( is_link( $target ) ) {
+			return false;
+		}
 		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
 			// A copy of an earlier version of the file: it must go first.
 			if ( ! FileStore::delete_original_file( $key ) ) {

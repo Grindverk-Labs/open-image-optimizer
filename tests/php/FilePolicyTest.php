@@ -80,12 +80,46 @@ class FilePolicyTest extends WP_UnitTestCase {
 			$this->assertFalse( FilePolicy::inside_uploads( $dir_link . '/nested/future.jpg' ) );
 			$this->assertFalse( FilePolicy::inside_originals( $orig_link, false ) );
 			$this->assertFalse( FilePolicy::is_safe_original_key( $orig_key ) );
+
+			// Broken symlinks pointing to nonexistent targets outside must also be rejected.
+			$broken_upload = $uploads . '/oo-broken-' . wp_generate_password( 8, false ) . '.jpg';
+			$broken_orig   = 'oo-broken-orig-' . wp_generate_password( 8, false ) . '.jpg';
+			$this->assertTrue( symlink( $outside_dir . '/does-not-exist.jpg', $broken_upload ) );
+			$created_link[] = $broken_upload;
+			$this->assertTrue( symlink( $outside_dir . '/does-not-exist.jpg', OriginalStore::path( $broken_orig ) ) );
+			$created_link[] = OriginalStore::path( $broken_orig );
+
+			$this->assertFalse( FilePolicy::inside_uploads( $broken_upload ) );
+			$this->assertFalse( FilePolicy::inside_uploads( $broken_upload . '/' ) );
+			$this->assertFalse( FilePolicy::inside_originals( OriginalStore::path( $broken_orig ), false ) );
+			$this->assertFalse( FilePolicy::inside_originals( OriginalStore::path( $broken_orig ) . '/', false ) );
+			$this->assertFalse( FilePolicy::is_safe_original_key( $broken_orig ) );
 		} finally {
 			foreach ( $created_link as $link ) {
 				if ( is_link( $link ) ) {
 					unlink( $link );
 				}
 			}
+		}
+
+		// A misconfigured root ('/') or empty ('') originals dir must not match arbitrary paths.
+		$root_filter = static fn(): string => '/';
+		add_filter( 'open_optimizer_originals_dir', $root_filter );
+		try {
+			$this->assertFalse( FilePolicy::inside_originals( '/etc/passwd', false ) );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $root_filter );
+		}
+
+		$empty_filter = static fn(): string => '';
+		add_filter( 'open_optimizer_originals_dir', $empty_filter );
+		try {
+			$this->assertSame( '', FilePolicy::resolve_path( '' ) );
+			$this->assertFalse( FilePolicy::inside_originals( (string) getcwd() . '/file.jpg', true ) );
+			$this->assertFalse( FilePolicy::inside_originals( (string) getcwd(), true ) );
+			$this->assertFalse( FilePolicy::inside_uploads( '' ) );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $empty_filter );
 		}
 	}
 

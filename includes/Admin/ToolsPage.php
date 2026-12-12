@@ -62,7 +62,8 @@ final class ToolsPage {
 					'settingsUrl' => Setup::url(),
 					// '' for users without the page.
 					'bulkUrl'     => BulkPage::allowed() ? BulkPage::url() : '',
-				)
+				),
+				JSON_HEX_TAG | JSON_HEX_AMP
 			) . ';',
 			'before'
 		);

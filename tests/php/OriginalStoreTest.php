@@ -438,15 +438,21 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			'response' => array( 'code' => $code ),
 			'cookies'  => array(),
 		);
+		$host   = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		return array(
-			'forbidden'    => array( $answer( 403 ), 'protected' ),
-			'not found'    => array( $answer( 404 ), 'protected' ),
-			'server error' => array( $answer( 500 ), 'unknown' ),
-			'login page'   => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
-			'redirect'     => array( $answer( 302 ), 'unknown' ),
-			'to this site' => array( array( $answer( 301, '', home_url( '/elsewhere' ) ), $answer( 403 ) ), 'protected' ),
-			'to elsewhere' => array( array( $answer( 302, '', 'https://example.com/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
-			'no answer'    => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
+			'forbidden'       => array( $answer( 403 ), 'protected' ),
+			'not found'       => array( $answer( 404 ), 'protected' ),
+			'server error'    => array( $answer( 500 ), 'unknown' ),
+			'login page'      => array( $answer( 200, '<html>Log in</html>' ), 'unknown' ),
+			'redirect'        => array( $answer( 302 ), 'unknown' ),
+			'to this site'    => array( array( $answer( 301, '', home_url( '/elsewhere' ) ), $answer( 403 ) ), 'protected' ),
+			'to https'        => array( array( $answer( 301, '', 'https://' . $host . '/elsewhere' ), $answer( 403 ) ), 'protected' ),
+			'to other port'   => array( array( $answer( 302, '', 'http://' . $host . ':6379/' ), $answer( 403 ) ), 'unknown' ),
+			'with userinfo'   => array( array( $answer( 302, '', 'http://user:pass@' . $host . '/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
+			'non-http scheme' => array( array( $answer( 302, '', 'file://' . $host . '/etc/passwd' ), $answer( 403 ) ), 'unknown' ),
+			'with backslash'  => array( array( $answer( 302, '', 'http://' . $host . '\\evil.example/' ), $answer( 403 ) ), 'unknown' ),
+			'to elsewhere'    => array( array( $answer( 302, '', 'https://example.com/probe.jpg' ), $answer( 403 ) ), 'unknown' ),
+			'no answer'       => array( new \WP_Error( 'http_request_failed', 'timeout' ), 'unknown' ),
 		);
 	}
 
@@ -459,18 +465,72 @@ class OriginalStoreTest extends WP_UnitTestCase {
 	public function test_only_a_denial_counts_as_protected( $answer, string $status ): void {
 		$answers = is_array( $answer ) && isset( $answer[0] ) ? $answer : array( $answer );
 		$urls    = array();
+		$limits  = array();
 		add_filter(
 			'pre_http_request',
-			static function ( $pre, $request, $url ) use ( &$answers, &$urls ) {
-				$urls[] = $url;
+			static function ( $pre, $request, $url ) use ( &$answers, &$urls, &$limits ) {
+				$urls[]   = $url;
+				$limits[] = $request['limit_response_size'] ?? null;
 				return 0 === $request['redirection'] ? array_shift( $answers ) : new \WP_Error( 'unexpected', 'Redirects are followed by hand.' );
 			},
 			10,
 			3
 		);
 		$this->assertSame( $status, ExposureProbe::exposure()['status'] );
+		$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		foreach ( $urls as $url ) {
-			$this->assertStringStartsWith( home_url( '/' ), $url, 'Only this site is requested.' );
+			$this->assertSame( $host, strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ), 'Only this site is requested.' );
+			$this->assertNull( wp_parse_url( $url, PHP_URL_PORT ), 'Only default ports are requested.' );
+		}
+		$this->assertSame( array_fill( 0, count( $limits ), 65536 ), $limits, 'Response body size is capped.' );
+	}
+
+	public function test_exposure_url_resolves_symlinks_in_originals_dir(): void {
+		$uploads  = wp_get_upload_dir()['basedir'];
+		$real_dir = $uploads . '/oo-real-orig-' . wp_generate_password( 8, false );
+		$link_dir = $this->temp_path( 'symlink-to-webroot-orig' );
+		wp_mkdir_p( $real_dir );
+		$this->assertTrue( symlink( $real_dir, $link_dir ) );
+		$filter = static fn(): string => $link_dir;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			$url = ExposureProbe::url();
+			$this->assertNotNull( $url, 'Symlinked originals dir inside webroot must still be detected as web-reachable.' );
+			$this->assertStringEndsWith( '/' . wp_basename( $real_dir ), $url );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			if ( is_link( $link_dir ) ) {
+				unlink( $link_dir );
+			}
+			if ( is_dir( $real_dir ) ) {
+				rmdir( $real_dir );
+			}
+		}
+	}
+
+	public function test_exposure_probe_blocks_metadata_and_ipv4_mapped_ipv6_addresses(): void {
+		$blocked_hosts = array(
+			'http://169.254.169.254',
+			'http://[::ffff:169.254.169.254]',
+			'http://[::ffff:100.100.100.200]',
+			'http://[fd00:ec2::254]',
+		);
+		foreach ( $blocked_hosts as $origin ) {
+			$replace = static fn( string $url ): string => preg_replace( '#^https?://[^/]+#', $origin, $url );
+			$upload  = static function ( array $dirs ) use ( $replace ): array {
+				$dirs['baseurl'] = $replace( (string) $dirs['baseurl'] );
+				return $dirs;
+			};
+			add_filter( 'home_url', $replace );
+			add_filter( 'site_url', $replace );
+			add_filter( 'upload_dir', $upload );
+			try {
+				$this->assertNull( ExposureProbe::url(), "Blocked metadata origin {$origin} must not be probed." );
+			} finally {
+				remove_filter( 'home_url', $replace );
+				remove_filter( 'site_url', $replace );
+				remove_filter( 'upload_dir', $upload );
+			}
 		}
 	}
 
@@ -480,5 +540,92 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		add_filter( 'open_optimizer_originals_dir', static fn() => wp_get_upload_dir()['basedir'] . '/private-originals' );
 		$path = (string) wp_parse_url( wp_get_upload_dir()['baseurl'], PHP_URL_PATH );
 		$this->assertSame( "location ^~ {$path}/private-originals/ {\n\tdeny all;\n}", ExposureProbe::nginx_rule() );
+	}
+
+	public function test_remove_empty_parents_refuses_traversal_keys(): void {
+		$outside = wp_get_upload_dir()['basedir'] . '/oo-outside-' . wp_generate_password( 8, false );
+		wp_mkdir_p( $outside );
+		OriginalStore::ensure_dir();
+		try {
+			OriginalStore::remove_empty_parents( array( '../' . wp_basename( $outside ) . '/photo.jpg' ) );
+			$this->assertDirectoryExists( $outside, 'Traversal key must not remove directories outside originals.' );
+		} finally {
+			if ( is_dir( $outside ) ) {
+				rmdir( $outside );
+			}
+		}
+	}
+
+	public function test_ensure_dir_fails_when_guards_cannot_be_written(): void {
+		$ro = $this->temp_path( 'ro-originals' );
+		mkdir( $ro, 0555 );
+		$filter = static fn(): string => $ro;
+		add_filter( 'open_optimizer_originals_dir', $filter );
+		try {
+			$this->assertFalse( OriginalStore::ensure_dir() );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $filter );
+			chmod( $ro, 0755 );
+			rmdir( $ro );
+		}
+
+		// A directory occupying a guard path must also cause ensure_dir() to fail.
+		$dir_guard = $this->temp_path( 'dir-guard-originals' );
+		mkdir( $dir_guard . '/.htaccess', 0755, true );
+		$guard_filter = static fn(): string => $dir_guard;
+		add_filter( 'open_optimizer_originals_dir', $guard_filter );
+		try {
+			$this->assertFalse( OriginalStore::ensure_dir() );
+		} finally {
+			remove_filter( 'open_optimizer_originals_dir', $guard_filter );
+			rmdir( $dir_guard . '/.htaccess' );
+			rmdir( $dir_guard );
+		}
+	}
+
+	public function test_keep_refuses_unsafe_keys_and_symlink_targets(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertFalse( OriginalStore::keep( $id, array( 'key' => '../escape.jpg' ) + $file ) );
+
+		$outside = $this->temp_path( 'target.jpg' );
+		file_put_contents( $outside, 'outside' );
+		OriginalStore::ensure_dir();
+		$target = OriginalStore::path( $file['key'] );
+		wp_mkdir_p( dirname( $target ) );
+		$this->assertTrue( symlink( $outside, $target ) );
+		try {
+			$this->assertFalse( OriginalStore::keep( $id, $file ) );
+			$this->assertSame( array(), State::originals( $id, true ) );
+		} finally {
+			if ( is_link( $target ) ) {
+				unlink( $target );
+			}
+		}
+	}
+
+	public function test_disk_replace_refuses_symlink_source_and_dest(): void {
+		$real = $this->temp_path( 'real.jpg' );
+		$dest = $this->temp_path( 'dest.jpg' );
+		file_put_contents( $real, 'real-bytes' );
+		file_put_contents( $dest, 'dest-bytes' );
+
+		$src_link  = $this->temp_path( 'src-link.jpg' );
+		$dest_link = $this->temp_path( 'dest-link.jpg' );
+		$this->assertTrue( symlink( $real, $src_link ) );
+		$this->assertTrue( symlink( $dest, $dest_link ) );
+		try {
+			$this->assertFalse( \OpenOptimizer\Media\Disk::replace( $src_link, $dest ) );
+			$this->assertFalse( \OpenOptimizer\Media\Disk::replace( $real, $dest_link ) );
+			$this->assertSame( 'dest-bytes', file_get_contents( $dest ) );
+			$this->assertTrue( \OpenOptimizer\Media\Disk::replace( $real, $dest, sha1( 'real-bytes' ) ) );
+			$this->assertSame( 'real-bytes', file_get_contents( $dest ) );
+		} finally {
+			foreach ( array( $src_link, $dest_link ) as $link ) {
+				if ( is_link( $link ) ) {
+					unlink( $link );
+				}
+			}
+		}
 	}
 }
