@@ -223,16 +223,20 @@ final class ExposureProbe {
 		if ( false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
 			return false;
 		}
-		if ( '100.100.100.200' === $ip ) {
-			return true;
-		}
 		$packed = inet_pton( $ip );
 		if ( false === $packed ) {
 			return true;
 		}
+		// Unwrap IPv4-mapped IPv6 literals (::ffff:0:0/96) to their 4-byte IPv4 address.
+		if ( 16 === strlen( $packed ) && "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff" === substr( $packed, 0, 12 ) ) {
+			$packed = substr( $packed, 12 );
+		}
 		if ( 4 === strlen( $packed ) ) {
-			// 169.254.0.0/16 (link-local / cloud metadata).
-			return 169 === ord( $packed[0] ) && 254 === ord( $packed[1] );
+			// 169.254.0.0/16 (link-local / cloud metadata) and 100.100.100.200 (Alibaba metadata).
+			if ( 169 === ord( $packed[0] ) && 254 === ord( $packed[1] ) ) {
+				return true;
+			}
+			return "\x64\x64\x64\xc8" === $packed;
 		}
 		// fe80::/10 (IPv6 link-local) or fd00:ec2::/32 (AWS IMDSv2 IPv6).
 		$b0 = ord( $packed[0] );
