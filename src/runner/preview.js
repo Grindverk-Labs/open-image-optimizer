@@ -1,5 +1,5 @@
 /**
- * The before/after preview (stage 3, S2/S3): optimizes the main file of a
+ * The before/after preview: optimizes the main file of a
  * held job without posting the result.
  */
 import { restApi } from './api';
@@ -7,7 +7,7 @@ import { itemOptions, splitResult, withRetry } from './item';
 
 /**
  * Optimizes the main (full/scaled) file of a job without posting the
- * result, for the before/after preview (S2, S3).
+ * result, for the before/after preview.
  *
  * @param {Object} job
  * @param {Object} deps

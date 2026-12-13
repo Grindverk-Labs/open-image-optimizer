@@ -1,5 +1,5 @@
 /**
- * Accessibility across the plugin's screens (stage 7): axe with the WCAG 2.2
+ * Accessibility across the plugin's screens: axe with the WCAG 2.2
  * AA rules, target size (2.5.8), and keyboard focus through the inline
  * confirmations. The other specs scan the states they create (a running
  * bulk run, an expanded log record, the compare modal, the widget panel).

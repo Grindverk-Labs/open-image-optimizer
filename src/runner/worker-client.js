@@ -1,5 +1,5 @@
 /**
- * Promise wrapper around the codec worker (stage 2 contract v1).
+ * Promise wrapper around the codec worker.
  */
 
 /**

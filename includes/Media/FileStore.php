@@ -1,7 +1,6 @@
 <?php
 /**
- * Unified gateway for creating, moving, restoring, and deleting image files
- * alongside their post-meta state.
+ * Writing, moving and deleting the plugin's files, with their records.
  *
  * @package OpenOptimizer
  */
@@ -15,9 +14,9 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Byte-exact local file operations inside uploads and originals.
 
 /**
- * Coordinates on-disk image mutations (atomic writes, renames, deletes) with
- * FilePolicy containment checks, State post-meta updates, attachment metadata
- * filesize upkeep, and cache purge notifications.
+ * Each change checks that its paths are inside the right folder (FilePolicy),
+ * writes atomically (Disk), and then updates what depends on the file: the
+ * plugin's records (State), WordPress's file sizes and the cache purge hook.
  */
 final class FileStore {
 

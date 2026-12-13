@@ -12,7 +12,7 @@ vi.mock( '../../../src/metadata/gainmap', async ( original ) => ( {
 	},
 } ) );
 
-describe( 'gain map attach failure (D1)', () => {
+describe( 'gain map attach failure', () => {
 	it( 'drops the gain map instead of failing the image', async () => {
 		const result = await optimize(
 			fixture( 'ultrahdr.jpg' ),

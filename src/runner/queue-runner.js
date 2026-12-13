@@ -1,5 +1,5 @@
 /**
- * The site-wide queue runner (stage 4). Runs in the leader tab: claims the
+ * The site-wide queue runner. Runs in the leader tab: claims the
  * user's queued items in priority order, optimizes them in a pool of
  * workers sized by the adaptive controller, renews leases while they run,
  * and gives them back when stopped.

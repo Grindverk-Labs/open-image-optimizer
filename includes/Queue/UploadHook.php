@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Queues a priority-1 job for each new supported upload once WordPress has
- * made its sizes (notes/upload-baseline.md):
+ * made its sizes:
  *
  * - Server pipeline (classic uploader, REST, WP-CLI, apps): at
  *   `wp_generate_attachment_metadata` with context `create`.

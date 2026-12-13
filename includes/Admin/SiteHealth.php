@@ -14,7 +14,7 @@ use OpenOptimizer\Originals\OriginalStore;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Reports whether original copies can be downloaded over HTTP (S11),
+ * Reports whether original copies can be downloaded over HTTP,
  * copies left in the default folder after the folder was changed, and
  * LiteSpeed Cache's "Auto Rescale Original Images" while it is on.
  */

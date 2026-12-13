@@ -1,5 +1,5 @@
 /**
- * Where the originals are kept, and the exposure check (S11). Deleting them is
+ * Where the originals are kept, and the exposure check. Deleting them is
  * on the tools page.
  */
 import apiFetch from '@wordpress/api-fetch';

@@ -24,6 +24,42 @@ final class SettingsController {
 	public const NAMESPACE = 'open-optimizer/v1';
 
 	/**
+	 * Core meta capabilities that require an object ID (plus do_not_allow) and
+	 * cannot be used as primitive capability targets.
+	 */
+	private const DISALLOWED_CAPS = array(
+		'do_not_allow',
+		'edit_post',
+		'delete_post',
+		'read_post',
+		'publish_post',
+		'edit_page',
+		'delete_page',
+		'read_page',
+		'edit_comment',
+		'edit_user',
+		'delete_user',
+		'promote_user',
+		'remove_user',
+		'edit_term',
+		'delete_term',
+		'assign_term',
+		'delete_site',
+		'edit_post_meta',
+		'delete_post_meta',
+		'add_post_meta',
+		'edit_comment_meta',
+		'delete_comment_meta',
+		'add_comment_meta',
+		'edit_term_meta',
+		'delete_term_meta',
+		'add_term_meta',
+		'edit_user_meta',
+		'delete_user_meta',
+		'add_user_meta',
+	);
+
+	/**
 	 * Registers routes.
 	 */
 	public function register_routes(): void {
@@ -96,42 +132,6 @@ final class SettingsController {
 	}
 
 	/**
-	 * Core meta capabilities that require an object ID (plus do_not_allow) and
-	 * cannot be used as primitive capability targets.
-	 */
-	private const DISALLOWED_CAPS = array(
-		'do_not_allow',
-		'edit_post',
-		'delete_post',
-		'read_post',
-		'publish_post',
-		'edit_page',
-		'delete_page',
-		'read_page',
-		'edit_comment',
-		'edit_user',
-		'delete_user',
-		'promote_user',
-		'remove_user',
-		'edit_term',
-		'delete_term',
-		'assign_term',
-		'delete_site',
-		'edit_post_meta',
-		'delete_post_meta',
-		'add_post_meta',
-		'edit_comment_meta',
-		'delete_comment_meta',
-		'add_comment_meta',
-		'edit_term_meta',
-		'delete_term_meta',
-		'add_term_meta',
-		'edit_user_meta',
-		'delete_user_meta',
-		'add_user_meta',
-	);
-
-	/**
 	 * Saves changes unless they would take managing away from the user
 	 * saving them. Only a change to the manage capability is checked: a user
 	 * who manages the plugin through a filter can save the rest as stored.
@@ -147,8 +147,8 @@ final class SettingsController {
 			array( Capabilities::MANAGE, Capabilities::OPTIMIZE, Capabilities::VIEW_ALL_LOGS ),
 			self::DISALLOWED_CAPS
 		);
-		$named      = static fn( $cap ): bool => is_string( $cap ) && '' !== sanitize_key( $cap ) && ! in_array( sanitize_key( $cap ), $disallowed, true );
-		if ( ! is_array( $capabilities ) || count( array_filter( $capabilities, $named ) ) !== count( $capabilities ) ) {
+		$valid      = static fn( $cap ): bool => is_string( $cap ) && '' !== sanitize_key( $cap ) && ! in_array( sanitize_key( $cap ), $disallowed, true );
+		if ( ! is_array( $capabilities ) || count( array_filter( $capabilities, $valid ) ) !== count( $capabilities ) ) {
 			return new WP_Error(
 				'rest_invalid_param',
 				__( 'Each capability must be the name of a WordPress capability, not one of the plugin\'s own.', 'open-optimizer' ),

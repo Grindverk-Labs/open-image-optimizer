@@ -15,10 +15,10 @@ defined( 'ABSPATH' ) || exit;
  * pre-scaling `original_image`.
  *
  * Files are keyed by their path relative to the uploads base directory, so
- * a file shared by several size names is listed once (S5). Paths are built
+ * a file shared by several size names is listed once. Paths are built
  * server-side only and must resolve inside the uploads directory.
  *
- * Order (S4): the full file first, then sizes from small to large, then
+ * Order: the full file first, then sizes from small to large, then
  * `original_image`.
  *
  * Each record also lists the file's copies in other formats that are
@@ -236,7 +236,7 @@ final class FileSet {
 			return $limit;
 		}
 		if ( $file['optimized'] && ! $file['original'] ) {
-			return 'no-original'; // S7: already optimized and no original kept.
+			return 'no-original'; // Already optimized, and no original kept.
 		}
 		return null;
 	}

@@ -1,5 +1,5 @@
 /**
- * Picks one tab per (site, user) to run the queue (stage 4, Q6).
+ * Picks one tab per (site, user) to run the queue.
  *
  * Web Locks only exists in secure contexts, so http admin pages use a
  * `localStorage` lease instead: the leader renews a timestamp every two

@@ -1,6 +1,6 @@
 <?php
 /**
- * Rename and deletion reconciliation for stored originals and records.
+ * Originals and records of files another plugin renamed or deleted.
  *
  * @package OpenOptimizer
  */

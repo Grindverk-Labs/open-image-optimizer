@@ -1,5 +1,5 @@
 /**
- * The site-wide queue (stage 4): automatic upload processing on both
+ * The site-wide queue: automatic upload processing on both
  * pipelines, the runner on every admin page, one runner per browser,
  * resuming after navigation, and the admin bar widget.
  */

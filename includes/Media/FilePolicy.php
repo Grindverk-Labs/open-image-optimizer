@@ -18,21 +18,20 @@ use WP_Error;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Single source of truth for file operation rules across optimization, copy
- * generation, restoration, and deletion:
+ * The checks every file change goes through, for optimizing, making copies
+ * in other formats, restoring and deleting:
  *
- * - Path containment: resolved paths inside the uploads folder or the
- *   originals folder, preventing directory traversal and symlink escapes.
- * - Upload validation: shared MIME, dimension, animation, and strictly-smaller
- *   checks for both replaced files (Replacer) and format copies (Copies).
- * - Restore overwrite safety: never overwrite a file that already matches the
- *   original or was modified outside this plugin.
- * - Operation exclusivity: when per-attachment and site-wide file mutations
- *   may run without colliding with active jobs or site-wide restores.
+ * - Where: a path must resolve inside the uploads folder or the originals
+ *   folder, after symlinks and `..`.
+ * - What: an optimized file or a copy must have the expected type and the
+ *   same dimensions, not be animated, and be smaller (Replacer, Copies).
+ * - Restoring: a file is only overwritten while it is still the one the
+ *   plugin wrote.
+ * - When: what may run while a job or a site-wide restore is active.
  *
- * Future file-deletion features (such as deleting WordPress's full-size upload
- * after scaling, see notes/tools-page.md) must add their cross-attachment and
- * post-content reference checks here alongside SharedFiles.
+ * A feature that deletes other files (such as WordPress's full-size upload
+ * after scaling) adds its checks here, with SharedFiles: other attachments
+ * and post content may still use the file.
  */
 final class FilePolicy {
 

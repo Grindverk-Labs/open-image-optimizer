@@ -1,6 +1,6 @@
 /**
  * The bulk screen: start a run, then follow it. The run itself is worked
- * through by the runner on any admin page (stage 4); this page only shows
+ * through by the runner on any admin page; this page only shows
  * its progress and offers Pause, Resume, Cancel and Take over.
  */
 import { speak } from '@wordpress/a11y';

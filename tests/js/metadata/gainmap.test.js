@@ -48,7 +48,7 @@ function expectGainMapCarried( source, output ) {
 	expect( view.getUint32( entriesAt + 4, le ) ).toBe( after.container.eoi );
 }
 
-describe( 'Ultra HDR gain map (D1)', () => {
+describe( 'Ultra HDR gain map', () => {
 	it.each( [ 'whitelist', 'strip', 'all' ] )(
 		'is carried over in %s mode',
 		async ( mode ) => {

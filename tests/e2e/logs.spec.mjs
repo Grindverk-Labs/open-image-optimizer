@@ -1,5 +1,5 @@
 /**
- * The optimization log (stage 6): records of optimized and skipped uploads,
+ * The optimization log: records of optimized and skipped uploads,
  * the per-file details, own-only visibility for authors, filters, paging and
  * the page size in Screen Options, and deleting all records.
  *

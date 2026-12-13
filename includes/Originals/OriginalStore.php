@@ -27,7 +27,7 @@ defined( 'ABSPATH' ) || exit;
  * `OPEN_OPTIMIZER_ORIGINALS_DIR` constant or the `open_optimizer_originals_dir`
  * filter. The random part is stored per site, so every multisite site has
  * its own directory. Apache and IIS are denied by guard files; nginx
- * ignores them, which the Site Health test detects (S11).
+ * ignores them, which the Site Health test detects.
  *
  * The manifest lives in the `_open_optimizer_originals` attachment meta.
  */
@@ -434,7 +434,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Puts every copied file back. The copies are kept (S8), so the item can
+	 * Puts every copied file back. The copies are kept, so the item can
 	 * be optimized again from them. Copies in other formats are deleted,
 	 * except those of a file that couldn't be put back.
 	 *

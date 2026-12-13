@@ -1,4 +1,9 @@
 /**
+ * The admin bar widget's state: the store it renders from, how a runner
+ * broadcast changes it, and which queue action the widget offers.
+ */
+
+/**
  * A tiny observable value for the widget (useSyncExternalStore).
  *
  * @param {Object} initial

@@ -140,7 +140,7 @@ describe( 'PNG round trip', () => {
 		const types = parsePng( result.output ).chunks.map( ( c ) => c.type );
 		expect( types ).not.toContain( 'tEXt' );
 		expect( types ).not.toContain( 'pHYs' );
-		expect( types ).toContain( 'iCCP' ); // Non-sRGB (D5).
+		expect( types ).toContain( 'iCCP' ); // Non-sRGB.
 	} );
 } );
 

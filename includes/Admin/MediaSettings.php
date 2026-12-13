@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Explains, next to the image size fields, that WordPress doesn't create
  * new sizes for existing images, and links to Bulk Optimize, which can, and
- * to the plugin's settings (feedback 7.1 and 7.2). Shown to users who can
+ * to the plugin's settings. Shown to users who can
  * open the Bulk page.
  */
 final class MediaSettings {

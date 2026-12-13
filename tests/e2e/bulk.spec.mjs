@@ -1,5 +1,5 @@
 /**
- * Bulk optimization (stage 5): the Media list's bulk action, the Bulk page,
+ * Bulk optimization: the Media list's bulk action, the Bulk page,
  * generating missing sizes, pause and resume, cancel, and a run that
  * carries on after its page is closed.
  *

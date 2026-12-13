@@ -1,6 +1,6 @@
 <?php
 /**
- * Builds the optimization status payload shown in the Media panel and REST API.
+ * What the optimization panel shows for one attachment.
  *
  * @package OpenOptimizer
  */
@@ -14,9 +14,9 @@ use OpenOptimizer\Rest\QueueController;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Assembles the per-attachment status structure (files, byte totals, active
- * job progress, and last-run per-file outcomes) without exposing absolute
- * filesystem paths or lease tokens.
+ * The attachment's files and byte totals, its active job's progress, and
+ * how each file fared in the last job, for GET /media/{id} and the page the
+ * panel first renders on. No absolute paths or lease tokens.
  */
 final class StatusPresenter {
 
