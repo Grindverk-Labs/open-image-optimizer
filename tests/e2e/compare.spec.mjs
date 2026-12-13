@@ -1,5 +1,5 @@
 /**
- * Before/after preview (S2, S3): the compare modal's keyboard behavior,
+ * Before/after preview: the compare modal's keyboard behavior,
  * focus handling and accessibility, cancel without changes, and replace.
  *
  * With OO_SAMPLE_IMAGES set, also runs Pixel Ultra HDR photos through both

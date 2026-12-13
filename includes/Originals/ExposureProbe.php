@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Checks whether files in the originals folder can be downloaded over HTTP
- * (S11) by writing a temporary token file and requesting it from this site's
+ * by writing a temporary token file and requesting it from this site's
  * own host (a loopback request, never a third party such as a CDN), and
  * generates the matching nginx deny rule.
  */
@@ -196,17 +196,17 @@ final class ExposureProbe {
 			return false;
 		}
 		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
-		foreach ( array( home_url(), site_url() ) as $allowed ) {
-			$a = wp_parse_url( $allowed );
-			if ( ! is_array( $a ) || strtolower( (string) ( $a['host'] ?? '' ) ) !== $host ) {
+		foreach ( array( home_url(), site_url() ) as $site_url ) {
+			$site = wp_parse_url( $site_url );
+			if ( ! is_array( $site ) || strtolower( (string) ( $site['host'] ?? '' ) ) !== $host ) {
 				continue;
 			}
-			$a_scheme       = strtolower( (string) ( $a['scheme'] ?? 'http' ) );
-			$a_default      = 'https' === $a_scheme ? 443 : 80;
-			$a_port         = isset( $a['port'] ) ? (int) $a['port'] : $a_default;
-			$uses_default   = $a_port === $a_default;
-			$target_default = 'https' === $scheme ? 443 : 80;
-			if ( $port === $a_port || ( $uses_default && $target_default === $port ) ) {
+			$site_scheme       = strtolower( (string) ( $site['scheme'] ?? 'http' ) );
+			$site_default_port = 'https' === $site_scheme ? 443 : 80;
+			$site_port         = isset( $site['port'] ) ? (int) $site['port'] : $site_default_port;
+			$url_default_port  = 'https' === $scheme ? 443 : 80;
+			// http://host and https://host are the same site when it uses the default ports.
+			if ( $port === $site_port || ( $site_port === $site_default_port && $url_default_port === $port ) ) {
 				return true;
 			}
 		}

@@ -52,7 +52,7 @@ async function carry( info, encoded, options, plan, format ) {
  */
 export async function carryMetadata( info, encoded, options, format ) {
 	const to = format || info.format;
-	// An Ultra HDR gain map is kept when its MPF index checks out (D1);
+	// An Ultra HDR gain map is kept when its MPF index checks out;
 	// its HDR XMP and ISO 21496-1 segments are kept along with it. If
 	// keeping it fails, the image is written without them instead. A copy
 	// in another format has nowhere to keep it.

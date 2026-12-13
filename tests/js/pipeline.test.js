@@ -79,7 +79,7 @@ describe( 'optimize with real codecs', () => {
 		).toEqual( { mime: 'image/png', lossy: true, quality: 70 } );
 	} );
 
-	it( 'encodes grayscale JPEG as one component (D6)', async () => {
+	it( 'encodes grayscale JPEG as one component', async () => {
 		const result = await optimize(
 			fixture( 'gray.jpg' ),
 			{ quality: { jpeg: 60 } },
@@ -89,7 +89,7 @@ describe( 'optimize with real codecs', () => {
 		expect( inspect( result.output ).grayscale ).toBe( true );
 	} );
 
-	it( 'keeps lossless WebP lossless (D4)', async () => {
+	it( 'keeps lossless WebP lossless', async () => {
 		const result = await optimize( fixture( 'lossless.webp' ), {}, codecs );
 		expect( result.notes ).toContain( 'lossless WebP kept lossless' );
 

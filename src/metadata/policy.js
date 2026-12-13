@@ -9,11 +9,11 @@
  * - strip:     only the always-kept keys.
  *
  * Always kept: the EXIF Orientation tag (codecs keep the stored pixel
- * order, so dropping it would rotate the image), non-sRGB ICC profiles
- * (D5), PNG color chunks, and, when the gain map is kept, the HDR XMP.
+ * order, so dropping it would rotate the image), non-sRGB ICC profiles,
+ * PNG color chunks, and, when the gain map is kept, the HDR XMP.
  *
  * Always dropped: C2PA/JUMBF content credentials, which re-encoding
- * invalidates (D2), and EXIF thumbnails outside "all" mode (D7).
+ * invalidates, and EXIF thumbnails outside "all" mode.
  */
 import { ascii, concat, startsWith, u32be } from '../formats/bytes';
 import { body, readIcc, segment } from '../formats/jpeg';
@@ -393,7 +393,7 @@ export async function collectMetadata( info, options ) {
 		}
 	}
 
-	// ICC (D5): kept in "all" mode or with keepIcc; otherwise only non-sRGB.
+	// ICC: kept in "all" mode or with keepIcc; otherwise only non-sRGB.
 	if ( icc ) {
 		const profile = icc.chunk ? icc.profile : icc;
 		const srgb = profile ? isSrgb( profile ) : false;

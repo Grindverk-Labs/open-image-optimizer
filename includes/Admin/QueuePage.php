@@ -12,9 +12,9 @@ use OpenOptimizer\Capabilities;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The queue screen (stage 4, Q17): active jobs (everyone's for managers,
+ * The queue screen: active jobs (everyone's for managers,
  * one's own otherwise) with Pause, Resume, Cancel and Take over, paginated,
- * a bulk run as one row (stage 5), jobs finished in the last day, and this
+ * a bulk run as one row, jobs finished in the last day, and this
  * browser's runner numbers.
  */
 final class QueuePage {

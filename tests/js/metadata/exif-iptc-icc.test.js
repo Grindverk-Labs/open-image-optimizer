@@ -187,7 +187,7 @@ describe( 'IPTC', () => {
 } );
 
 describe( 'ICC', () => {
-	it( 'reads descriptions and recognizes sRGB (D5)', () => {
+	it( 'reads descriptions and recognizes sRGB', () => {
 		const p3 = readIcc( parseJpeg( fixture( 'meta-be.jpg' ) ).segments );
 		const srgb = readIcc( parseJpeg( fixture( 'icc-srgb.jpg' ) ).segments );
 		expect( iccDescription( p3 ) ).toBe( 'Synthetic Display P3' );

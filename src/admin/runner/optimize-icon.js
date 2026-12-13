@@ -1,6 +1,6 @@
 /**
- * Monochrome admin bar icon (see optimize-icon.svg), styled via currentColor
- * so it adapts to every WordPress admin color scheme (dark and light).
+ * The admin bar icon (drawn from optimize-icon.svg). It uses currentColor,
+ * so it takes the admin bar's text color in every admin color scheme.
  *
  * @param {Object}  props
  * @param {boolean} [props.working] Pulses while work is running without a progress fraction.

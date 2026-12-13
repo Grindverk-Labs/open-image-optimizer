@@ -1,5 +1,5 @@
 /**
- * The queue runner on every admin page (stage 4). One tab per site and
+ * The queue runner on every admin page. One tab per site and
  * user leads and runs the queue; the others mirror its state over a
  * BroadcastChannel and forward wake-ups to it. Every tab renders the admin
  * bar widget, and the Media pages a progress notice.

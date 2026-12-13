@@ -384,7 +384,7 @@ export default function OptimizationPanel( {
 		!! activeJob && [ 'queued', 'running' ].includes( activeJob.status );
 	const disabled = action !== null;
 	const small = context === 'column';
-	// Preview shows the file visitors see (S3); a thumbnail is no substitute.
+	// Preview shows the file visitors see; a thumbnail is no substitute.
 	const main = status.files[ 0 ];
 	const canPreview = main?.sizeNames.includes( 'full' ) && main.eligible;
 	// Already optimized: compare what is there instead of optimizing again,

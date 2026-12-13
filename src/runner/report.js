@@ -1,6 +1,6 @@
 /**
  * Reports this browser's capability check to the site once per session, for
- * Site Health › Info (stage 8). It stays on the site: the user copies it
+ * Site Health › Info. It stays on the site: the user copies it
  * into a report.
  */
 import apiFetch from '@wordpress/api-fetch';

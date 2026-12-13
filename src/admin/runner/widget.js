@@ -1,5 +1,5 @@
 /**
- * Admin bar status widget (stage 4, Q1). A button in the admin bar opens a
+ * Admin bar status widget. A button in the admin bar opens a
  * panel with the runner's numbers and Pause/Resume for the user's jobs. The
  * panel lives in a portal on <body>, outside the admin bar's style reset.
  */

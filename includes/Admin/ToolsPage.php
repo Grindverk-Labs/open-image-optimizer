@@ -12,7 +12,7 @@ use OpenOptimizer\Capabilities;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The tools page (notes/tools-page.md): put the original images back, delete
+ * The tools page: put the original images back, delete
  * the originals, delete the WebP versions. What happens to images from now
  * on is on the settings page (Setup).
  */

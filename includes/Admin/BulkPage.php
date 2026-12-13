@@ -15,7 +15,7 @@ use OpenOptimizer\Settings\Settings;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The bulk screen (stage 5, Q1 and Q11): start a run over the whole library
+ * The bulk screen: start a run over the whole library
  * or a selection, then follow its progress. The Media list view's bulk
  * action opens it with the selection filled in.
  */

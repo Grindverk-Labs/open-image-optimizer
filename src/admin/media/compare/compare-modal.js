@@ -1,5 +1,5 @@
 /**
- * Before/after comparison of the main file (S2, S3). The output shown (the
+ * Before/after comparison of the main file. The output shown (the
  * file or its WebP version) and its quality can be changed; the qualities
  * chosen apply to this run only. Comparing an optimized image starts on the
  * files on disk (the file and its WebP version), which can't be posted: only

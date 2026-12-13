@@ -1,6 +1,6 @@
 /**
  * Processes one leased item: fetch the source, optimize it in a worker,
- * post the result. Shared by the page runner (stage 3) and the queue runner.
+ * post the result. Shared by the page runner and the queue runner.
  */
 import { restApi } from './api';
 

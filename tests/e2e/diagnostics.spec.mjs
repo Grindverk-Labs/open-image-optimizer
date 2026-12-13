@@ -1,5 +1,5 @@
 /**
- * Diagnostics (stage 8): the runner reports this browser once per session,
+ * Diagnostics: the runner reports this browser once per session,
  * and Site Health › Info shows the report in the plugin's section.
  */
 import { expect, test } from './test.mjs';

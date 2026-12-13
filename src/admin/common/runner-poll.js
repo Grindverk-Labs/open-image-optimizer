@@ -1,5 +1,5 @@
 /**
- * Shared runner wake-up and polling hook for admin screens.
+ * Waking the runner, and keeping a screen's data current while it works.
  */
 import { useEffect, useRef } from '@wordpress/element';
 

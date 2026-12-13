@@ -1,5 +1,5 @@
 /**
- * Ultra HDR / multi-picture JPEG support (D1).
+ * Ultra HDR / multi-picture JPEG support.
  *
  * The images appended after the primary (an HDR gain map) are kept byte for
  * byte. Their MPF index entries hold offsets relative to the MPF header,

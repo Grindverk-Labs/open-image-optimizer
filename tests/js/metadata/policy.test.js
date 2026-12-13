@@ -44,7 +44,7 @@ describe( 'collectMetadata: JPEG', () => {
 		).toBeTruthy();
 	} );
 
-	it( 'strip keeps Orientation and a non-sRGB profile even without keepIcc (D5)', async () => {
+	it( 'strip keeps Orientation and a non-sRGB profile even without keepIcc', async () => {
 		const { bundle, report } = await collect( fixture( 'meta-be.jpg' ), {
 			mode: 'strip',
 			keepIcc: false,
@@ -106,7 +106,7 @@ describe( 'collectMetadata: PNG and WebP', () => {
 		expect( bundle.xmp ).toBeTruthy();
 	} );
 
-	it( 'decompresses iCCP to check for sRGB (D5)', async () => {
+	it( 'decompresses iCCP to check for sRGB', async () => {
 		const { report } = await collect( fixture( 'meta.png' ), {
 			mode: 'strip',
 			keepIcc: false,

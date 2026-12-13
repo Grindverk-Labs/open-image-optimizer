@@ -25,20 +25,20 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Job lifecycle: start, claim and lease, record results, pause, resume,
  * take over, cancel, and finish (log row, cache purge hook). Runners in the
- * owners' browsers do the work; see notes/stage-4.md.
+ * owners' browsers do the work.
  */
 final class JobService {
 
-	/** Failures that another attempt can't fix, so they aren't retried. */
 	/** A held job with no live lease is cancelled after this long unchanged. */
 	public const HELD_SECONDS = 15 * MINUTE_IN_SECONDS;
 
+	/** Failures that another attempt can't fix, so they aren't retried. */
 	private const FINAL_REASONS = array( 'missing', 'original-missing', 'browser-unsupported', 'upload-too-large' );
 
 	/**
-	 * Worker options from the current settings (the stage 2 worker contract).
+	 * Worker options from the current settings.
 	 *
-	 * @param bool $png_lossy Use lossy PNG for this run (S12).
+	 * @param bool $png_lossy Use lossy PNG for this run.
 	 * @return array<string, mixed>
 	 */
 	public static function worker_options( bool $png_lossy = false ): array {
@@ -655,7 +655,7 @@ final class JobService {
 
 	/**
 	 * Sets the qualities of a held (preview) job: chosen in the compare view,
-	 * they apply to this run only (decision 5 of the output formats plan).
+	 * they apply to this run only.
 	 * Only its owner, whose compare view is open, may: the file shown there is
 	 * posted with these qualities, and the run's other files must match it.
 	 *

@@ -1,5 +1,5 @@
 /**
- * Multisite (stage 7): each site has its own settings, queue, log and
+ * Multisite: each site has its own settings, queue, log and
  * copies, and the network admin has no runner. Runs only against a network,
  * such as the bin/compat multisite with its site at /second/.
  */

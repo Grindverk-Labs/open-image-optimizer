@@ -1,5 +1,5 @@
 /**
- * Shared localized number formatting for admin screens.
+ * Byte sizes and percentages in the user's locale.
  */
 
 const units = [

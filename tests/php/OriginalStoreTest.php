@@ -90,7 +90,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
 			$this->assertSame( $original[ $key ], sha1_file( $file['path'] ), $key );
 			$this->assertNull( $file['optimized'] );
-			$this->assertNotNull( $file['original'], 'Copies are kept after restore (S8).' );
+			$this->assertNotNull( $file['original'], 'Copies are kept after restore.' );
 		}
 		$meta = wp_get_attachment_metadata( $id );
 		$this->assertSame( filesize( get_attached_file( $id ) ), $meta['filesize'] );

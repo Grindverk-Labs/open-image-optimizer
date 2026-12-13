@@ -15,7 +15,7 @@ use OpenOptimizer\Queue\JobService;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Puts the optimization panel in three places (S1): an "Optimization"
+ * Puts the optimization panel in three places: an "Optimization"
  * column in the list view, the Attachment details modal, and a meta box on
  * the attachment edit screen. Each is a container the `media` bundle mounts
  * the same React panel into. Unsupported files get no container.

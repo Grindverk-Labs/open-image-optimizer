@@ -1,5 +1,5 @@
 /**
- * Adaptive worker count (stage 4, Q12). A pure state machine so it can be
+ * Adaptive worker count. A pure state machine so it can be
  * tested without timers or workers.
  *
  * Starts with one worker. After every `windowSize` completed items it

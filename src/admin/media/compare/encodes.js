@@ -1,7 +1,7 @@
 /**
- * Re-encoding the previewed file at other qualities (output formats plan,
- * step 8). Each result is the whole encode of the main file: the file in its
- * own format and its copies, so the one chosen can be posted as it is.
+ * Re-encoding the previewed file at other qualities. Each result is the
+ * whole encode of the main file: the file in its own format and its copies,
+ * so the one chosen can be posted as it is.
  */
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
