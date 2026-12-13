@@ -54,7 +54,7 @@ export function createQueueRunner( {
 	let retryTimer = null;
 	let backoffUntil = 0;
 	let signedOut = false;
-	let updated = false; // The server runs another release: stopped until the page reloads.
+	let updated = false; // The server speaks another REST protocol: stopped until the page reloads.
 	let run = new AbortController(); // Aborted by stop(); renewed by start().
 	let encodeMs = 0;
 
@@ -318,8 +318,8 @@ export function createQueueRunner( {
 	}
 
 	/**
-	 * A page from another release (the plugin was updated): stop until the
-	 * page reloads; its leases expire.
+	 * A page built for another REST protocol (the plugin was updated): stop
+	 * until the page reloads; its leases expire.
 	 * Signed out or the nonce expired: stop until the next wake (Heartbeat
 	 * only ticks while signed in). Anything else (network, 5xx): one worker
 	 * fewer, and try again later.

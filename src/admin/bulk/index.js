@@ -4,7 +4,7 @@
 import { createRoot } from '@wordpress/element';
 
 import BulkPage from './bulk-page';
-import '../common/build';
+import '../common/protocol';
 import './bulk.scss';
 
 const container = document.getElementById( 'open-optimizer-bulk' );

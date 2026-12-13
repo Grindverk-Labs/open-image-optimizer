@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
@@ -45,15 +46,15 @@ class MigrationsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A plugin REST request, optionally from a page built by a release.
+	 * A plugin REST request, optionally from a page built for a REST protocol.
 	 *
-	 * @param string|null $build The page's release, or null for no header.
+	 * @param string|null $protocol The page's protocol, or null for no header.
 	 */
-	private function settings_request( ?string $build = null ): \WP_REST_Response {
+	private function settings_request( ?string $protocol = null ): \WP_REST_Response {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$request = new WP_REST_Request( 'GET', '/open-optimizer/v1/settings' );
-		if ( null !== $build ) {
-			$request->set_header( 'X-Open-Optimizer-Build', $build );
+		if ( null !== $protocol ) {
+			$request->set_header( 'X-Open-Optimizer-Protocol', $protocol );
 		}
 		return rest_get_server()->dispatch( $request );
 	}
@@ -160,12 +161,12 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->settings_request()->get_status() );
 	}
 
-	public function test_a_page_from_another_release_is_told_to_reload(): void {
-		$response = $this->settings_request( '0.0.1' );
+	public function test_a_page_built_for_another_protocol_is_told_to_reload(): void {
+		$response = $this->settings_request( (string) ( Plugin::REST_PROTOCOL - 1 ) );
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( 'open_optimizer_updated', $response->get_data()['code'] );
 
-		$this->assertSame( 200, $this->settings_request( OPEN_OPTIMIZER_VERSION )->get_status() );
+		$this->assertSame( 200, $this->settings_request( (string) Plugin::REST_PROTOCOL )->get_status() );
 		$this->assertSame( 200, $this->settings_request()->get_status(), 'Requests without the header (beacons) pass.' );
 	}
 

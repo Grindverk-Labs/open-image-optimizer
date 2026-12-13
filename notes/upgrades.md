@@ -69,7 +69,10 @@ Also part of the contract, though not stored:
    optimize again, never a side effect.
 6. **A newer database than the code is refused, not overwritten.** If the stored schema is ahead (a downgrade), the
    plugin pauses the same way and says why. Downgrading is: restore the database backup, or update again.
-7. **Old and new browser code are told apart.** The runner sends its build version; a mismatch stops it.
+7. **Old and new browser code are told apart.** Pages send the REST protocol they were built for
+   (`Plugin::REST_PROTOCOL`); a mismatch stops them. The protocol goes up only when what the browser and the
+   server exchange changes, so most updates leave open pages working (decided 2026-12-13, instead of the plugin
+   version: an overnight bulk run would otherwise stop at every automatic update).
 8. **Steps are deleted when no supported release needs them.** Each release states the oldest release it upgrades
    from. A step older than that goes, and a site older than that is told to update through the release in between.
 9. **What restoring needs is tested from real old releases.** AGENTS.md rule: a change to `_open_optimizer`,
@@ -152,15 +155,18 @@ While a site's stored schema differs from `SCHEMA_VERSION`:
 For the renames below, the pause lasts seconds on a typical site: a settings write, two `ALTER TABLE`s, and one
 pass over the plugin's post meta and rows. `tests/perf/large-library.php` measures it on 10,000 attachments.
 
-### Browser and server versions
+### Browser and server protocol
 
-- The runner sends `X-Open-Optimizer-Build: <OPEN_OPTIMIZER_VERSION>` on its REST calls (`restApi` in
-  `src/runner/api.js`), taken from the config `Runner::config()` prints.
-- The plugin's REST routes compare it with the running version. On a mismatch they answer 409
+- `Plugin::REST_PROTOCOL` numbers what the browser and the server exchange. It goes up with any change to a
+  route's request or response shape, or to anything else a page left open sends or reads (AGENTS.md).
+- Every admin page sends the protocol it was built for as `X-Open-Optimizer-Protocol` on its requests to the
+  plugin's routes (`window.openOptimizerProtocol`, printed by `Assets::enqueue()`).
+- The plugin's REST routes compare it with the running protocol. On a mismatch they answer 409
   `open_optimizer_updated`.
 - The runner stops on that error. The widget says "The image optimizer was updated. Reload the page to continue.",
   announced once. Its leases expire and the items go back to the queue (within the two-minute lease).
-- This is a version check, not compatibility code: the server never accepts old field names.
+- This is a protocol check, not compatibility code: the server never accepts old field names. A missed bump is
+  the one way old pages reach the new server with old shapes; review checks for it.
 
 ### Public names
 
@@ -282,13 +288,14 @@ During the window, visitors see JPEG and PNG files for images not migrated yet, 
 
 - `includes/Install/Migrations.php`: steps (none yet; `OLDEST` is 8, 0.9.9), the run under a non-blocking lock
   (`Lock::with_key()` gained a timeout argument), progress and errors, the REST gate (503 while paused, 409 for a
-  page from another release), the admin notice, the cron event scheduled on `init`, and the catch-up of uploads.
+  page built for another REST protocol), the admin notice, the cron event scheduled on `init`, and the catch-up of uploads.
 - `Installer::install()` stores the schema version only on a new site; `tables()` is split out and runs after the
   steps. The schema option is now autoloaded when written; existing sites keep it unautoloaded until their next
   schema change (step 9), when `update_option()` writes it again.
-- Browser: `src/admin/common/build.js`, imported by every admin bundle, sends the release from
-  `window.openOptimizerBuild` (printed by `Assets::enqueue()`). The runner stops for good on
-  `open_optimizer_updated`; the widget shows it and announces it once.
+- Browser: `src/admin/common/protocol.js`, imported by every admin bundle, sends `Plugin::REST_PROTOCOL` (1) from
+  `window.openOptimizerProtocol` (printed by `Assets::enqueue()`). The runner stops for good on
+  `open_optimizer_updated`; the widget shows it and announces it once. First built to compare the plugin
+  version; changed to a protocol number before the PR opened, so routine updates don't stop open pages.
 - Uninstall runs pending steps first and keeps the site's data when they can't finish.
 - `bin/compat upgrade <dir> <site> <zip>` and `bin/compat link <dir> <site>`; `tests/e2e/upgrade.spec.mjs` fills a
   compat site through the old release and checks the update (records, log, settings hashes, restoring every

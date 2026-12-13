@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const use = vi.hoisted( () => vi.fn() );
 vi.mock( '@wordpress/api-fetch', () => ( { default: { use } } ) );
 
-describe( 'build header', () => {
+describe( 'protocol header', () => {
 	beforeEach( () => {
-		vi.stubGlobal( 'window', { openOptimizerBuild: '1.2.3' } );
+		vi.stubGlobal( 'window', { openOptimizerProtocol: 3 } );
 		vi.resetModules();
 		use.mockClear();
 	} );
@@ -15,32 +15,33 @@ describe( 'build header', () => {
 	} );
 
 	it( 'is added to the plugin’s routes only', async () => {
-		const { buildHeader } = await import( '../../src/admin/common/build' );
+		const { protocolHeader } =
+			await import( '../../src/admin/common/protocol' );
 		const next = vi.fn( ( options ) => options );
 
 		expect(
-			buildHeader(
+			protocolHeader(
 				{ path: '/open-optimizer/v1/queue/claim', headers: { a: 1 } },
 				next
 			).headers
-		).toEqual( { a: 1, 'X-Open-Optimizer-Build': '1.2.3' } );
-		expect( buildHeader( { path: '/wp/v2/media/5' }, next ).headers ).toBe(
-			undefined
-		);
+		).toEqual( { a: 1, 'X-Open-Optimizer-Protocol': '3' } );
 		expect(
-			buildHeader(
+			protocolHeader( { path: '/wp/v2/media/5' }, next ).headers
+		).toBe( undefined );
+		expect(
+			protocolHeader(
 				{
 					url: 'https://example.com/?rest_route=/open-optimizer/v1/settings',
 				},
 				next
 			).headers
-		).toEqual( { 'X-Open-Optimizer-Build': '1.2.3' } );
+		).toEqual( { 'X-Open-Optimizer-Protocol': '3' } );
 	} );
 
 	it( 'is registered once per page, whichever bundles load', async () => {
-		await import( '../../src/admin/common/build' );
+		await import( '../../src/admin/common/protocol' );
 		vi.resetModules();
-		await import( '../../src/admin/common/build' );
+		await import( '../../src/admin/common/protocol' );
 		expect( use ).toHaveBeenCalledTimes( 1 );
 	} );
 } );

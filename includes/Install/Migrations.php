@@ -254,9 +254,9 @@ final class Migrations {
 
 	/**
 	 * Answers the plugin's REST routes before they run: 409 for a page built
-	 * by another release (it must reload), 503 while the site is paused.
-	 * Requests without the build header (beacons, other clients) are only
-	 * checked for the pause (rest_pre_dispatch).
+	 * for another REST protocol (it must reload), 503 while the site is
+	 * paused. Requests without the protocol header (beacons, other clients)
+	 * are only checked for the pause (rest_pre_dispatch).
 	 *
 	 * @param mixed           $result  Short-circuit value, passed through.
 	 * @param mixed           $server  REST server.
@@ -270,8 +270,8 @@ final class Migrations {
 		if ( 0 !== strpos( $request->get_route(), '/' . Plugin::REST_NAMESPACE . '/' ) ) {
 			return $result;
 		}
-		$build = $request->get_header( 'X-Open-Optimizer-Build' );
-		if ( null !== $build && OPEN_OPTIMIZER_VERSION !== $build ) {
+		$protocol = $request->get_header( 'X-Open-Optimizer-Protocol' );
+		if ( null !== $protocol && (string) Plugin::REST_PROTOCOL !== $protocol ) {
 			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::paused() ) {

@@ -94,7 +94,7 @@ export default function Widget( { store, config, wake, node } ) {
 			window.removeEventListener( 'open-optimizer:runner', onRunner );
 	}, [] );
 
-	// A page from another release stops until it reloads: say so once.
+	// A page built for another REST protocol stops until it reloads: say so once.
 	const updatedMessage = runner?.updated ? runner.error : '';
 	useEffect( () => {
 		if ( updatedMessage ) {
