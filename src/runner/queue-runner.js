@@ -9,7 +9,7 @@
  * released (or expire) and the next runner picks them up.
  */
 import { restApi } from './api';
-import { initialState, maxWorkers as deviceMax, step } from './controller';
+import { initialState, maxWorkers as deviceMax, step } from './worker-count';
 import { CLOSED, runItem, statusOf } from './item';
 import { createPool } from './pool';
 import { browserSupport } from './support';

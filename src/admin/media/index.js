@@ -6,10 +6,10 @@
 import { createRoot } from '@wordpress/element';
 
 import { cancelOnUnload } from '../../runner/api';
-import { setLimits } from './format';
+import { setLimits } from './messages';
 import { attachGridBulk } from './grid-bulk';
 import OptimizationPanel from './optimization-panel';
-import { isPreviewing, previewJobs } from './runs';
+import { isPreviewing, previewJobs } from './previews';
 import './panel.scss';
 
 setLimits( window.openOptimizerMedia?.limits );

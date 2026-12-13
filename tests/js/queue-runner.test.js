@@ -5,7 +5,7 @@ import {
 	initialState,
 	maxWorkers,
 	step,
-} from '../../src/runner/controller';
+} from '../../src/runner/worker-count';
 import { electLeader } from '../../src/runner/leader';
 import { createPool } from '../../src/runner/pool';
 import { createQueueRunner } from '../../src/runner/queue-runner';
@@ -142,7 +142,7 @@ const fakeTimers = () => ( {
 	clearInterval: vi.fn(),
 } );
 
-describe( 'controller', () => {
+describe( 'worker count', () => {
 	const done = ( state, count, mpPerItem, msEach, from = 0 ) => {
 		let at = from;
 		for ( let i = 0; i < count; i++ ) {

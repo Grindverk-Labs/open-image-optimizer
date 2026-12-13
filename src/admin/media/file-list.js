@@ -4,7 +4,7 @@
 import { Spinner } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 
-import { copyText, fileText } from './format';
+import { copyText, fileText } from './messages';
 
 /**
  * @param {Object}                  props

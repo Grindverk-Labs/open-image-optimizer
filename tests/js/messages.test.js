@@ -6,7 +6,7 @@ import {
 	fileText,
 	reasonText,
 	setLimits,
-} from '../../src/admin/media/format';
+} from '../../src/admin/media/messages';
 
 const file = ( changes = {} ) => ( {
 	key: '2026/11/photo-300x200.jpg',

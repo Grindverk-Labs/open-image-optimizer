@@ -12,7 +12,7 @@ import { browserSupport } from '../../runner/support';
 import { createWorkerClient } from '../../runner/worker-client';
 import { wakeRunner } from '../common/runner-poll';
 import { qualityKey } from './compare/encodes';
-import { setPreviewOpen } from './runs';
+import { setPreviewOpen } from './previews';
 
 /**
  * @param {Object}                                            params

@@ -28,10 +28,10 @@ import { API_BASE, restApi } from '../../runner/api';
 import useConfirmFocus, { refocusIfLost } from '../common/confirm-focus';
 import { wakeRunner } from '../common/runner-poll';
 import { announcedHere } from '../runner/run-summary';
-import { ActiveJobControls, JobProgress } from './active-job-section';
+import { ActiveJobControls, JobProgress } from './active-job';
 import CompareModal from './compare/compare-modal';
 import FileList from './file-list';
-import { hasLossyPng, summaryText } from './format';
+import { hasLossyPng, summaryText } from './messages';
 import { watchJob } from './queue-watch';
 import usePreviewCompare from './use-preview-compare';
 

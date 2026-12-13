@@ -1,5 +1,6 @@
 /**
- * Text for the optimization panel.
+ * Text about files and how they fared, for the optimization panel, the
+ * compare view and the log.
  */
 import { __, _n, sprintf } from '@wordpress/i18n';
 

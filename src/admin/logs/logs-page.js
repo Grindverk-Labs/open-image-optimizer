@@ -20,7 +20,7 @@ import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes, formatPercent } from '../common/format';
 import Pager from '../common/pager';
-import { copyReasonText, copySize, reasonText } from '../media/format';
+import { copyReasonText, copySize, reasonText } from '../media/messages';
 
 const BASE = API_BASE;
 

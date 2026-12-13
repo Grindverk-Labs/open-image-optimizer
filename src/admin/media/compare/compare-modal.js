@@ -18,7 +18,7 @@ import { __, sprintf } from '@wordpress/i18n';
 
 import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
 import { formatBytes, formatPercent } from '../../common/format';
-import { copyReasonText, encodingText, reasonText } from '../format';
+import { copyReasonText, encodingText, reasonText } from '../messages';
 import CompareView from './compare-view';
 import {
 	outputName,
