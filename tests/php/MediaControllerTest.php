@@ -813,12 +813,12 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'author', 'DELETE', "/media/$own/originals" )->get_status() );
 	}
 
-	public function test_get_file_and_get_source_refuse_symlinks_and_non_images(): void {
+	public function test_a_copy_that_is_a_symlink_or_not_an_image_is_refused(): void {
 		$id   = $this->upload_as( 'author' );
 		$file = $this->first_file( $id );
 		$key  = (string) $file['key'];
 
-		// Symlink copy pointing outside uploads must be refused.
+		// A symlinked copy pointing outside uploads.
 		$outside = $this->temp_path( 'secret.txt' );
 		file_put_contents( $outside, 'secret' );
 		$copy_link = $file['path'] . '.webp';
@@ -843,7 +843,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 			}
 		}
 
-		// Non-image copy inside uploads must also be refused (no empty Content-Type).
+		// A copy inside uploads that isn't an image (no empty Content-Type).
 		file_put_contents( $copy_link, '<html>not an image</html>' );
 		try {
 			$this->assertSame(
@@ -861,8 +861,15 @@ class MediaControllerTest extends WP_UnitTestCase {
 		} finally {
 			wp_delete_file( $copy_link );
 		}
+	}
 
-		// Symlink original must be refused by both get_file(original=1) and get_source().
+	public function test_an_original_that_is_a_symlink_or_not_an_image_is_refused(): void {
+		$id      = $this->upload_as( 'author' );
+		$key     = (string) $this->first_file( $id )['key'];
+		$outside = $this->temp_path( 'secret.txt' );
+		file_put_contents( $outside, 'secret' );
+
+		// A symlinked original, by both get_file(original=1) and get_source().
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 		$orig = OriginalStore::path( $key );
 		wp_delete_file( $orig );
@@ -889,7 +896,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 			}
 		}
 
-		// Corrupted/non-image original copy must also be refused by get_source().
+		// An original that isn't an image, by get_source().
 		file_put_contents( $orig, '<html>not an image</html>' );
 		try {
 			$this->assertSame( 404, $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) )->get_status() );
@@ -898,13 +905,11 @@ class MediaControllerTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_result_caps_report_size_sanitizes_lists_and_handles_copy_size_errors(): void {
-		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+	public function test_result_refuses_an_oversized_report(): void {
 		$id   = $this->upload_as( 'author' );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 		$item = $this->leased( 'author', $job['items'][0] );
 
-		// Oversized report JSON is rejected.
 		$huge = $this->as(
 			'author',
 			'POST',
@@ -920,8 +925,15 @@ class MediaControllerTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 400, $huge->get_status() );
+	}
 
-		// ReportSanitizer bounds detail length and list sizes, and nested multipart arrays don't crash.
+	public function test_result_bounds_report_lists_and_records_copy_size_errors(): void {
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $this->leased( 'author', $job['items'][0] );
+
+		// Detail and lists are bounded; a nested `file[]` entry is ignored.
 		$long_notes = array_fill( 0, 150, str_repeat( 'n', 150 ) );
 		$response   = $this->as(
 			'author',
