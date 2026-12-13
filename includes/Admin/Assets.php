@@ -40,6 +40,9 @@ final class Assets {
 			array( 'in_footer' => true )
 		);
 		wp_set_script_translations( $handle, 'open-optimizer', OPEN_OPTIMIZER_DIR . 'languages' );
+		// The release that built this page, sent with its REST requests: a page
+		// left open across an update is told to reload (Migrations::gate()).
+		wp_add_inline_script( $handle, 'window.openOptimizerBuild = ' . wp_json_encode( OPEN_OPTIMIZER_VERSION ) . ';', 'before' );
 
 		if ( is_readable( OPEN_OPTIMIZER_DIR . "build/{$name}.css" ) ) {
 			wp_enqueue_style(

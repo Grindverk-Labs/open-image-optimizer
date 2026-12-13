@@ -4,6 +4,7 @@
 import { createRoot } from '@wordpress/element';
 
 import QueuePage from './queue-page';
+import '../common/build';
 import './queue.scss';
 
 const container = document.getElementById( 'open-optimizer-queue' );

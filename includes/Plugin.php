@@ -22,6 +22,7 @@ use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\MaxSize;
 use OpenOptimizer\Media\Offload;
@@ -53,6 +54,7 @@ final class Plugin {
 	 */
 	public static function boot(): void {
 		Installer::register();
+		Migrations::register();
 		Retention::register();
 		Capabilities::register();
 		OriginalStore::register();

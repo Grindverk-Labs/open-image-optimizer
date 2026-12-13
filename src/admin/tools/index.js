@@ -3,6 +3,7 @@
  */
 import { createRoot } from '@wordpress/element';
 
+import '../common/build';
 import ToolsPage from './tools-page';
 
 const container = document.getElementById( 'open-optimizer-tools' );

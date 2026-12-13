@@ -10,7 +10,7 @@ namespace OpenOptimizer\Admin;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Bulk\BulkRepository;
-use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
 
@@ -78,7 +78,7 @@ final class Diagnostics {
 		$fields   = array(
 			'version'            => array(
 				'label' => __( 'Version', 'open-optimizer' ),
-				'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . (int) get_option( Installer::SCHEMA_OPTION, 0 ) . ')',
+				'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . Migrations::stored() . ( Migrations::paused() ? ', ' . Migrations::state() . ( '' === Migrations::last_error() ? '' : ': ' . Migrations::last_error() ) : '' ) . ')',
 			),
 			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
 			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),

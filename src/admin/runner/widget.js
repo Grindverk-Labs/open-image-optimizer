@@ -63,7 +63,8 @@ export default function Widget( { store, config, wake, node } ) {
 		left > 0 ||
 		bulk > 0 ||
 		paused > 0 ||
-		runner?.processed > 0;
+		runner?.processed > 0 ||
+		!! runner?.updated;
 
 	useEffect( () => {
 		if ( open && ! queueAction ) {
@@ -92,6 +93,14 @@ export default function Widget( { store, config, wake, node } ) {
 		return () =>
 			window.removeEventListener( 'open-optimizer:runner', onRunner );
 	}, [] );
+
+	// A page from another release stops until it reloads: say so once.
+	const updatedMessage = runner?.updated ? runner.error : '';
+	useEffect( () => {
+		if ( updatedMessage ) {
+			speak( updatedMessage );
+		}
+	}, [ updatedMessage ] );
 
 	// Announce when a run of work drains, not every file.
 	const wasWorking = useRef( false );

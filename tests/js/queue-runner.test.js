@@ -509,6 +509,35 @@ describe( 'queue runner', () => {
 		expect( runner.getState().inFlight ).toHaveLength( 1 );
 	} );
 
+	it( 'stops for good when the plugin was updated under the page', async () => {
+		const server = fakeServer( items( 1 ) );
+		server.claim.mockRejectedValueOnce( {
+			status: 409,
+			code: 'open_optimizer_updated',
+			message: 'Reload the page.',
+		} );
+		const runner = createQueueRunner( {
+			api: server,
+			createWorker: manualWorkers().createWorker,
+			support: supported,
+			timers: fakeTimers(),
+		} );
+		runner.start();
+		await settle();
+		expect( runner.getState() ).toMatchObject( {
+			status: 'error',
+			error: 'Reload the page.',
+			updated: true,
+		} );
+
+		// Neither a wake nor a new start sends this page's requests again.
+		runner.wake();
+		runner.start();
+		await settle();
+		expect( server.claim ).toHaveBeenCalledTimes( 1 );
+		expect( runner.getState().status ).toBe( 'error' );
+	} );
+
 	it( 'keeps an error backoff on a Heartbeat wake', async () => {
 		const server = fakeServer( items( 1 ) );
 		server.claim.mockRejectedValueOnce( { status: 503 } );

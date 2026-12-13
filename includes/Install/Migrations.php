@@ -1,0 +1,316 @@
+<?php
+/**
+ * Bringing a site's stored data up to the current schema.
+ *
+ * @package OpenOptimizer
+ */
+
+namespace OpenOptimizer\Install;
+
+use OpenOptimizer\Capabilities;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Plugin;
+use OpenOptimizer\Queue\Lock;
+use OpenOptimizer\Queue\UploadHook;
+use WP_Error;
+use WP_REST_Request;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The plugin's code knows only the current shape of its data. This class
+ * is the only place that knows older shapes: numbered steps that convert a
+ * site's data, run before anything else on the site uses it
+ * (notes/upgrades.md).
+ *
+ * A site whose stored schema isn't the code's is paused: the plugin's REST
+ * routes answer 503 and new uploads wait. Steps run in batches, on admin
+ * and REST requests and from WP-Cron, one request at a time, and the schema
+ * version moves forward after each finished step. When the last one is
+ * done, the tables get their current shape and uploads that arrived
+ * meanwhile are queued.
+ *
+ * Nothing fires when a plugin is updated (core reactivates it silently), so
+ * the stored version is compared with the code's on each request.
+ */
+final class Migrations {
+
+	/**
+	 * Steps by the schema version they bring a site to. Each takes a cursor
+	 * (null at first) and returns true when done, or the cursor to resume
+	 * from. A step can run more than once and must give the same result.
+	 * Steps older than OLDEST are deleted.
+	 *
+	 * @var array<int, callable(mixed): (true|mixed)>
+	 */
+	public const STEPS = array();
+
+	/** The oldest schema this release updates from (0.9.9). */
+	public const OLDEST = 8;
+
+	/** Progress of the steps: { step, cursor, started_at, last_error }. */
+	public const OPTION = 'open_optimizer_migration';
+
+	/** WP-Cron event that runs steps when no admin or REST request does. */
+	public const HOOK = 'open_optimizer_migrate';
+
+	/** How long one request spends on steps, in seconds. */
+	private const SECONDS = 2.0;
+
+	/**
+	 * Hooks the cron event, its scheduling, the REST gate and the notice.
+	 */
+	public static function register(): void {
+		add_action( 'init', array( self::class, 'schedule' ) );
+		add_action( self::HOOK, array( self::class, 'run' ) );
+		add_filter( 'rest_pre_dispatch', array( self::class, 'gate' ), 5, 3 );
+		add_action( 'admin_notices', array( self::class, 'notice' ) );
+	}
+
+	/**
+	 * The stored schema version, 0 on a site the plugin never installed on.
+	 */
+	public static function stored(): int {
+		return (int) get_option( Installer::SCHEMA_OPTION, 0 );
+	}
+
+	/**
+	 * Where the site's data stands against this code: current, behind (steps
+	 * to run), too-old (older than OLDEST) or ahead (written by a newer
+	 * release).
+	 *
+	 * @param int $target The schema the code expects.
+	 */
+	public static function state( int $target = Installer::SCHEMA_VERSION ): string {
+		$stored = self::stored();
+		if ( 0 === $stored || $target === $stored ) {
+			return 'current';
+		}
+		if ( $stored > $target ) {
+			return 'ahead';
+		}
+		return $stored < self::OLDEST ? 'too-old' : 'behind';
+	}
+
+	/**
+	 * Whether the plugin pauses its own work on this site.
+	 */
+	public static function paused(): bool {
+		return 'current' !== self::state();
+	}
+
+	/**
+	 * Schedules a run when steps are left and none is scheduled, so sites
+	 * updated without anyone opening wp-admin still finish (init).
+	 */
+	public static function schedule(): void {
+		if ( 'behind' === self::state() && ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time(), self::HOOK );
+		}
+	}
+
+	/**
+	 * Runs the steps a site is behind on, for up to `$seconds`, unless
+	 * another request is running them. When none are left, gives the tables
+	 * their current shape, stores the current version and queues the
+	 * uploads that arrived meanwhile.
+	 *
+	 * @param array<int, callable(mixed): mixed>|null $steps   Steps by version; STEPS by default.
+	 * @param float                                   $seconds Time budget; 0 runs one batch.
+	 */
+	public static function run( ?array $steps = null, float $seconds = self::SECONDS ): void {
+		$steps  = $steps ?? self::STEPS;
+		$target = max( array_merge( array( Installer::SCHEMA_VERSION ), array_keys( $steps ) ) );
+		if ( 'behind' !== self::state( $target ) ) {
+			return;
+		}
+		Lock::with_key(
+			'migrate',
+			static function () use ( $steps, $target, $seconds ): void {
+				self::run_locked( $steps, $target, microtime( true ) + $seconds );
+			},
+			0
+		);
+	}
+
+	/**
+	 * Runs steps; holds the migrate lock.
+	 *
+	 * @param array<int, callable(mixed): mixed> $steps    Steps by version.
+	 * @param int                                $target   The version to reach.
+	 * @param float                              $deadline Stop starting batches after this time.
+	 */
+	private static function run_locked( array $steps, int $target, float $deadline ): void {
+		// Another request may have finished meanwhile.
+		if ( 'behind' !== self::state( $target ) ) {
+			return;
+		}
+		$progress = self::progress();
+		ksort( $steps );
+		foreach ( $steps as $version => $step ) {
+			if ( $version <= self::stored() ) {
+				continue;
+			}
+			$cursor = $version === $progress['step'] ? $progress['cursor'] : null;
+			do {
+				try {
+					$result = $step( $cursor );
+				} catch ( \Throwable $e ) {
+					$progress['step']       = $version;
+					$progress['cursor']     = $cursor;
+					$progress['last_error'] = $e->getMessage();
+					update_option( self::OPTION, $progress, false );
+					return;
+				}
+				if ( true === $result ) {
+					update_option( Installer::SCHEMA_OPTION, $version, true );
+					if ( '' !== $progress['last_error'] ) {
+						$progress['last_error'] = '';
+						update_option( self::OPTION, $progress, false );
+					}
+					break;
+				}
+				$cursor             = $result;
+				$progress['step']   = $version;
+				$progress['cursor'] = $cursor;
+				update_option( self::OPTION, $progress, false );
+			} while ( microtime( true ) < $deadline );
+			if ( true !== $result ) {
+				return; // Out of time; the next request or cron run resumes.
+			}
+		}
+		Installer::tables();
+		update_option( Installer::SCHEMA_OPTION, $target, true );
+		delete_option( self::OPTION );
+		wp_clear_scheduled_hook( self::HOOK );
+		self::queue_uploads( (int) $progress['started_at'] );
+	}
+
+	/**
+	 * The stored progress, started now if there is none.
+	 *
+	 * @return array{step: int, cursor: mixed, started_at: int, last_error: string}
+	 */
+	private static function progress(): array {
+		$stored = get_option( self::OPTION );
+		if ( is_array( $stored ) && isset( $stored['started_at'] ) ) {
+			return array(
+				'step'       => (int) ( $stored['step'] ?? 0 ),
+				'cursor'     => $stored['cursor'] ?? null,
+				'started_at' => (int) $stored['started_at'],
+				'last_error' => (string) ( $stored['last_error'] ?? '' ),
+			);
+		}
+		$progress = array(
+			'step'       => 0,
+			'cursor'     => null,
+			'started_at' => time(),
+			'last_error' => '',
+		);
+		update_option( self::OPTION, $progress, false );
+		return $progress;
+	}
+
+	/**
+	 * The last error a step raised, or ''.
+	 */
+	public static function last_error(): string {
+		$stored = get_option( self::OPTION );
+		return is_array( $stored ) ? (string) ( $stored['last_error'] ?? '' ) : '';
+	}
+
+	/**
+	 * Queues the uploads that arrived while the site was paused: added since
+	 * `$since`, with no job yet. UploadHook decides as for any upload
+	 * (automatic optimization on, setup confirmed, supported).
+	 *
+	 * @param int $since Unix time the pause began.
+	 */
+	public static function queue_uploads( int $since ): void {
+		$ids = get_posts(
+			array(
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'post_mime_type' => 'image',
+				'date_query'     => array(
+					array(
+						'column' => 'post_date_gmt',
+						'after'  => gmdate( 'Y-m-d H:i:s', $since - 1 ),
+					),
+				),
+				'fields'         => 'ids',
+				'posts_per_page' => -1,
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+			)
+		);
+		foreach ( $ids as $id ) {
+			$metadata = wp_get_attachment_metadata( (int) $id, true );
+			if ( is_array( $metadata ) && ! get_post_meta( (int) $id, State::META, true ) ) {
+				UploadHook::enqueue( (int) $id, $metadata );
+			}
+		}
+	}
+
+	/**
+	 * Answers the plugin's REST routes before they run: 409 for a page built
+	 * by another release (it must reload), 503 while the site is paused.
+	 * Requests without the build header (beacons, other clients) are only
+	 * checked for the pause (rest_pre_dispatch).
+	 *
+	 * @param mixed           $result  Short-circuit value, passed through.
+	 * @param mixed           $server  REST server.
+	 * @param WP_REST_Request $request Request.
+	 * @return mixed
+	 */
+	public static function gate( $result, $server, $request ) {
+		if ( null !== $result ) {
+			return $result;
+		}
+		if ( 0 !== strpos( $request->get_route(), '/' . Plugin::REST_NAMESPACE . '/' ) ) {
+			return $result;
+		}
+		$build = $request->get_header( 'X-Open-Optimizer-Build' );
+		if ( null !== $build && OPEN_OPTIMIZER_VERSION !== $build ) {
+			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
+		}
+		if ( self::paused() ) {
+			return new WP_Error( 'open_optimizer_updating', self::message(), array( 'status' => 503 ) );
+		}
+		return $result;
+	}
+
+	/**
+	 * Says why the plugin is paused, or '' when it isn't.
+	 */
+	public static function message(): string {
+		switch ( self::state() ) {
+			case 'behind':
+				$error = self::last_error();
+				return '' === $error
+					? __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-optimizer' )
+					: sprintf(
+						/* translators: %s: error message. */
+						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-optimizer' ),
+						$error
+					);
+			case 'too-old':
+				return __( 'The image optimizer can’t update data from releases before 0.9.9. Install 0.9.9 first, then this release.', 'open-optimizer' );
+			case 'ahead':
+				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-optimizer' );
+		}
+		return '';
+	}
+
+	/**
+	 * Shows why the plugin is paused to users who manage it (admin_notices).
+	 */
+	public static function notice(): void {
+		$message = self::message();
+		if ( '' === $message || ! current_user_can( Capabilities::MANAGE ) ) {
+			return;
+		}
+		$type = 'behind' === self::state() && '' === self::last_error() ? 'info' : 'warning';
+		printf( '<div class="notice notice-%s"><p>%s</p></div>', esc_attr( $type ), esc_html( $message ) );
+	}
+}

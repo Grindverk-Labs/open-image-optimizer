@@ -6,6 +6,7 @@ import { createRoot } from '@wordpress/element';
 /**
  * Internal dependencies
  */
+import '../common/build';
 import SetupScreen from './setup-screen';
 
 const container = document.getElementById( 'open-optimizer-setup' );

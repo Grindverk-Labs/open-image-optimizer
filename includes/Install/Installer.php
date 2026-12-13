@@ -99,19 +99,40 @@ final class Installer {
 	}
 
 	/**
-	 * Installs or upgrades when the stored schema version is behind. Also
-	 * covers sites that existed before a network activation.
+	 * Installs on a site the plugin hasn't run on yet (sites that existed
+	 * before a network activation), and runs the migration steps on a site
+	 * whose data is behind.
 	 */
 	public static function maybe_upgrade(): void {
-		if ( (int) get_option( self::SCHEMA_OPTION, 0 ) < self::SCHEMA_VERSION ) {
+		if ( self::SCHEMA_VERSION !== Migrations::stored() ) {
 			self::install();
 		}
 	}
 
 	/**
-	 * Creates or updates tables for the current site.
+	 * Sets the plugin up on the current site. A new site gets the tables and
+	 * the current schema version. A site with data from an older release
+	 * keeps its stored version, and the migration steps bring it up to date:
+	 * storing the current version here would mark that data as converted.
 	 */
 	public static function install(): void {
+		$stored = Migrations::stored();
+		if ( 0 !== $stored && self::SCHEMA_VERSION !== $stored ) {
+			Migrations::run();
+			return;
+		}
+		self::tables();
+		OriginalStore::suffix(); // Settle the originals folder name before any request needs it.
+		if ( 0 === $stored ) {
+			update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, true );
+		}
+		Retention::schedule();
+	}
+
+	/**
+	 * Creates the tables, or gives them their current shape.
+	 */
+	public static function tables(): void {
 		global $wpdb;
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -225,9 +246,5 @@ final class Installer {
 				KEY attachment_id (attachment_id)
 			) {$charset};"
 		);
-
-		OriginalStore::suffix(); // Settle the originals folder name before any request needs it.
-		update_option( self::SCHEMA_OPTION, self::SCHEMA_VERSION, false );
-		Retention::schedule();
 	}
 }
