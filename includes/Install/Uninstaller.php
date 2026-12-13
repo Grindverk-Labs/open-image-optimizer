@@ -98,7 +98,7 @@ final class Uninstaller {
 		if ( ! empty( $remove['settings'] ) ) {
 			delete_option( Settings::OPTION );
 			delete_option( Installer::REDIRECT_OPTION );
-			delete_option( ExposureProbe::EXPOSURE_OPTION );
+			delete_option( ExposureProbe::OPTION );
 			Diagnostics::delete_browser_reports();
 		}
 		if ( ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {

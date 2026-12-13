@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  * how each file fared in the last job, for GET /media/{id} and the page the
  * panel first renders on. No absolute paths or lease tokens.
  */
-final class StatusPresenter {
+final class PanelStatus {
 
 	/**
 	 * Everything the media panel shows for one attachment. No absolute paths.

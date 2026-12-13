@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_REST_Request;
@@ -20,8 +21,6 @@ defined( 'ABSPATH' ) || exit;
  * GET/POST open-optimizer/v1/settings and POST open-optimizer/v1/setup.
  */
 final class SettingsController {
-
-	public const NAMESPACE = 'open-optimizer/v1';
 
 	/**
 	 * Core meta capabilities that require an object ID (plus do_not_allow) and
@@ -64,7 +63,7 @@ final class SettingsController {
 	 */
 	public function register_routes(): void {
 		register_rest_route(
-			self::NAMESPACE,
+			Plugin::REST_NAMESPACE,
 			'/settings',
 			array(
 				array(
@@ -81,7 +80,7 @@ final class SettingsController {
 		);
 
 		register_rest_route(
-			self::NAMESPACE,
+			Plugin::REST_NAMESPACE,
 			'/setup',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,

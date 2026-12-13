@@ -10,6 +10,7 @@ namespace OpenOptimizer\Rest;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Log\LogRepository;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Plugin;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -27,7 +28,7 @@ final class LogsController {
 	 */
 	public function register_routes(): void {
 		register_rest_route(
-			SettingsController::NAMESPACE,
+			Plugin::REST_NAMESPACE,
 			'/logs',
 			array(
 				array(

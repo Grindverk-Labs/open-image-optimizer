@@ -9,6 +9,7 @@ namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Plugin;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -26,7 +27,7 @@ final class DiagnosticsController {
 	 */
 	public function register_routes(): void {
 		register_rest_route(
-			SettingsController::NAMESPACE,
+			Plugin::REST_NAMESPACE,
 			'/diagnostics/browser',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,

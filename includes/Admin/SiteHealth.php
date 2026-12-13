@@ -65,7 +65,7 @@ final class SiteHealth {
 	 * @return array<string, mixed> Site Health result.
 	 */
 	public static function run(): array {
-		$exposure = ExposureProbe::exposure();
+		$exposure = ExposureProbe::check();
 		$result   = array(
 			'label'       => __( 'The image optimizer\'s originals are private', 'open-optimizer' ),
 			'status'      => 'good',

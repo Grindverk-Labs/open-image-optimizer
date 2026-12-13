@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Progress;
@@ -37,7 +38,7 @@ final class QueueController {
 	 * Registers routes.
 	 */
 	public function register_routes(): void {
-		$ns     = SettingsController::NAMESPACE;
+		$ns     = Plugin::REST_NAMESPACE;
 		$leases = array(
 			'leases' => array(
 				'description' => 'Item ID => lease token, as an object or a JSON string (sendBeacon).',

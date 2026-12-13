@@ -12,11 +12,11 @@ use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\Replacer;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
-use OpenOptimizer\Replace\Replacer;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_UnitTestCase;
@@ -26,7 +26,7 @@ use WP_UnitTestCase;
 /**
  * @covers \OpenOptimizer\Queue\JobService
  * @covers \OpenOptimizer\Queue\JobRepository
- * @covers \OpenOptimizer\Replace\Replacer
+ * @covers \OpenOptimizer\Media\Replacer
  * @covers \OpenOptimizer\Log\Logger
  */
 class JobServiceTest extends WP_UnitTestCase {

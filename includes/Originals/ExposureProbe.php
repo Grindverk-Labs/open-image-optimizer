@@ -22,8 +22,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class ExposureProbe {
 
-	/** Option holding the last exposure() result, for diagnostics. */
-	public const EXPOSURE_OPTION = 'open_optimizer_originals_exposure';
+	/** Option holding the last check() result, for diagnostics. */
+	public const OPTION = 'open_optimizer_originals_exposure';
 
 	/**
 	 * Whether an original copy can be downloaded over HTTP. Writes a probe file and
@@ -32,10 +32,10 @@ final class ExposureProbe {
 	 *
 	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
 	 */
-	public static function exposure(): array {
-		$result = self::probe_exposure();
+	public static function check(): array {
+		$result = self::probe();
 		update_option(
-			self::EXPOSURE_OPTION,
+			self::OPTION,
 			array(
 				'status'     => $result['status'],
 				'checked_at' => time(),
@@ -46,12 +46,12 @@ final class ExposureProbe {
 	}
 
 	/**
-	 * The last exposure() result on this site.
+	 * The last check() result on this site.
 	 *
 	 * @return array{status: string, checked_at: int}|null
 	 */
-	public static function last_exposure(): ?array {
-		$last = get_option( self::EXPOSURE_OPTION );
+	public static function last(): ?array {
+		$last = get_option( self::OPTION );
 		return is_array( $last ) && isset( $last['status'], $last['checked_at'] ) ? array(
 			'status'     => (string) $last['status'],
 			'checked_at' => (int) $last['checked_at'],
@@ -63,7 +63,7 @@ final class ExposureProbe {
 	 *
 	 * @return array{status: string, url: string|null}
 	 */
-	private static function probe_exposure(): array {
+	private static function probe(): array {
 		$dir = OriginalStore::dir();
 		$url = self::url();
 		if ( null === $url ) {

@@ -148,7 +148,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->fake_server( true );
 		$result = SiteHealth::run();
 		// Kept for Site Health › Info, which doesn't run the check itself.
-		$this->assertSame( 'exposed', ExposureProbe::last_exposure()['status'] );
+		$this->assertSame( 'exposed', ExposureProbe::last()['status'] );
 		$this->assertSame( 'critical', $result['status'] );
 		$this->assertStringContainsString( 'deny all;', $result['description'] );
 		$this->assertStringContainsString( 'OPEN_OPTIMIZER_ORIGINALS_DIR', $result['description'] );
@@ -219,7 +219,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 	public function test_site_health_passes_when_refused(): void {
 		$this->fake_server( false );
 		$this->assertSame( 'good', SiteHealth::run()['status'] );
-		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-originals-', (string) ExposureProbe::exposure()['url'] );
+		$this->assertStringStartsWith( wp_get_upload_dir()['baseurl'] . '/open-optimizer-originals-', (string) ExposureProbe::check()['url'] );
 	}
 
 	/**

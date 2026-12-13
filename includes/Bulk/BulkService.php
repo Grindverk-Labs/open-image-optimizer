@@ -242,7 +242,7 @@ final class BulkService {
 					return new WP_Error( 'open_optimizer_busy', '', array( 'job_id' => $active['id'] ) );
 				}
 				// Before sizes are made: skip unsupported, originals-folder, and shared non-owner attachments.
-				$error = FilePolicy::can_optimize_attachment( $attachment_id );
+				$error = FilePolicy::optimize_error( $attachment_id );
 				if ( $error ) {
 					return $error;
 				}

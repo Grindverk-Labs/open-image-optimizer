@@ -35,7 +35,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class FilePolicy {
 
-	/** Site-wide file actions checked by can_run_site_action(). */
+	/** Site-wide file actions checked by site_action_error(). */
 	public const SITE_PURGE_ORIGINALS = 'purge_originals';
 	public const SITE_DELETE_COPIES   = 'delete_copies';
 	public const SITE_RESTORE_ALL     = 'restore_all';
@@ -233,7 +233,7 @@ final class FilePolicy {
 	 * leaf lock (never acquires an attachment lock), serializing restore
 	 * activation (`has_active_jobs()` + setting `RestoreAll::RUNNING`) against
 	 * job admission (`restore_conflict()` + inserting into `oo_jobs`) and
-	 * per-image original purges (`can_purge_originals()` + `OriginalStore::purge()`).
+	 * per-image original purges (`purge_error()` + `OriginalStore::purge()`).
 	 *
 	 * @template T
 	 * @param callable(): T $work Work to run under the gate lock.
@@ -254,13 +254,13 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Whether an attachment may have an optimization job started for it:
-	 * no site-wide restore running, supported format (and not imported from
-	 * the originals folder), and the shared-file owner.
+	 * Why a job can't be started for an attachment now, or null when it can.
+	 * It needs no site-wide restore running, a supported format (and not a
+	 * file imported from the originals folder), and to own its shared files.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function can_optimize_attachment( int $attachment_id ): ?WP_Error {
+	public static function optimize_error( int $attachment_id ): ?WP_Error {
 		$restoring = self::restore_conflict();
 		if ( $restoring ) {
 			return $restoring;
@@ -276,14 +276,14 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Whether an attachment's originals may be restored right now
-	 * (called under the attachment's lock). Checks only for an active job on
+	 * Why an attachment's originals can't be restored now, or null when they
+	 * can (called under the attachment's lock). Checks only for an active job on
 	 * this attachment so RestoreAll::batch() does not block itself while
 	 * RestoreAll::RUNNING is set.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function can_restore_attachment( int $attachment_id ): ?WP_Error {
+	public static function restore_error( int $attachment_id ): ?WP_Error {
 		if ( JobRepository::active_job_for( $attachment_id ) ) {
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
@@ -291,27 +291,27 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Whether an attachment's original copies may be purged right now
-	 * (called under the attachment's lock). Blocked by an active job on the
+	 * Why an attachment's originals can't be deleted now, or null when they
+	 * can (called under the attachment's lock). Blocked by an active job on the
 	 * attachment or an active site-wide restore.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function can_purge_originals( int $attachment_id ): ?WP_Error {
-		$busy = self::can_restore_attachment( $attachment_id );
-		if ( $busy ) {
-			return $busy;
+	public static function purge_error( int $attachment_id ): ?WP_Error {
+		$error = self::restore_error( $attachment_id );
+		if ( $error ) {
+			return $error;
 		}
 		return self::restore_conflict();
 	}
 
 	/**
-	 * Whether a site-wide file action (purge all originals, delete all copies,
-	 * or restore all originals) may run right now.
+	 * Why a site-wide file action (purge all originals, delete all copies, or
+	 * restore all originals) can't run now, or null when it can.
 	 *
 	 * @param string $action One of SITE_PURGE_ORIGINALS, SITE_DELETE_COPIES, SITE_RESTORE_ALL.
 	 */
-	public static function can_run_site_action( string $action ): ?WP_Error {
+	public static function site_action_error( string $action ): ?WP_Error {
 		if ( JobRepository::has_active_jobs() ) {
 			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}

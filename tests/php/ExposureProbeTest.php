@@ -23,8 +23,8 @@ class ExposureProbeTest extends WP_UnitTestCase {
 
 	public function test_outside_every_served_directory_is_protected(): void {
 		add_filter( 'open_optimizer_originals_dir', static fn() => get_temp_dir() . 'oo-private' );
-		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', ExposureProbe::exposure()['status'] ) );
-		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', ExposureProbe::exposure()['status'], 'Without a document root it cannot be known.' ) );
+		$this->with_document_root( ABSPATH, fn() => $this->assertSame( 'protected', ExposureProbe::check()['status'] ) );
+		$this->with_document_root( '', fn() => $this->assertSame( 'unknown', ExposureProbe::check()['status'], 'Without a document root it cannot be known.' ) );
 	}
 
 	public function test_a_directory_under_the_document_root_is_probed(): void {
@@ -35,7 +35,7 @@ class ExposureProbeTest extends WP_UnitTestCase {
 			$this->with_document_root(
 				(string) $root,
 				function () {
-					$exposure = ExposureProbe::exposure();
+					$exposure = ExposureProbe::check();
 					$this->assertSame( 'exposed', $exposure['status'] );
 					$this->assertStringStartsWith( home_url( '/oo-private-' ), (string) $exposure['url'] );
 				}
@@ -67,7 +67,7 @@ class ExposureProbeTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		ExposureProbe::exposure();
+		ExposureProbe::check();
 		$this->assertCount( 1, $urls );
 		$this->assertStringStartsWith( site_url( '/' ), $urls[0], 'The probe goes to the site itself.' );
 	}
@@ -120,7 +120,7 @@ class ExposureProbeTest extends WP_UnitTestCase {
 			10,
 			3
 		);
-		$this->assertSame( $status, ExposureProbe::exposure()['status'] );
+		$this->assertSame( $status, ExposureProbe::check()['status'] );
 		$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 		foreach ( $urls as $url ) {
 			$this->assertSame( $host, strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ), 'Only this site is requested.' );
