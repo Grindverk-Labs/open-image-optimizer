@@ -398,6 +398,8 @@ final class MediaController {
 			return null;
 		}
 		$tmp = $entry['tmp_name'];
+		// PHPUnit posts files from the command line, where nothing counts as
+		// uploaded; real uploads never arrive there.
 		if ( '' === $tmp || ( 'cli' !== PHP_SAPI && ! is_uploaded_file( $tmp ) ) || ! is_readable( $tmp ) ) {
 			return null;
 		}

@@ -55,7 +55,7 @@ final class ReportSanitizer {
 	 * @return array<string, mixed>
 	 */
 	private static function clean_outcome( array $report ): array {
-		$trim     = static fn( string $value, int $max ): string => function_exists( 'mb_substr' ) ? mb_substr( $value, 0, $max, 'UTF-8' ) : substr( $value, 0, $max );
+		$trim     = static fn( string $value, int $max ): string => mb_substr( $value, 0, $max, 'UTF-8' );
 		$strings  = static function ( $values ) use ( $trim ): array {
 			$list = array_slice( array_values( array_filter( is_array( $values ) ? $values : array(), 'is_scalar' ) ), 0, self::MAX_LIST_ITEMS );
 			return array_map( static fn( $value ): string => $trim( sanitize_text_field( (string) $value ), self::MAX_ITEM_LENGTH ), $list );
