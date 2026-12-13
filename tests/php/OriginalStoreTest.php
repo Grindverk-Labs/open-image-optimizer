@@ -508,32 +508,6 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_exposure_probe_blocks_metadata_and_ipv4_mapped_ipv6_addresses(): void {
-		$blocked_hosts = array(
-			'http://169.254.169.254',
-			'http://[::ffff:169.254.169.254]',
-			'http://[::ffff:100.100.100.200]',
-			'http://[fd00:ec2::254]',
-		);
-		foreach ( $blocked_hosts as $origin ) {
-			$replace = static fn( string $url ): string => preg_replace( '#^https?://[^/]+#', $origin, $url );
-			$upload  = static function ( array $dirs ) use ( $replace ): array {
-				$dirs['baseurl'] = $replace( (string) $dirs['baseurl'] );
-				return $dirs;
-			};
-			add_filter( 'home_url', $replace );
-			add_filter( 'site_url', $replace );
-			add_filter( 'upload_dir', $upload );
-			try {
-				$this->assertNull( ExposureProbe::url(), "Blocked metadata origin {$origin} must not be probed." );
-			} finally {
-				remove_filter( 'home_url', $replace );
-				remove_filter( 'site_url', $replace );
-				remove_filter( 'upload_dir', $upload );
-			}
-		}
-	}
-
 	public function test_nginx_rule_matches_the_configured_directory(): void {
 		$this->assertStringContainsString( 'location ~ /open-optimizer-originals- {', ExposureProbe::nginx_rule() );
 

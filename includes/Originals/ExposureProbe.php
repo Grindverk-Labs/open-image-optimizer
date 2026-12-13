@@ -178,7 +178,7 @@ final class ExposureProbe {
 
 	/**
 	 * Whether a URL is an http(s) URL on this site's own host and port, with
-	 * no userinfo, control characters, backslashes, or cloud-metadata IP.
+	 * no userinfo, control characters, or backslashes.
 	 *
 	 * @param string $url URL.
 	 */
@@ -192,7 +192,7 @@ final class ExposureProbe {
 		}
 		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
 		$host   = strtolower( (string) ( $parts['host'] ?? '' ) );
-		if ( '' === $host || ! in_array( $scheme, array( 'http', 'https' ), true ) || self::is_blocked_ip( $host ) ) {
+		if ( '' === $host || ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
 			return false;
 		}
 		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
@@ -211,40 +211,6 @@ final class ExposureProbe {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Whether a host literal is a cloud metadata or link-local IP address.
-	 *
-	 * @param string $host Lowercase host from wp_parse_url().
-	 */
-	private static function is_blocked_ip( string $host ): bool {
-		$ip = trim( $host, '[]' );
-		if ( false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			return false;
-		}
-		$packed = inet_pton( $ip );
-		if ( false === $packed ) {
-			return true;
-		}
-		// Unwrap IPv4-mapped IPv6 literals (::ffff:0:0/96) to their 4-byte IPv4 address.
-		if ( 16 === strlen( $packed ) && "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff" === substr( $packed, 0, 12 ) ) {
-			$packed = substr( $packed, 12 );
-		}
-		if ( 4 === strlen( $packed ) ) {
-			// 169.254.0.0/16 (link-local / cloud metadata) and 100.100.100.200 (Alibaba metadata).
-			if ( 169 === ord( $packed[0] ) && 254 === ord( $packed[1] ) ) {
-				return true;
-			}
-			return "\x64\x64\x64\xc8" === $packed;
-		}
-		// fe80::/10 (IPv6 link-local) or fd00:ec2::/32 (AWS IMDSv2 IPv6).
-		$b0 = ord( $packed[0] );
-		$b1 = ord( $packed[1] );
-		if ( 0xfe === $b0 && 0x80 === ( $b1 & 0xc0 ) ) {
-			return true;
-		}
-		return 0xfd === $b0 && 0x00 === $b1 && 0x0e === ord( $packed[2] ) && 0xc2 === ord( $packed[3] );
 	}
 
 	/**
