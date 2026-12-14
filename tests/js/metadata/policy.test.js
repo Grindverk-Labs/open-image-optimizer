@@ -10,14 +10,14 @@ import { DEFAULT_EMBEDDED, SAMPLES, fixture, sample } from '../fixtures';
 
 const collect = ( bytes, options ) =>
 	collectMetadata( inspect( bytes ), {
-		mode: 'whitelist',
+		mode: 'keep-list',
 		keepIcc: true,
 		embedded: DEFAULT_EMBEDDED,
 		...options,
 	} );
 
 describe( 'collectMetadata: JPEG', () => {
-	it( 'whitelist keeps rights, layout and color; removes GPS and extras', async () => {
+	it( 'keep-list mode keeps rights, layout and color; removes GPS and extras', async () => {
 		const { bundle, report } = await collect( fixture( 'meta-be.jpg' ) );
 		expect( report.kept ).toEqual(
 			expect.arrayContaining( [
@@ -176,7 +176,7 @@ describe( 'collectMetadata: PNG and WebP', () => {
 			base.subarray( chunks[ 0 ].end ),
 		] );
 		const { bundle, report } = await collect( crafted, {
-			mode: 'whitelist',
+			mode: 'keep-list',
 			keepIcc: true,
 		} );
 		expect( bundle.icc ).toBeNull();

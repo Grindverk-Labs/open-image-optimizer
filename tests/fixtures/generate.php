@@ -168,7 +168,7 @@ function full_exif( bool $le, int $orientation = 1 ): string {
 	return tiff(
 		array(
 			'ifd0' => array(
-				0x010F => array( 'ascii', 'TestCam' ),          // Make (dropped by whitelist)
+				0x010F => array( 'ascii', 'TestCam' ),          // Make (dropped by the keep list)
 				0x0112 => array( 'short', $orientation ),        // Orientation
 				0x011A => array( 'rational', array( 300, 1 ) ),  // XResolution
 				0x011B => array( 'rational', array( 300, 1 ) ),  // YResolution

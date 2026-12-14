@@ -14,8 +14,10 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -329,6 +331,102 @@ class MigrationsTest extends WP_UnitTestCase {
 				'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $time ),
 			)
 		);
+	}
+
+	/**
+	 * The hash a 0.9.9 job stored with the current settings, mode `whitelist`.
+	 *
+	 * @param bool $png_lossy Lossy PNG.
+	 */
+	private function whitelist_hash( bool $png_lossy ): string {
+		$options                     = JobService::worker_options( $png_lossy );
+		$options['metadata']['mode'] = 'whitelist';
+		return JobService::settings_hash( $options );
+	}
+
+	public function test_step_9_renames_whitelist_to_keep_list_everywhere_the_code_reads_it(): void {
+		global $wpdb;
+		Settings::update( array( 'quality' => array( 'jpeg' => 75 ) ) );
+		$stored                     = get_option( Settings::OPTION );
+		$stored['metadata']['mode'] = 'whitelist';
+		update_option( Settings::OPTION, $stored );
+		$lossless = $this->whitelist_hash( false );
+		$lossy    = $this->whitelist_hash( true );
+
+		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'files'       => array(
+					'full'      => array( 'settings_hash' => $lossless ),
+					'medium'    => array( 'settings_hash' => $lossy ),
+					'thumbnail' => array( 'settings_hash' => 'other-settings' ),
+				),
+				'copies'      => array(),
+				'declined'    => array( 'full' => array( 'webp' => array( 'settings_hash' => $lossless ) ) ),
+				'last_job_id' => 3,
+			)
+		);
+		$old_options = (string) wp_json_encode( array_replace_recursive( JobService::worker_options(), array( 'metadata' => array( 'mode' => 'whitelist' ) ) ) );
+		$now         = current_time( 'mysql', true );
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			JobRepository::table( 'oo_jobs' ),
+			array(
+				'type'       => 'manual',
+				'priority'   => 1,
+				'owner_id'   => 1,
+				'options'    => $old_options,
+				'created_at' => $now,
+				'updated_at' => $now,
+			)
+		);
+		$job = (int) $wpdb->insert_id;
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => $now,
+				'attachment_id' => $id,
+				'user_id'       => 1,
+				'outcome'       => 'done',
+				'settings'      => $old_options,
+			)
+		);
+		$log = (int) $wpdb->insert_id;
+		$this->stored( 8 );
+
+		// One batch per request, then once more over finished data.
+		$requests = 0;
+		while ( Migrations::paused() && ++$requests < 20 ) {
+			Migrations::run( null, 0.0 );
+		}
+		$this->assertSame( 9, Migrations::stored() );
+		$this->stored( 8 );
+		Migrations::run();
+		$this->assertSame( 9, Migrations::stored() );
+
+		$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'] );
+		$this->assertSame( 75, Settings::get()['quality']['jpeg'], 'Other settings are kept.' );
+		$state = State::get( $id );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ) ), $state['files']['full']['settings_hash'], 'Files optimized with the current settings stay current.' );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( true ) ), $state['files']['medium']['settings_hash'] );
+		$this->assertSame( 'other-settings', $state['files']['thumbnail']['settings_hash'], 'Other settings optimize again in either release.' );
+		$this->assertSame( $state['files']['full']['settings_hash'], $state['declined']['full']['webp']['settings_hash'] );
+		$this->assertSame( 'keep-list', JobRepository::job( $job )['options']['metadata']['mode'] );
+		$settings = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM ' . JobRepository::table( 'oo_log' ) . ' WHERE id = %d', $log ) ), true ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$this->assertSame( 'keep-list', $settings['metadata']['mode'] );
+	}
+
+	public function test_step_9_leaves_hashes_alone_for_the_other_modes(): void {
+		Settings::update( array( 'metadata' => array( 'mode' => 'strip' ) ) );
+		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta( $id, State::META, array( 'files' => array( 'full' => array( 'settings_hash' => $this->whitelist_hash( false ) ) ) ) );
+		$this->stored( 8 );
+
+		Migrations::run();
+
+		$this->assertSame( 'strip', Settings::get()['metadata']['mode'] );
+		$this->assertSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'] );
 	}
 
 	public function test_uninstall_keeps_everything_while_the_data_cant_be_updated(): void {

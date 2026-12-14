@@ -31,7 +31,7 @@ const SITE = new URL( process.env.WP_BASE_URL || 'http://oio.local' ).origin;
 
 const OPTIONS = {
 	quality: { jpeg: 82, webp: 80, png_lossy: 80 },
-	metadata: { mode: 'whitelist', keepIcc: true, embedded: DEFAULT_EMBEDDED },
+	metadata: { mode: 'keep-list', keepIcc: true, embedded: DEFAULT_EMBEDDED },
 	limits: { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 },
 };
 
@@ -116,7 +116,7 @@ test.describe( 'codec worker in the browser', () => {
 			expect( result.outputDisplay ).toEqual(
 				await displaySize( page, source )
 			);
-			// No GPS survives the default whitelist.
+			// No GPS survives the default keep list.
 			const { report } = await collectMetadata( inspect( output ), {
 				mode: 'all',
 			} );

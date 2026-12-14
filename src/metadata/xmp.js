@@ -19,7 +19,7 @@ const MAX_XML_DEPTH = 64;
 /** Maximum XML element count in an XMP packet. */
 const MAX_XML_NODES = 10000;
 
-/** Preferred prefixes; whitelist keys use these ("xmp:dc:rights"). */
+/** Preferred prefixes; keep-list keys use these ("xmp:dc:rights"). */
 const NAMESPACES = {
 	dc: 'http://purl.org/dc/elements/1.1/',
 	photoshop: 'http://ns.adobe.com/photoshop/1.0/',
@@ -148,7 +148,7 @@ function descriptions( node, out = [] ) {
  * @param {string} uri
  * @param {string} local
  * @param {string} sourcePrefix
- * @return {string} Whitelist key, e.g. "xmp:dc:rights".
+ * @return {string} Keep-list key, e.g. "xmp:dc:rights".
  */
 function xmpKey( uri, local, sourcePrefix ) {
 	return `xmp:${ PREFIX_FOR[ uri ] || sourcePrefix || 'ns' }:${ local }`;

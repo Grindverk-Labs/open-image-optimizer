@@ -23,7 +23,7 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertTrue( $s['keep_originals'] );
 		$this->assertSame( 82, $s['quality']['jpeg'] );
 		$this->assertSame( 80, $s['quality']['webp'] );
-		$this->assertSame( 'whitelist', $s['metadata']['mode'] );
+		$this->assertSame( 'keep-list', $s['metadata']['mode'] );
 		$this->assertTrue( $s['metadata']['keep_icc'] );
 		$this->assertSame( 25 * MB_IN_BYTES, $s['limits']['max_bytes'] );
 		$this->assertSame( 24, $s['limits']['max_megapixels'] );
@@ -62,7 +62,7 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertSame( Settings::defaults()['metadata']['embedded'], $s['metadata']['embedded'] );
 	}
 
-	public function test_js_test_whitelist_matches_defaults(): void {
+	public function test_js_test_keep_list_matches_defaults(): void {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local fixture file.
 		$js = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/default-embedded.json' ), true );
 		$this->assertSame( Settings::defaults()['metadata']['embedded'], $js );
@@ -82,7 +82,7 @@ class SettingsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 100, $s['quality']['jpeg'] );
 		$this->assertSame( 80, $s['quality']['webp'], 'Untouched siblings keep their values.' );
-		$this->assertSame( 'whitelist', $s['metadata']['mode'] );
+		$this->assertSame( 'keep-list', $s['metadata']['mode'] );
 		$this->assertSame( array( 'exif:Copyright', 'script' ), $s['metadata']['embedded'], 'Lists are replaced, deduplicated, and cleaned.' );
 		$this->assertArrayNotHasKey( 'unknown', get_option( Settings::OPTION ) );
 	}

@@ -18,8 +18,8 @@ const block = ( name, kind ) => {
 	);
 	return kind === 'iptc' ? seg.data : body( seg );
 };
-const whitelist = keyFilter( {
-	mode: 'whitelist',
+const keepList = keyFilter( {
+	mode: 'keep-list',
 	embedded: DEFAULT_EMBEDDED,
 } );
 const strip = keyFilter( { mode: 'strip' } );
@@ -44,10 +44,10 @@ describe( 'EXIF', () => {
 	} );
 
 	it.each( [ 'meta-be.jpg', 'meta-le.jpg' ] )(
-		'whitelist keeps rights and layout tags in %s',
+		'keep-list mode keeps rights and layout tags in %s',
 		( name ) => {
 			const source = parseTiff( block( name, 'exif' ) );
-			const result = filterExif( block( name, 'exif' ), whitelist );
+			const result = filterExif( block( name, 'exif' ), keepList );
 
 			expect( result.kept.sort() ).toEqual(
 				[
@@ -103,7 +103,7 @@ describe( 'EXIF', () => {
 	} );
 
 	it( 'rejects EXIF quadratic memory amplification from overlapping entries', () => {
-		// 100 Copyright entries (whitelisted) all pointing to offset 0 with size 2000 (> 64 KB output).
+		// 100 Copyright entries (listed) all pointing to offset 0 with size 2000 (> 64 KB output).
 		const entries = 100;
 		const buf = new Uint8Array( 2000 );
 		const view = new DataView( buf.buffer );
@@ -119,7 +119,7 @@ describe( 'EXIF', () => {
 			view.setUint32( at + 4, 2000, false );
 			view.setUint32( at + 8, 0, false );
 		}
-		expect( () => filterExif( buf, whitelist ) ).toThrow(
+		expect( () => filterExif( buf, keepList ) ).toThrow(
 			/EXIF block too large/
 		);
 	} );
@@ -151,8 +151,8 @@ describe( 'EXIF', () => {
 } );
 
 describe( 'IPTC', () => {
-	it( 'keeps whitelisted datasets and drops the rest', () => {
-		const result = filterIptc( block( 'meta-be.jpg', 'iptc' ), whitelist );
+	it( 'keeps listed datasets and drops the rest', () => {
+		const result = filterIptc( block( 'meta-be.jpg', 'iptc' ), keepList );
 		expect( result.kept.sort() ).toEqual( [
 			'iptc:By-line',
 			'iptc:CopyrightNotice',
@@ -160,7 +160,7 @@ describe( 'IPTC', () => {
 		] );
 		expect( result.dropped ).toEqual( [ 'iptc:Keywords' ] );
 		// Filtering the output again changes nothing.
-		expect( filterIptc( result.payload, whitelist ).payload ).toEqual(
+		expect( filterIptc( result.payload, keepList ).payload ).toEqual(
 			result.payload
 		);
 	} );
@@ -182,7 +182,7 @@ describe( 'IPTC', () => {
 			header.length
 		);
 		res.set( iim, header.length + 12 );
-		expect( filterIptc( res, whitelist ).payload ).toBeNull();
+		expect( filterIptc( res, keepList ).payload ).toBeNull();
 	} );
 } );
 

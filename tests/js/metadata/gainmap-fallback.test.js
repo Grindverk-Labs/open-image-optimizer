@@ -19,7 +19,7 @@ describe( 'gain map attach failure', () => {
 			{
 				quality: { jpeg: 60 },
 				metadata: {
-					mode: 'whitelist',
+					mode: 'keep-list',
 					keepIcc: true,
 					embedded: DEFAULT_EMBEDDED,
 				},
