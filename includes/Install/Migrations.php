@@ -323,7 +323,7 @@ final class Migrations {
 	 *
 	 * @param mixed $cursor Null at first, then { phase, after }.
 	 * @return true|array{phase: string, after: int}
-	 * @throws \RuntimeException When a table can't be updated; the step is tried again.
+	 * @throws \RuntimeException When a table can't be read or updated; the step is tried again.
 	 */
 	public static function keep_list( $cursor ) {
 		global $wpdb;
@@ -342,9 +342,11 @@ final class Migrations {
 		$after = (int) $cursor['after'];
 		if ( 'meta' === $cursor['phase'] ) {
 			$hashes = self::keep_list_hashes();
-			$rows   = $hashes
-				? $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id LIMIT %d", State::META, $after, self::BATCH ) ) // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-				: array();
+			$rows   = array();
+			if ( $hashes ) {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id LIMIT %d", State::META, $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				self::check_read();
+			}
 			if ( ! $rows ) {
 				return array(
 					'phase' => 'jobs',
@@ -367,6 +369,7 @@ final class Migrations {
 		$table  = JobRepository::table( 'jobs' === $cursor['phase'] ? 'oo_jobs' : 'oo_log' );
 		$column = 'jobs' === $cursor['phase'] ? 'options' : 'settings';
 		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		self::check_read();
 		if ( ! $ids ) {
 			return 'jobs' === $cursor['phase']
 				? array(
@@ -384,6 +387,20 @@ final class Migrations {
 			'phase' => $cursor['phase'],
 			'after' => $last,
 		);
+	}
+
+	/**
+	 * Throws when the query just run failed. A failed read returns no rows,
+	 * which a step would take for the end of a table and finish with rows
+	 * left; thrown, the step is tried again from the same cursor.
+	 *
+	 * @throws \RuntimeException With the database's error.
+	 */
+	private static function check_read(): void {
+		global $wpdb;
+		if ( '' !== $wpdb->last_error ) {
+			throw new \RuntimeException( esc_html( $wpdb->last_error ) );
+		}
 	}
 
 	/**

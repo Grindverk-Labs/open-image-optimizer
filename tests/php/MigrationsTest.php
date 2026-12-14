@@ -417,6 +417,53 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 'keep-list', $settings['metadata']['mode'] );
 	}
 
+	public function test_step_9_reads_a_batch_again_when_the_read_fails(): void {
+		global $wpdb;
+		$jobs     = JobRepository::table( 'oo_jobs' );
+		$reads    = array(
+			'image records' => "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta}",
+			'jobs'          => "SELECT id FROM {$jobs} WHERE",
+		);
+		$suppress = $wpdb->suppress_errors( true );
+		foreach ( $reads as $what => $read ) {
+			Settings::update( array( 'quality' => array( 'jpeg' => 75 ) ) );
+			$stored                     = get_option( Settings::OPTION );
+			$stored['metadata']['mode'] = 'whitelist';
+			update_option( Settings::OPTION, $stored );
+			$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+			update_post_meta( $id, State::META, array( 'files' => array( 'full' => array( 'settings_hash' => $this->whitelist_hash( false ) ) ) ) );
+			$now = current_time( 'mysql', true );
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$jobs,
+				array(
+					'type'       => 'manual',
+					'priority'   => 1,
+					'owner_id'   => 1,
+					'options'    => '{"metadata":{"mode":"whitelist"}}',
+					'created_at' => $now,
+					'updated_at' => $now,
+				)
+			);
+			$job = (int) $wpdb->insert_id;
+			$this->stored( 8 );
+
+			// The read fails once: the step stops there and keeps its place.
+			$fail = static fn( string $query ): string => 0 === strpos( $query, $read ) ? str_replace( 'SELECT ', 'SELECT no_such_column, ', $query ) : $query;
+			add_filter( 'query', $fail );
+			Migrations::run();
+			remove_filter( 'query', $fail );
+			$this->assertSame( 8, Migrations::stored(), $what );
+			$this->assertStringContainsString( 'no_such_column', Migrations::last_error(), $what );
+
+			Migrations::run();
+
+			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $what );
+			$this->assertNotSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'], $what );
+			$this->assertStringContainsString( '"keep-list"', (string) $wpdb->get_var( $wpdb->prepare( "SELECT options FROM {$jobs} WHERE id = %d", $job ) ), $what ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		}
+		$wpdb->suppress_errors( $suppress );
+	}
+
 	public function test_step_9_leaves_hashes_alone_for_the_other_modes(): void {
 		Settings::update( array( 'metadata' => array( 'mode' => 'strip' ) ) );
 		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );

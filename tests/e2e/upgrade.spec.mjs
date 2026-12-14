@@ -55,6 +55,9 @@ const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) F
 
 const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
 
+// Read raw: the current Settings class would correct an old name on the way.
+const SAVED_MODE = `echo get_option( 'open_optimizer_settings' )['metadata']['mode'] ?? '';`;
+
 // `bin/compat upgrade` clears the plugin's data and the test turns automatic
 // optimization on: the suite's other tests get the settings back.
 let settings = null;
@@ -120,6 +123,10 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 
 	const before = wpJson( RECORDS( ids ) );
 	const logRows = Number( wp( 'eval', LOG_ROWS ) );
+	expect(
+		wp( 'eval', SAVED_MODE ),
+		'The old releases save their default mode.'
+	).toBe( 'whitelist' );
 	for ( const id of ids ) {
 		expect(
 			Object.keys( before[ id ].originals ).length,
@@ -158,12 +165,9 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 	}
 
 	expect(
-		wp(
-			'eval',
-			"echo get_option( 'open_optimizer_settings' )['metadata']['mode'] ?? '';"
-		),
-		'Saved settings carry the current mode names.'
-	).not.toBe( 'whitelist' );
+		wp( 'eval', SAVED_MODE ),
+		'Saved settings carry the current mode name.'
+	).toBe( 'keep-list' );
 
 	// Files optimized with the current settings stay as they are: a bulk run
 	// would leave them alone.
