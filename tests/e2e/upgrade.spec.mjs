@@ -60,6 +60,9 @@ const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM
 let settings = null;
 
 test.beforeAll( () => {
+	if ( ! RUNS ) {
+		return;
+	}
 	try {
 		settings = wp(
 			'option',
