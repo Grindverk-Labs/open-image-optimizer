@@ -442,9 +442,11 @@ final class OriginalStore {
 	 * (same checksum as recorded). Anything else, such as a size WordPress
 	 * regenerated since, is left alone and reported as skipped.
 	 *
-	 * Only the attachment's current files are restored: a copy kept under a
-	 * name it no longer uses (renamed or deleted by another plugin) is never
-	 * written back, so no file appears that nothing references.
+	 * Only the attachment's current files are restored, and the files
+	 * WordPress keeps from before an edit (FileSet::backups()): a copy kept
+	 * under a name nothing uses any more (renamed or deleted by another
+	 * plugin) is never written back, so no file appears that nothing
+	 * references.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
@@ -456,7 +458,7 @@ final class OriginalStore {
 			'skipped'  => array(),
 		);
 		$state  = State::get( $attachment_id );
-		foreach ( FileSet::for_attachment( $attachment_id, false ) as $key => $file ) {
+		foreach ( FileSet::for_attachment( $attachment_id, false ) + FileSet::backups( $attachment_id ) as $key => $file ) {
 			if ( ! $file['original'] ) {
 				continue;
 			}

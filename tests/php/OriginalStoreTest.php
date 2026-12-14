@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use WP_UnitTestCase;
@@ -97,6 +98,60 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$this->assertSame( filesize( get_attached_file( $id ) ), $meta['filesize'] );
 		$this->assertContains( wp_get_attachment_url( $id ), $purged );
 		$this->assertSame( 1, did_action( 'open_optimizer_restored' ) );
+	}
+
+	public function test_restore_puts_back_the_files_kept_from_before_an_edit(): void {
+		$id       = $this->upload( 'photo.jpg' );
+		$original = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$original[ $key ] = sha1_file( $file['path'] );
+			OriginalStore::keep( $id, $file );
+			file_put_contents( $file['path'], 'optimized ' . $key );
+			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
+		}
+
+		// Edited in WordPress's image editor afterwards: new files, and the
+		// optimized ones kept as backup sizes for "Restore original image".
+		$meta     = wp_get_attachment_metadata( $id );
+		$attached = get_attached_file( $id );
+		$dir      = dirname( $attached );
+		$backups  = array(
+			'full-orig' => array(
+				'width'    => $meta['width'],
+				'height'   => $meta['height'],
+				'filesize' => filesize( $attached ),
+				'file'     => wp_basename( $attached ),
+			),
+		);
+		foreach ( $meta['sizes'] as $name => $size ) {
+			$backups[ "$name-orig" ] = $size + array( 'filesize' => filesize( "$dir/{$size['file']}" ) );
+			$edited                  = preg_replace( '/(-\d+x\d+)\.jpg$/', '-e1700000000$1.jpg', $size['file'] );
+			file_put_contents( "$dir/$edited", 'edited ' . $name );
+			$meta['sizes'][ $name ]['file'] = $edited;
+		}
+		$edited = preg_replace( '/\.jpg$/', '-e1700000000.jpg', $attached );
+		file_put_contents( $edited, 'edited full' );
+		update_attached_file( $id, $edited );
+		$meta['file'] = _wp_relative_upload_path( $edited );
+		wp_update_attachment_metadata( $id, $meta );
+		update_post_meta( $id, '_wp_attachment_backup_sizes', $backups );
+
+		$kept = array_keys( FileSet::backups( $id ) );
+		$this->assertEqualsCanonicalizing( array_keys( $original ), $kept );
+		$this->assertSame( array(), array_intersect( $kept, array_keys( FileSet::for_attachment( $id ) ) ), 'They are never optimized.' );
+		$this->assertTrue( RestoreAll::restorable( $id ) );
+
+		$this->assertSame( 1, RestoreAll::all()['restored'] );
+
+		foreach ( $original as $key => $sha1 ) {
+			$this->assertSame( $sha1, sha1_file( FileSet::path_for( $key ) ), $key );
+		}
+		$this->assertFalse( RestoreAll::restorable( $id ) );
+		$this->assertSame( 0, RestoreAll::remaining() );
+		$this->assertSame( 'edited full', file_get_contents( $edited ), 'The edited image stays.' );
+		$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+		$this->assertSame( filesize( "$dir/{$backups['full-orig']['file']}" ), $backups['full-orig']['filesize'] );
+		$this->assertSame( filesize( "$dir/{$backups['thumbnail-orig']['file']}" ), $backups['thumbnail-orig']['filesize'] );
 	}
 
 	public function test_purge_keeps_files_and_frees_usage(): void {

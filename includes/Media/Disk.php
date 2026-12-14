@@ -67,7 +67,8 @@ final class Disk {
 	/**
 	 * Updates the `filesize` values in attachment metadata for changed files:
 	 * the top-level one for the attached file and `sizes[*].filesize` for
-	 * every size stored in a changed file. Reads the stored metadata, not the
+	 * every size stored in a changed file, and in the sizes kept from before
+	 * an edit (`_wp_attachment_backup_sizes`). Reads the stored metadata, not the
 	 * filtered view, and keeps listed keys (MetaGuard). Other plugins'
 	 * "replace the original" filters are left out (RescaleGuard).
 	 *
@@ -94,6 +95,22 @@ final class Disk {
 					}
 				}
 				RescaleGuard::during( static fn() => wp_update_attachment_metadata( $attachment_id, $meta ) );
+
+				// The files kept from before an edit: "Restore original image"
+				// copies these values back into the metadata.
+				$backups = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+				if ( is_array( $backups ) ) {
+					$updated = $backups;
+					foreach ( $backups as $name => $backup ) {
+						$path = dirname( $attached ) . '/' . wp_basename( (string) ( $backup['file'] ?? '' ) );
+						if ( isset( $backup['filesize'] ) && is_file( $path ) && in_array( FileSet::key_for( $path ), $keys, true ) ) {
+							$updated[ $name ]['filesize'] = (int) filesize( $path );
+						}
+					}
+					if ( $updated !== $backups ) {
+						update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', $updated );
+					}
+				}
 			}
 		);
 	}

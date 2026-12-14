@@ -33,8 +33,9 @@ final class Reconciler {
 	 * original. Otherwise the name is forgotten (record and copy).
 	 *
 	 * A name whose file still exists is left alone: the file is no longer
-	 * this attachment's, but the copy may be its only original. Either way
-	 * it is never restored, and its copy is deleted with the attachment.
+	 * this attachment's, but the copy may be its only original. It is put
+	 * back only while WordPress keeps it from before an edit
+	 * (FileSet::backups()), and its copy is deleted with the attachment.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
