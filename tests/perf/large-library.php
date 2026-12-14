@@ -8,8 +8,8 @@
  *
  * With `mark-optimized`, every file is first recorded as optimized with the
  * current settings and no original kept, without touching it: a bulk run with
- * WebP copies on then makes only the copies (the copy-only path), as on a
- * library optimized before copies were turned on.
+ * WebP versions on then makes only the versions (the version-only path), as on a
+ * library optimized before versions were turned on.
  *
  * Prints one JSON object: the timings (seconds), peak memory (MB), REST
  * response times and sizes, and database row counts.
@@ -45,7 +45,7 @@ wp_set_current_user( $open_optimizer_admin );
 $open_optimizer_out = array(
 	'wordpress' => get_bloginfo( 'version' ),
 	'images'    => (int) wp_count_posts( 'attachment' )->inherit,
-	'webp'      => in_array( 'webp', OpenOptimizer\Media\Copies::enabled(), true ),
+	'webp'      => in_array( 'webp', OpenOptimizer\Media\Versions::enabled(), true ),
 );
 
 /**
@@ -130,20 +130,20 @@ foreach (
 	);
 }
 
-$open_optimizer_counts      = BulkRepository::counts( (int) $open_optimizer_run['id'] );
-$open_optimizer_items       = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . JobRepository::table( 'oo_job_items' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Table name.
-$open_optimizer_out['run']  = array(
+$open_optimizer_counts        = BulkRepository::counts( (int) $open_optimizer_run['id'] );
+$open_optimizer_items         = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . JobRepository::table( 'oo_job_items' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Table name.
+$open_optimizer_out['run']    = array(
 	'images_queued'  => $open_optimizer_counts['queued'],
 	'images_done'    => $open_optimizer_counts['done'],
 	'images_skipped' => $open_optimizer_counts['skipped'],
 	'jobs'           => count( BulkRepository::active_job_ids( (int) $open_optimizer_run['id'] ) ),
 	'job_items'      => $open_optimizer_items,
 );
-$open_optimizer_copies_only = 0;
+$open_optimizer_versions_only = 0;
 foreach ( BulkRepository::active_job_ids( (int) $open_optimizer_run['id'] ) as $open_optimizer_job ) {
-	$open_optimizer_copies_only += count( (array) ( JobRepository::job( $open_optimizer_job )['options']['copiesOnly'] ?? array() ) );
+	$open_optimizer_versions_only += count( (array) ( JobRepository::job( $open_optimizer_job )['options']['versionsOnly'] ?? array() ) );
 }
-$open_optimizer_out['run']['copy_only_files'] = $open_optimizer_copies_only;
+$open_optimizer_out['run']['version_only_files'] = $open_optimizer_versions_only;
 
 // Leave the site as it was: no run open.
 list( , $open_optimizer_out['cancel_seconds'] ) = open_optimizer_timed( static fn() => BulkService::cancel( (int) $open_optimizer_run['id'] ) );

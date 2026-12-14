@@ -50,9 +50,9 @@ final class Support {
 
 	/**
 	 * Whether an attachment is an image in a supported format. Controls are
-	 * shown only for these. An attachment made from one of the original
-	 * copies (an uploads scanner imported it) isn't: optimizing it would
-	 * replace the copy.
+	 * shown only for these. An attachment made from one of the
+	 * originals (an uploads scanner imported it) isn't: optimizing it would
+	 * replace the original.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */

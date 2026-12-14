@@ -14,7 +14,7 @@ import { itemOptions, splitResult, withRetry } from './item';
  * @param {Object} deps.worker From createWorkerClient().
  * @param {string} deps.key    File key of the main file.
  * @param {Object} [deps.api]  REST calls (restApi).
- * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null, copies: Object<string, Blob> }>} Preview.
+ * @return {Promise<{ item: Object, original: Blob, report: Object, file: Blob|null, versions: Object<string, Blob> }>} Preview.
  */
 export async function previewFirst( job, { worker, key, api = restApi } ) {
 	const item = job.items.find(
@@ -27,10 +27,10 @@ export async function previewFirst( job, { worker, key, api = restApi } ) {
 		api.source( item.id, item.leaseToken )
 	);
 	// Keep a copy to show: the worker takes ownership of `source`.
-	const copy = source.slice( 0 );
-	const { report, file, copies } = splitResult(
+	const version = source.slice( 0 );
+	const { report, file, versions } = splitResult(
 		await worker.optimize( source, itemOptions( job.options, item ) )
 	);
-	const original = new Blob( [ copy ], { type: report.mime || '' } );
-	return { item, original, report, file, copies };
+	const original = new Blob( [ version ], { type: report.mime || '' } );
+	return { item, original, report, file, versions };
 }

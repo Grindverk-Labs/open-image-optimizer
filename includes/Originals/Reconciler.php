@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
@@ -16,26 +16,26 @@ use OpenOptimizer\Media\State;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Settles records and copies kept under names that are no longer an
+ * Settles records, originals and versions kept under names that are no longer an
  * attachment's files, after another plugin renamed or deleted them.
  * Runs before a job starts and before a restore, under the attachment's lock.
  */
 final class Reconciler {
 
 	/**
-	 * Settles records and copies kept under names that are no longer the
+	 * Settles records, originals and versions kept under names that are no longer the
 	 * attachment's files, after another plugin renamed or deleted them.
 	 *
 	 * A name whose file is gone moves to the current file that holds the
 	 * bytes last known under it, when nothing is recorded for that file yet:
-	 * the file was renamed, so its record and copy follow it. It isn't
+	 * the file was renamed, so its record, original and versions follow it. It isn't
 	 * optimized a second time, and Restore still brings back the true
-	 * original. Otherwise the name is forgotten (record and copy).
+	 * original. Otherwise the name is forgotten (record, original and versions).
 	 *
 	 * A name whose file still exists is left alone: the file is no longer
-	 * this attachment's, but the copy may be its only original. It is put
-	 * back only while WordPress keeps it from before an edit
-	 * (FileSet::backups()), and its copy is deleted with the attachment.
+	 * this attachment's, but the plugin's original may be its only one. It is
+	 * put back only while WordPress keeps the file from before an edit
+	 * (FileSet::backups()), and is deleted with the attachment.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
@@ -43,7 +43,7 @@ final class Reconciler {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
-		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['copies'] ) );
+		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['versions'] ) );
 		$old      = array_diff( $known, $current );
 		if ( ! $old ) {
 			return;
@@ -53,7 +53,7 @@ final class Reconciler {
 		$gone      = array();
 		foreach ( $old as $key ) {
 			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
-				continue; // Not a name this plugin wrote; its copy path could leave the folder.
+				continue; // Not a name this plugin wrote; its original's path could leave the folder.
 			}
 			$path = FileSet::path_for( $key );
 			if ( null !== $path && file_exists( $path ) ) {
@@ -74,12 +74,12 @@ final class Reconciler {
 	/**
 	 * The current file a gone name was renamed to: one nothing is recorded
 	 * for that holds the bytes last known under the old name (what this
-	 * plugin wrote, the original after a restore, or the file a copy in
+	 * plugin wrote, the original after a restore, or the file a version in
 	 * another format was made from).
 	 *
 	 * @param string                              $key       Old file key.
 	 * @param array<string, mixed>                $state     Optimization state.
-	 * @param array<string, array<string, mixed>> $manifest  Copies, with stale ones.
+	 * @param array<string, array<string, mixed>> $manifest  Originals, with stale ones.
 	 * @param array<string, string|null>          $unclaimed Candidate key => SHA-1, null until hashed.
 	 * @return string|null Its key, or null.
 	 */
@@ -87,8 +87,8 @@ final class Reconciler {
 		$entry = $manifest[ $key ] ?? null;
 		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
 		if ( ! $sha1 ) {
-			// A file kept as it was is known by the copies made from it.
-			$sources = array_filter( array_column( (array) ( $state['copies'][ $key ] ?? array() ), 'source_sha1' ) );
+			// A file kept as it was is known by the versions made from it.
+			$sources = array_filter( array_column( (array) ( $state['versions'][ $key ] ?? array() ), 'source_sha1' ) );
 			$sha1    = $sources ? (string) reset( $sources ) : null;
 		}
 		if ( ! $sha1 ) {
@@ -109,13 +109,13 @@ final class Reconciler {
 	}
 
 	/**
-	 * Moves a file's record, original copy and copies in other formats to
+	 * Moves a file's record, original and versions in other formats to
 	 * the name it was renamed to.
 	 *
 	 * The record always moves, so the renamed file is never optimized a
-	 * second time. A copy that can't move (something already holds its new
+	 * second time. An original that can't move (something already holds its new
 	 * place) is dropped: the file is then optimized with no original, as
-	 * with copies turned off, and isn't optimized again.
+	 * with originals turned off, and isn't optimized again.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
@@ -129,11 +129,11 @@ final class Reconciler {
 			$manifest[ $to ] = array( 'file' => $to ) + $entry;
 			State::save_originals( $attachment_id, $manifest );
 		}
-		// Its record, and the record of copies it didn't keep (same file, same
+		// Its record, and the record of versions it didn't keep (same file, same
 		// fingerprint), follow the new name.
 		State::move_file_records( $attachment_id, $from, $to );
-		Copies::move( $attachment_id, $from, $to );
-		// A copy left under the old name (stale, or unable to move) goes.
+		Versions::move( $attachment_id, $from, $to );
+		// An original left under the old name (stale, or unable to move) goes.
 		OriginalStore::forget_file( $attachment_id, $from );
 	}
 }

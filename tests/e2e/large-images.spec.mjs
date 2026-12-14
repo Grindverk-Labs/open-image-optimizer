@@ -131,7 +131,7 @@ test.describe( 'megapixel limit, automatic upload', () => {
 		const after = files( id );
 		expectScaled( id, after, 'jpg' );
 		const upload = after.at( -1 );
-		// Untouched: still the fixture, byte for byte, with no original copy.
+		// Untouched: still the fixture, byte for byte, with no original.
 		expect( upload.sha1 ).toBe( sha1( 'gen/large.jpg' ) );
 		expect( upload.original ).toBe( false );
 		// The scaled main file (4.9 MP) is under the limit and was replaced.

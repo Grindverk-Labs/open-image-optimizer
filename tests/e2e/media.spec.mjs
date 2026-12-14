@@ -71,7 +71,7 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 		0
 	);
 
-	// Restore gives byte-identical originals and keeps the copies.
+	// Restore puts back byte-identical originals and keeps them.
 	await page.goto( '/wp-admin/upload.php?mode=list' );
 	await panel
 		.getByRole( 'button', { name: 'Restore original images' } )
@@ -83,7 +83,7 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	);
 	expect( restored.some( ( f ) => f.original ) ).toBe( true );
 
-	// Optimize again (from the copies), then purge: optimized files stay.
+	// Optimize again (from the originals), then purge: optimized files stay.
 	await optimize( panel );
 	const optimizedAgain = files( id );
 	expect( optimizedAgain[ 0 ].sha1 ).toBe( after[ 0 ].sha1 );
@@ -465,7 +465,7 @@ test( 'setup screen warns when originals are downloadable', async ( {
 		screen.getByText( /Originals can be downloaded/ )
 	).toHaveCount( 0 );
 
-	// A copy directory the nginx rule doesn't cover.
+	// An originals directory the nginx rule doesn't cover.
 	fs.writeFileSync(
 		EXPOSED_PLUGIN,
 		`<?php add_filter( 'open_optimizer_originals_dir', fn() => wp_get_upload_dir()['basedir'] . '/oo-e2e-exposed' );`

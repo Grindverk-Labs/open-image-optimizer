@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Settings\Settings;
 
@@ -121,8 +121,8 @@ final class BulkPage {
 					'queueUrl'      => QueuePage::url(),
 					'logsUrl'       => LogsPage::url(),
 					'keepOriginals' => (bool) Settings::get()['keep_originals'],
-					// Missing copies are made for images already optimized.
-					'webpCopies'    => in_array( 'webp', Copies::enabled(), true ),
+					// Missing versions are made for images already optimized.
+					'webpVersions'  => in_array( 'webp', Versions::enabled(), true ),
 					// Shown on the form: a run uses the site's qualities.
 					'quality'       => array(
 						'jpeg' => (int) Settings::get()['quality']['jpeg'],

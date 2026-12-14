@@ -13,21 +13,21 @@ defined( 'ABSPATH' ) || exit;
  * Reads and writes the plugin's attachment post meta.
  *
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
- * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, copies: { key:
+ * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, versions: { key:
  * { format: { created, bytes, sha1, source_sha1, source_bytes, lossy?,
- * quality? } } }, last_job_id }`. A copy's `source_sha1` and `source_bytes`
+ * quality? } } }, last_job_id }`. A version's `source_sha1` and `source_bytes`
  * are the checksum and size of the file it was made from.
  * `encoding` is `{ mime, lossy, quality }`: the format written and whether
  * (and at what quality) it was lossy; quality is null when lossless.
- * `copies` lists the copies in other formats beside each file (see Copies),
- * apart from `files`: a file kept as it was can still have a copy.
+ * `versions` lists the versions in other formats beside each file (see Versions),
+ * apart from `files`: a file kept as it was can still have a version.
  * `declined`: `{ key: { format: { reason, source_sha1, settings_hash, at } } }`,
- * copies a run made but didn't keep (not smaller than the file), so bulk runs
+ * versions a run made but didn't keep (not smaller than the file), so bulk runs
  * don't make them again while the file and the settings stay the same (see
- * JobService::misses_copies). An entry that no longer matches is ignored.
- * `_open_optimizer_originals`: the manifest of original copies, `{ key: { file, bytes,
+ * JobService::misses_versions). An entry that no longer matches is ignored.
+ * `_open_optimizer_originals`: the manifest of originals, `{ key: { file, bytes,
  * sha1, created, stale? } }`, written by the originals store. A stale entry is
- * a copy that no longer matches its file but couldn't be deleted yet.
+ * an original that no longer matches its file but couldn't be deleted yet.
  */
 final class State {
 
@@ -39,14 +39,14 @@ final class State {
 	 * Optimization state of an attachment.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array{files: array<string, array<string, mixed>>, copies: array<string, array<string, array<string, mixed>>>, declined: array<string, array<string, array<string, mixed>>>, last_job_id: int}
+	 * @return array{files: array<string, array<string, mixed>>, versions: array<string, array<string, array<string, mixed>>>, declined: array<string, array<string, array<string, mixed>>>, last_job_id: int}
 	 */
 	public static function get( int $attachment_id ): array {
 		$state = get_post_meta( $attachment_id, self::META, true );
 		$state = is_array( $state ) ? $state : array();
 		return array(
 			'files'       => isset( $state['files'] ) && is_array( $state['files'] ) ? $state['files'] : array(),
-			'copies'      => isset( $state['copies'] ) && is_array( $state['copies'] ) ? $state['copies'] : array(),
+			'versions'    => isset( $state['versions'] ) && is_array( $state['versions'] ) ? $state['versions'] : array(),
 			'declined'    => isset( $state['declined'] ) && is_array( $state['declined'] ) ? $state['declined'] : array(),
 			'last_job_id' => (int) ( $state['last_job_id'] ?? 0 ),
 		);
@@ -66,48 +66,48 @@ final class State {
 	}
 
 	/**
-	 * Records a file's copy in another format.
+	 * Records a file's version in another format.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
-	 * @param string               $format        Copy format.
+	 * @param string               $format        Version format.
 	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality?, created? } (created defaults to now).
 	 */
-	public static function record_copy( int $attachment_id, string $key, string $format, array $record ): void {
-		$state                              = self::get( $attachment_id );
-		$state['copies'][ $key ][ $format ] = $record + array( 'created' => time() );
+	public static function record_version( int $attachment_id, string $key, string $format, array $record ): void {
+		$state                                = self::get( $attachment_id );
+		$state['versions'][ $key ][ $format ] = $record + array( 'created' => time() );
 		update_post_meta( $attachment_id, self::META, $state );
 	}
 
 	/**
-	 * Drops the records of a file's copies, in one format or all.
+	 * Drops the records of a file's versions, in one format or all.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
-	 * @param string|null $format        Copy format, or null for all.
+	 * @param string|null $format        Version format, or null for all.
 	 */
-	public static function forget_copies( int $attachment_id, string $key, ?string $format = null ): void {
+	public static function forget_versions( int $attachment_id, string $key, ?string $format = null ): void {
 		$state = self::get( $attachment_id );
-		if ( ! isset( $state['copies'][ $key ] ) || ( null !== $format && ! isset( $state['copies'][ $key ][ $format ] ) ) ) {
+		if ( ! isset( $state['versions'][ $key ] ) || ( null !== $format && ! isset( $state['versions'][ $key ][ $format ] ) ) ) {
 			return;
 		}
 		if ( null === $format ) {
-			unset( $state['copies'][ $key ] );
+			unset( $state['versions'][ $key ] );
 		} else {
-			unset( $state['copies'][ $key ][ $format ] );
-			if ( ! $state['copies'][ $key ] ) {
-				unset( $state['copies'][ $key ] );
+			unset( $state['versions'][ $key ][ $format ] );
+			if ( ! $state['versions'][ $key ] ) {
+				unset( $state['versions'][ $key ] );
 			}
 		}
 		update_post_meta( $attachment_id, self::META, $state );
 	}
 
 	/**
-	 * Records that a copy of a file was made but not kept.
+	 * Records that a version of a file was made but not kept.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
-	 * @param string               $format        Copy format.
+	 * @param string               $format        Version format.
 	 * @param array<string, mixed> $record        { reason, source_sha1, settings_hash }.
 	 */
 	public static function record_declined( int $attachment_id, string $key, string $format, array $record ): void {
@@ -117,11 +117,11 @@ final class State {
 	}
 
 	/**
-	 * Drops the record of a copy not kept, once one is.
+	 * Drops the record of a version not kept, once one is.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
-	 * @param string $format        Copy format.
+	 * @param string $format        Version format.
 	 */
 	public static function forget_declined( int $attachment_id, string $key, string $format ): void {
 		$state = self::get( $attachment_id );
@@ -148,7 +148,7 @@ final class State {
 	}
 
 	/**
-	 * The manifest of original copies.
+	 * The manifest of originals.
 	 *
 	 * @param int  $attachment_id Attachment ID.
 	 * @param bool $with_stale    Include stale entries (only the originals store needs them).
@@ -195,7 +195,7 @@ final class State {
 	}
 
 	/**
-	 * Drops a file's optimization record and any declined-copy records.
+	 * Drops a file's optimization record and any declined-version records.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
@@ -213,7 +213,7 @@ final class State {
 	}
 
 	/**
-	 * Moves a file's optimization and declined-copy records to a renamed key.
+	 * Moves a file's optimization and declined-version records to a renamed key.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
@@ -248,7 +248,7 @@ final class State {
 		$before   = self::get( $to );
 		$state    = array(
 			'files'       => $giver['files'] + $before['files'],
-			'copies'      => $giver['copies'] + $before['copies'],
+			'versions'    => $giver['versions'] + $before['versions'],
 			'declined'    => $giver['declined'] + $before['declined'],
 			'last_job_id' => max( $giver['last_job_id'], $before['last_job_id'] ),
 		);

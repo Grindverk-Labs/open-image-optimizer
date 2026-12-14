@@ -70,37 +70,37 @@ const sleep = ( ms ) =>
 
 /**
  * Splits a worker result into the report the server logs, the file and its
- * copies in other formats.
+ * versions in other formats.
  *
  * @param {Object} result Worker message.
- * @return {{ report: Object, file: Blob|null, copies: Object<string, Blob> }} Report, optimized bytes and copies by format.
+ * @return {{ report: Object, file: Blob|null, versions: Object<string, Blob> }} Report, optimized bytes and versions by format.
  */
 export function splitResult( result ) {
-	const { output, type, id, copies: made, ...report } = result;
+	const { output, type, id, versions: made, ...report } = result;
 	const file =
 		report.outcome === 'optimized' && output
 			? new Blob( [ output ], { type: report.mime || '' } )
 			: null;
-	const copies = {};
+	const versions = {};
 	if ( made ) {
-		report.copies = {};
-		for ( const [ format, copy ] of Object.entries( made ) ) {
-			const { output: bytes, ...copyReport } = copy;
-			report.copies[ format ] = copyReport;
-			if ( copy.outcome === 'optimized' && bytes ) {
-				copies[ format ] = new Blob( [ bytes ], {
+		report.versions = {};
+		for ( const [ format, version ] of Object.entries( made ) ) {
+			const { output: bytes, ...versionReport } = version;
+			report.versions[ format ] = versionReport;
+			if ( version.outcome === 'optimized' && bytes ) {
+				versions[ format ] = new Blob( [ bytes ], {
 					type: `image/${ format }`,
 				} );
 			}
 		}
 	}
-	return { report, file, copies };
+	return { report, file, versions };
 }
 
 /**
- * The worker options for one item: the job's, with the copy formats the
+ * The worker options for one item: the job's, with the version formats the
  * server asks for this file (none for `original_image`), and whether the
- * file only needs them (a bulk run, `copiesOnly`).
+ * file only needs them (a bulk run, `versionsOnly`).
  *
  * @param {Object} options Job options.
  * @param {Object} item    Lease payload.
@@ -109,49 +109,53 @@ export function splitResult( result ) {
 export const itemOptions = ( options, item ) => ( {
 	...options,
 	targets: item.targets ?? [],
-	copiesOnly: Boolean( item.copiesOnly ),
+	versionsOnly: Boolean( item.versionsOnly ),
 	servedBytes: item.servedBytes ?? 0,
 } );
 
 /**
  * Drops what would push the request over the server's upload limit: the
- * copies first, then the file.
+ * versions first, then the file.
  *
  * @param {Object}               report
  * @param {Blob|null}            file
- * @param {Object<string, Blob>} copies
+ * @param {Object<string, Blob>} versions
  * @param {number}               [maxUploadBytes]
- * @return {{ report: Object, file: Blob|null, copies: Object<string, Blob> }} What fits.
+ * @return {{ report: Object, file: Blob|null, versions: Object<string, Blob> }} What fits.
  */
-function fitUpload( report, file, copies, maxUploadBytes ) {
+function fitUpload( report, file, versions, maxUploadBytes ) {
 	if ( ! maxUploadBytes ) {
-		return { report, file, copies };
+		return { report, file, versions };
 	}
 	const room = maxUploadBytes - UPLOAD_OVERHEAD;
 	const fileBytes = file?.size ?? 0;
-	const total = Object.values( copies ).reduce(
+	const total = Object.values( versions ).reduce(
 		( sum, blob ) => sum + blob.size,
 		fileBytes
 	);
-	if ( total > room && Object.keys( copies ).length ) {
+	if ( total > room && Object.keys( versions ).length ) {
 		const tooLarge = { outcome: 'skipped', reason: 'upload-too-large' };
 		report = {
 			...report,
-			copies: Object.fromEntries(
-				Object.entries( report.copies ).map( ( [ format, copy ] ) => [
-					format,
-					copies[ format ] ? { ...copy, ...tooLarge } : copy,
-				] )
+			versions: Object.fromEntries(
+				Object.entries( report.versions ).map(
+					( [ format, version ] ) => [
+						format,
+						versions[ format ]
+							? { ...version, ...tooLarge }
+							: version,
+					]
+				)
 			),
 		};
-		copies = {};
+		versions = {};
 	}
 	if ( fileBytes > room ) {
 		// PHP would refuse it, or drop the whole request.
 		report = { ...report, outcome: 'skipped', reason: 'upload-too-large' };
 		file = null;
 	}
-	return { report, file, copies };
+	return { report, file, versions };
 }
 
 /**
@@ -163,7 +167,7 @@ function fitUpload( report, file, copies, maxUploadBytes ) {
  * @param {Object}                        deps.worker           From createWorkerClient().
  * @param {Object}                        [deps.api]            REST calls (restApi).
  * @param {Object}                        deps.support          browserSupport() result.
- * @param {Object}                        [deps.prepared]       { report, file, copies } to post instead of optimizing.
+ * @param {Object}                        [deps.prepared]       { report, file, versions } to post instead of optimizing.
  * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
  * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
  * @param {AbortSignal}                   [deps.signal]         Aborted when the runner stops: the item is dropped.
@@ -191,9 +195,9 @@ export async function runItem(
 		}
 		let report;
 		let file = null;
-		let copies = {};
+		let versions = {};
 		if ( prepared && round === 0 ) {
-			( { report, file, copies = {} } = prepared );
+			( { report, file, versions = {} } = prepared );
 		} else if ( ! support.supported ) {
 			report = {
 				outcome: 'skipped',
@@ -212,7 +216,7 @@ export async function runItem(
 					signal
 				);
 			} catch ( error ) {
-				// 404: the file or its original copy is gone; record that and go on.
+				// 404: the file or its original is gone; record that and go on.
 				// 409: the item was closed elsewhere. Anything else (signed
 				// out, network down) stops the run, which stays resumable.
 				if ( isClosed( error ) || signal?.aborted ) {
@@ -223,7 +227,7 @@ export async function runItem(
 				}
 				const reasons = {
 					open_optimizer_original_missing: 'original-missing',
-					// No longer allowed, e.g. original copies deleted mid-job.
+					// No longer allowed, e.g. originals deleted mid-job.
 					open_optimizer_ineligible: error.data?.reason,
 				};
 				report = {
@@ -237,7 +241,7 @@ export async function runItem(
 			}
 			if ( source ) {
 				try {
-					( { report, file, copies } = splitResult(
+					( { report, file, versions } = splitResult(
 						await worker.optimize(
 							source,
 							itemOptions( options, item )
@@ -252,10 +256,10 @@ export async function runItem(
 				}
 			}
 		}
-		( { report, file, copies } = fitUpload(
+		( { report, file, versions } = fitUpload(
 			report,
 			file,
-			copies,
+			versions,
 			maxUploadBytes
 		) );
 		// Also covers a worker ended by stop() mid-encode ("worker-error").
@@ -271,7 +275,7 @@ export async function runItem(
 						item.leaseToken,
 						report,
 						file,
-						copies
+						versions
 					),
 				wait,
 				signal

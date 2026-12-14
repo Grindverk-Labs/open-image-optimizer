@@ -16,7 +16,7 @@ import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 import { API_BASE } from '../../runner/api';
-import CopiesStatus from './copies-status';
+import VersionsStatus from './versions-status';
 import DeleteOriginals from './delete-originals';
 import RestoreOriginals from './restore-originals';
 
@@ -114,7 +114,7 @@ export default function ToolsPage( { config } ) {
 					<h2>{ __( 'WebP versions', 'open-optimizer' ) }</h2>
 				</CardHeader>
 				<CardBody>
-					<CopiesStatus
+					<VersionsStatus
 						refresh={ restores }
 						busy={ busy }
 						onBusy={ setBusy }

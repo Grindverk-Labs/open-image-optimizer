@@ -341,20 +341,20 @@ final class BulkService {
 		if ( ! $item || 'queued' !== $item['status'] ) {
 			return;
 		}
-		$counts       = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
-		$saved        = 0;
-		$source       = 0;
-		$copies       = 0;
-		$copies_saved = 0;
+		$counts         = array_fill_keys( JobRepository::ITEM_FINAL, 0 );
+		$saved          = 0;
+		$source         = 0;
+		$versions       = 0;
+		$versions_saved = 0;
 		foreach ( JobRepository::items( $job_id ) as $file ) {
 			if ( isset( $counts[ $file['status'] ] ) ) {
 				++$counts[ $file['status'] ];
 			}
-			foreach ( (array) ( $file['result']['copies'] ?? array() ) as $copy ) {
-				if ( 'done' === ( $copy['status'] ?? null ) ) {
-					++$copies;
+			foreach ( (array) ( $file['result']['versions'] ?? array() ) as $version ) {
+				if ( 'done' === ( $version['status'] ?? null ) ) {
+					++$versions;
 					// Against the file browsers would otherwise download.
-					$copies_saved += max( 0, (int) ( $copy['file_bytes'] ?? 0 ) - (int) ( $copy['bytes'] ?? 0 ) );
+					$versions_saved += max( 0, (int) ( $version['file_bytes'] ?? 0 ) - (int) ( $version['bytes'] ?? 0 ) );
 				}
 			}
 			if ( 'done' === $file['status'] && is_array( $file['result'] ) ) {
@@ -370,7 +370,7 @@ final class BulkService {
 		} else {
 			$final = $counts['failed'] ? 'failed' : 'skipped';
 		}
-		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $copies, $source, $copies_saved ) ) {
+		if ( BulkRepository::finish_item( $item, $final, $counts['done'], $counts['skipped'], $counts['failed'], $saved, $versions, $source, $versions_saved ) ) {
 			self::maybe_finish( $item['run_id'] );
 		}
 	}
@@ -586,8 +586,8 @@ final class BulkService {
 				'files_failed'   => (int) ( $run['files_failed'] ?? 0 ),
 				'bytes_saved'    => (int) ( $run['bytes_saved'] ?? 0 ),
 				'source_bytes'   => (int) ( $run['source_bytes'] ?? 0 ),
-				'versions_made'  => (int) ( $run['copies_made'] ?? 0 ),
-				'versions_saved' => (int) ( $run['copies_saved'] ?? 0 ),
+				'versions_made'  => (int) ( $run['versions_made'] ?? 0 ),
+				'versions_saved' => (int) ( $run['versions_saved'] ?? 0 ),
 			)
 		);
 	}

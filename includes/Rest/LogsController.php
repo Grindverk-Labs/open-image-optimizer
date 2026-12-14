@@ -153,15 +153,15 @@ final class LogsController {
 					'dropped'      => (array) ( $file['metadata']['dropped'] ?? array() ),
 					'unretainable' => (array) ( $file['metadata']['unretainable'] ?? array() ),
 				),
-				'copies'         => (object) array_map(
-					static fn( $copy ): array => array(
-						'status'       => (string) ( $copy['status'] ?? '' ),
-						'reason'       => (string) ( $copy['reason'] ?? '' ),
-						'detail'       => (string) ( $copy['detail'] ?? '' ),
-						'bytes'        => (int) ( $copy['bytes'] ?? 0 ),
-						'unretainable' => (array) ( $copy['metadata']['unretainable'] ?? array() ),
+				'versions'       => (object) array_map(
+					static fn( $version ): array => array(
+						'status'       => (string) ( $version['status'] ?? '' ),
+						'reason'       => (string) ( $version['reason'] ?? '' ),
+						'detail'       => (string) ( $version['detail'] ?? '' ),
+						'bytes'        => (int) ( $version['bytes'] ?? 0 ),
+						'unretainable' => (array) ( $version['metadata']['unretainable'] ?? array() ),
 					),
-					array_filter( is_array( $file['copies'] ?? null ) ? $file['copies'] : array(), 'is_array' )
+					array_filter( is_array( $file['versions'] ?? null ) ? $file['versions'] : array(), 'is_array' )
 				),
 			);
 		}
@@ -195,8 +195,8 @@ final class LogsController {
 				'webp'     => (int) ( $settings['quality']['webp'] ?? 0 ),
 				'pngLossy' => ! empty( $settings['pngLossy'] ),
 				'metadata' => (string) ( $settings['metadata']['mode'] ?? '' ),
-				// The copy formats the job asked for.
-				'copies'   => array_values( array_filter( is_array( $settings['targets'] ?? null ) ? $settings['targets'] : array(), 'is_string' ) ),
+				// The version formats the job asked for.
+				'versions' => array_values( array_filter( is_array( $settings['targets'] ?? null ) ? $settings['targets'] : array(), 'is_string' ) ),
 			),
 			'files'          => $files,
 		);

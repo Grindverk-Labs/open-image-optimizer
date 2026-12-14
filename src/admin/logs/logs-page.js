@@ -20,7 +20,7 @@ import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes, formatPercent } from '../common/format';
 import Pager from '../common/pager';
-import { copyReasonText, copySize, reasonText } from '../media/messages';
+import { versionReasonText, versionSize, reasonText } from '../media/messages';
 
 const BASE = API_BASE;
 
@@ -515,7 +515,7 @@ function SettingsCell( { settings } ) {
 			? __( 'PNG lossy', 'open-optimizer' )
 			: __( 'PNG lossless', 'open-optimizer' )
 	);
-	if ( settings.copies?.includes( 'webp' ) ) {
+	if ( settings.versions?.includes( 'webp' ) ) {
 		parts.push( __( 'WebP versions', 'open-optimizer' ) );
 	}
 	return (
@@ -544,8 +544,8 @@ function SettingsCell( { settings } ) {
  * @param {Object[]} props.files
  */
 function FileTable( { files } ) {
-	// A column for the copies when any file has an outcome for one.
-	const copies = files.some( ( file ) => file.copies?.webp );
+	// A column for the versions when any file has an outcome for one.
+	const versions = files.some( ( file ) => file.versions?.webp );
 	return (
 		<table className="open-optimizer-logs__file-table">
 			<caption className="screen-reader-text">
@@ -557,7 +557,7 @@ function FileTable( { files } ) {
 					<th scope="col">{ __( 'Result', 'open-optimizer' ) }</th>
 					<th scope="col">{ __( 'Before', 'open-optimizer' ) }</th>
 					<th scope="col">{ __( 'After', 'open-optimizer' ) }</th>
-					{ copies && (
+					{ versions && (
 						<th scope="col">
 							{ __( 'WebP version', 'open-optimizer' ) }
 						</th>
@@ -604,10 +604,10 @@ function FileTable( { files } ) {
 								? formatBytes( file.optimizedBytes )
 								: '' }
 						</td>
-						{ copies && (
+						{ versions && (
 							<td>
-								<CopyCell
-									copy={ file.copies?.webp }
+								<VersionCell
+									version={ file.versions?.webp }
 									base={ file.sourceBytes }
 								/>
 							</td>
@@ -626,20 +626,20 @@ function FileTable( { files } ) {
 }
 
 /**
- * A file's copy in one format: its size and saving, or why there is none.
+ * A file's version in one format: its size and saving, or why there is none.
  *
  * @param {Object}           props
- * @param {Object|undefined} props.copy { status, reason, detail, bytes, unretainable }.
- * @param {number}           props.base The file's size before optimization.
+ * @param {Object|undefined} props.version { status, reason, detail, bytes, unretainable }.
+ * @param {number}           props.base    The file's size before optimization.
  */
-function CopyCell( { copy, base } ) {
-	if ( ! copy ) {
+function VersionCell( { version, base } ) {
+	if ( ! version ) {
 		return '';
 	}
 	return (
 		<>
-			{ copy.status === 'done'
-				? copySize( copy.bytes, base )
+			{ version.status === 'done'
+				? versionSize( version.bytes, base )
 				: sprintf(
 						/* translators: 1: Skipped or Failed, 2: reason. */
 						_x(
@@ -647,25 +647,25 @@ function CopyCell( { copy, base } ) {
 							'WebP version status and reason',
 							'open-optimizer'
 						),
-						FILE_STATUSES[ copy.status ] ?? copy.status,
-						copyReasonText( copy.reason )
+						FILE_STATUSES[ version.status ] ?? version.status,
+						versionReasonText( version.reason )
 					) }
-			{ copy.detail && (
+			{ version.detail && (
 				<>
 					<br />
 					<span className="open-optimizer-logs__reason">
-						{ copy.detail }
+						{ version.detail }
 					</span>
 				</>
 			) }
-			{ copy.unretainable.length > 0 && (
+			{ version.unretainable.length > 0 && (
 				<>
 					<br />
 					<span className="open-optimizer-logs__reason">
 						{ sprintf(
 							/* translators: %s: list of metadata. */
 							__( 'Could not keep: %s', 'open-optimizer' ),
-							copy.unretainable.join( ', ' )
+							version.unretainable.join( ', ' )
 						) }
 					</span>
 				</>

@@ -46,7 +46,9 @@ final class Migrations {
 	 * @var array<int, callable(mixed): (true|mixed)>
 	 */
 	public const STEPS = array(
-		9 => array( self::class, 'keep_list' ),
+		9  => array( self::class, 'keep_list' ),
+		10 => array( self::class, 'bulk_run_columns' ),
+		11 => array( self::class, 'versions' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -368,21 +370,16 @@ final class Migrations {
 		}
 
 		// Job options and log settings are JSON with the mode in one place.
-		$table  = JobRepository::table( 'jobs' === $cursor['phase'] ? 'oo_jobs' : 'oo_log' );
-		$column = 'jobs' === $cursor['phase'] ? 'options' : 'settings';
-		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
-		self::check_read();
-		if ( ! $ids ) {
-			return 'jobs' === $cursor['phase']
+		$jobs = 'jobs' === $cursor['phase'];
+		$last = self::replace_batch( $jobs ? 'oo_jobs' : 'oo_log', array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
+		if ( null === $last ) {
+			return $jobs
 				? array(
 					'phase' => 'log',
 					'after' => 0,
 				)
 				: true;
 		}
-		$last    = (int) end( $ids );
-		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET {$column} = REPLACE( {$column}, %s, %s ) WHERE id > %d AND id <= %d", '"mode":"whitelist"', '"mode":"keep-list"', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table and column names.
-		self::check_write( $updated );
 		return array(
 			'phase' => $cursor['phase'],
 			'after' => $last,
@@ -494,6 +491,131 @@ final class Migrations {
 			unset( $formats );
 		}
 		return $changed;
+	}
+
+	/**
+	 * Step 10: the bulk run columns `copies_made` and `copies_saved` are now
+	 * `versions_made` and `versions_saved`. Each is renamed only while it
+	 * exists, so the step can run again.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When a column can't be renamed; the step is tried again.
+	 */
+	public static function bulk_run_columns( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		global $wpdb;
+		$table   = JobRepository::table( 'oo_bulk_runs' );
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		foreach ( array(
+			'copies_made'  => 'versions_made int(10) unsigned NOT NULL DEFAULT 0',
+			'copies_saved' => 'versions_saved bigint(20) unsigned NOT NULL DEFAULT 0',
+		) as $old => $new ) {
+			if ( in_array( $old, $columns, true ) && false === $wpdb->query( "ALTER TABLE {$table} CHANGE {$old} {$new}" ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table and column names.
+				throw new \RuntimeException( esc_html( $wpdb->last_error ) );
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Step 11: copies in other formats are now versions. In batches: the
+	 * `copies` of attachment states become `versions`; in job options and log
+	 * settings, `copiesOnly` becomes `versionsOnly`; in item results and log
+	 * files, each file's `copies` become `versions`, and the reasons
+	 * `copies-only` and `missing-copy` become `versions-only` and
+	 * `missing-version`.
+	 *
+	 * @param mixed $cursor Null at first, then { phase, after }.
+	 * @return true|array{phase: string, after: int}
+	 * @throws \RuntimeException When a table can't be updated; the step is tried again.
+	 */
+	public static function versions( $cursor ) {
+		global $wpdb;
+		$phase = is_array( $cursor ) ? (string) $cursor['phase'] : 'meta';
+		$after = is_array( $cursor ) ? (int) $cursor['after'] : 0;
+		$next  = array(
+			'meta'  => 'jobs',
+			'jobs'  => 'items',
+			'items' => 'log',
+		);
+
+		if ( 'meta' === $phase ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d AND meta_value LIKE %s ORDER BY meta_id LIMIT %d", State::META, $after, '%' . $wpdb->esc_like( 's:6:"copies";' ) . '%', self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			foreach ( $rows as $row ) {
+				$state = maybe_unserialize( $row->meta_value );
+				if ( is_array( $state ) && array_key_exists( 'copies', $state ) ) {
+					$state['versions'] = (array) $state['copies'] + ( is_array( $state['versions'] ?? null ) ? $state['versions'] : array() );
+					unset( $state['copies'] );
+					update_post_meta( (int) $row->post_id, State::META, $state );
+				}
+			}
+			$last = $rows ? (int) end( $rows )->meta_id : null;
+		} else {
+			$results = array(
+				'"copies":'      => '"versions":',
+				'"copies-only"'  => '"versions-only"',
+				'"missing-copy"' => '"missing-version"',
+			);
+			$options = array( '"copiesOnly":' => '"versionsOnly":' );
+			$tables  = array(
+				'jobs'  => array( 'oo_jobs', array( 'options' => $options ) ),
+				'items' => array( 'oo_job_items', array( 'result' => $results ) ),
+				'log'   => array(
+					'oo_log',
+					array(
+						'settings' => $options,
+						'files'    => $results,
+						'reason'   => array(
+							'copies-only'  => 'versions-only',
+							'missing-copy' => 'missing-version',
+						),
+					),
+				),
+			);
+			$last    = self::replace_batch( $tables[ $phase ][0], $tables[ $phase ][1], $after );
+		}
+
+		if ( null !== $last ) {
+			return array(
+				'phase' => $phase,
+				'after' => $last,
+			);
+		}
+		return isset( $next[ $phase ] ) ? array(
+			'phase' => $next[ $phase ],
+			'after' => 0,
+		) : true;
+	}
+
+	/**
+	 * Replaces strings in the columns of a plugin table's next batch of rows.
+	 *
+	 * @param string                               $table   Table name without the prefix.
+	 * @param array<string, array<string, string>> $columns Column => ( search => replacement ).
+	 * @param int                                  $after   The last ID done.
+	 * @return int|null The batch's last ID, or null when no rows are left.
+	 * @throws \RuntimeException When the table can't be read or updated.
+	 */
+	private static function replace_batch( string $table, array $columns, int $after ): ?int {
+		global $wpdb;
+		$table = JobRepository::table( $table );
+		$ids   = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		self::check_read();
+		if ( ! $ids ) {
+			return null;
+		}
+		$set = array();
+		foreach ( $columns as $column => $pairs ) {
+			$value = $column;
+			foreach ( $pairs as $search => $replace ) {
+				$value = $wpdb->prepare( "REPLACE( {$value}, %s, %s )", $search, $replace ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Column name and prepared SQL.
+			}
+			$set[] = "{$column} = {$value}";
+		}
+		$last    = (int) end( $ids );
+		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET " . implode( ', ', $set ) . ' WHERE id > %d AND id <= %d', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Table, column names and prepared SQL.
+		self::check_write( $updated );
+		return $last;
 	}
 
 	/**

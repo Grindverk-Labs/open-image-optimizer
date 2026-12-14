@@ -12,8 +12,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Some plugins give several attachments the same files: Polylang's media
  * translations, Real Media Library's shortcuts, duplicators. Records are
- * kept per attachment but original copies per file, so only one of them,
- * the owner, optimizes the files and keeps their copies: the oldest
+ * kept per attachment but originals per file, so only one of them,
+ * the owner, optimizes the files and keeps their versions: the oldest
  * attachment with the same `_wp_attached_file`.
  *
  * The lookup reads an unindexed meta value (as core's
@@ -74,7 +74,7 @@ final class SharedFiles {
 
 	/**
 	 * The attachment that takes over a deleted attachment's records and
-	 * copies: the oldest other one with the same file, or 0.
+	 * versions: the oldest other one with the same file, or 0.
 	 *
 	 * @param int   $attachment_id Attachment being deleted.
 	 * @param int[] $excluding     Attachments also being deleted.

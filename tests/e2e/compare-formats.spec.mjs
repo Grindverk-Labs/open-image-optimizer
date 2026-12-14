@@ -1,6 +1,6 @@
 /**
  * The compare view's output and quality controls (output formats plan,
- * step 8): with WebP versions on, the preview shows the file or its copy at
+ * step 8): with WebP versions on, the preview shows the file or its version at
  * qualities chosen there, says each result once, and the run uses them.
  */
 import AxeBuilder from '@axe-core/playwright';
@@ -76,7 +76,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 		.analyze();
 	expect( axe.violations ).toEqual( [] );
 
-	// The copy, at its own quality.
+	// The version, at its own quality.
 	await webp.click();
 	await expect( webp ).toHaveAttribute( 'aria-pressed', 'true' );
 	await expect( sizes ).toHaveText(
@@ -90,7 +90,7 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	} );
 	await expect( webpQuality ).toHaveValue( '80' );
 
-	// A new quality is encoded and said once, when it settles. A copy that
+	// A new quality is encoded and said once, when it settles. A version that
 	// isn't smaller than the file leaves the original alone in the view.
 	let before = ( await spoken( page ) ).length;
 	await webpQuality.fill( '100' );
@@ -161,11 +161,11 @@ test( 'the preview encodes the file and its WebP version at the qualities chosen
 	);
 	expect( qualities.length ).toBeGreaterThan( 0 );
 	expect( new Set( qualities ) ).toEqual( new Set( [ 75 ] ) );
-	const copies = Object.values( state.copies ).map(
-		( copy ) => copy.webp.quality
+	const versions = Object.values( state.versions ).map(
+		( version ) => version.webp.quality
 	);
-	expect( copies.length ).toBeGreaterThan( 0 );
-	expect( new Set( copies ) ).toEqual( new Set( [ 50 ] ) );
+	expect( versions.length ).toBeGreaterThan( 0 );
+	expect( new Set( versions ) ).toEqual( new Set( [ 50 ] ) );
 	expect(
 		wpJson(
 			"echo wp_json_encode( OpenOptimizer\\Settings\\Settings::get()['quality'] );"
@@ -310,9 +310,9 @@ test( 'comparing an optimized image starts on its file and WebP version on disk'
 	wpJson(
 		`$state = OpenOptimizer\\Media\\State::get( ${ id } );
 		$count = 0;
-		foreach ( $state['copies'] as $key => $copies ) {
-			unset( $copies['webp']['lossy'], $copies['webp']['quality'] );
-			OpenOptimizer\\Media\\State::record_copy( ${ id }, $key, 'webp', $copies['webp'] );
+		foreach ( $state['versions'] as $key => $versions ) {
+			unset( $versions['webp']['lossy'], $versions['webp']['quality'] );
+			OpenOptimizer\\Media\\State::record_version( ${ id }, $key, 'webp', $versions['webp'] );
 			++$count;
 		}
 		echo wp_json_encode( $count );`

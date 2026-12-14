@@ -155,13 +155,25 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 	expect( schema()[ 2 ], 'Not paused.' ).toBe( false );
 	expect( Number( wp( 'eval', LOG_ROWS ) ) ).toBe( logRows );
 
-	// Restoring and the originals manifest are unchanged by the update.
+	// Restoring and the originals manifest are unchanged by the update, and
+	// the WebP versions' records carry over (named `copies` before schema 11).
 	const after = wpJson( RECORDS( ids ) );
+	const versionsOf = ( state ) => state.versions ?? state.copies ?? {};
+	expect(
+		ids.some(
+			( id ) => Object.keys( versionsOf( before[ id ].state ) ).length
+		),
+		'The old release made WebP versions.'
+	).toBe( true );
 	for ( const id of ids ) {
 		expect( after[ id ].originals ).toEqual( before[ id ].originals );
 		expect( Object.keys( after[ id ].state.files ) ).toEqual(
 			Object.keys( before[ id ].state.files )
 		);
+		expect( after[ id ].state.versions ?? {} ).toEqual(
+			versionsOf( before[ id ].state )
+		);
+		expect( after[ id ].state ).not.toHaveProperty( 'copies' );
 	}
 
 	expect(

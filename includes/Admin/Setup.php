@@ -9,7 +9,7 @@ namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Installer;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -169,7 +169,7 @@ final class Setup {
 					),
 					'capabilities'   => self::capability_choices(),
 					// Performance Lab's Modern Image Formats makes its own WebP files.
-					'formatsBlocked' => Copies::blocked(),
+					'formatsBlocked' => Versions::blocked(),
 					// Where to go after a save, like core's options.php redirect.
 					'savedUrl'       => add_query_arg( 'updated', '1', self::url() ),
 					'confirmedUrl'   => add_query_arg( self::CONFIRMED_ARG, '1', self::url() ),

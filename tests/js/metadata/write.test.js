@@ -198,7 +198,7 @@ describe( 'WebP round trip', () => {
 	} );
 } );
 
-describe( 'into a WebP copy', () => {
+describe( 'into a WebP version', () => {
 	const intoWebp = async ( name, metadata = {} ) => {
 		const source = fixture( name );
 		const info = inspect( source );

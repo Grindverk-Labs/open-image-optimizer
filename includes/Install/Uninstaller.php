@@ -12,7 +12,7 @@ use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\Caches;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Settings\Settings;
@@ -28,10 +28,10 @@ defined( 'ABSPATH' ) || exit;
  * records go if chosen. Everything is kept by default. The cron event and
  * cache notices always go. An image that couldn't be put back keeps its
  * originals, and when the originals are deleted, any image whose originals
- * are still there (that one, or a copy that couldn't be deleted) keeps its
+ * are still there (that one, or an original that couldn't be deleted) keeps its
  * record, so a reinstall can still put it back.
  *
- * Copies in other formats (WebP) are only served by the plugin, so they are
+ * Versions in other formats (WebP) are only served by the plugin, so they are
  * deleted with the originals or the records; they are kept only when both
  * stay, for a reinstall to serve them again.
  */
@@ -96,9 +96,9 @@ final class Uninstaller {
 		}
 
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
-			// Cached pages name the copies; a browser doesn't fall back from a missing one.
+			// Cached pages name the versions; a browser doesn't fall back from a missing one.
 			Caches::register();
-			Copies::delete_everywhere();
+			Versions::delete_everywhere();
 		}
 
 		$left = array();
@@ -117,7 +117,7 @@ final class Uninstaller {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
 		if ( ! empty( $remove['records'] ) ) {
-			// A record says which file the plugin wrote: without it, a copy
+			// A record says which file the plugin wrote: without it, an original
 			// left behind could never be put back.
 			self::remove_records( $left );
 		}
@@ -174,9 +174,9 @@ final class Uninstaller {
 	}
 
 	/**
-	 * Deletes every original copy and what the store left on disk.
+	 * Deletes every original and what the store left on disk.
 	 *
-	 * @param int[] $except Attachments whose copies stay.
+	 * @param int[] $except Attachments whose originals stay.
 	 * @return bool Whether all are gone; a file that can't be deleted keeps
 	 *              its manifest entry, the directory and the options, and a
 	 *              file no manifest lists keeps the directory, its guards

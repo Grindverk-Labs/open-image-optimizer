@@ -1,6 +1,6 @@
 <?php
 /**
- * Site-wide originals and format-copies REST endpoints.
+ * Site-wide originals and format-versions REST endpoints.
  *
  * @package OpenOptimizer
  */
@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Capabilities;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
@@ -22,7 +22,7 @@ use WP_REST_Server;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Manager-only routes under open-optimizer/v1 for site-wide original copies
+ * Manager-only routes under open-optimizer/v1 for site-wide originals
  * and WebP versions: usage reporting, exposure check, batch restore, and
  * site-wide deletion.
  */
@@ -75,16 +75,16 @@ final class StorageController {
 		);
 		register_rest_route(
 			$ns,
-			'/copies',
+			'/versions',
 			array(
 				array(
 					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => array( $this, 'copies_usage' ),
+					'callback'            => array( $this, 'versions_usage' ),
 					'permission_callback' => array( $this, 'can_manage' ),
 				),
 				array(
 					'methods'             => WP_REST_Server::DELETABLE,
-					'callback'            => array( $this, 'delete_copies' ),
+					'callback'            => array( $this, 'delete_versions' ),
 					'permission_callback' => array( $this, 'can_manage' ),
 				),
 			)
@@ -117,26 +117,26 @@ final class StorageController {
 	}
 
 	/**
-	 * GET /copies: the space the copies in other formats use.
+	 * GET /versions: the space the versions in other formats use.
 	 */
-	public function copies_usage(): WP_REST_Response {
-		return new WP_REST_Response( Copies::usage() );
+	public function versions_usage(): WP_REST_Response {
+		return new WP_REST_Response( Versions::usage() );
 	}
 
 	/**
-	 * DELETE /copies: deletes every image's copies in other formats. The
+	 * DELETE /versions: deletes every image's versions in other formats. The
 	 * files themselves stay as they are. Answers with the number of images
-	 * whose copies were deleted and the usage left.
+	 * whose versions were deleted and the usage left.
 	 *
 	 * @return WP_REST_Response|WP_Error
 	 */
-	public function delete_copies() {
-		$error = FilePolicy::site_action_error( FilePolicy::SITE_DELETE_COPIES );
+	public function delete_versions() {
+		$error = FilePolicy::site_action_error( FilePolicy::SITE_DELETE_VERSIONS );
 		if ( $error ) {
 			return $error;
 		}
-		$deleted = Copies::delete_everywhere();
-		return new WP_REST_Response( array( 'deleted' => $deleted ) + Copies::usage() );
+		$deleted = Versions::delete_everywhere();
+		return new WP_REST_Response( array( 'deleted' => $deleted ) + Versions::usage() );
 	}
 
 	/**
@@ -175,9 +175,9 @@ final class StorageController {
 	/**
 	 * GET /originals/usage[?check=1]: bytes used, how many images are still
 	 * optimized and have originals (`restorable`), where the folder is set,
-	 * the folder and multisite subfolder for moving the copies, and the old
-	 * default folder while it still holds copies ('' otherwise).
-	 * With `check`, also tests whether original copies can be downloaded
+	 * the folder and multisite subfolder for moving the originals, and the old
+	 * default folder while it still holds originals ('' otherwise).
+	 * With `check`, also tests whether originals can be downloaded
 	 * (a loopback request).
 	 *
 	 * @param WP_REST_Request $request Request.
@@ -187,7 +187,7 @@ final class StorageController {
 			'bytes'      => OriginalStore::usage(),
 			'restorable' => RestoreAll::remaining(),
 			'location'   => OriginalStore::location(),
-			// For the instructions on moving the copies (admins only).
+			// For the instructions on moving the originals (admins only).
 			'folder'     => OriginalStore::display_dir(),
 			'subfolder'  => OriginalStore::site_subfolder(),
 			'leftover'   => OriginalStore::leftover_dir(),

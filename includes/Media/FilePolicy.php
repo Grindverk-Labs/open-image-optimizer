@@ -18,13 +18,13 @@ use WP_Error;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * The checks every file change goes through, for optimizing, making copies
+ * The checks every file change goes through, for optimizing, making versions
  * in other formats, restoring and deleting:
  *
  * - Where: a path must resolve inside the uploads folder or the originals
  *   folder, after symlinks and `..`.
- * - What: an optimized file or a copy must have the expected type and the
- *   same dimensions, not be animated, and be smaller (Replacer, Copies).
+ * - What: an optimized file or a version must have the expected type and the
+ *   same dimensions, not be animated, and be smaller (Replacer, Versions).
  * - Restoring: a file is only overwritten while it is still the one the
  *   plugin wrote.
  * - When: what may run while a job or a site-wide restore is active.
@@ -37,7 +37,7 @@ final class FilePolicy {
 
 	/** Site-wide file actions checked by site_action_error(). */
 	public const SITE_PURGE_ORIGINALS = 'purge_originals';
-	public const SITE_DELETE_COPIES   = 'delete_copies';
+	public const SITE_DELETE_VERSIONS = 'delete_versions';
 	public const SITE_RESTORE_ALL     = 'restore_all';
 
 	/** Leaf lock serializing restore activation against new job inserts. */
@@ -163,7 +163,7 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Validates an uploaded optimized file or format copy against the file it
+	 * Validates an uploaded optimized file or format version against the file it
 	 * replaces or stands in for: exact expected MIME, identical dimensions,
 	 * not animated, and strictly smaller than `$max_bytes`.
 	 *
@@ -306,10 +306,10 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Why a site-wide file action (purge all originals, delete all copies, or
+	 * Why a site-wide file action (purge all originals, delete all versions, or
 	 * restore all originals) can't run now, or null when it can.
 	 *
-	 * @param string $action One of SITE_PURGE_ORIGINALS, SITE_DELETE_COPIES, SITE_RESTORE_ALL.
+	 * @param string $action One of SITE_PURGE_ORIGINALS, SITE_DELETE_VERSIONS, SITE_RESTORE_ALL.
 	 */
 	public static function site_action_error( string $action ): ?WP_Error {
 		if ( JobRepository::has_active_jobs() ) {
@@ -322,7 +322,7 @@ final class FilePolicy {
 	}
 
 	/**
-	 * Standard item or copy outcome without a write.
+	 * Standard item or version outcome without a write.
 	 *
 	 * @param string $status Status (`skipped` or `failed`).
 	 * @param string $reason Reason code.

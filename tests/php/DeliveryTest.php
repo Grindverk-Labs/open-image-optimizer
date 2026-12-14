@@ -1,6 +1,6 @@
 <?php
 /**
- * Sending browsers the WebP copies: the HTML of images.
+ * Sending browsers the WebP versions: the HTML of images.
  *
  * @package OpenOptimizer
  */
@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
@@ -53,20 +53,20 @@ class DeliveryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Gives files of the test image a WebP copy and its record.
+	 * Gives files of the test image a WebP version and its record.
 	 *
 	 * @param string[]|null $names Size names whose files get one, or null for all.
 	 * @return string[] URLs of the files that have one.
 	 */
-	private function with_copies( ?array $names = null ): array {
+	private function with_versions( ?array $names = null ): array {
 		$base = wp_get_upload_dir()['baseurl'];
 		$urls = array();
 		foreach ( FileSet::for_attachment( $this->id, false ) as $key => $file ) {
 			if ( null !== $names && ! array_intersect( $names, $file['size_names'] ) ) {
 				continue;
 			}
-			file_put_contents( Copies::path( $file['path'], 'webp' ), 'webp' );
-			State::record_copy( $this->id, (string) $key, 'webp', array( 'bytes' => 4 ) );
+			file_put_contents( Versions::path( $file['path'], 'webp' ), 'webp' );
+			State::record_version( $this->id, (string) $key, 'webp', array( 'bytes' => 4 ) );
 			$urls[] = $base . '/' . $key;
 		}
 		return $urls;
@@ -112,9 +112,9 @@ class DeliveryTest extends WP_UnitTestCase {
 		return array_map( static fn( string $c ): string => (string) strtok( trim( $c ), ' ' ), explode( ',', $srcset ) );
 	}
 
-	public function test_a_content_image_points_to_the_copies(): void {
+	public function test_a_content_image_points_to_the_versions(): void {
 		$plain = $this->tags( apply_filters( 'the_content', $this->block() ), 'img' )[0];
-		$with  = $this->with_copies( array( 'full', 'large' ) );
+		$with  = $this->with_versions( array( 'full', 'large' ) );
 		$html  = apply_filters( 'the_content', $this->block() );
 		$img   = $this->tags( $html, 'img' )[0];
 		$this->assertSame( wp_get_attachment_image_url( $this->id, 'large' ) . '.webp', $img['src'] );
@@ -124,7 +124,7 @@ class DeliveryTest extends WP_UnitTestCase {
 				$this->assertContains( substr( $url, 0, -5 ), $with );
 				++$swapped;
 			} else {
-				// Sizes without a copy keep their own file.
+				// Sizes without a version keep their own file.
 				$this->assertNotContains( $url, $with );
 			}
 		}
@@ -137,8 +137,8 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertSame( $html, wp_filter_content_tags( $html, 'template' ) );
 	}
 
-	public function test_a_recorded_copy_without_its_file_is_not_sent(): void {
-		$this->with_copies();
+	public function test_a_recorded_version_without_its_file_is_not_sent(): void {
+		$this->with_versions();
 		$large = (string) wp_get_attachment_image_url( $this->id, 'large' );
 		wp_delete_file( dirname( (string) get_attached_file( $this->id ) ) . '/' . wp_basename( $large ) . '.webp' );
 
@@ -147,17 +147,17 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( wp_get_attachment_image_url( $this->id, 'medium' ) . '.webp 300w', (string) $img['srcset'] );
 	}
 
-	public function test_an_image_without_copies_is_left_alone(): void {
+	public function test_an_image_without_versions_is_left_alone(): void {
 		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $this->block() ) );
 
 		// Nor one without an attachment ID.
-		$this->with_copies();
+		$this->with_versions();
 		$html = apply_filters( 'the_content', '<img src="' . wp_get_attachment_url( $this->id ) . '" alt="">' );
 		$this->assertStringNotContainsString( '.webp', $html );
 	}
 
-	public function test_images_wordpress_builds_point_to_the_copies(): void {
-		$this->with_copies();
+	public function test_images_wordpress_builds_point_to_the_versions(): void {
+		$this->with_versions();
 		$post = self::factory()->post->create();
 		set_post_thumbnail( $post, $this->id );
 
@@ -168,7 +168,7 @@ class DeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_an_existing_picture_keeps_its_sources(): void {
-		$this->with_copies();
+		$this->with_versions();
 		$large  = (string) wp_get_attachment_image_url( $this->id, 'large' );
 		$source = '<source media="(max-width: 600px)" srcset="' . wp_get_attachment_image_url( $this->id, 'medium' ) . '">';
 		$in     = sprintf( '<picture>%s<img src="%s" alt="" class="wp-image-%d"></picture>', $source, $large, $this->id );
@@ -185,7 +185,7 @@ class DeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_lazy_gallery_keeps_the_sizes_wordpress_adds_later(): void {
-		$this->with_copies();
+		$this->with_versions();
 		$this->go_to( (string) get_permalink( self::factory()->post->create() ) );
 		the_post();
 		$first = '';
@@ -200,14 +200,14 @@ class DeliveryTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_the_fallback_script_is_printed_only_while_copies_are_sent(): void {
+	public function test_the_fallback_script_is_printed_only_while_versions_are_sent(): void {
 		$this->assertStringContainsString( 'open-optimizer-webp-fallback', get_echo( 'wp_head' ) );
 		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
 		$this->assertStringNotContainsString( 'open-optimizer-webp-fallback', get_echo( 'wp_head' ) );
 	}
 
-	public function test_only_the_attachments_own_urls_get_copies(): void {
-		$this->with_copies();
+	public function test_only_the_attachments_own_urls_get_versions(): void {
+		$this->with_versions();
 		$own  = (string) wp_get_attachment_image_url( $this->id, 'large' );
 		$path = (string) wp_parse_url( $own, PHP_URL_PATH );
 		$img  = fn( string $src ): string => sprintf( '<img src="%s" width="1024" height="576" alt="" class="wp-image-%d">', $src, $this->id );
@@ -215,7 +215,7 @@ class DeliveryTest extends WP_UnitTestCase {
 		// Another site (the address before a move), and other folders' files of the same name.
 		foreach ( array( 'https://old-site.example' . $path, dirname( $own ) . '-elsewhere/' . wp_basename( $own ), str_replace( $path, '/archive' . $path, $own ) ) as $src ) {
 			$this->assertNotSame( $own, $src );
-			// (WordPress may add a srcset of the site's own URLs, which do have copies.)
+			// (WordPress may add a srcset of the site's own URLs, which do have versions.)
 			$this->assertStringNotContainsString( $src . '.webp', apply_filters( 'the_content', $img( $src ) ), $src );
 		}
 		// The site's own, however it is written.
@@ -233,7 +233,7 @@ class DeliveryTest extends WP_UnitTestCase {
 	}
 
 	public function test_srcset_urls_may_have_commas(): void {
-		$this->with_copies();
+		$this->with_versions();
 		$large  = (string) wp_get_attachment_image_url( $this->id, 'large' );
 		$medium = (string) wp_get_attachment_image_url( $this->id, 'medium' );
 		$srcset = fn( string $srcset ): string => (string) $this->tags( wp_get_attachment_image( $this->id, 'large', false, array( 'srcset' => $srcset ) ), 'img' )[0]['srcset'];
@@ -246,15 +246,15 @@ class DeliveryTest extends WP_UnitTestCase {
 			);
 		}
 		$this->assertSame( "$medium.webp, $large.webp 2x", $srcset( "$medium, $large 2x" ) );
-		// A URL without a copy stays whole.
+		// A URL without a version stays whole.
 		$cdn = 'https://cdn.example/width=300,quality=75/photo.jpg 300w';
 		$this->assertSame( "$large.webp 1024w, $cdn", $srcset( "$large 1024w, $cdn" ) );
 	}
 
-	public function test_a_replaced_file_loses_its_copy(): void {
-		$this->with_copies();
+	public function test_a_replaced_file_loses_its_version(): void {
+		$this->with_versions();
 		$file = (string) get_attached_file( $this->id );
-		State::record_copy(
+		State::record_version(
 			$this->id,
 			(string) FileSet::key_for( $file ),
 			'webp',
@@ -274,8 +274,8 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '/photo-300x169.jpg.webp 300w', (string) $img()['srcset'] );
 	}
 
-	public function test_nothing_is_rewritten_where_copies_are_not_sent(): void {
-		$this->with_copies();
+	public function test_nothing_is_rewritten_where_versions_are_not_sent(): void {
+		$this->with_versions();
 		$block = $this->block();
 		$sent  = apply_filters( 'the_content', $block );
 		$this->assertStringContainsString( '.webp', $sent );
@@ -300,7 +300,7 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		set_current_screen( 'front' );
 
-		// Copies off, or Modern Image Formats active.
+		// Versions off, or Modern Image Formats active.
 		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
 		$this->assertStringNotContainsString( '.webp', apply_filters( 'the_content', $block ) );
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
@@ -355,8 +355,8 @@ class DeliveryTest extends WP_UnitTestCase {
 		};
 	}
 
-	public function test_offloaded_images_get_no_copies_and_none_are_sent(): void {
-		$this->with_copies();
+	public function test_offloaded_images_get_no_versions_and_none_are_sent(): void {
+		$this->with_versions();
 		$block = $this->block();
 
 		$this->offload_media( false, $this->id );
@@ -366,7 +366,7 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->offload_media( false, $this->id + 1 );
 		$this->assertStringContainsString( '.webp', apply_filters( 'the_content', $block ) );
 
-		// Every upload goes to the bucket: no copies made, and the job says why.
+		// Every upload goes to the bucket: no versions made, and the job says why.
 		$this->offload_media( true );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$job = JobService::start( $this->id, get_current_user_id() );
@@ -388,12 +388,12 @@ class DeliveryTest extends WP_UnitTestCase {
 				'status' => 'skipped',
 				'reason' => 'offloaded',
 			),
-			$result['copies']['webp']
+			$result['versions']['webp']
 		);
 	}
 
 	public function test_non_http_schemes_and_missing_attachment_url_are_not_rewritten(): void {
-		$this->with_copies();
+		$this->with_versions();
 		$own  = (string) wp_get_attachment_image_url( $this->id, 'large' );
 		$host = (string) wp_parse_url( $own, PHP_URL_HOST );
 		$path = (string) wp_parse_url( $own, PHP_URL_PATH );

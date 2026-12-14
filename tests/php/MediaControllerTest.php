@@ -191,7 +191,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( count( $original ), $status['totals']['optimized'] );
 		$this->assertLessThan( $status['totals']['sourceBytes'], $status['totals']['optimizedBytes'] );
 
-		// Re-optimizing reads the copy, not the optimized file.
+		// Re-optimizing reads the original, not the optimized file.
 		$job    = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 		$first  = $this->leased( 'author', $job['items'][0] );
 		$source = $this->as( 'author', 'GET', "/items/{$first['id']}/source", array( 'leaseToken' => $first['leaseToken'] ) );
@@ -352,7 +352,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 			'key'      => $key,
 			'original' => true,
 		);
-		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", $copy )->get_status(), 'No copy yet.' );
+		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", $copy )->get_status(), 'No original yet.' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
 
 		$current = $this->as( 'author', 'GET', "/media/$id/file", array( 'key' => $key ) );
@@ -657,7 +657,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$item = $this->leased( 'author', $job['items'][0] );
 		$path = (string) FileSet::path_for( $item['fileKey'] );
 		$opt  = $this->optimized_upload( $path );
-		// Copies disappear mid-job (e.g. removed outside the plugin).
+		// Originals disappear mid-job (e.g. removed outside the plugin).
 		delete_post_meta( $id, \OpenOptimizer\Media\State::ORIGINALS_META );
 
 		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
@@ -679,19 +679,19 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( $sha1, sha1_file( $path ) );
 	}
 
-	public function test_a_webp_copy_is_posted_with_the_result_and_listed(): void {
+	public function test_a_webp_version_is_posted_with_the_result_and_listed(): void {
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
 		$id   = $this->upload_as( 'author' );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
 		$item = $this->leased( 'author', $job['items'][0] );
 		$path = (string) get_attached_file( $id );
 
-		// A JPEG a little smaller than the upload, and a WebP copy smaller than that.
+		// A JPEG a little smaller than the upload, and a WebP version smaller than that.
 		$editor = wp_get_image_editor( $path );
 		$editor->set_quality( 70 );
-		$file = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' );
-		$copy = $editor->save( $this->temp_path( 'copy.webp' ), 'image/webp' );
-		$this->assertLessThan( filesize( $file['path'] ), filesize( $copy['path'] ) );
+		$file    = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' );
+		$version = $editor->save( $this->temp_path( 'version.webp' ), 'image/webp' );
+		$this->assertLessThan( filesize( $file['path'] ), filesize( $version['path'] ) );
 		$files    = array(
 			'file' => array(
 				'name'     => 'blob',
@@ -701,11 +701,11 @@ class MediaControllerTest extends WP_UnitTestCase {
 				'size'     => filesize( $file['path'] ),
 			),
 			'webp' => array(
-				'name'     => 'copy.webp',
+				'name'     => 'version.webp',
 				'type'     => 'image/webp',
-				'tmp_name' => $copy['path'],
+				'tmp_name' => $version['path'],
 				'error'    => UPLOAD_ERR_OK,
-				'size'     => filesize( $copy['path'] ),
+				'size'     => filesize( $version['path'] ),
 			),
 		);
 		$response = $this->as(
@@ -716,8 +716,8 @@ class MediaControllerTest extends WP_UnitTestCase {
 				'leaseToken' => $item['leaseToken'],
 				'report'     => wp_json_encode(
 					array(
-						'outcome' => 'optimized',
-						'copies'  => array( 'webp' => array( 'outcome' => 'optimized' ) ),
+						'outcome'  => 'optimized',
+						'versions' => array( 'webp' => array( 'outcome' => 'optimized' ) ),
 					)
 				),
 			),
@@ -727,13 +727,13 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$result = $response->get_data()['item'];
 		$this->assertSame( 'done', $result['status'] );
-		$this->assertSame( 'done', $result['copies']['webp']['status'] );
+		$this->assertSame( 'done', $result['versions']['webp']['status'] );
 		$this->assertFileExists( $path . '.webp' );
 
 		$status = $this->as( 'author', 'GET', "/media/$id" )->get_data();
 		$listed = $status['files'];
-		$this->assertSame( filesize( $copy['path'] ), $listed[0]['copies']->webp['bytes'] );
-		$this->assertEquals( (object) array(), $listed[1]['copies'] );
+		$this->assertSame( filesize( $version['path'] ), $listed[0]['versions']->webp['bytes'] );
+		$this->assertEquals( (object) array(), $listed[1]['versions'] );
 		// Served for comparing, as the file's record lists it; none for a file without one.
 		$webp   = array(
 			'key'    => $listed[0]['key'],
@@ -746,18 +746,18 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'webp' ) + array( 'key' => $listed[1]['key'] ) )->get_status() );
 		$this->assertSame( 400, $this->as( 'author', 'GET', "/media/$id/file", array( 'format' => 'avif' ) + $webp )->get_status(), 'Only the formats versions are made in.' );
 		$this->assertSame( 403, $this->as( 'other_author', 'GET', "/media/$id/file", $webp )->get_status() );
-		// The copy's outcome in the job, and after it, for the panel.
+		// The version's outcome in the job, and after it, for the panel.
 		$done = array(
 			'webp' => array(
 				'status' => 'done',
 				'reason' => '',
 			),
 		);
-		$this->assertSame( $done, $status['activeJob']['files']->{$item['fileKey']}['copies'] );
-		$this->assertArrayNotHasKey( 'copies', $status['activeJob']['files']->{$listed[1]['key']} );
+		$this->assertSame( $done, $status['activeJob']['files']->{$item['fileKey']}['versions'] );
+		$this->assertArrayNotHasKey( 'versions', $status['activeJob']['files']->{$listed[1]['key']} );
 		$this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" );
 		$last = (array) $this->as( 'author', 'GET', "/media/$id" )->get_data()['lastRun'];
-		$this->assertSame( $done, $last[ $item['fileKey'] ]['copies'] );
+		$this->assertSame( $done, $last[ $item['fileKey'] ]['versions'] );
 	}
 
 	public function test_the_panel_hears_why_a_file_got_no_copy(): void {
@@ -773,9 +773,9 @@ class MediaControllerTest extends WP_UnitTestCase {
 				'leaseToken' => $item['leaseToken'],
 				'report'     => wp_json_encode(
 					array(
-						'outcome' => 'skipped',
-						'reason'  => 'not-smaller',
-						'copies'  => array(
+						'outcome'  => 'skipped',
+						'reason'   => 'not-smaller',
+						'versions' => array(
 							'webp' => array(
 								'outcome' => 'skipped',
 								'reason'  => 'gain-map',
@@ -795,7 +795,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 					'reason' => 'gain-map',
 				),
 			),
-			$last[ $item['fileKey'] ]['copies']
+			$last[ $item['fileKey'] ]['versions']
 		);
 		$this->assertFileDoesNotExist( get_attached_file( $id ) . '.webp' );
 	}
@@ -837,17 +837,17 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'author', 'DELETE', "/media/$own/originals" )->get_status() );
 	}
 
-	public function test_a_copy_that_is_a_symlink_or_not_an_image_is_refused(): void {
+	public function test_a_version_that_is_a_symlink_or_not_an_image_is_refused(): void {
 		$id   = $this->upload_as( 'author' );
 		$file = $this->first_file( $id );
 		$key  = (string) $file['key'];
 
-		// A symlinked copy pointing outside uploads.
+		// A symlinked version pointing outside uploads.
 		$outside = $this->temp_path( 'secret.txt' );
 		file_put_contents( $outside, 'secret' );
-		$copy_link = $file['path'] . '.webp';
-		State::record_copy( $id, $key, 'webp', array( 'bytes' => 6 ) );
-		$this->assertTrue( symlink( $outside, $copy_link ) );
+		$version_link = $file['path'] . '.webp';
+		State::record_version( $id, $key, 'webp', array( 'bytes' => 6 ) );
+		$this->assertTrue( symlink( $outside, $version_link ) );
 		try {
 			$this->assertSame(
 				404,
@@ -862,13 +862,13 @@ class MediaControllerTest extends WP_UnitTestCase {
 				)->get_status()
 			);
 		} finally {
-			if ( is_link( $copy_link ) ) {
-				unlink( $copy_link );
+			if ( is_link( $version_link ) ) {
+				unlink( $version_link );
 			}
 		}
 
-		// A copy inside uploads that isn't an image (no empty Content-Type).
-		file_put_contents( $copy_link, '<html>not an image</html>' );
+		// A version inside uploads that isn't an image (no empty Content-Type).
+		file_put_contents( $version_link, '<html>not an image</html>' );
 		try {
 			$this->assertSame(
 				404,
@@ -883,7 +883,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 				)->get_status()
 			);
 		} finally {
-			wp_delete_file( $copy_link );
+			wp_delete_file( $version_link );
 		}
 	}
 
@@ -951,7 +951,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $huge->get_status() );
 	}
 
-	public function test_result_bounds_report_lists_and_records_copy_size_errors(): void {
+	public function test_result_bounds_report_lists_and_records_version_size_errors(): void {
 		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
 		$id   = $this->upload_as( 'author' );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
@@ -967,11 +967,11 @@ class MediaControllerTest extends WP_UnitTestCase {
 				'leaseToken' => $item['leaseToken'],
 				'report'     => wp_json_encode(
 					array(
-						'outcome' => 'skipped',
-						'reason'  => 'not-smaller',
-						'detail'  => str_repeat( 'd', 800 ),
-						'notes'   => $long_notes,
-						'copies'  => array(
+						'outcome'  => 'skipped',
+						'reason'   => 'not-smaller',
+						'detail'   => str_repeat( 'd', 800 ),
+						'notes'    => $long_notes,
+						'versions' => array(
 							'webp' => array( 'outcome' => 'optimized' ),
 						),
 					)
@@ -984,7 +984,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 					'error'    => array( UPLOAD_ERR_OK ),
 				),
 				'webp' => array(
-					'name'     => 'copy.webp',
+					'name'     => 'version.webp',
 					'tmp_name' => '',
 					'error'    => UPLOAD_ERR_INI_SIZE,
 					'size'     => 0,
@@ -996,7 +996,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 500, strlen( $recorded['detail'] ) );
 		$this->assertCount( 100, $recorded['notes'] );
 		$this->assertSame( 100, strlen( $recorded['notes'][0] ) );
-		$this->assertSame( 'skipped', $recorded['copies']['webp']['status'] );
-		$this->assertSame( 'upload-too-large', $recorded['copies']['webp']['reason'] );
+		$this->assertSame( 'skipped', $recorded['versions']['webp']['status'] );
+		$this->assertSame( 'upload-too-large', $recorded['versions']['webp']['reason'] );
 	}
 }

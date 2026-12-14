@@ -7,14 +7,14 @@
 
 namespace OpenOptimizer\Queue;
 
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\Support;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Keeps only the known fields of a browser worker report (outcome, reason,
- * detail, timing, metadata lists, notes, encoding, and per-format copy
+ * detail, timing, metadata lists, notes, encoding, and per-format version
  * reports), coerced to expected types and sanitized.
  */
 final class ReportSanitizer {
@@ -35,21 +35,21 @@ final class ReportSanitizer {
 	 * @return array<string, mixed>
 	 */
 	public static function clean( array $report ): array {
-		$clean  = self::clean_outcome( $report );
-		$copies = array();
-		foreach ( is_array( $report['copies'] ?? null ) ? $report['copies'] : array() as $format => $copy ) {
-			if ( isset( Copies::FORMATS[ $format ] ) && is_array( $copy ) ) {
-				$copies[ $format ] = self::clean_outcome( $copy );
+		$clean    = self::clean_outcome( $report );
+		$versions = array();
+		foreach ( is_array( $report['versions'] ?? null ) ? $report['versions'] : array() as $format => $version ) {
+			if ( isset( Versions::FORMATS[ $format ] ) && is_array( $version ) ) {
+				$versions[ $format ] = self::clean_outcome( $version );
 			}
 		}
-		if ( $copies ) {
-			$clean['copies'] = $copies;
+		if ( $versions ) {
+			$clean['versions'] = $versions;
 		}
 		return $clean;
 	}
 
 	/**
-	 * The known fields of a worker result for a file or one of its copies.
+	 * The known fields of a worker result for a file or one of its versions.
 	 *
 	 * @param array<string, mixed> $report Worker result.
 	 * @return array<string, mixed>

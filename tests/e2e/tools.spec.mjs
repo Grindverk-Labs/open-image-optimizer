@@ -1,7 +1,7 @@
 /**
  * Tools › Image Optimizer: putting the original images back, with progress,
  * one action at a time, and who can open the page. Deleting originals and
- * WebP versions there is covered by a11y.spec and webp-copies.spec.
+ * WebP versions there is covered by a11y.spec and webp-versions.spec.
  */
 import { expect, test } from './test.mjs';
 import path from 'node:path';
@@ -103,7 +103,7 @@ test( 'puts the original images back now, with progress', async ( {
 	// Putting images back deletes their WebP versions: their size loads again.
 	const reloaded = page.waitForRequest( ( request ) =>
 		decodeURIComponent( request.url() ).includes(
-			'/open-optimizer/v1/copies'
+			'/open-optimizer/v1/versions'
 		)
 	);
 	release();

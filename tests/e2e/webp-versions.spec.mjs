@@ -1,6 +1,6 @@
 /**
  * WebP versions: with the setting on, an upload gets a WebP version beside each
- * file whose copy is smaller; the settings turn them off and delete them.
+ * file whose version is smaller; the settings turn them off and delete them.
  */
 import { expect, test } from './test.mjs';
 
@@ -27,17 +27,17 @@ settingsDuringAll( {
 
 /**
  * Each file of an attachment, with its WebP version and the last job's outcome
- * for that copy.
+ * for that version.
  *
  * @param {number} id Attachment ID.
- * @return {Object[]} { key, url, bytes, copy: { bytes }|null, outcome: { status, reason }|null }.
+ * @return {Object[]} { key, url, bytes, version: { bytes }|null, outcome: { status, reason }|null }.
  */
-const copiesOf = ( id ) =>
+const versionsOf = ( id ) =>
 	wpJson( `
 		$base  = wp_get_upload_dir()['baseurl'];
 		$items = array();
 		foreach ( OpenOptimizer\\Queue\\JobRepository::items( OpenOptimizer\\Media\\State::get( ${ id } )['last_job_id'] ) as $item ) {
-			$items[ $item['file_key'] ] = $item['result']['copies']['webp'] ?? null;
+			$items[ $item['file_key'] ] = $item['result']['versions']['webp'] ?? null;
 		}
 		$list = array();
 		foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ id }, false ) as $key => $f ) {
@@ -45,7 +45,7 @@ const copiesOf = ( id ) =>
 				'key'     => $key,
 				'url'     => $base . '/' . $key,
 				'bytes'   => $f['bytes'],
-				'copy'    => $f['copies']['webp'] ?? null,
+				'version'    => $f['versions']['webp'] ?? null,
 				'onDisk'  => file_exists( $f['path'] . '.webp' ),
 				'outcome' => $items[ $key ] ?? null,
 			);
@@ -71,32 +71,32 @@ test( 'an upload gets WebP versions beside its files', async ( {
 		)
 		.toBe( 'optimized' );
 
-	const list = copiesOf( id );
+	const list = versionsOf( id );
 	for ( const file of list ) {
-		// Every file was asked for a copy: kept, or skipped as not smaller.
+		// Every file was asked for a version: kept, or skipped as not smaller.
 		expect( file.outcome?.status, file.key ).toMatch( /^(done|skipped)$/ );
 		if ( file.outcome.status === 'skipped' ) {
 			expect( file.outcome.reason, file.key ).toBe( 'not-smaller' );
 		}
 		expect( file.onDisk, file.key ).toBe( file.outcome.status === 'done' );
 	}
-	const copied = list.filter( ( file ) => file.copy );
+	const copied = list.filter( ( file ) => file.version );
 	expect( copied.length ).toBeGreaterThan( 0 );
 	for ( const file of copied ) {
 		const response = await request.get( `${ file.url }.webp` );
 		expect( response.status(), file.key ).toBe( 200 );
 		expect( response.headers()[ 'content-type' ] ).toBe( 'image/webp' );
 		const body = await response.body();
-		expect( body.length ).toBe( file.copy.bytes );
+		expect( body.length ).toBe( file.version.bytes );
 		expect( body.length ).toBeLessThan( file.bytes );
 	}
 } );
 
-test( 'the panel and the log show each copy, or why there is none', async ( {
+test( 'the panel and the log show each version, or why there is none', async ( {
 	page,
 } ) => {
-	const list = copiesOf( id );
-	const copied = list.filter( ( file ) => file.copy ).length;
+	const list = versionsOf( id );
+	const copied = list.filter( ( file ) => file.version ).length;
 	const skipped = list.filter(
 		( file ) => file.outcome.status === 'skipped'
 	).length;
@@ -107,9 +107,9 @@ test( 'the panel and the log show each copy, or why there is none', async ( {
 	await panel.getByText( 'Sizes', { exact: true } ).click();
 	const sizes = panel.locator( '.open-optimizer-panel__files li' );
 	await expect( sizes ).toHaveCount( list.length );
-	await expect( panel.locator( '.open-optimizer-panel__copy' ) ).toHaveCount(
-		copied + skipped
-	);
+	await expect(
+		panel.locator( '.open-optimizer-panel__version' )
+	).toHaveCount( copied + skipped );
 	const text = ( await sizes.allTextContents() ).join( '\n' );
 	expect( text.match( size ) ?? [] ).toHaveLength( copied );
 	expect(
@@ -139,19 +139,19 @@ test( 'the panel and the log show each copy, or why there is none', async ( {
 	).toHaveCount( skipped );
 } );
 
-test( 'the settings turn copies off and delete them', async ( { page } ) => {
+test( 'the settings turn versions off and delete them', async ( { page } ) => {
 	// Deleting reaches every image on the site: stubbed on the dev site,
 	// real on a throwaway one.
-	const guard = await guardSiteWide( page, '/open-optimizer/v1/copies', {
+	const guard = await guardSiteWide( page, '/open-optimizer/v1/versions', {
 		deleted: 1,
 		bytes: 0,
 		files: 0,
 		images: 0,
 	} );
-	// Images the deletion reaches: every one with copies, or the stub's one.
+	// Images the deletion reaches: every one with versions, or the stub's one.
 	const images = guard.real
 		? wpJson(
-				'echo wp_json_encode( OpenOptimizer\\Media\\Copies::usage() );'
+				'echo wp_json_encode( OpenOptimizer\\Media\\Versions::usage() );'
 			).images
 		: 1;
 	await recordSpeech( page );
@@ -225,7 +225,7 @@ test( 'the settings turn copies off and delete them', async ( { page } ) => {
 	).toBeVisible();
 	expect( guard.sent ).toEqual( [ 'DELETE' ] );
 	// Gone for real, or kept by the stub.
-	expect( copiesOf( id ).some( ( file ) => file.onDisk ) ).toBe(
+	expect( versionsOf( id ).some( ( file ) => file.onDisk ) ).toBe(
 		! guard.real
 	);
 } );

@@ -34,7 +34,7 @@ const wake = wakeRunner;
 
 /**
  * @param {Object} props
- * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, webpCopies: whether WebP copies are made, quality: { jpeg, webp } from the settings, confirmed: whether the settings are confirmed, settingsUrl }.
+ * @param {Object} props.config { selected: images chosen in the Media list, queueUrl, logsUrl, keepOriginals, webpVersions: whether WebP versions are made, quality: { jpeg, webp } from the settings, confirmed: whether the settings are confirmed, settingsUrl }.
  */
 export default function BulkPage( { config } ) {
 	const [ data, setData ] = useState( null );
@@ -128,7 +128,7 @@ export default function BulkPage( { config } ) {
 					supported={ data.supported }
 					selected={ config.selected ?? [] }
 					keepOriginals={ config.keepOriginals ?? true }
-					webpCopies={ config.webpCopies ?? false }
+					webpVersions={ config.webpVersions ?? false }
 					quality={ config.quality }
 					busy={ busy }
 					perform={ perform }
@@ -171,12 +171,12 @@ const wholeLibrary = ( supported ) =>
 /**
  * The settings a run uses, which are set on the Settings screen only.
  *
- * @param {Object}  quality    { jpeg, webp } from the settings.
- * @param {boolean} webpCopies Whether WebP versions are made.
+ * @param {Object}  quality      { jpeg, webp } from the settings.
+ * @param {boolean} webpVersions Whether WebP versions are made.
  * @return {string} Sentence.
  */
-const settingsText = ( quality, webpCopies ) =>
-	webpCopies
+const settingsText = ( quality, webpVersions ) =>
+	webpVersions
 		? sprintf(
 				/* translators: 1: JPEG quality, 2: WebP quality, 0 to 100. */
 				__(
@@ -204,8 +204,8 @@ const settingsText = ( quality, webpCopies ) =>
  * @param {string}                                                        props.settingsUrl   The settings page.
  * @param {number}                                                        props.supported     Supported images in the library.
  * @param {number[]}                                                      props.selected      Images chosen in the Media list.
- * @param {boolean}                                                       props.keepOriginals Whether original copies are kept.
- * @param {boolean}                                                       props.webpCopies    Whether WebP copies are made.
+ * @param {boolean}                                                       props.keepOriginals Whether originals are kept.
+ * @param {boolean}                                                       props.webpVersions  Whether WebP versions are made.
  * @param {?Object}                                                       props.quality       { jpeg, webp } from the settings.
  * @param {?string}                                                       props.busy
  * @param {(name: string, request: () => Promise<void>) => Promise<void>} props.perform
@@ -216,7 +216,7 @@ function StartForm( {
 	supported,
 	selected,
 	keepOriginals,
-	webpCopies,
+	webpVersions,
 	quality,
 	busy,
 	perform,
@@ -321,7 +321,7 @@ function StartForm( {
 					{ quality && (
 						// The run uses the site's settings; they are set in one place.
 						<p className="open-optimizer-bulk__settings">
-							{ settingsText( quality, webpCopies ) }{ ' ' }
+							{ settingsText( quality, webpVersions ) }{ ' ' }
 							<a href={ settingsUrl }>
 								{ __( 'Change settings', 'open-optimizer' ) }
 							</a>
@@ -354,7 +354,7 @@ function StartForm( {
 							'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
 							'open-optimizer'
 						) }
-						{ webpCopies &&
+						{ webpVersions &&
 							' ' +
 								__(
 									'Images left alone still get the WebP versions they are missing, made from their originals when kept.',
@@ -411,17 +411,17 @@ function StartForm( {
 function endMessage( run ) {
 	const images = run.images.done + run.images.skipped + run.images.failed;
 	const saved = formatBytes( run.bytesSaved );
-	const copies = run.copiesMade
+	const versions = run.versionsMade
 		? ' ' +
 			sprintf(
 				/* translators: %d: number of WebP versions. */
 				_n(
 					'%d WebP version made.',
 					'%d WebP versions made.',
-					run.copiesMade,
+					run.versionsMade,
 					'open-optimizer'
 				),
-				run.copiesMade
+				run.versionsMade
 			)
 		: '';
 	return (
@@ -447,7 +447,7 @@ function endMessage( run ) {
 					),
 					images,
 					saved
-				) ) + copies
+				) ) + versions
 	);
 }
 
@@ -512,30 +512,30 @@ function Counts( { run } ) {
 				: formatBytes( run.bytesSaved ),
 		],
 	];
-	if ( run.copiesMade ) {
+	if ( run.versionsMade ) {
 		rows.push( [
 			__( 'WebP versions', 'open-optimizer' ),
-			run.copiesSaved
+			run.versionsSaved
 				? sprintf(
 						/* translators: 1: number of WebP versions, 2: bytes, e.g. "18 MB". */
 						_n(
 							'%1$d made, %2$s smaller than the file it stands in for',
 							'%1$d made, %2$s smaller than the files they stand in for',
-							run.copiesMade,
+							run.versionsMade,
 							'open-optimizer'
 						),
-						run.copiesMade,
-						formatBytes( run.copiesSaved )
+						run.versionsMade,
+						formatBytes( run.versionsSaved )
 					)
 				: sprintf(
 						/* translators: %d: number of WebP versions. */
 						_n(
 							'%d made',
 							'%d made',
-							run.copiesMade,
+							run.versionsMade,
 							'open-optimizer'
 						),
-						run.copiesMade
+						run.versionsMade
 					),
 		] );
 	}

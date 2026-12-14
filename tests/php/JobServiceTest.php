@@ -161,9 +161,9 @@ class JobServiceTest extends WP_UnitTestCase {
 		foreach ( $before as $key => $file ) {
 			$this->assertLessThan( $file['bytes'], $after[ $key ]['bytes'], $key );
 			$this->assertSame( array( $file['width'], $file['height'] ), array( $after[ $key ]['width'], $after[ $key ]['height'] ) );
-			$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $key ) ), 'Copy holds the original.' );
+			$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $key ) ), 'The original is kept.' );
 			$this->assertSame( $after[ $key ]['bytes'], $after[ $key ]['optimized']['optimized_bytes'] );
-			$this->assertTrue( $after[ $key ]['eligible'], 'Re-optimization from the copy is allowed.' );
+			$this->assertTrue( $after[ $key ]['eligible'], 'Re-optimization from the original is allowed.' );
 		}
 		$this->assertSame( $url, wp_get_attachment_url( $id ) );
 		$this->assertSame( filesize( get_attached_file( $id ) ), wp_get_attachment_metadata( $id )['filesize'] );
@@ -283,8 +283,8 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( $status, $result['status'] );
 		$this->assertSame( $reason, $result['reason'] );
 		$this->assertSame( $sha1, sha1_file( $path ) );
-		$this->assertSame( array(), State::originals( $id ), 'No copy without a replacement.' );
-		// A kept file says what a copy beside it is measured against.
+		$this->assertSame( array(), State::originals( $id ), 'No original without a replacement.' );
+		// A kept file says what a version beside it is measured against.
 		if ( 'not-smaller' === $reason ) {
 			$this->assertSame( filesize( $path ), $result['source_bytes'] );
 		} else {
@@ -356,10 +356,10 @@ class JobServiceTest extends WP_UnitTestCase {
 
 		$item = current( array_filter( $job['items'], static fn( $i ): bool => $i['fileKey'] === $key ) );
 		$this->assertSame( 'done', $this->submit( $item['id'] )['status'] );
-		$this->assertSame( $new, State::originals( $id )[ $key ]['sha1'], 'The copy holds the new picture.' );
+		$this->assertSame( $new, State::originals( $id )[ $key ]['sha1'], 'The original holds the new picture.' );
 		$this->assertSame( sha1_file( $path ), State::get( $id )['files'][ $key ]['optimized_sha1'] );
 		foreach ( array_diff_key( $copies, array( $key => true ) ) as $other => $entry ) {
-			$this->assertSame( $entry['sha1'], State::originals( $id )[ $other ]['sha1'], 'Unchanged files keep their copies.' );
+			$this->assertSame( $entry['sha1'], State::originals( $id )[ $other ]['sha1'], 'Unchanged files keep their originals.' );
 		}
 	}
 
@@ -375,9 +375,9 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 
 		$this->start( $id );
-		$this->assertArrayNotHasKey( $key, State::originals( $id ), 'The kept copy was of the old picture.' );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ), 'The kept original was of the old picture.' );
 		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) );
-		$this->assertCount( count( $copies ) - 1, State::originals( $id ), 'Unchanged files keep their copies.' );
+		$this->assertCount( count( $copies ) - 1, State::originals( $id ), 'Unchanged files keep their originals.' );
 	}
 
 	public function test_a_scaled_file_core_regenerates_is_left_alone_by_restore_and_starts_over(): void {

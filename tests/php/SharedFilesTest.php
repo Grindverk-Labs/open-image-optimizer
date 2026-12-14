@@ -64,7 +64,7 @@ class SharedFilesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Records every file of an attachment as optimized, with its copy kept.
+	 * Records every file of an attachment as optimized, with its original kept.
 	 *
 	 * @param int $id Attachment ID.
 	 */
@@ -77,7 +77,7 @@ class SharedFilesTest extends WP_UnitTestCase {
 
 	/**
 	 * Deletes an attachment, keeping files another attachment still uses (as
-	 * Polylang does) but not original copies.
+	 * Polylang does) but not originals.
 	 *
 	 * @param int $id Attachment ID.
 	 */

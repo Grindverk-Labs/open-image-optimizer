@@ -18,7 +18,7 @@ const jpeg = {
 	mime: 'image/jpeg',
 	outcome: 'optimized',
 	encoding: lossy( 82 ),
-	copies: {
+	versions: {
 		webp: {
 			outcome: 'optimized',
 			encoding: lossy( 80, 'image/webp' ),
@@ -29,9 +29,9 @@ const jpeg = {
 const blob = ( bytes ) => ( { size: bytes } );
 
 describe( 'outputs and qualities', () => {
-	it( 'offers the file and each copy the run makes', () => {
+	it( 'offers the file and each version the run makes', () => {
 		expect( outputsOf( jpeg ) ).toEqual( [ 'file', 'webp' ] );
-		expect( outputsOf( { ...jpeg, copies: undefined } ) ).toEqual( [
+		expect( outputsOf( { ...jpeg, versions: undefined } ) ).toEqual( [
 			'file',
 		] );
 		expect( outputName( jpeg, 'file' ) ).toBe( 'JPEG' );
@@ -66,7 +66,7 @@ describe( 'outputs and qualities', () => {
 		const png = {
 			mime: 'image/png',
 			encoding: { mime: 'image/png', lossy: false, quality: null },
-			copies: {
+			versions: {
 				webp: {
 					outcome: 'optimized',
 					encoding: {
@@ -79,10 +79,10 @@ describe( 'outputs and qualities', () => {
 		};
 		expect( qualityKey( png, 'file' ) ).toBeNull();
 		expect( qualityKey( png, 'webp' ) ).toBeNull();
-		// A gain-map JPEG: the copy was never encoded.
+		// A gain-map JPEG: the version was never encoded.
 		const hdr = {
 			...jpeg,
-			copies: { webp: { outcome: 'skipped', reason: 'gain-map' } },
+			versions: { webp: { outcome: 'skipped', reason: 'gain-map' } },
 		};
 		expect( qualityKey( hdr, 'webp' ) ).toBeNull();
 		expect( qualityKey( { mime: 'image/jpeg' }, 'file' ) ).toBeNull();
@@ -93,7 +93,7 @@ describe( 'resultText', () => {
 	const result = {
 		report: jpeg,
 		file: blob( 500 * 1024 ),
-		copies: { webp: blob( 400 * 1024 ) },
+		versions: { webp: blob( 400 * 1024 ) },
 	};
 
 	it( 'says the size and saving of the output shown', () => {
@@ -111,7 +111,7 @@ describe( 'resultText', () => {
 				...jpeg,
 				outcome: 'skipped',
 				reason: 'not-smaller',
-				copies: {
+				versions: {
 					webp: {
 						outcome: 'skipped',
 						reason: 'not-smaller',
@@ -120,7 +120,7 @@ describe( 'resultText', () => {
 				},
 			},
 			file: null,
-			copies: {},
+			versions: {},
 		};
 		expect( resultText( none, 'webp', 1000 ) ).toBe(
 			'WebP version, lossy, quality 95: not smaller than the file.'

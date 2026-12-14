@@ -1,6 +1,6 @@
 <?php
 /**
- * Media, job, item and original-copy REST endpoints.
+ * Media, job, item and original REST endpoints.
  *
  * @package OpenOptimizer
  */
@@ -10,7 +10,7 @@ namespace OpenOptimizer\Rest;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Capabilities;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\PanelStatus;
@@ -104,14 +104,14 @@ final class MediaController {
 						'required'    => true,
 					),
 					'original' => array(
-						'description' => 'Send the original copy instead of the current file.',
+						'description' => 'Send the original instead of the current file.',
 						'type'        => 'boolean',
 						'default'     => false,
 					),
 					'format'   => array(
 						'description' => 'Send the file\'s version in this format (a WebP version) instead.',
 						'type'        => 'string',
-						'enum'        => array_keys( Copies::FORMATS ),
+						'enum'        => array_keys( Versions::FORMATS ),
 					),
 				),
 			)
@@ -234,7 +234,7 @@ final class MediaController {
 
 	/**
 	 * GET /media/{id}/file?key=…[&original=1|&format=webp]: one of the
-	 * attachment's files, its original copy or its version in another format,
+	 * attachment's files, its original or its version in another format,
 	 * for comparing an optimized image with its original. Served here rather
 	 * than from its URL, which a cache may answer with an older file.
 	 *
@@ -248,7 +248,7 @@ final class MediaController {
 		$format      = (string) $request['format'];
 		if ( $file && '' !== $format ) {
 			// Only a version the file's record lists (and that is on disk).
-			$path = isset( $file['copies'][ $format ] ) ? Copies::path( $file['path'], $format ) : null;
+			$path = isset( $file['versions'][ $format ] ) ? Versions::path( $file['path'], $format ) : null;
 		} elseif ( $file ) {
 			$is_original = (bool) $request['original'];
 			$path        = $is_original
@@ -260,7 +260,7 @@ final class MediaController {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
 		$mime    = (string) wp_get_image_mime( $path );
-		$allowed = array_merge( Support::DEFAULT_MIME_TYPES, array_values( Copies::FORMATS ) );
+		$allowed = array_merge( Support::DEFAULT_MIME_TYPES, array_values( Versions::FORMATS ) );
 		if ( ! in_array( $mime, $allowed, true ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
@@ -268,7 +268,7 @@ final class MediaController {
 	}
 
 	/**
-	 * GET /items/{id}/source: the bytes to optimize (the original copy if there is one).
+	 * GET /items/{id}/source: the bytes to optimize (the original if there is one).
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return FileResponse|WP_Error
@@ -282,10 +282,10 @@ final class MediaController {
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
 		}
-		// Re-checked here: original copies may have been deleted since the job
-		// started. Copies alone can still be made from the file itself.
-		$copies_only = 'no-original' === $file['reason'] && JobService::copies_only_item( $item );
-		if ( ! $file['eligible'] && ! $copies_only ) {
+		// Re-checked here: originals may have been deleted since the job
+		// started. Versions alone can still be made from the file itself.
+		$versions_only = 'no-original' === $file['reason'] && JobService::versions_only_item( $item );
+		if ( ! $file['eligible'] && ! $versions_only ) {
 			return new WP_Error(
 				'open_optimizer_ineligible',
 				__( 'This file can no longer be optimized.', 'open-optimizer' ),
@@ -296,7 +296,7 @@ final class MediaController {
 			);
 		}
 		// Never fall back to the current file: it may already be optimized
-		// (except for copies, from a file whose original isn't kept).
+		// (except for versions, from a file whose original isn't kept).
 		$path      = OriginalStore::source_for( $file );
 		$contained = $file['original'] ? FilePolicy::inside_originals( $path, false ) : FilePolicy::inside_uploads( $path );
 		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
@@ -311,8 +311,8 @@ final class MediaController {
 
 	/**
 	 * POST /items/{id}/result (multipart): `leaseToken`, `report` (JSON) and,
-	 * when optimized, `file`; copies in other formats under their format
-	 * (`webp`), with their reports in `report.copies`.
+	 * when optimized, `file`; versions in other formats under their format
+	 * (`webp`), with their reports in `report.versions`.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response|WP_Error
@@ -346,27 +346,27 @@ final class MediaController {
 			) + $report;
 		}
 
-		// Copies in other formats, one field per format ("webp").
-		$copies = array();
-		foreach ( array_keys( Copies::FORMATS ) as $format ) {
-			$copy        = $files[ $format ] ?? null;
-			$copy_status = self::upload_error( $copy );
-			$copy_path   = self::uploaded_file( $copy );
-			if ( null !== $copy_path ) {
-				$copies[ $format ] = $copy_path;
-			} elseif ( in_array( $copy_status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
-				if ( ! isset( $report['copies'] ) || ! is_array( $report['copies'] ) ) {
-					$report['copies'] = array();
+		// Versions in other formats, one field per format ("webp").
+		$versions = array();
+		foreach ( array_keys( Versions::FORMATS ) as $format ) {
+			$version        = $files[ $format ] ?? null;
+			$version_status = self::upload_error( $version );
+			$version_path   = self::uploaded_file( $version );
+			if ( null !== $version_path ) {
+				$versions[ $format ] = $version_path;
+			} elseif ( in_array( $version_status, array( UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE ), true ) ) {
+				if ( ! isset( $report['versions'] ) || ! is_array( $report['versions'] ) ) {
+					$report['versions'] = array();
 				}
-				$existing                    = isset( $report['copies'][ $format ] ) && is_array( $report['copies'][ $format ] ) ? $report['copies'][ $format ] : array();
-				$report['copies'][ $format ] = array(
+				$existing                      = isset( $report['versions'][ $format ] ) && is_array( $report['versions'][ $format ] ) ? $report['versions'][ $format ] : array();
+				$report['versions'][ $format ] = array(
 					'outcome' => 'skipped',
 					'reason'  => 'upload-too-large',
 				) + $existing;
 			}
 		}
 
-		$result = JobService::record( $item, $report, $upload, $copies );
+		$result = JobService::record( $item, $report, $upload, $versions );
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}

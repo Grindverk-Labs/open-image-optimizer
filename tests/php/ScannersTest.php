@@ -83,7 +83,7 @@ class ScannersTest extends WP_UnitTestCase {
 		$imported = $attach( OriginalStore::path( '2026/11/photo.jpg' ) );
 		$regular  = $attach( wp_get_upload_dir()['basedir'] . '/2026/11/photo.jpg' );
 
-		// Optimizing it would replace the original copy it was made from.
+		// Optimizing it would replace the original it was made from.
 		$this->assertFalse( Support::is_supported( $imported ) );
 		$this->assertSame( 'open_optimizer_unsupported', JobService::start( $imported, 1 )->get_error_code() );
 		$this->assertTrue( Support::is_supported( $regular ) );

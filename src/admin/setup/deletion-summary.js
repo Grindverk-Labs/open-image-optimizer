@@ -9,13 +9,13 @@ import { formatBytes } from '../common/format';
 
 /**
  * The data a deletion can remove, as it reads in a list, in the order shown;
- * the originals go with any images choice but "keep". WebP copies are only
+ * the originals go with any images choice but "keep". WebP versions are only
  * named when there are some.
  *
- * @param {boolean} [withCopies] Name the WebP copies.
+ * @param {boolean} [withVersions] Name the WebP versions.
  * @return {Array<[string, string]>} Names and their data.
  */
-const data = ( withCopies = false ) => [
+const data = ( withVersions = false ) => [
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
 	[ 'settings', __( 'the settings', 'open-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
@@ -26,17 +26,17 @@ const data = ( withCopies = false ) => [
 	[ 'records', __( 'the per-image records', 'open-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
 	[ 'originals', __( 'the originals', 'open-optimizer' ) ],
-	...( withCopies
+	...( withVersions
 		? [
 				/* translators: Part of a list of what deleting the plugin removes or keeps. */
-				[ 'copies', __( 'the WebP versions', 'open-optimizer' ) ],
+				[ 'versions', __( 'the WebP versions', 'open-optimizer' ) ],
 			]
 		: [] ),
 ];
 
 /**
  * The choices as flags: each data name, `originals` when they are deleted,
- * `copies` when the WebP copies are (with the originals or the records:
+ * `versions` when the WebP versions are (with the originals or the records:
  * only the plugin serves them), and `restore` when the images are put back
  * first.
  *
@@ -46,7 +46,7 @@ const data = ( withCopies = false ) => [
 const flags = ( choices ) => ( {
 	...choices,
 	originals: choices.images !== 'keep',
-	copies: choices.images !== 'keep' || !! choices.records,
+	versions: choices.images !== 'keep' || !! choices.records,
 	restore: choices.images === 'restore',
 } );
 
@@ -67,12 +67,12 @@ const list = ( items ) =>
 /**
  * What happens to the data.
  *
- * @param {Object<string, boolean>} uninstall  Flags, by name.
- * @param {boolean}                 withCopies Name the WebP copies.
+ * @param {Object<string, boolean>} uninstall    Flags, by name.
+ * @param {boolean}                 withVersions Name the WebP versions.
  * @return {string} Sentence.
  */
-function removal( uninstall, withCopies ) {
-	const kept = data( withCopies ).filter(
+function removal( uninstall, withVersions ) {
+	const kept = data( withVersions ).filter(
 		( [ name ] ) => ! uninstall[ name ]
 	);
 	const restore = uninstall.restore;
@@ -87,7 +87,7 @@ function removal( uninstall, withCopies ) {
 					'open-optimizer'
 				);
 	}
-	const removed = data( withCopies ).filter(
+	const removed = data( withVersions ).filter(
 		( [ name ] ) => uninstall[ name ]
 	);
 	if ( ! removed.length ) {
@@ -120,19 +120,19 @@ function removal( uninstall, withCopies ) {
 }
 
 /**
- * @param {Object}  choices        Choices: `images` and the data booleans.
- * @param {?number} originalsBytes Space the originals use, null while unknown.
- * @param {?number} [copiesBytes]  Space the WebP copies use, null while unknown.
+ * @param {Object}  choices         Choices: `images` and the data booleans.
+ * @param {?number} originalsBytes  Space the originals use, null while unknown.
+ * @param {?number} [versionsBytes] Space the WebP versions use, null while unknown.
  * @return {string} What deleting the plugin does with these choices.
  */
 export default function deletionSummary(
 	choices,
 	originalsBytes,
-	copiesBytes = null
+	versionsBytes = null
 ) {
 	const uninstall = flags( choices );
-	const withCopies = copiesBytes > 0;
-	const nothing = ! data( withCopies ).some(
+	const withVersions = versionsBytes > 0;
+	const nothing = ! data( withVersions ).some(
 		( [ name ] ) => uninstall[ name ]
 	);
 	const size = originalsBytes > 0 ? formatBytes( originalsBytes ) : null;
@@ -146,7 +146,7 @@ export default function deletionSummary(
 			size
 		);
 	}
-	const parts = [ removal( uninstall, withCopies ) ];
+	const parts = [ removal( uninstall, withVersions ) ];
 	if ( ! nothing && ! uninstall.originals ) {
 		if ( size ) {
 			parts.push(

@@ -60,7 +60,7 @@ final class Diagnostics {
 	}
 
 	/**
-	 * The section's fields: settings, original copies, queue, bulk run, recent
+	 * The section's fields: settings, originals, queue, bulk run, recent
 	 * outcomes and the current user's browser. The server's image editors
 	 * and PHP limits are in WordPress's own sections. While an update is
 	 * pending only the version, with where the update stands: the rest
@@ -246,7 +246,7 @@ final class Diagnostics {
 	}
 
 	/**
-	 * The last privacy check of the original copies, which Site Health's status tests and
+	 * The last privacy check of the originals, which Site Health's status tests and
 	 * the settings screen run; this section doesn't run one.
 	 */
 	private static function exposure(): string {

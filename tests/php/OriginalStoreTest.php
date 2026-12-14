@@ -1,6 +1,6 @@
 <?php
 /**
- * Original copies store tests.
+ * Originals store tests.
  *
  * @package OpenOptimizer
  */

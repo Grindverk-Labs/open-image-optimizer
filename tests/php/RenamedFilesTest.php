@@ -169,7 +169,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
 		$this->assertFileDoesNotExist( $copy );
 		$this->assertSame( $usage - $bytes, OriginalStore::usage() );
-		$this->assertCount( count( FileSet::size_names( $id ) ), State::originals( $id ), 'The current files keep their copies.' );
+		$this->assertCount( count( FileSet::size_names( $id ) ), State::originals( $id ), 'The current files keep their originals.' );
 	}
 
 	public function test_a_name_whose_file_still_exists_is_kept_but_never_restored(): void {
@@ -183,7 +183,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		Reconciler::reconcile( $id );
 		OriginalStore::restore( $id );
 
-		$this->assertSame( $record, State::get( $id )['files'][ $key ], 'The copy may be the only original of a file still on disk.' );
+		$this->assertSame( $record, State::get( $id )['files'][ $key ], 'The original may be the only one of a file still on disk.' );
 		$this->assertFileExists( OriginalStore::path( $key ) );
 		$this->assertSame( $sha1, sha1_file( $path ), 'It is no longer the attachment\'s file.' );
 	}
@@ -234,7 +234,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
 		$record = State::get( $id )['files'][ $old ];
-		// A WebP copy it didn't keep, and one of a size that goes away.
+		// A WebP version it didn't keep, and one of a size that goes away.
 		$declined = array(
 			'reason'        => 'not-smaller',
 			'source_sha1'   => (string) sha1_file( (string) FileSet::path_for( $old ) ),
@@ -248,7 +248,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
 
 		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
-		$this->assertSame( array( 'webp' ), array_keys( State::get( $id )['declined'][ $new ] ), 'Its declined copy follows it.' );
+		$this->assertSame( array( 'webp' ), array_keys( State::get( $id )['declined'][ $new ] ), 'Its declined version follows it.' );
 		$this->assertSame( array( $new ), array_keys( State::get( $id )['declined'] ), 'The old name\'s is gone; a size that went is forgotten with its file.' );
 		$entry = State::originals( $id )[ $new ];
 		$this->assertSame( $new, $entry['file'] );

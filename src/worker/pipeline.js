@@ -3,14 +3,14 @@
  * verify → never-larger check. Pure apart from the codecs it is given, so
  * it runs the same in the worker and in Node tests.
  *
- * With `targets`, it also makes a copy of a JPEG or PNG in each target
+ * With `targets`, it also makes a version of a JPEG or PNG in each target
  * format (WebP) from the same decoded pixels, verified the same way, and
  * kept only if smaller than the file that would be served without it.
  *
- * With `copiesOnly` (a bulk run making the copies an optimized file is
- * missing), it makes only the copies, from the source it is given (the
- * original copy, when kept), each kept only if smaller than the file now
- * served (`servedBytes`); the outcome is then 'skipped', 'copies-only'.
+ * With `versionsOnly` (a bulk run making the versions an optimized file is
+ * missing), it makes only the versions, from the source it is given (the
+ * original, when kept), each kept only if smaller than the file now
+ * served (`servedBytes`); the outcome is then 'skipped', 'versions-only'.
  */
 import { CodecError } from '../codecs';
 import { inspect } from '../formats/inspect';
@@ -25,7 +25,7 @@ const DEFAULT_OPTIONS = {
 	metadata: { mode: 'keep-list', keepIcc: true, embedded: [] },
 	limits: { maxBytes: 25 * 1024 * 1024, maxMegapixels: 24 },
 	targets: [],
-	copiesOnly: false,
+	versionsOnly: false,
 	servedBytes: 0,
 };
 
@@ -58,21 +58,21 @@ function withDefaults( options = {} ) {
  * @property {Object}                         metadata    { kept, dropped, unretainable }.
  * @property {Encoding}                       [encoding]  How the output was encoded (once encoded).
  * @property {string[]}                       notes       Extra log notes.
- * @property {Object<string, CopyResult>}     [copies]    Per target format, when `targets` were asked for
- *                                                        and the source can have copies (JPEG, PNG).
+ * @property {Object<string, VersionResult>}  [versions]  Per target format, when `targets` were asked for
+ *                                                        and the source can have versions (JPEG, PNG).
  */
 
 /**
- * @typedef {Object} CopyResult
- * @property {'optimized'|'skipped'|'failed'} outcome     'optimized': `output` is the copy to keep.
+ * @typedef {Object} VersionResult
+ * @property {'optimized'|'skipped'|'failed'} outcome     'optimized': `output` is the version to keep.
  * @property {string}                         [reason]    Why it was skipped or failed.
  * @property {string}                         [detail]    Human-readable detail for logs.
- * @property {Uint8Array}                     [output]    The copy (outcome 'optimized').
- * @property {string}                         mime        The copy's MIME type.
- * @property {number}                         outputBytes Copy size (0 when none).
+ * @property {Uint8Array}                     [output]    The version (outcome 'optimized').
+ * @property {string}                         mime        The version's MIME type.
+ * @property {number}                         outputBytes Version size (0 when none).
  * @property {number}                         elapsedMs   Encoding time.
  * @property {Object}                         metadata    { kept, dropped, unretainable }.
- * @property {Encoding}                       [encoding]  How the copy was encoded (once encoded).
+ * @property {Encoding}                       [encoding]  How the version was encoded (once encoded).
  * @property {string[]}                       notes       Extra log notes.
  */
 
@@ -85,7 +85,7 @@ function withDefaults( options = {} ) {
 
 /**
  * Builds the `finish( outcome, reason, detail )` helper shared by `optimize()`
- * and `makeCopy()`.
+ * and `makeVersion()`.
  *
  * @param {Object}       target  Result object to mutate.
  * @param {number}       started Start timestamp.
@@ -109,11 +109,11 @@ function makeFinisher( target, started, now ) {
  * Carries metadata into the encoded output and verifies that the result's
  * header matches the expected format and pixel dimensions.
  *
- * @param {Object}     info           inspect() result for the source.
- * @param {Uint8Array} encoded        Encoded bytes.
- * @param {Object}     metadataOpts   Metadata options.
- * @param {string}     expectedFormat Expected output format.
- * @param {string}     [copyTarget]   Target format when retargeting a copy.
+ * @param {Object}     info            inspect() result for the source.
+ * @param {Uint8Array} encoded         Encoded bytes.
+ * @param {Object}     metadataOpts    Metadata options.
+ * @param {string}     expectedFormat  Expected output format.
+ * @param {string}     [versionTarget] Target format when retargeting a version.
  * @return {Promise<Object>} `{ ok, bytes?, report?, reason?, detail? }`.
  */
 async function carryAndVerify(
@@ -121,7 +121,7 @@ async function carryAndVerify(
 	encoded,
 	metadataOpts,
 	expectedFormat,
-	copyTarget
+	versionTarget
 ) {
 	let carried;
 	try {
@@ -129,7 +129,7 @@ async function carryAndVerify(
 			info,
 			encoded,
 			metadataOpts,
-			copyTarget
+			versionTarget
 		);
 	} catch ( error ) {
 		return { ok: false, reason: 'metadata-failed', detail: error.message };
@@ -228,23 +228,23 @@ export async function optimize(
 		);
 	}
 
-	const targets = copyTargets( info, opts.targets );
-	// Decoded once, for the optimized file (JPEG) and every copy.
+	const targets = versionTargets( info, opts.targets );
+	// Decoded once, for the optimized file (JPEG) and every version.
 	let pixels = null;
 	const decoded = async () =>
 		( pixels ??= await codecs.decode( source, info.format ) );
 
-	if ( opts.copiesOnly ) {
-		result.copies = {};
+	if ( opts.versionsOnly ) {
+		result.versions = {};
 		const served = opts.servedBytes > 0 ? opts.servedBytes : source.length;
 		for ( const target of targets ) {
-			result.copies[ target ] = await makeCopy(
+			result.versions[ target ] = await makeVersion(
 				target,
 				{ info, served, decoded, opts, codecs },
 				now
 			);
 		}
-		return finish( 'skipped', 'copies-only' );
+		return finish( 'skipped', 'versions-only' );
 	}
 
 	let encoded;
@@ -304,12 +304,12 @@ export async function optimize(
 	result.outputBytes = bytes.length;
 	const smaller = bytes.length < source.length;
 
-	// A copy replaces the file that would be served without it.
+	// A version replaces the file that would be served without it.
 	if ( targets.length ) {
-		result.copies = {};
+		result.versions = {};
 		const served = smaller ? bytes.length : source.length;
 		for ( const target of targets ) {
-			result.copies[ target ] = await makeCopy(
+			result.versions[ target ] = await makeVersion(
 				target,
 				{ info, served, decoded, opts, codecs },
 				now
@@ -331,10 +331,10 @@ export async function optimize(
 /**
  * @param {Object}   info    inspect() result.
  * @param {string[]} targets Requested formats.
- * @return {string[]} The formats this file gets copies in: JPEG and PNG
+ * @return {string[]} The formats this file gets versions in: JPEG and PNG
  *                    only, never its own format.
  */
-function copyTargets( info, targets = [] ) {
+function versionTargets( info, targets = [] ) {
 	if ( info.format !== 'jpeg' && info.format !== 'png' ) {
 		return [];
 	}
@@ -342,23 +342,23 @@ function copyTargets( info, targets = [] ) {
 }
 
 /**
- * @param {string}                   target          Format of the copy ('webp').
+ * @param {string}                   target          Format of the version ('webp').
  * @param {Object}                   context
  * @param {Object}                   context.info    inspect() result for the source.
- * @param {number}                   context.served  Bytes of the file served without the copy.
+ * @param {number}                   context.served  Bytes of the file served without the version.
  * @param {() => Promise<ImageData>} context.decoded Returns the decoded source.
  * @param {Object}                   context.opts    Options with defaults.
  * @param {Object}                   context.codecs  From createCodecs().
  * @param {() => number}             now             Clock in milliseconds.
- * @return {Promise<CopyResult>} The copy, or why there is none.
+ * @return {Promise<VersionResult>} The version, or why there is none.
  */
-async function makeCopy(
+async function makeVersion(
 	target,
 	{ info, served, decoded, opts, codecs },
 	now
 ) {
 	const started = now();
-	const copy = {
+	const version = {
 		outcome: 'optimized',
 		mime: 'image/webp',
 		outputBytes: 0,
@@ -366,9 +366,9 @@ async function makeCopy(
 		metadata: { kept: [], dropped: [], unretainable: [] },
 		notes: [],
 	};
-	const finish = makeFinisher( copy, started, now );
+	const finish = makeFinisher( version, started, now );
 
-	// The JPEG keeps its HDR; a WebP copy would be SDR only.
+	// The JPEG keeps its HDR; a WebP version would be SDR only.
 	if ( info.gainMap ) {
 		return finish( 'skipped', 'gain-map' );
 	}
@@ -390,7 +390,7 @@ async function makeCopy(
 		);
 	}
 
-	// PNG copies are lossless unless the run is lossy (as for PNG itself).
+	// PNG versions are lossless unless the run is lossy (as for PNG itself).
 	const lossless = info.format === 'png' && ! opts.pngLossy;
 	const quality = lossless ? null : opts.quality.webp;
 	let encoded;
@@ -406,9 +406,9 @@ async function makeCopy(
 			error.message
 		);
 	}
-	copy.encoding = { mime: copy.mime, lossy: ! lossless, quality };
+	version.encoding = { mime: version.mime, lossy: ! lossless, quality };
 	if ( info.format === 'png' && info.container.ihdr.bitDepth === 16 ) {
-		copy.notes.push( '16-bit PNG stored at 8 bits per channel' );
+		version.notes.push( '16-bit PNG stored at 8 bits per channel' );
 	}
 
 	const verified = await carryAndVerify(
@@ -419,14 +419,14 @@ async function makeCopy(
 		target
 	);
 	if ( verified.report ) {
-		copy.metadata = verified.report;
+		version.metadata = verified.report;
 	}
 	if ( ! verified.ok ) {
 		return finish( 'failed', verified.reason, verified.detail );
 	}
 	const { bytes } = verified;
 
-	copy.outputBytes = bytes.length;
+	version.outputBytes = bytes.length;
 	if ( bytes.length >= served ) {
 		return finish(
 			'skipped',
@@ -434,6 +434,6 @@ async function makeCopy(
 			`${ bytes.length } ≥ ${ served } bytes`
 		);
 	}
-	copy.output = bytes;
+	version.output = bytes;
 	return finish( 'optimized' );
 }

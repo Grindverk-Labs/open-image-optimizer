@@ -214,7 +214,7 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	expect( jobType ).toBe( 'bulk' );
 } );
 
-test( 'with WebP versions turned on, a run makes the copies optimized images miss', async ( {
+test( 'with WebP versions turned on, a run makes the versions optimized images miss', async ( {
 	page,
 } ) => {
 	const [ id ] = importFixtures( 'photo.jpg' );
@@ -241,40 +241,40 @@ test( 'with WebP versions turned on, a run makes the copies optimized images mis
 		await page.getByRole( 'button', { name: 'Start' } ).click();
 		const run = await finished( page );
 
-		// The files stay as they were; their copies are made.
+		// The files stay as they were; their versions are made.
 		expect( files( id ).map( ( f ) => f.sha1 ) ).toEqual(
 			optimized.map( ( f ) => f.sha1 )
 		);
-		const copies = Number( run.copies_made );
-		expect( copies ).toBeGreaterThan( 0 );
+		const versions = Number( run.versions_made );
+		expect( versions ).toBeGreaterThan( 0 );
 		expect(
 			wpJson(
-				`echo wp_json_encode( count( OpenOptimizer\\Media\\State::get( ${ id } )['copies'] ) );`
+				`echo wp_json_encode( count( OpenOptimizer\\Media\\State::get( ${ id } )['versions'] ) );`
 			)
-		).toBe( copies );
+		).toBe( versions );
 		expect( Number( run.files_done ) ).toBe( 0 );
 		const counts = page.locator( '.open-optimizer-bulk__counts' );
 		// Nothing optimized: the files saved nothing; the versions did.
 		await expect(
 			counts.locator( 'div', { hasText: 'Saved on the files' } )
 		).toHaveText( /^Saved on the files\s*0\skB$/ );
-		const saved = Number( run.copies_saved );
+		const saved = Number( run.versions_saved );
 		expect( saved ).toBeGreaterThan( 0 );
 		await expect(
 			counts.locator( 'div', { hasText: 'WebP versions' } )
 		).toHaveText(
-			copies === 1
+			versions === 1
 				? /^WebP versions\s*1 made, [\d.]+\s[kM]B smaller than the file it stands in for$/
 				: new RegExp(
-						`^WebP versions\\s*${ copies } made, [\\d.]+\\s[kM]B smaller than the files they stand in for$`
+						`^WebP versions\\s*${ versions } made, [\\d.]+\\s[kM]B smaller than the files they stand in for$`
 					)
 		);
 		await runnerIdle( page );
 		expect( await spoken( page ) ).toEqual( [
 			'Bulk optimization started.',
-			copies === 1
+			versions === 1
 				? 'Bulk optimization finished: 1 image, 0 kB saved. 1 WebP version made.'
-				: `Bulk optimization finished: 1 image, 0 kB saved. ${ copies } WebP versions made.`,
+				: `Bulk optimization finished: 1 image, 0 kB saved. ${ versions } WebP versions made.`,
 		] );
 	} finally {
 		webp( 'false' );

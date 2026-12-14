@@ -235,7 +235,7 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $counts['skipped'] );
 		$this->assertSame( 1, $counts['queued'] );
 		$this->assertNull( JobRepository::active_job_for( $done ) );
-		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from copies.' );
+		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from originals.' );
 	}
 
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {
@@ -290,13 +290,13 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $done );
 		$this->assertSame( (int) $done[0]['result']['source_bytes'], $finished['source_bytes'] );
 		$this->assertSame( $finished['source_bytes'] - (int) $done[0]['result']['optimized_bytes'], $finished['bytes_saved'] );
-		$this->assertSame( 0, $finished['copies_saved'] );
+		$this->assertSame( 0, $finished['versions_saved'] );
 	}
 
-	public function test_a_run_counts_the_copies_it_made(): void {
-		// Optimized with copies off.
+	public function test_a_run_counts_the_versions_it_made(): void {
+		// Optimized with versions off.
 		$id = $this->upload( 'photo.jpg' );
-		// Large enough for a WebP copy to beat it.
+		// Large enough for a WebP version to beat it.
 		$this->finish_job( (int) JobService::start( $id, $this->admin )['id'], 'optimized', 70 );
 		$key = (string) array_key_first( FileSet::for_attachment( $id ) );
 		$this->assertArrayHasKey( $key, State::get( $id )['files'] );
@@ -314,46 +314,45 @@ class BulkTest extends WP_UnitTestCase {
 		);
 		BulkService::advance( $this->admin );
 		$job = (int) JobRepository::active_job_for( $id )['id'];
-		$this->assertSame( array( $key ), JobRepository::job( $job )['options']['copiesOnly'] );
+		$this->assertSame( array( $key ), JobRepository::job( $job )['options']['versionsOnly'] );
 		$sizes = array();
 		foreach ( JobRepository::items( $job ) as $item ) {
 			$this->assertIsArray( JobService::claim_item( $item ) );
-			$item   = (array) JobRepository::item( $item['id'] );
-			$path   = (string) FileSet::path_for( $item['file_key'] );
-			$copies = array();
+			$item     = (array) JobRepository::item( $item['id'] );
+			$path     = (string) FileSet::path_for( $item['file_key'] );
+			$versions = array();
 			if ( $key === $item['file_key'] ) {
 				$editor = wp_get_image_editor( $path );
 				$this->assertNotWPError( $editor );
 				$editor->set_quality( 20 );
-				$copies['webp'] = $editor->save( $this->temp_path( 'copy.webp' ), 'image/webp' )['path'];
-				$sizes          = array( filesize( $path ), filesize( $copies['webp'] ) );
+				$versions['webp'] = $editor->save( $this->temp_path( 'version.webp' ), 'image/webp' )['path'];
+				$sizes            = array( filesize( $path ), filesize( $versions['webp'] ) );
 			}
 			$report = array(
-				'outcome' => 'skipped',
-				'reason'  => 'test',
-				'copies'  => array(
-					'webp' => $copies ? array( 'outcome' => 'optimized' ) : array(
+				'outcome'  => 'skipped',
+				'reason'   => 'test',
+				'versions' => array(
+					'webp' => $versions ? array( 'outcome' => 'optimized' ) : array(
 						'outcome' => 'skipped',
 						'reason'  => 'not-smaller',
 					),
 				),
 			);
-			$this->assertNotWPError( JobService::record( $item, $report, null, $copies ) );
+			$this->assertNotWPError( JobService::record( $item, $report, null, $versions ) );
 		}
 
 		$finished = BulkRepository::run( $run['id'] );
 		$this->assertSame( 'done', $finished['status'] );
-		$this->assertSame( 1, $finished['copies_made'] );
+		$this->assertSame( 1, $finished['versions_made'] );
 		$this->assertSame( array( 0, 0, 0 ), array( $finished['files_done'], $finished['bytes_saved'], $finished['source_bytes'] ) );
 		// Against the optimized file it stands in for, as it is on disk.
 		$this->assertGreaterThan( 0, $sizes[0] - $sizes[1] );
-		$this->assertSame( $sizes[0] - $sizes[1], $finished['copies_saved'] );
+		$this->assertSame( $sizes[0] - $sizes[1], $finished['versions_saved'] );
 		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'], 'No file optimized.' );
 		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
 		$this->assertSame( 1, $counts['versions_made'], 'Passed to open_optimizer_bulk_finished.' );
-		$this->assertSame( $finished['copies_saved'], $counts['versions_saved'] );
+		$this->assertSame( $finished['versions_saved'], $counts['versions_saved'] );
 		$this->assertSame( 0, $counts['source_bytes'] );
-		$this->assertArrayNotHasKey( 'copies_made', $counts );
 	}
 
 	public function test_a_version_of_a_file_optimized_in_the_run_saves_against_the_optimized_file(): void {
@@ -366,10 +365,10 @@ class BulkTest extends WP_UnitTestCase {
 		$sizes = array();
 		foreach ( JobRepository::items( $job ) as $item ) {
 			$this->assertIsArray( JobService::claim_item( $item ) );
-			$item   = (array) JobRepository::item( $item['id'] );
-			$upload = null;
-			$copies = array();
-			$report = array(
+			$item     = (array) JobRepository::item( $item['id'] );
+			$upload   = null;
+			$versions = array();
+			$report   = array(
 				'outcome' => 'skipped',
 				'reason'  => 'test',
 			);
@@ -381,14 +380,14 @@ class BulkTest extends WP_UnitTestCase {
 				$editor->set_quality( 85 );
 				$upload = $editor->save( $this->temp_path( 'optimized.jpg' ), 'image/jpeg' )['path'];
 				$editor->set_quality( 20 );
-				$copies['webp'] = $editor->save( $this->temp_path( 'version.webp' ), 'image/webp' )['path'];
-				$sizes          = array( filesize( $path ), filesize( $upload ), filesize( $copies['webp'] ) );
-				$report         = array(
-					'outcome' => 'optimized',
-					'copies'  => array( 'webp' => array( 'outcome' => 'optimized' ) ),
+				$versions['webp'] = $editor->save( $this->temp_path( 'version.webp' ), 'image/webp' )['path'];
+				$sizes            = array( filesize( $path ), filesize( $upload ), filesize( $versions['webp'] ) );
+				$report           = array(
+					'outcome'  => 'optimized',
+					'versions' => array( 'webp' => array( 'outcome' => 'optimized' ) ),
 				);
 			}
-			$this->assertNotWPError( JobService::record( $item, $report, $upload, $copies ) );
+			$this->assertNotWPError( JobService::record( $item, $report, $upload, $versions ) );
 		}
 
 		list( $before, $optimized, $version ) = $sizes;
@@ -396,11 +395,11 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertFileExists( FileSet::path_for( $key ) . '.webp' );
 		$finished = BulkRepository::run( $run['id'] );
 		$this->assertSame( 'done', $finished['status'] );
-		$this->assertSame( array( 1, 1 ), array( $finished['files_done'], $finished['copies_made'] ) );
+		$this->assertSame( array( 1, 1 ), array( $finished['files_done'], $finished['versions_made'] ) );
 		$this->assertSame( $before, $finished['source_bytes'] );
 		$this->assertSame( $before - $optimized, $finished['bytes_saved'] );
 		// Against the optimized file it stands in for, not the file before.
-		$this->assertSame( $optimized - $version, $finished['copies_saved'] );
+		$this->assertSame( $optimized - $version, $finished['versions_saved'] );
 	}
 
 	public function test_pause_resume_cancel_and_take_over(): void {
@@ -562,7 +561,7 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( $file['path'], OriginalStore::source_for( $file ), 'Optimized from the current file.' );
 		$this->assertSame( $usage, OriginalStore::usage(), 'Still counted while on disk.' );
 
-		// The next copy deletes it and copies the current file.
+		// Keeping the original again deletes it and copies the current file.
 		file_put_contents( OriginalStore::path( $key ), 'older' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$this->assertTrue( OriginalStore::keep( $id, $file ) );
 		$this->assertFileEquals( $file['path'], OriginalStore::path( $key ) );
@@ -587,7 +586,7 @@ class BulkTest extends WP_UnitTestCase {
 		$dir = wp_get_upload_dir()['basedir'] . '/open-optimizer-originals-' . strtolower( wp_generate_password( 8, false ) );
 		add_filter( 'open_optimizer_originals_dir', static fn(): string => $dir );
 		$regular = $this->upload( 'photo.jpg' );
-		// An uploads scanner imported a copy as an image of its own.
+		// An uploads scanner imported an original as an image of its own.
 		$copy = OriginalStore::path( '2026/11/imported.jpg' );
 		wp_mkdir_p( dirname( $copy ) );
 		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', $copy );

@@ -56,7 +56,7 @@ const restoreCaveat = () =>
  * @param {Object}                 props.uninstall        Current `settings.uninstall` object.
  * @param {Object}                 props.initialUninstall Saved `initialSettings.uninstall`.
  * @param {?number}                props.originalsBytes   Originals storage size, or null while unknown.
- * @param {?number}                props.copiesBytes      WebP versions storage size, or null while unknown.
+ * @param {?number}                props.versionsBytes    WebP versions storage size, or null while unknown.
  * @param {Object}                 props.restoreLink      Rendered link to Tools › Image Optimizer, or false.
  * @param {(next: Object) => void} props.onChange         Called with the updated `uninstall` object.
  */
@@ -64,7 +64,7 @@ export default function DeletionCard( {
 	uninstall,
 	initialUninstall,
 	originalsBytes,
-	copiesBytes,
+	versionsBytes,
 	restoreLink,
 	onChange,
 } ) {
@@ -82,7 +82,7 @@ export default function DeletionCard( {
 	const chooseUninstall = ( changes ) => {
 		const next = { ...uninstall, ...changes };
 		onChange( next );
-		speak( deletionSummary( next, originalsBytes, copiesBytes ) );
+		speak( deletionSummary( next, originalsBytes, versionsBytes ) );
 	};
 
 	/**
@@ -251,7 +251,7 @@ export default function DeletionCard( {
 						{ deletionSummary(
 							uninstall,
 							originalsBytes,
-							copiesBytes
+							versionsBytes
 						) }
 					</p>
 				</Flex>

@@ -1,6 +1,6 @@
 /**
- * Sending WebP copies on a published post: the browser loads the copy, core's
- * image lightbox works, and the JPEG loads where the copy can't be shown.
+ * Sending WebP versions on a published post: the browser loads the version, core's
+ * image lightbox works, and the JPEG loads where the version can't be shown.
  */
 import { expect, test } from './test.mjs';
 
@@ -32,13 +32,13 @@ test.beforeAll( () => {
 			'--porcelain'
 		)
 	);
-	// Real WebP copies of every file, recorded as the server records them.
+	// Real WebP versions of every file, recorded as the server records them.
 	wp(
 		'eval',
 		`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ image }, false ) as $key => $f ) {
 			$editor = wp_get_image_editor( $f['path'] );
 			$saved  = $editor->save( $f['path'] . '.webp', 'image/webp' );
-			OpenOptimizer\\Media\\State::record_copy( ${ image }, $key, 'webp', array( 'bytes' => filesize( $saved['path'] ) ) );
+			OpenOptimizer\\Media\\State::record_version( ${ image }, $key, 'webp', array( 'bytes' => filesize( $saved['path'] ) ) );
 		}`
 	);
 	const block = `<!-- wp:image {"id":${ image },"sizeSlug":"large","linkDestination":"none","lightbox":{"enabled":true}} -->
@@ -102,7 +102,7 @@ async function openPost( page ) {
 	};
 }
 
-test( 'the browser loads the copies', async ( { page } ) => {
+test( 'the browser loads the versions', async ( { page } ) => {
 	setSettings( { formats: { webp: false } } );
 	const without = await openPost( page );
 	expect( without.currentSrc ).toMatch( /\.jpg$/ );
@@ -133,7 +133,7 @@ test( "core's image lightbox still opens", async ( { page } ) => {
 	await expect( overlay ).toHaveClass( /active/ );
 	await expect( overlay.locator( 'img' ).first() ).toBeVisible();
 	// Its Close button: in WebKit, Escape doesn't close core's lightbox even
-	// without copies.
+	// without versions.
 	await overlay.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( overlay ).not.toHaveClass( /active/ );
 } );

@@ -19,7 +19,7 @@ trait ProbeFixtures {
 	/**
 	 * Answers loopback requests as a server that serves (or refuses) files.
 	 *
-	 * @param bool $serves Whether files in the copy directory are served.
+	 * @param bool $serves Whether files in the originals directory are served.
 	 */
 	protected function fake_server( bool $serves ): void {
 		add_filter(
