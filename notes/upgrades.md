@@ -399,3 +399,18 @@ Deviations:
 - PHPUnit: `ALTER TABLE` commits the test's transaction, so step 10 has its own test that calls the step directly
   (nothing a later test would see is written before it), and step 11's test starts from schema 10. A first version
   that ran steps 8 to 11 left the stored schema at 9 for every later test.
+
+Updates on real data (steps 9 to 11 together, 2026-12-14):
+
+- Dev site (`oio.local`, schema 8, nginx): one REST request ran all three steps in about two seconds. 6,058 jobs,
+  34,840 items and 5,968 log rows converted with every count unchanged; bulk run totals unchanged. It had no optimized
+  images, so the post meta phases had nothing to do. Full `bin/check` with `OO_SAMPLE_IMAGES` afterwards: all passed
+  but one real-photo worker test, a sample added after its expectations were written (26 MP, over the test's limit).
+- A copy of one of the maintainer's 0.9.10 servers (`apache.local`, Apache, WordPress 7.2): installed a zip of
+  `feat/versions` with `wp plugin install --force`, then one REST request ran the steps in about a second. 46 records
+  and their 259 WebP version records carried over unchanged; the saved mode became `keep-list`; step 9 rewrote the
+  settings hashes of 8 records' current files, so the count a bulk run would redo stayed the same (291 of 302, from
+  older settings); originals, the manifest, the folder name and the guard files unchanged, and an original still
+  answers 403 over HTTP. Putting everything back restored 46 images, all files byte for byte except 6: the
+  pre-edit sizes WordPress keeps for an image edited after optimizing (`_wp_attachment_backup_sizes`). That gap is
+  in 0.9.10 too (the restore file set didn't change) and is tracked separately.
