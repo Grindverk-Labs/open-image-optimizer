@@ -21,6 +21,7 @@ import { createStore, mergeRunnerState } from './store';
 import { countUploading, UPLOAD_ROUTE } from './uploads';
 import Widget from './widget';
 import './progress.scss';
+import '../common/protocol';
 import './widget.scss';
 
 const config = window.openOptimizerRunner;

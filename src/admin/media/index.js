@@ -10,6 +10,7 @@ import { setLimits } from './messages';
 import { attachGridBulk } from './grid-bulk';
 import OptimizationPanel from './optimization-panel';
 import { isPreviewing, previewJobs } from './previews';
+import '../common/protocol';
 import './panel.scss';
 
 setLimits( window.openOptimizerMedia?.limits );

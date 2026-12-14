@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Admin;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Media\PanelStatus;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobService;
@@ -136,7 +137,9 @@ final class MediaIntegration {
 		if ( ! Support::is_supported( $attachment_id ) || ! current_user_can( Capabilities::OPTIMIZE, $attachment_id ) ) {
 			return '';
 		}
-		$status = 'modal' === $context ? null : PanelStatus::for_attachment( $attachment_id );
+		// While an update is pending the panel asks, and the REST gate answers
+		// why it can't: the status reads the image's record.
+		$status = 'modal' === $context || Migrations::paused() ? null : PanelStatus::for_attachment( $attachment_id );
 		return sprintf(
 			'<div class="open-optimizer-panel" data-attachment-id="%d" data-context="%s"%s><span class="spinner is-active" style="float:none;margin:0"></span></div>',
 			$attachment_id,

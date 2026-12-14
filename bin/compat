@@ -15,6 +15,11 @@
 #   bin/compat fill <dir> <site> <n>  add n generated images (large library
 #                                     runs), OO_FILL_JOBS batches at once
 #                                     (4); turns automatic optimization off
+#   bin/compat upgrade <dir> <site> <zip>
+#                                     run a release zip's plugin instead of
+#                                     this checkout (to fill a site before an
+#                                     update test, tests/e2e/upgrade.spec.mjs)
+#   bin/compat link <dir> <site>      run this checkout again (the update)
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
 # Sites: oldest, multisite, current. Ports and database names come from <dir>,
@@ -99,11 +104,22 @@ install_site() {
 	wp theme activate twentytwentyfour --path="$path" --url="$url"
 }
 
+# Removes the plugin from a site's plugins folder: the link to this checkout
+# (never what it points to), or a release unzipped there by upgrade.
+unlink_plugin() {
+	local target="$1/open-optimizer"
+	if [ -L "$target" ]; then
+		rm "$target"
+	elif [ -d "$target" ]; then
+		rm -rf "$target"
+	fi
+}
+
 envrc
 cmd=${1:-}
 dir=${2:-}
 if [ -z "$cmd" ] || [ -z "$dir" ]; then
-	sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 fi
 case "$dir" in
@@ -170,6 +186,20 @@ case "$cmd" in
 		WP_PATH="$dir/$site" WP_BASE_URL="http://localhost:$(port "$dir" "$site")" OO_COMPAT_SITE="$site" OO_DISPOSABLE_SITE=1 \
 			OO_PROXY_PORT=${OO_PROXY_PORT:-$((47680 + $(port "$dir" "$site") - 8800))} \
 			npx playwright test "$@"
+		;;
+	upgrade)
+		site=${3:?site}
+		zip=${4:?zip}
+		plugins="$dir/$site/wp-content/plugins"
+		unlink_plugin "$plugins"
+		unzip -q "$zip" -d "$plugins"
+		[ -f "$plugins/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
+		;;
+	link)
+		site=${3:?site}
+		plugins="$dir/$site/wp-content/plugins"
+		unlink_plugin "$plugins"
+		ln -sfn "$PLUGIN" "$plugins/open-optimizer"
 		;;
 	destroy)
 		for name in oldest multisite current; do

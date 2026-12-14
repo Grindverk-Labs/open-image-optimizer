@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Queue;
 
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
@@ -140,6 +141,10 @@ final class UploadHook {
 	 * @param array<string, mixed> $metadata      The metadata about to be saved.
 	 */
 	public static function enqueue( int $attachment_id, array $metadata ): void {
+		// Uploads that arrive while the site is paused are queued when it ends.
+		if ( Migrations::paused() ) {
+			return;
+		}
 		$settings = Settings::get();
 		if ( ! $settings['automatic'] || ! Settings::is_setup_complete() ) {
 			return;

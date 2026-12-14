@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Admin;
 
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -40,6 +41,9 @@ final class Assets {
 			array( 'in_footer' => true )
 		);
 		wp_set_script_translations( $handle, 'open-optimizer', OPEN_OPTIMIZER_DIR . 'languages' );
+		// The REST protocol this page is built for, sent with its requests: a page
+		// left open across an update that changed it is told to reload.
+		wp_add_inline_script( $handle, 'window.openOptimizerProtocol = ' . Plugin::REST_PROTOCOL . ';', 'before' );
 
 		if ( is_readable( OPEN_OPTIMIZER_DIR . "build/{$name}.css" ) ) {
 			wp_enqueue_style(

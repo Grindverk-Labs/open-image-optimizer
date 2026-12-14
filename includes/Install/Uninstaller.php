@@ -66,8 +66,20 @@ final class Uninstaller {
 	public static function site(): void {
 		global $wpdb;
 
-		$remove = Settings::get()['uninstall'];
 		Retention::unschedule();
+		// What follows knows only the current shape of the data: finish an
+		// update first, and keep everything when the data can't be brought up
+		// to date (a failing step, or data from another release).
+		Migrations::run( null, 600.0 );
+		wp_clear_scheduled_hook( Migrations::HOOK );
+		// Uploads from a pause aren't queued once the plugin is gone.
+		wp_clear_scheduled_hook( Migrations::CATCH_UP_HOOK );
+		delete_option( Migrations::CATCH_UP );
+		if ( Migrations::paused() ) {
+			return;
+		}
+
+		$remove = Settings::get()['uninstall'];
 		$failed = 'restore' === $remove['images'] ? self::restore_images() : array();
 		// Cache notices; with a persistent object cache they aren't in the
 		// options table, and expire within a day.

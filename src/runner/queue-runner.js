@@ -54,6 +54,7 @@ export function createQueueRunner( {
 	let retryTimer = null;
 	let backoffUntil = 0;
 	let signedOut = false;
+	let updated = false; // The server speaks another REST protocol: stopped until the page reloads.
 	let run = new AbortController(); // Aborted by stop(); renewed by start().
 	let encodeMs = 0;
 
@@ -79,6 +80,7 @@ export function createQueueRunner( {
 		avgEncodeMs: 0,
 		unsupported: ! support.supported,
 		error: null,
+		updated: false,
 	};
 
 	const emit = ( event ) => {
@@ -316,6 +318,8 @@ export function createQueueRunner( {
 	}
 
 	/**
+	 * A page built for another REST protocol (the plugin was updated): stop
+	 * until the page reloads; its leases expire.
 	 * Signed out or the nonce expired: stop until the next wake (Heartbeat
 	 * only ticks while signed in). Anything else (network, 5xx): one worker
 	 * fewer, and try again later.
@@ -323,6 +327,12 @@ export function createQueueRunner( {
 	 * @param {Object} error
 	 */
 	function failed( error ) {
+		if ( error?.code === 'open_optimizer_updated' ) {
+			stop( { release: false } );
+			updated = true;
+			set( { status: 'error', error: error.message, updated: true } );
+			return;
+		}
 		const status = statusOf( error );
 		if ( status === 401 || status === 403 ) {
 			stop( { release: false } );
@@ -390,7 +400,7 @@ export function createQueueRunner( {
 
 	/** Starts claiming work. */
 	function start() {
-		if ( ! stopped ) {
+		if ( ! stopped || updated ) {
 			return;
 		}
 		stopped = false;
@@ -411,6 +421,9 @@ export function createQueueRunner( {
 		 * @param {boolean} [options.retry] Skip an error backoff (default; false for Heartbeat).
 		 */
 		wake( { retry = true } = {} ) {
+			if ( updated ) {
+				return;
+			}
 			if ( signedOut ) {
 				start();
 				return;

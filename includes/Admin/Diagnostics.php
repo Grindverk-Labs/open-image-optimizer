@@ -10,7 +10,7 @@ namespace OpenOptimizer\Admin;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Bulk\BulkRepository;
-use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
 
@@ -62,11 +62,20 @@ final class Diagnostics {
 	/**
 	 * The section's fields: settings, original copies, queue, bulk run, recent
 	 * outcomes and the current user's browser. The server's image editors
-	 * and PHP limits are in WordPress's own sections.
+	 * and PHP limits are in WordPress's own sections. While an update is
+	 * pending only the version, with where the update stands: the rest
+	 * reads data in a shape the code may not know.
 	 *
 	 * @return array<string, array<string, mixed>>
 	 */
 	public static function fields(): array {
+		$version = array(
+			'label' => __( 'Version', 'open-optimizer' ),
+			'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . Migrations::stored() . ( Migrations::paused() ? ', ' . Migrations::state() . ( '' === Migrations::last_error() ? '' : ': ' . Migrations::last_error() ) : '' ) . ')',
+		);
+		if ( Migrations::paused() ) {
+			return array( 'version' => $version );
+		}
 		$s      = Settings::get();
 		$yes_no = static fn( bool $value ): array => array(
 			'value' => $value ? __( 'Yes', 'open-optimizer' ) : __( 'No', 'open-optimizer' ),
@@ -76,10 +85,7 @@ final class Diagnostics {
 		$embedded = $s['metadata']['embedded'];
 		$default  = Settings::defaults()['metadata']['embedded'];
 		$fields   = array(
-			'version'            => array(
-				'label' => __( 'Version', 'open-optimizer' ),
-				'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . (int) get_option( Installer::SCHEMA_OPTION, 0 ) . ')',
-			),
+			'version'            => $version,
 			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
 			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
 			'keep_originals'     => array( 'label' => __( 'Keep originals', 'open-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),

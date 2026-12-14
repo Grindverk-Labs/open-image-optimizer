@@ -1,0 +1,154 @@
+/**
+ * Updating from a released zip (notes/upgrades.md). The site is filled by
+ * the old release itself: its runner optimizes real uploads in this browser,
+ * with originals and WebP versions. Then this checkout takes over, as an
+ * update would, and the test checks that the data was carried over, that
+ * nothing would be optimized again, and that every original can still be
+ * put back byte for byte.
+ *
+ * Only on a throwaway compat site, with the zip to start from:
+ *   OO_UPGRADE_FROM=dist/open-optimizer-0.9.9.zip bin/compat test <dir> oldest upgrade.spec
+ */
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+
+import { expect } from '@playwright/test';
+
+import { test } from './test.mjs';
+import { WP_PATH, adminId, importMedia, wp, wpJson } from './wp.mjs';
+
+const ZIP = process.env.OO_UPGRADE_FROM;
+const SITE = process.env.OO_COMPAT_SITE;
+const ROOT = path.resolve( import.meta.dirname, '../..' );
+
+const RUNS = Boolean( ZIP && SITE );
+
+test.skip( ! RUNS, 'Set OO_UPGRADE_FROM and run on a compat site.' );
+
+/**
+ * Runs bin/compat on this site.
+ *
+ * @param {string}    command upgrade or link.
+ * @param {...string} args    Its arguments after <dir> <site>.
+ */
+function compat( command, ...args ) {
+	execFileSync(
+		path.join( ROOT, 'bin/compat' ),
+		[ command, path.dirname( WP_PATH ), SITE, ...args ],
+		{ stdio: 'pipe' }
+	);
+}
+
+// What restoring needs, read straight from the database so it means the
+// same under both releases.
+const RECORDS = ( ids ) => `
+	$out = array();
+	foreach ( array( ${ ids.join( ',' ) } ) as $id ) {
+		$out[ $id ] = array(
+			'state'     => get_post_meta( $id, '_open_optimizer', true ),
+			'originals' => get_post_meta( $id, '_open_optimizer_originals', true ),
+		);
+	}
+	echo wp_json_encode( $out );`;
+
+const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_jobs WHERE status IN ( 'held', 'queued', 'running', 'paused' )" );`;
+
+const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
+
+test.afterAll( () => {
+	// Playwright skips this hook along with the test. The check keeps it off
+	// every site but a compat one even if that changes.
+	if ( ! RUNS ) {
+		return;
+	}
+	// Whatever happened, the site runs this checkout again.
+	compat( 'link' );
+} );
+
+test( 'an update keeps every image restorable and optimized once', async ( {
+	page,
+} ) => {
+	test.setTimeout( 5 * 60 * 1000 );
+	compat( 'upgrade', path.resolve( ROOT, ZIP ) );
+
+	// The old release: settings confirmed, WebP versions on.
+	wp(
+		'eval',
+		"OpenOptimizer\\Settings\\Settings::update( array( 'setup_complete' => true, 'automatic' => true, 'keep_originals' => true, 'formats' => array( 'webp' => true ) ) );"
+	);
+	const ids = importMedia(
+		[ 'photo.jpg', 'graphic-alpha.png' ].map( ( name ) =>
+			path.join( ROOT, 'tests/fixtures', name )
+		),
+		{ user: adminId() }
+	);
+	await page.goto( '/wp-admin/' );
+	await expect
+		.poll( () => Number( wp( 'eval', ACTIVE_JOBS ) ), { timeout: 180000 } )
+		.toBe( 0 );
+
+	const before = wpJson( RECORDS( ids ) );
+	const logRows = Number( wp( 'eval', LOG_ROWS ) );
+	for ( const id of ids ) {
+		expect(
+			Object.keys( before[ id ].originals ).length,
+			'The old release kept originals.'
+		).toBeGreaterThan( 0 );
+	}
+
+	// The update: this checkout runs from now on.
+	compat( 'link' );
+	await page.goto( '/wp-admin/upload.php' );
+
+	const [ stored, current, paused ] = wpJson(
+		'echo wp_json_encode( array( OpenOptimizer\\Install\\Migrations::stored(), OpenOptimizer\\Install\\Installer::SCHEMA_VERSION, OpenOptimizer\\Install\\Migrations::paused() ) );'
+	);
+	expect( stored ).toBe( current );
+	expect( paused ).toBe( false );
+	expect( Number( wp( 'eval', LOG_ROWS ) ) ).toBe( logRows );
+
+	// Restoring and the originals manifest are unchanged by the update.
+	const after = wpJson( RECORDS( ids ) );
+	for ( const id of ids ) {
+		expect( after[ id ].originals ).toEqual( before[ id ].originals );
+		expect( Object.keys( after[ id ].state.files ) ).toEqual(
+			Object.keys( before[ id ].state.files )
+		);
+	}
+
+	// Files optimized with the current settings stay as they are: a bulk run
+	// would leave them alone.
+	const stale = wpJson( `
+		$hash  = OpenOptimizer\\Queue\\JobService::settings_hash( OpenOptimizer\\Queue\\JobService::worker_options() );
+		$stale = array();
+		foreach ( array( ${ ids.join( ',' ) } ) as $id ) {
+			foreach ( OpenOptimizer\\Media\\State::get( $id )['files'] as $key => $file ) {
+				if ( ( $file['settings_hash'] ?? '' ) !== $hash ) {
+					$stale[] = $key;
+				}
+			}
+		}
+		echo wp_json_encode( $stale );` );
+	expect( stale ).toEqual( [] );
+
+	// Every original goes back, byte for byte.
+	const restored = wpJson(
+		'echo wp_json_encode( OpenOptimizer\\Originals\\RestoreAll::all() );'
+	);
+	expect( restored.failed ).toBe( 0 );
+	const expected = Object.fromEntries(
+		ids.flatMap( ( id ) =>
+			Object.entries( before[ id ].originals ).map(
+				( [ key, entry ] ) => [ key, entry.sha1 ]
+			)
+		)
+	);
+	const sums = wpJson( `
+		$base = wp_get_upload_dir()['basedir'];
+		$out  = array();
+		foreach ( json_decode( '${ JSON.stringify( Object.keys( expected ) ) }', true ) as $key ) {
+			$out[ $key ] = sha1_file( "$base/$key" );
+		}
+		echo wp_json_encode( $out );` );
+	expect( sums ).toEqual( expected );
+} );

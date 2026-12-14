@@ -22,6 +22,7 @@ use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\MaxSize;
 use OpenOptimizer\Media\Offload;
@@ -49,10 +50,19 @@ final class Plugin {
 	public const REST_NAMESPACE = 'open-optimizer/v1';
 
 	/**
+	 * What the browser and the server exchange over REST. Bump it with any
+	 * change to a route's request or response shape, or to anything else a
+	 * page left open sends or reads: pages built for another protocol are
+	 * told to reload (Migrations::gate()). Other updates leave them working.
+	 */
+	public const REST_PROTOCOL = 1;
+
+	/**
 	 * Registers all hooks. Runs on plugins_loaded.
 	 */
 	public static function boot(): void {
 		Installer::register();
+		Migrations::register();
 		Retention::register();
 		Capabilities::register();
 		OriginalStore::register();

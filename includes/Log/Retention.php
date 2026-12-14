@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Log;
 
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -69,9 +70,13 @@ final class Retention {
 	}
 
 	/**
-	 * The cron callback: applies both limits.
+	 * The cron callback: applies both limits. Skipped while an update is
+	 * pending (the next day's run catches up).
 	 */
 	public static function prune(): void {
+		if ( Migrations::paused() ) {
+			return;
+		}
 		$limits = Settings::get()['log_retention'];
 		LogRepository::prune( (int) $limits['max_days'], (int) $limits['max_records'] );
 	}

@@ -58,14 +58,15 @@ final class Lock {
 
 	/**
 	 * Runs `$work` while holding the lock for a key other than an attachment
-	 * (a bulk run).
+	 * (a bulk run, the migration steps).
 	 *
 	 * @template T
-	 * @param string        $key  Key, short.
-	 * @param callable(): T $work Work to do.
+	 * @param string        $key     Key, short.
+	 * @param callable(): T $work    Work to do.
+	 * @param int|null      $timeout Seconds to wait for another request holding it; 0 to give up at once. Default: the filtered timeout.
 	 * @return T|WP_Error The work's result, or an error when the lock wasn't acquired.
 	 */
-	public static function with_key( string $key, callable $work ) {
+	public static function with_key( string $key, callable $work, ?int $timeout = null ) {
 		global $wpdb;
 		$name = self::key_name( $key );
 
@@ -75,7 +76,7 @@ final class Lock {
 		 *
 		 * @param int $seconds Timeout.
 		 */
-		$timeout = (int) apply_filters( 'open_optimizer_lock_timeout', 10 );
+		$timeout = $timeout ?? (int) apply_filters( 'open_optimizer_lock_timeout', 10 );
 		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, $timeout ) ) ) {
 			return new WP_Error( 'open_optimizer_locked', __( 'This image is busy. Try again in a moment.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}

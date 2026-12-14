@@ -1,0 +1,339 @@
+# Upgrades with breaking changes
+
+How the plugin changes what it has stored without losing anything, starting with the two renames approved on
+2026-12-12: WebP "copies" become "versions", and the metadata mode `whitelist` becomes `keep-list`. Status: plan,
+for approval. Nothing here is implemented yet.
+
+The principle (maintainer, 2026-12-12): updates are handled separately, and the plugin's code carries no
+backward-compatibility checks. The code knows only the current shape of its data. Migration steps, kept apart in
+one place, bring a site's data to that shape before the plugin does anything else, and are deleted once no
+supported release needs them.
+
+## Where things stand
+
+- `Installer::maybe_upgrade()` runs on `admin_init` and `rest_api_init`. When the stored
+  `open_optimizer_schema_version` is behind `SCHEMA_VERSION` (8), it runs `install()`: `dbDelta()` on the five
+  tables, then stores the new number. That is the whole mechanism.
+- `dbDelta()` adds tables, columns and indexes. It never renames or drops a column and never touches rows.
+- No data has ever been migrated. The one migration written (originals folder rename, schema 6) was dropped before
+  any site needed it (828ed0f).
+- Settings have no version of their own. `Settings::sanitize()` turns an unknown value into the default, which
+  hides a rename instead of carrying the user's choice over.
+- Upgrades run per site, lazily: on a network, each site upgrades on its own first admin or REST request.
+- Two requests can run `install()` at the same time. That is harmless for `dbDelta()` but not for a data rewrite.
+- A runner tab left open across an update keeps running the old JavaScript against the new PHP. Nothing tells it
+  the server changed.
+- Finished jobs, job items and bulk runs are never deleted (only log rows are pruned). Any rewrite of those tables
+  grows with the site's history. Worth fixing on its own, and it makes migrations cheaper.
+
+## What is stored
+
+Everything a breaking change can touch, per site:
+
+| Where | What | Life | Restore depends on it |
+|---|---|---|---|
+| Option `open_optimizer_settings` | Settings, including `metadata.mode` | Permanent | No |
+| Options `open_optimizer_schema_version`, `_originals_suffix`, `_originals_bytes`, `_originals_exposure`, `_activation_redirect` | Bookkeeping | Permanent | Suffix: yes |
+| User options `open_optimizer_browser`, `open_optimizer_logs_per_page` | Per user | Permanent | No |
+| Transients (`RestoreAll::RUNNING`, cache notices), cron `open_optimizer_prune_logs` | Short-lived | Minutes to a day | No |
+| Post meta `_open_optimizer` | `files` (with each file's `settings_hash`), `copies`, `declined`, `last_job_id` | Permanent | Yes (`files`) |
+| Post meta `_open_optimizer_originals` | Originals manifest | Permanent | Yes |
+| Table `oo_jobs` | `options` JSON (worker options, `targets`, `copiesOnly`) | Grows | No |
+| Table `oo_job_items` | `result` JSON (`copies`) | Grows | No |
+| Table `oo_log` | `files` JSON (`copies` per file), `settings` JSON | Pruned by age and count | No |
+| Tables `oo_bulk_runs`, `oo_bulk_items` | Columns `copies_made`, `copies_saved`; `options` JSON | Grows | No |
+| Disk | Originals folder and its layout; `.webp` files beside uploads | Permanent | Yes |
+
+Also part of the contract, though not stored:
+
+- **Derived values.** `JobService::settings_hash()` is the md5 of the worker options, stored with every optimized
+  file. A bulk run optimizes a file again when its hash differs from the current settings' hash. Renaming a value
+  that is part of the worker options (`metadata.mode`) changes the hash, so without a migration the next bulk run
+  would optimize the whole library again.
+- **The browser protocol.** REST routes and the fields a runner tab sends and reads.
+- **Public names.** Hooks, filters, the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant and the REST routes, which other
+  code may use.
+
+## Rules
+
+1. **The plugin's code knows only the current shape.** No reader accepts an old key or value, and no writer keeps
+   one. Anything that converts old data is a migration step.
+2. **Every change to stored data is an explicit, numbered migration step**, in `includes/Install/Migrations.php`.
+   Never rely on `sanitize()` defaults.
+3. **Steps are idempotent and resumable.** Running a step twice, or after it stopped halfway, gives the same
+   result.
+4. **The plugin doesn't work on old data.** While a site's steps are pending, the plugin pauses its own work on
+   that site (below), so nothing reads or writes the old shape.
+5. **Derived values are migrated too.** A step that changes a hash's input rewrites the stored hashes that it
+   can prove unchanged in meaning (see step 9). Changing what a hash means is a separate, deliberate decision to
+   optimize again, never a side effect.
+6. **A newer database than the code is refused, not overwritten.** If the stored schema is ahead (a downgrade), the
+   plugin pauses the same way and says why. Downgrading is: restore the database backup, or update again.
+7. **Old and new browser code are told apart.** Pages send the REST protocol they were built for
+   (`Plugin::REST_PROTOCOL`); a mismatch stops them. The protocol goes up only when what the browser and the
+   server exchange changes, so most updates leave open pages working (decided 2026-12-13, instead of the plugin
+   version: an overnight bulk run would otherwise stop at every automatic update).
+8. **Steps are deleted when no supported release needs them.** Each release states the oldest release it upgrades
+   from. A step older than that goes, and a site older than that is told to update through the release in between.
+9. **What restoring needs is tested from real old releases.** AGENTS.md rule: a change to `_open_optimizer`,
+   `_open_optimizer_originals`, the suffix option or the originals folder is tested by updating a site from the
+   oldest supported zip and then putting its originals back.
+
+## Mechanism
+
+### Steps
+
+`includes/Install/Migrations.php` holds an ordered list of steps, each keyed by the schema version it brings the
+site to. This file is the only place that knows old shapes.
+
+```php
+private const STEPS = array(
+	9  => array( self::class, 'keep_list_mode' ),     // Settings and hashes: whitelist -> keep-list.
+	10 => array( self::class, 'versions_columns' ),   // oo_bulk_runs: copies_* -> versions_*.
+	11 => array( self::class, 'versions_records' ),   // Post meta, log, job JSON: copies -> versions.
+);
+```
+
+A step takes a cursor and returns either `done` or the next cursor. A structural step (settings, `ALTER TABLE`)
+finishes in one call. A data step works through rows by ID in batches (500 rows, and no more than about two
+seconds per request), like `OriginalStore::purge_all()` and `LogRepository::prune()` do today.
+
+`SCHEMA_VERSION` becomes the highest step number. `dbDelta()` keeps creating tables and columns for the current
+shape, and runs after the steps.
+
+### What starts an upgrade
+
+Nothing fires on an update: the plugin notices that the stored schema version is behind the code's. Updating an
+active plugin swaps its files and leaves it active. From wp-admin, core reactivates it silently
+(`wp-admin/update.php` calls `activate_plugin()` with `$silent = true`), and the `activate_{$plugin}` hook behind
+`register_activation_hook()` fires only when not silent. Automatic updates, git, SFTP and `wp plugin update` don't
+activate anything. Only deactivating, replacing the files and activating again runs the activation hook.
+
+That last path is a trap today: `Installer::activate()` runs `install()`, which stores the current
+`SCHEMA_VERSION`, so a site with old data would be marked up to date and skip every step. The fix: `install()`
+stores `SCHEMA_VERSION` only on a site with no schema option yet (a new install). A site that has one keeps it,
+and its steps run as on any other request.
+
+### Running them
+
+- `maybe_upgrade()` keeps its triggers (`admin_init`, `rest_api_init`) and adds a single WP-Cron event that comes
+  back while steps are left. On `init` (every request, front end included), a site with steps left and no event
+  scheduled gets one, so sites updated without anyone opening wp-admin (automatic updates, deploys) still finish,
+  on the next visit's cron spawn or the next system cron tick. The schema option becomes autoloaded so this check
+  costs no query. Steps never run inside a visitor's request.
+- Only one request migrates at a time: a non-blocking named lock (`Lock::with_key( 'migrate', ... )`). Other
+  requests see the pause and go on.
+- Progress is the option `open_optimizer_migration`: `{ step, cursor, started_at, last_error }`. The schema
+  version moves forward after each finished step, never before; the last one only once the tables have their
+  shape, so a request that ends in between leaves the last step to run again.
+- A failing step records `last_error`, leaves the version where it was, and is retried by the next request or cron
+  run. Site Health shows a failed or stuck migration; Site Health Info shows the schema version and the progress.
+- Multisite: per site, as today. A network-activated plugin migrates each site on that site's first request or
+  cron run, so a network never upgrades all at once in one request.
+
+### The pause
+
+While a site's stored schema differs from `SCHEMA_VERSION`:
+
+- The plugin's REST routes answer 503 `open_optimizer_updating` ("The image optimizer is finishing an update. Try
+  again in a moment."). The gate runs before permission checks, so a failing step's error is not in this answer;
+  managers see it in the admin notice and Site Health.
+- New uploads wait: `UploadHook` doesn't queue them during the pause. When the last step finishes, WP-Cron queues
+  the uploads that arrived meanwhile, 50 images per run (`Migrations::catch_up()`, option
+  `open_optimizer_catch_up`): images added since an hour before the pause began, without a record. The hour
+  covers an upload begun before the pause and finished during it.
+- Other plugin work that reads its data waits too: the runner isn't loaded (and Heartbeat gets no summary), Site
+  Health Info shows only the version line, the daily log prune skips, and the media panels ask the REST routes
+  instead of rendering a status. Three things go on, by design: cleanup when an attachment is deleted (it works by
+  attachment ID, and skipping it would leave originals behind), front-end delivery (below), and StaleGuard
+  forgetting a size WordPress regenerated (skipping it would keep a record of the old file).
+- Front-end delivery needs no special handling (discussed 2026-12-12). It knows only the new shape (rule 1), so an
+  attachment a step hasn't reached yet has no versions it can see, and its pages get the JPEG or PNG; a migrated
+  one gets its WebP versions. The steps for these renames don't touch files, and delivery checks each version
+  file before naming it (`Copies::is_current()`), so no page can point to a missing file. Pages cached during the
+  window keep JPEG and PNG addresses until they expire: correct, only larger. A future step that moves or deletes
+  files delivery points to is different: delivery must then pause until the step is done.
+- A runner already open stops on the 503 and shows the message in its widget; it tries again on its usual
+  backoff. Leases expire and items go back to the queue.
+- An admin notice on the plugin's screens says the update is being finished and how far it got. It is shown, not
+  announced: it is progress, and per AGENTS.md only a user's own actions and results are spoken.
+- Uninstall runs the pending steps first, in the uninstall request (it already raises the time limit), so the
+  uninstaller too knows only the current shape.
+
+For the renames below, the pause lasts seconds on a typical site: a settings write, two `ALTER TABLE`s, and one
+pass over the plugin's post meta and rows. `tests/perf/large-library.php` measures it on 10,000 attachments.
+
+### Browser and server protocol
+
+- `Plugin::REST_PROTOCOL` numbers what the browser and the server exchange. It goes up with any change to a
+  route's request or response shape, or to anything else a page left open sends or reads (AGENTS.md).
+- Every admin page sends the protocol it was built for as `X-Open-Optimizer-Protocol` on its requests to the
+  plugin's routes (`window.openOptimizerProtocol`, printed by `Assets::enqueue()`).
+- The plugin's REST routes compare it with the running protocol. On a mismatch they answer 409
+  `open_optimizer_updated`.
+- The runner stops on that error. The widget says "The image optimizer was updated. Reload the page to continue.",
+  announced once. Its leases expire and the items go back to the queue (within the two-minute lease).
+- This is a protocol check, not compatibility code: the server never accepts old field names. A missed bump is
+  the one way old pages reach the new server with old shapes; review checks for it.
+
+### Public names
+
+- Before 1.0 (AGENTS.md): rename hooks, filters and routes outright, with a changelog line.
+- From 1.0: renames of public names are what this plan can't make go away, because other people's code calls them.
+  Either avoid them, or keep the old hook for one release through `apply_filters_deprecated()` and
+  `do_action_deprecated()`, deleted on the same schedule as migration steps (rule 8).
+
+## Testing
+
+| Level | What | How |
+|---|---|---|
+| PHPUnit, per step | Seed the old shape, run the step, check the new one | Fixtures in the migration tests write old-shape meta, rows and settings directly |
+| PHPUnit, idempotency | Run every step twice; stop after one batch and resume | Same fixtures |
+| PHPUnit, concurrency | A second request during a step skips it | Hold the migrate lock in the test |
+| PHPUnit, activation | Activating over old data leaves the schema behind and the steps run; a new install starts current | Set the stored schema behind, call `Installer::activate()` |
+| PHPUnit, pause | REST answers 503 and uploads wait while steps are pending | Set the stored schema behind |
+| PHPUnit, hash | After step 9, files optimized with the current settings keep matching them | Hash captured from 0.9.9 |
+| e2e, upgrade | Install the last release on a `bin/compat` site, fill it, update to the build, finish, check | A new `bin/compat upgrade <dir> <site> <zip>` |
+| e2e, open tab | A runner tab from the old build hits the new server and stops with the reload message | Fake the build header |
+| e2e, restore | After the upgrade, put every original back and compare checksums with the uploads | Required by AGENTS.md |
+| perf | Pause length on 10,000 attachments | `tests/perf/large-library.php` |
+
+The upgrade fill on the old release creates:
+
+- optimized images with originals and WebP versions;
+- one image that was declined a version;
+- non-default settings, with `metadata.mode` on its default;
+- a finished and a paused bulk run;
+- an active job with a leased item;
+- log records.
+
+After the update, the test checks that a bulk run with unchanged settings optimizes nothing again.
+
+Only the migration tests know old shapes; the rest of the suite seeds data through the current code. When a step is
+deleted (rule 8), its tests go with it.
+
+Every released zip stays in `dist/` (not committed) so upgrades can be tested from any supported one.
+
+## Release process
+
+1. Migration steps and their tests land in the same PR as the code that needs the new shape: one change, one
+   schema version.
+2. The release branch's PR records the upgrade test: from which zip, on which `bin/compat` site, and the restore
+   check's result.
+3. readme.txt gets an `== Upgrade Notice ==` entry for releases that migrate data: what changes, that the plugin
+   pauses briefly while it finishes, and that a backup first is advised.
+4. The release notes state the oldest release it upgrades from (rule 8).
+5. The maintainer updates their own servers from the zip before the PR opens (as today), and checks Site Health
+   for a finished migration.
+
+## The two renames, step by step
+
+### Step 9: `whitelist` to `keep-list`
+
+1. Settings: if `metadata.mode` is `whitelist`, set it to `keep-list` and save. `sanitize()` knows only
+   `keep-list`, `all` and `strip`.
+2. Hashes: for each of the two worker option sets the settings can produce (lossy PNG on and off), compute the hash
+   the old release stored (the options with `whitelist`) and the new one. Every `files.*.settings_hash` in
+   `_open_optimizer` equal to an old hash becomes the matching new hash. Those files were optimized with exactly
+   the current settings, so nothing changes in meaning. Any other hash belongs to files optimized with other
+   settings, which a bulk run optimizes again in either release, so it is left alone.
+3. Active jobs: their `options` say `whitelist`. The step rewrites `metadata.mode` in the options of unfinished
+   jobs and bulk runs. Finished ones are history, but rule 1 still applies to anything the code reads: the step
+   rewrites them all, in batches.
+4. Log records: `settings` JSON with `whitelist` is rewritten in batches, so the log page shows the current name.
+
+### Step 10: bulk run columns
+
+`ALTER TABLE oo_bulk_runs CHANGE copies_made versions_made ...` and the same for `copies_saved`, each guarded by a
+check that the old column exists, so the step can run twice. `install()`'s `CREATE TABLE` uses the new names, so
+new sites get them directly. REST fields `copiesMade` and `copiesSaved` become `versionsMade` and `versionsSaved`.
+
+### Step 11: `copies` to `versions` in records
+
+| Data | Change |
+|---|---|
+| `_open_optimizer` post meta | `copies` -> `versions` |
+| `oo_log.files` | each file's `copies` -> `versions` |
+| `oo_job_items.result` | `copies` -> `versions` |
+| `oo_jobs.options` | `copiesOnly` -> `versionsOnly` |
+
+Each batched by ID. Then the code: `Copies` becomes `Versions` and `FileStore`'s copy methods are renamed; the
+route `/copies` becomes `/versions`; JS identifiers follow the keys; the runner and the server use `versions`
+(rule 7 covers open tabs); and the comments that call originals "copies" say "originals".
+
+### PRs
+
+1. Migration framework, the pause, the build handshake and the upgrade test harness. No renames.
+2. Step 9 with the keep-list rename.
+3. Steps 10 and 11 with the versions rename, tested from the 0.9.9 zip (`dist/open-optimizer-0.9.9.zip`) with a
+   restore afterwards.
+4. Separately: prune finished jobs, job items and bulk runs older than the log retention.
+
+## How long the window lasts
+
+The window runs from the moment the new plugin files are on disk to the moment the site's last step finishes.
+
+| How the update arrives | What starts the steps | Window |
+|---|---|---|
+| An administrator updates from wp-admin | The next admin page load | Seconds |
+| Automatic update, or a deploy (git, SFTP, Composer, `wp plugin update`) | The cron event scheduled on the next request; runs on that visit's cron spawn or the next system cron tick | Until the next visit or cron tick, then seconds |
+| `DISABLE_WP_CRON` without a system cron | The next admin or REST request | Until someone opens wp-admin |
+| Multisite | Each site on its own, by the rows above | Longer on quiet sites |
+| A step keeps failing | Nothing until it is fixed; Site Health says so | Until fixed |
+
+During the window, visitors see JPEG and PNG files for images not migrated yet, runners pause, and uploads wait.
+
+## Decisions (2026-12-12)
+
+1. No WP-CLI command: cron finishes migrations.
+2. Upgrades work from 0.9.9, the release on the maintainer's servers. That is the first zip the upgrade test uses.
+3. Front-end delivery: no pause needed for these renames (see The pause).
+4. Uploads wait during the pause and are queued when it ends.
+5. (2026-12-13) Data updates run on their own, with no prompt and no "update complete" notice, as WooCommerce
+   (automatic by default since 9.9.0) and Yoast SEO do. Backup advice goes only in readme.txt's Upgrade Notice for
+   releases that change stored data (Release process, step 3).
+
+## Outcome
+
+### PR 1: migration framework (`feat/migration-framework`)
+
+- `includes/Install/Migrations.php`: steps (none yet; `OLDEST` is 8, 0.9.9), the run under a non-blocking lock
+  (`Lock::with_key()` gained a timeout argument), progress and errors, the REST gate (503 while paused, 409 for a
+  page built for another REST protocol), the admin notice, the cron event scheduled on `init`, and the catch-up of uploads.
+- `Installer::install()` stores the schema version only on a new site; `tables()` is split out and runs after the
+  steps. The schema option is now autoloaded when written; existing sites keep it unautoloaded until their next
+  schema change (step 9), when `update_option()` writes it again.
+- Browser: `src/admin/common/protocol.js`, imported by every admin bundle, sends `Plugin::REST_PROTOCOL` (1) from
+  `window.openOptimizerProtocol` (printed by `Assets::enqueue()`). The runner stops for good on
+  `open_optimizer_updated`; the widget shows it and announces it once. First built to compare the plugin
+  version; changed to a protocol number before the PR opened, so routine updates don't stop open pages.
+- Uninstall runs pending steps first and keeps the site's data when they can't finish.
+- `bin/compat upgrade <dir> <site> <zip>` and `bin/compat link <dir> <site>`; `tests/e2e/upgrade.spec.mjs` fills a
+  compat site through the old release and checks the update (records, log, settings hashes, restoring every
+  original byte for byte).
+
+Deviations from the plan:
+
+- Site Health shows the migration state in Info (schema line) only; there is no Site Health test. The admin
+  notice already tells managers on every admin page.
+- No progress REST route: nothing in the browser needs one, since the notice is server-rendered.
+- The step runner passes a step list and time budget as arguments (`Migrations::run( $steps, $seconds )`), so tests
+  inject steps without a filter in production code. A concurrency test (a second request skipping a held lock)
+  was left out: MySQL named locks are re-entrant within one connection, so it needs a second database connection.
+- Uploads caught up after a pause: an upload from the block editor's client-side flow that is still between its
+  first request and `/finalize` when the steps finish would be queued before its sizes exist. The window is the
+  pause itself (seconds); its sizes would then stay unoptimized until a bulk run.
+
+Changed after review (Copilot, 2026-12-14):
+
+- The pause covered only REST. It now also covers the runner and Heartbeat, Site Health Info, the log prune and
+  the media panels; the three exceptions are listed under The pause.
+- The last step's version was stored before `Installer::tables()`: a request ending in between left the tables
+  behind for good. It is stored after them now.
+- The REST 503 included a failing step's raw error, to any caller (the gate runs before permission checks). It
+  says only that the update will be tried again.
+- The catch-up of uploads ran in one unbounded query while holding the migrate lock, after the progress (with
+  the pause's start) was deleted: a timeout lost the rest. It is a WP-Cron batch job with its own option, started
+  before the progress goes, and looks back an hour before the pause.
+- Not done: detecting a `dbDelta()` failure. It reports none, and `$wpdb->last_error` only shows its last query;
+  steps that change columns run and check their own `ALTER TABLE` instead.
