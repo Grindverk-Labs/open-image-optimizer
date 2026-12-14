@@ -72,6 +72,9 @@ final class Uninstaller {
 		// to date (a failing step, or data from another release).
 		Migrations::run( null, 600.0 );
 		wp_clear_scheduled_hook( Migrations::HOOK );
+		// Uploads from a pause aren't queued once the plugin is gone.
+		wp_clear_scheduled_hook( Migrations::CATCH_UP_HOOK );
+		delete_option( Migrations::CATCH_UP );
 		if ( Migrations::paused() ) {
 			return;
 		}

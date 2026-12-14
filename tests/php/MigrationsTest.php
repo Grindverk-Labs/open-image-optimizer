@@ -7,9 +7,13 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Admin\Diagnostics;
+use OpenOptimizer\Admin\MediaIntegration;
+use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
@@ -178,15 +182,153 @@ class MigrationsTest extends WP_UnitTestCase {
 			)
 		);
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
-		$paused_at = time();
 		$this->stored( Installer::SCHEMA_VERSION + 1 );
 
-		$id = $this->upload( 'photo.jpg' );
-		$this->assertNull( JobRepository::active_job_for( $id ), 'Not queued while paused.' );
+		$during = $this->upload( 'photo.jpg' );
+		$this->assertNull( JobRepository::active_job_for( $during ), 'Not queued while paused.' );
+		// Begun shortly before the pause and finished during it; and one from
+		// long before, which is left alone.
+		$before = $this->upload( 'photo.jpg' );
+		$older  = $this->upload( 'photo.jpg' );
+		$this->dated( $before, time() - 30 * MINUTE_IN_SECONDS );
+		$this->dated( $older, time() - 2 * HOUR_IN_SECONDS );
+
+		// The steps finish (one injected), then the code's version is stored again.
+		$this->stored( Installer::SCHEMA_VERSION );
+		Migrations::run( array( Installer::SCHEMA_VERSION + 1 => static fn() => true ) );
+		$this->stored( Installer::SCHEMA_VERSION );
+		$this->assertFalse( get_option( Migrations::OPTION ) );
+		$this->assertNotFalse( wp_next_scheduled( Migrations::CATCH_UP_HOOK ), 'Queued from WP-Cron, a batch at a time.' );
+		$this->assertNull( JobRepository::active_job_for( $during ), 'Not while the steps hold their lock.' );
+
+		Migrations::catch_up();
+
+		$this->assertNotNull( JobRepository::active_job_for( $during ) );
+		$this->assertNotNull( JobRepository::active_job_for( $before ) );
+		$this->assertNull( JobRepository::active_job_for( $older ) );
+		$this->assertFalse( get_option( Migrations::CATCH_UP ), 'Done: the batch wasn\'t full.' );
+	}
+
+	public function test_the_catch_up_waits_while_paused_again(): void {
+		$pending = array(
+			'since' => time() - HOUR_IN_SECONDS,
+			'after' => 0,
+		);
+		update_option( Migrations::CATCH_UP, $pending, false );
+		$this->stored( Installer::SCHEMA_VERSION + 1 );
+
+		Migrations::catch_up();
+
+		$this->assertSame( $pending, get_option( Migrations::CATCH_UP ) );
+	}
+
+	public function test_the_last_version_is_stored_after_the_tables_get_their_shape(): void {
+		$this->stored( Installer::SCHEMA_VERSION );
+		$calls = 0;
+		$steps = array(
+			Installer::SCHEMA_VERSION + 1 => static function () use ( &$calls ) {
+				++$calls;
+				return true;
+			},
+		);
+		// The request ends while the tables get their shape.
+		$end = static function (): array {
+			throw new \RuntimeException( 'Request ended.' );
+		};
+		add_filter( 'dbdelta_create_queries', $end );
+		try {
+			Migrations::run( $steps );
+			$this->fail( 'The request should have ended.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'Request ended.', $e->getMessage() );
+		} finally {
+			remove_filter( 'dbdelta_create_queries', $end );
+		}
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), 'Stored, the tables would never get their shape.' );
+
+		Migrations::run( $steps );
+		$this->assertSame( Installer::SCHEMA_VERSION + 1, Migrations::stored() );
+		$this->assertSame( 2, $calls, 'The last step runs again.' );
+	}
+
+	public function test_rest_callers_get_no_error_details(): void {
+		if ( Installer::SCHEMA_VERSION === Migrations::OLDEST ) {
+			$this->markTestSkipped( 'No schema to be behind on until the first step.' );
+		}
+		$this->stored( Installer::SCHEMA_VERSION - 1 );
+		update_option(
+			Migrations::OPTION,
+			array(
+				'step'       => Installer::SCHEMA_VERSION,
+				'cursor'     => null,
+				'started_at' => time(),
+				'last_error' => 'Table wp_example is locked.',
+			),
+			false
+		);
+		$this->assertStringContainsString( 'wp_example', Migrations::message(), 'Managers see it in the notice.' );
+		// The gate itself: a dispatched request would run the steps first.
+		$answer = Migrations::gate( null, rest_get_server(), new WP_REST_Request( 'GET', '/open-optimizer/v1/settings' ) );
+		$this->assertInstanceOf( \WP_Error::class, $answer );
+		$this->assertSame( 503, $answer->get_error_data()['status'] );
+		$this->assertStringNotContainsString( 'wp_example', $answer->get_error_message() );
+	}
+
+	public function test_admin_pages_cron_and_site_health_leave_the_data_alone_while_paused(): void {
+		global $wpdb;
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		set_current_screen( 'upload' );
+		$id  = $this->upload( 'photo.jpg' );
+		$log = JobRepository::table( 'oo_log' );
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A log record from three days ago.
+			$log,
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS ),
+				'attachment_id' => $id,
+				'user_id'       => 1,
+				'outcome'       => 'optimized',
+				'settings'      => '{}',
+				'files'         => '[]',
+			)
+		);
+		$settings                              = Settings::get();
+		$settings['log_retention']['max_days'] = 1;
+		Settings::update( $settings );
+		$logs = static fn(): int => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$log}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+
+		$this->stored( Installer::SCHEMA_VERSION + 1 );
+
+		$this->assertFalse( Runner::applies() );
+		$this->assertSame( array(), Runner::heartbeat( array(), array( 'open_optimizer' => true ) ), 'A page opened before gets no summary.' );
+		$this->assertStringNotContainsString( 'data-status', MediaIntegration::container( $id, 'column' ), 'The panel asks; the REST gate answers.' );
+		$this->assertSame( array( 'version' ), array_keys( Diagnostics::fields() ) );
+		Retention::prune();
+		$this->assertSame( 1, $logs() );
 
 		$this->stored( Installer::SCHEMA_VERSION );
-		Migrations::queue_uploads( $paused_at );
-		$this->assertNotNull( JobRepository::active_job_for( $id ) );
+
+		$this->assertTrue( Runner::applies() );
+		$this->assertArrayHasKey( 'open_optimizer', Runner::heartbeat( array(), array( 'open_optimizer' => true ) ) );
+		$this->assertStringContainsString( 'data-status', MediaIntegration::container( $id, 'column' ) );
+		$this->assertGreaterThan( 1, count( Diagnostics::fields() ) );
+		Retention::prune();
+		$this->assertSame( 0, $logs() );
+	}
+
+	/**
+	 * Sets when an attachment was added.
+	 *
+	 * @param int $id   Attachment ID.
+	 * @param int $time Unix time.
+	 */
+	private function dated( int $id, int $time ): void {
+		wp_update_post(
+			array(
+				'ID'            => $id,
+				'post_date'     => get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $time ) ),
+				'post_date_gmt' => gmdate( 'Y-m-d H:i:s', $time ),
+			)
+		);
 	}
 
 	public function test_uninstall_keeps_everything_while_the_data_cant_be_updated(): void {

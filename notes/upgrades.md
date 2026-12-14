@@ -124,7 +124,8 @@ and its steps run as on any other request.
 - Only one request migrates at a time: a non-blocking named lock (`Lock::with_key( 'migrate', ... )`). Other
   requests see the pause and go on.
 - Progress is the option `open_optimizer_migration`: `{ step, cursor, started_at, last_error }`. The schema
-  version moves forward after each finished step, never before.
+  version moves forward after each finished step, never before; the last one only once the tables have their
+  shape, so a request that ends in between leaves the last step to run again.
 - A failing step records `last_error`, leaves the version where it was, and is retried by the next request or cron
   run. Site Health shows a failed or stuck migration; Site Health Info shows the schema version and the progress.
 - Multisite: per site, as today. A network-activated plugin migrates each site on that site's first request or
@@ -135,18 +136,25 @@ and its steps run as on any other request.
 While a site's stored schema differs from `SCHEMA_VERSION`:
 
 - The plugin's REST routes answer 503 `open_optimizer_updating` ("The image optimizer is finishing an update. Try
-  again in a moment."), except the one that reports progress.
-- New uploads wait: `UploadHook` doesn't queue them during the pause, and when the last step finishes it queues
-  the uploads that arrived meanwhile (attachments added after the pause began, without a job). To be checked
-  against how core's client-side upload flow finalizes.
+  again in a moment."). The gate runs before permission checks, so a failing step's error is not in this answer;
+  managers see it in the admin notice and Site Health.
+- New uploads wait: `UploadHook` doesn't queue them during the pause. When the last step finishes, WP-Cron queues
+  the uploads that arrived meanwhile, 50 images per run (`Migrations::catch_up()`, option
+  `open_optimizer_catch_up`): images added since an hour before the pause began, without a record. The hour
+  covers an upload begun before the pause and finished during it.
+- Other plugin work that reads its data waits too: the runner isn't loaded (and Heartbeat gets no summary), Site
+  Health Info shows only the version line, the daily log prune skips, and the media panels ask the REST routes
+  instead of rendering a status. Three things go on, by design: cleanup when an attachment is deleted (it works by
+  attachment ID, and skipping it would leave originals behind), front-end delivery (below), and StaleGuard
+  forgetting a size WordPress regenerated (skipping it would keep a record of the old file).
 - Front-end delivery needs no special handling (discussed 2026-12-12). It knows only the new shape (rule 1), so an
   attachment a step hasn't reached yet has no versions it can see, and its pages get the JPEG or PNG; a migrated
   one gets its WebP versions. The steps for these renames don't touch files, and delivery checks each version
   file before naming it (`Copies::is_current()`), so no page can point to a missing file. Pages cached during the
   window keep JPEG and PNG addresses until they expire: correct, only larger. A future step that moves or deletes
   files delivery points to is different: delivery must then pause until the step is done.
-- The runner stops on the 503 and shows the message in its widget; it tries again on its usual backoff. Leases
-  expire and items go back to the queue.
+- A runner already open stops on the 503 and shows the message in its widget; it tries again on its usual
+  backoff. Leases expire and items go back to the queue.
 - An admin notice on the plugin's screens says the update is being finished and how far it got. It is shown, not
   announced: it is progress, and per AGENTS.md only a user's own actions and results are spoken.
 - Uninstall runs the pending steps first, in the uninstall request (it already raises the time limit), so the
@@ -315,3 +323,17 @@ Deviations from the plan:
 - Uploads caught up after a pause: an upload from the block editor's client-side flow that is still between its
   first request and `/finalize` when the steps finish would be queued before its sizes exist. The window is the
   pause itself (seconds); its sizes would then stay unoptimized until a bulk run.
+
+Changed after review (Copilot, 2026-12-14):
+
+- The pause covered only REST. It now also covers the runner and Heartbeat, Site Health Info, the log prune and
+  the media panels; the three exceptions are listed under The pause.
+- The last step's version was stored before `Installer::tables()`: a request ending in between left the tables
+  behind for good. It is stored after them now.
+- The REST 503 included a failing step's raw error, to any caller (the gate runs before permission checks). It
+  says only that the update will be tried again.
+- The catch-up of uploads ran in one unbounded query while holding the migrate lock, after the progress (with
+  the pause's start) was deleted: a timeout lost the rest. It is a WP-Cron batch job with its own option, started
+  before the progress goes, and looks back an hour before the pause.
+- Not done: detecting a `dbDelta()` failure. It reports none, and `$wpdb->last_error` only shows its last query;
+  steps that change columns run and check their own `ALTER TABLE` instead.

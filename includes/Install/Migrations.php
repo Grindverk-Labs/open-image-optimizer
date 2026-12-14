@@ -57,12 +57,28 @@ final class Migrations {
 	/** How long one request spends on steps, in seconds. */
 	private const SECONDS = 2.0;
 
+	/** Uploads from a pause still to be queued: { since, after }. */
+	public const CATCH_UP = 'open_optimizer_catch_up';
+
+	/** WP-Cron event that queues them, a batch at a time. */
+	public const CATCH_UP_HOOK = 'open_optimizer_catch_up';
+
+	/** Images looked at per catch-up batch. */
+	private const CATCH_UP_BATCH = 50;
+
 	/**
-	 * Hooks the cron event, its scheduling, the REST gate and the notice.
+	 * How long before a pause began the catch-up looks, in seconds: an upload
+	 * started before the pause may have finished during it.
+	 */
+	private const CATCH_UP_MARGIN = 3600;
+
+	/**
+	 * Hooks the cron events, their scheduling, the REST gate and the notice.
 	 */
 	public static function register(): void {
 		add_action( 'init', array( self::class, 'schedule' ) );
 		add_action( self::HOOK, array( self::class, 'run' ) );
+		add_action( self::CATCH_UP_HOOK, array( self::class, 'catch_up' ) );
 		add_filter( 'rest_pre_dispatch', array( self::class, 'gate' ), 5, 3 );
 		add_action( 'admin_notices', array( self::class, 'notice' ) );
 	}
@@ -112,8 +128,8 @@ final class Migrations {
 	/**
 	 * Runs the steps a site is behind on, for up to `$seconds`, unless
 	 * another request is running them. When none are left, gives the tables
-	 * their current shape, stores the current version and queues the
-	 * uploads that arrived meanwhile.
+	 * their current shape, stores the current version and starts queueing
+	 * the uploads that arrived meanwhile (catch_up()).
 	 *
 	 * @param array<int, callable(mixed): mixed>|null $steps   Steps by version; STEPS by default.
 	 * @param float                                   $seconds Time budget; 0 runs one batch.
@@ -163,7 +179,13 @@ final class Migrations {
 					return;
 				}
 				if ( true === $result ) {
-					update_option( Installer::SCHEMA_OPTION, $version, true );
+					// The last version is stored once the tables have their
+					// shape (below): stored now, a request that ended in between
+					// would leave them behind for good. Its step runs again
+					// then, which steps allow.
+					if ( $version < $target ) {
+						update_option( Installer::SCHEMA_OPTION, $version, true );
+					}
 					if ( '' !== $progress['last_error'] ) {
 						$progress['last_error'] = '';
 						update_option( self::OPTION, $progress, false );
@@ -180,10 +202,11 @@ final class Migrations {
 			}
 		}
 		Installer::tables();
+		// Before the progress, which holds when the pause began, goes.
+		self::start_catch_up( (int) $progress['started_at'] - self::CATCH_UP_MARGIN );
 		update_option( Installer::SCHEMA_OPTION, $target, true );
 		delete_option( self::OPTION );
 		wp_clear_scheduled_hook( self::HOOK );
-		self::queue_uploads( (int) $progress['started_at'] );
 	}
 
 	/**
@@ -220,36 +243,68 @@ final class Migrations {
 	}
 
 	/**
-	 * Queues the uploads that arrived while the site was paused: added since
-	 * `$since`, with no job yet. UploadHook decides as for any upload
-	 * (automatic optimization on, setup confirmed, supported).
+	 * Starts queueing the uploads added since `$since` (catch_up()). One
+	 * already under way, from an earlier pause, starts over from the earlier
+	 * time.
 	 *
-	 * @param int $since Unix time the pause began.
+	 * @param int $since Unix time.
 	 */
-	public static function queue_uploads( int $since ): void {
-		$ids = get_posts(
+	private static function start_catch_up( int $since ): void {
+		$pending = get_option( self::CATCH_UP );
+		if ( is_array( $pending ) && isset( $pending['since'] ) ) {
+			$since = min( $since, (int) $pending['since'] );
+		}
+		update_option(
+			self::CATCH_UP,
 			array(
-				'post_type'      => 'attachment',
-				'post_status'    => 'inherit',
-				'post_mime_type' => 'image',
-				'date_query'     => array(
-					array(
-						'column' => 'post_date_gmt',
-						'after'  => gmdate( 'Y-m-d H:i:s', $since - 1 ),
-					),
-				),
-				'fields'         => 'ids',
-				'posts_per_page' => -1,
-				'orderby'        => 'ID',
-				'order'          => 'ASC',
+				'since' => $since,
+				'after' => 0,
+			),
+			false
+		);
+		if ( ! wp_next_scheduled( self::CATCH_UP_HOOK ) ) {
+			wp_schedule_single_event( time(), self::CATCH_UP_HOOK );
+		}
+	}
+
+	/**
+	 * Queues the uploads that arrived while the site was paused, a batch at
+	 * a time (WP-Cron, after the steps): images added since shortly before
+	 * the pause began, with no record yet. UploadHook decides as for any
+	 * upload (automatic optimization on, setup confirmed, supported). Paused
+	 * again, it waits: the next update's end starts it over.
+	 */
+	public static function catch_up(): void {
+		global $wpdb;
+		$pending = get_option( self::CATCH_UP );
+		if ( ! is_array( $pending ) || ! isset( $pending['since'] ) || self::paused() ) {
+			return;
+		}
+		$ids = array_map(
+			'intval',
+			$wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Batched by ID; WP_Query has no ID > after.
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_mime_type LIKE %s AND post_date_gmt >= %s AND ID > %d ORDER BY ID LIMIT %d",
+					$wpdb->esc_like( 'image/' ) . '%',
+					gmdate( 'Y-m-d H:i:s', (int) $pending['since'] ),
+					(int) ( $pending['after'] ?? 0 ),
+					self::CATCH_UP_BATCH
+				)
 			)
 		);
 		foreach ( $ids as $id ) {
-			$metadata = wp_get_attachment_metadata( (int) $id, true );
-			if ( is_array( $metadata ) && ! get_post_meta( (int) $id, State::META, true ) ) {
-				UploadHook::enqueue( (int) $id, $metadata );
+			$metadata = wp_get_attachment_metadata( $id, true );
+			if ( is_array( $metadata ) && ! get_post_meta( $id, State::META, true ) ) {
+				UploadHook::enqueue( $id, $metadata );
 			}
 		}
+		if ( count( $ids ) < self::CATCH_UP_BATCH ) {
+			delete_option( self::CATCH_UP );
+			return;
+		}
+		$pending['after'] = end( $ids );
+		update_option( self::CATCH_UP, $pending, false );
+		wp_schedule_single_event( time(), self::CATCH_UP_HOOK );
 	}
 
 	/**
@@ -275,25 +330,31 @@ final class Migrations {
 			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::paused() ) {
-			return new WP_Error( 'open_optimizer_updating', self::message(), array( 'status' => 503 ) );
+			// It runs before the route's permission check: no error details.
+			return new WP_Error( 'open_optimizer_updating', self::message( false ), array( 'status' => 503 ) );
 		}
 		return $result;
 	}
 
 	/**
 	 * Says why the plugin is paused, or '' when it isn't.
+	 *
+	 * @param bool $details Include a failing step's error (only for users who manage the plugin).
 	 */
-	public static function message(): string {
+	public static function message( bool $details = true ): string {
 		switch ( self::state() ) {
 			case 'behind':
 				$error = self::last_error();
-				return '' === $error
-					? __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-optimizer' )
-					: sprintf(
+				if ( '' === $error ) {
+					return __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-optimizer' );
+				}
+				return $details
+					? sprintf(
 						/* translators: %s: error message. */
 						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-optimizer' ),
 						$error
-					);
+					)
+					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-optimizer' );
 			case 'too-old':
 				return __( 'The image optimizer can’t update data from releases before 0.9.9. Install 0.9.9 first, then this release.', 'open-optimizer' );
 			case 'ahead':

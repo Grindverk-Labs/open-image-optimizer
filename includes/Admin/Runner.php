@@ -10,6 +10,7 @@ namespace OpenOptimizer\Admin;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Progress;
 use WP_Admin_Bar;
@@ -47,8 +48,10 @@ final class Runner {
 	 */
 	public static function applies(): bool {
 		// Not gated on setup: manual jobs need a runner too. Uploads are only
-		// queued automatically once setup is confirmed (UploadHook).
-		return is_admin() && ! is_network_admin() && current_user_can( Capabilities::OPTIMIZE );
+		// queued automatically once setup is confirmed (UploadHook). Not while
+		// an update is pending: its summary reads the queue tables, and the
+		// update's notice says why.
+		return is_admin() && ! is_network_admin() && current_user_can( Capabilities::OPTIMIZE ) && ! Migrations::paused();
 	}
 
 	/**
@@ -150,7 +153,8 @@ final class Runner {
 	 * @return array<string, mixed>
 	 */
 	public static function heartbeat( array $response, array $data ): array {
-		if ( ! empty( $data['open_optimizer'] ) && current_user_can( Capabilities::OPTIMIZE ) ) {
+		// A page opened before an update still beats: it gets nothing until the update is done.
+		if ( ! empty( $data['open_optimizer'] ) && current_user_can( Capabilities::OPTIMIZE ) && ! Migrations::paused() ) {
 			$response['open_optimizer'] = self::summary( get_current_user_id() );
 		}
 		return $response;
