@@ -369,3 +369,33 @@ Changed after review (Copilot, 2026-12-14, two rounds):
   jobs and logs already did. Both only write a changed value, so false means the write failed.
 - Thrown, the step keeps its cursor and the next request tries the batch again. Steps 10 and 11 get the same checks.
 - The upgrade test asserts the saved mode exactly: `whitelist` before the update, `keep-list` after.
+
+### PR 3: steps 10 and 11, `copies` to `versions` (`feat/versions`)
+
+- Step 10 (`Migrations::bulk_run_columns()`): `ALTER TABLE ... CHANGE` for each of `copies_made` and `copies_saved`
+  while it exists. Step 11 (`Migrations::versions()`), in batches of 500: `_open_optimizer` meta rows that hold a
+  `copies` key (found with `LIKE 's:6:"copies";'`) get it as `versions`; then `oo_jobs.options`, `oo_job_items.result`
+  and `oo_log` (`settings`, `files`, `reason`) by ID range with `REPLACE()`. Step 9's job and log batches now use the
+  same helper (`replace_batch()`). `SCHEMA_VERSION` is 11, `REST_PROTOCOL` 3.
+- The code: `Copies` is `Versions`; `State::record_version()`, `forget_versions()`; `FileStore::write_version()`,
+  `delete_version_files()`, `move_version_files()`; the route `/versions`; REST `versionsMade`, `versionsSaved`, and
+  `versions` in media, item and log responses; `versionsOnly` in job options. Tests and e2e follow
+  (`VersionsTest`, `VersionLifecycleTest`, `webp-versions.spec`).
+- Comments that called originals "original copies" say "originals". "Copy" stays where it means a duplicate: PHP's
+  `copy()`, test helpers that write a recompressed copy, attachments that share a file (`SharedFilesTest`), the S3
+  `copy-to-s3` setting. Test method names that call an original a copy are unchanged.
+- Upgrade test from `open-optimizer-0.9.9.zip` and `open-optimizer-0.9.10.zip` on the WordPress 6.6 compat site: passed
+  both; afterwards the bulk run table has `versions_made` and `versions_saved`, and no `_open_optimizer` row has
+  `copies`. The test also checks that each image's WebP version records carry over and that no `copies` key is left.
+
+Deviations:
+
+- Step 11 also renames the reason codes `copies-only` and `missing-copy` (`versions-only`, `missing-version`) in item
+  results and in the log (`files`, and `oo_log.reason`), and `copiesOnly` in `oo_log.settings` (the job's options are
+  stored there too). The plan's table didn't list them.
+- Method names: `bulk_run_columns` and `versions`, not the plan's sketch names.
+- Not changed: the `.htaccess` guard text in the originals folder ("original copies are not public"). Its contents are
+  compared with the file on disk, so changing it would make existing sites' guard look like a file someone added.
+- PHPUnit: `ALTER TABLE` commits the test's transaction, so step 10 has its own test that calls the step directly
+  (nothing a later test would see is written before it), and step 11's test starts from schema 10. A first version
+  that ran steps 8 to 11 left the stored schema at 9 for every later test.
