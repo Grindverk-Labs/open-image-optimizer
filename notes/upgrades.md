@@ -281,6 +281,9 @@ During the window, visitors see JPEG and PNG files for images not migrated yet, 
 2. Upgrades work from 0.9.9, the release on the maintainer's servers. That is the first zip the upgrade test uses.
 3. Front-end delivery: no pause needed for these renames (see The pause).
 4. Uploads wait during the pause and are queued when it ends.
+5. (2026-12-13) Data updates run on their own, with no prompt and no "update complete" notice, as WooCommerce
+   (automatic by default since 9.9.0) and Yoast SEO do. Backup advice goes only in readme.txt's Upgrade Notice for
+   releases that change stored data (Release process, step 3).
 
 ## Outcome
 
