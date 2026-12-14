@@ -359,3 +359,13 @@ Deviations from the plan:
 - Once in four runs the first admin page after the update left the schema at 8 with no progress recorded; the next
   request finished it. The cause wasn't found. The test reloads until the update is done, as later requests or
   WP-Cron would on a real site.
+
+Changed after review (Copilot, 2026-12-14, two rounds):
+
+- A failed read returned no rows, which the step took for the end of the table: it finished at schema 9 with rows
+  left. Each batch read is followed by `check_read()`, which throws with the database's error.
+- A failed write was ignored: the settings save (the hashes were then matched against the old mode and skipped)
+  and the meta save of each image record. `check_write()` throws when either returns false, as the `UPDATE` of
+  jobs and logs already did. Both only write a changed value, so false means the write failed.
+- Thrown, the step keeps its cursor and the next request tries the batch again. Steps 10 and 11 get the same checks.
+- The upgrade test asserts the saved mode exactly: `whitelist` before the update, `keep-list` after.

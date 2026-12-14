@@ -464,6 +464,39 @@ class MigrationsTest extends WP_UnitTestCase {
 		$wpdb->suppress_errors( $suppress );
 	}
 
+	public function test_step_9_saves_again_when_a_write_fails(): void {
+		global $wpdb;
+		$writes   = array(
+			'settings'     => array( "UPDATE `{$wpdb->options}`", "'" . Settings::OPTION . "'" ),
+			'image record' => array( "UPDATE `{$wpdb->postmeta}`", "'" . State::META . "'" ),
+		);
+		$suppress = $wpdb->suppress_errors( true );
+		foreach ( $writes as $what => list( $start, $key ) ) {
+			Settings::update( array( 'quality' => array( 'jpeg' => 75 ) ) );
+			$stored                     = get_option( Settings::OPTION );
+			$stored['metadata']['mode'] = 'whitelist';
+			update_option( Settings::OPTION, $stored );
+			$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+			update_post_meta( $id, State::META, array( 'files' => array( 'full' => array( 'settings_hash' => $this->whitelist_hash( false ) ) ) ) );
+			$this->stored( 8 );
+
+			// The write fails once: the step stops there and keeps its place.
+			$fail = static fn( string $query ): string => 0 === strpos( $query, $start ) && false !== strpos( $query, $key ) ? preg_replace( '/ SET /', ' SET no_such_column = 1, ', $query, 1 ) : $query;
+			add_filter( 'query', $fail );
+			Migrations::run();
+			remove_filter( 'query', $fail );
+			$this->assertSame( 8, Migrations::stored(), $what );
+			$this->assertStringContainsString( 'no_such_column', Migrations::last_error(), $what );
+
+			Migrations::run();
+
+			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $what );
+			$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'], $what );
+			$this->assertNotSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'], $what );
+		}
+		$wpdb->suppress_errors( $suppress );
+	}
+
 	public function test_step_9_leaves_hashes_alone_for_the_other_modes(): void {
 		Settings::update( array( 'metadata' => array( 'mode' => 'strip' ) ) );
 		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );

@@ -331,7 +331,9 @@ final class Migrations {
 			$stored = get_option( Settings::OPTION );
 			if ( is_array( $stored ) && 'whitelist' === ( $stored['metadata']['mode'] ?? null ) ) {
 				$stored['metadata']['mode'] = 'keep-list';
-				update_option( Settings::OPTION, $stored );
+				// Saved, or the hashes below would be matched against the old
+				// mode and skipped.
+				self::check_write( update_option( Settings::OPTION, $stored ) );
 			}
 			return array(
 				'phase' => 'meta',
@@ -356,7 +358,7 @@ final class Migrations {
 			foreach ( $rows as $row ) {
 				$state = maybe_unserialize( $row->meta_value );
 				if ( is_array( $state ) && self::rehash( $state, $hashes ) ) {
-					update_post_meta( (int) $row->post_id, State::META, $state );
+					self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
 				}
 			}
 			return array(
@@ -380,9 +382,7 @@ final class Migrations {
 		}
 		$last    = (int) end( $ids );
 		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET {$column} = REPLACE( {$column}, %s, %s ) WHERE id > %d AND id <= %d", '"mode":"whitelist"', '"mode":"keep-list"', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table and column names.
-		if ( false === $updated ) {
-			throw new \RuntimeException( esc_html( $wpdb->last_error ) );
-		}
+		self::check_write( $updated );
 		return array(
 			'phase' => $cursor['phase'],
 			'after' => $last,
@@ -400,6 +400,22 @@ final class Migrations {
 		global $wpdb;
 		if ( '' !== $wpdb->last_error ) {
 			throw new \RuntimeException( esc_html( $wpdb->last_error ) );
+		}
+	}
+
+	/**
+	 * Throws when a write failed, so the step is tried again from the same
+	 * cursor instead of going past what wasn't saved. Only for writes that
+	 * change something: update_option() and update_post_meta() also return
+	 * false for a value that is already saved.
+	 *
+	 * @param mixed $result What the write returned.
+	 * @throws \RuntimeException With the database's error.
+	 */
+	private static function check_write( $result ): void {
+		global $wpdb;
+		if ( false === $result ) {
+			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-optimizer' ) );
 		}
 	}
 
