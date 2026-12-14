@@ -21,7 +21,9 @@ const ZIP = process.env.OO_UPGRADE_FROM;
 const SITE = process.env.OO_COMPAT_SITE;
 const ROOT = path.resolve( import.meta.dirname, '../..' );
 
-test.skip( ! ZIP || ! SITE, 'Set OO_UPGRADE_FROM and run on a compat site.' );
+const RUNS = Boolean( ZIP && SITE );
+
+test.skip( ! RUNS, 'Set OO_UPGRADE_FROM and run on a compat site.' );
 
 /**
  * Runs bin/compat on this site.
@@ -54,6 +56,11 @@ const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) F
 const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
 
 test.afterAll( () => {
+	// Playwright skips this hook along with the test. The check keeps it off
+	// every site but a compat one even if that changes.
+	if ( ! RUNS ) {
+		return;
+	}
 	// Whatever happened, the site runs this checkout again.
 	compat( 'link' );
 } );
