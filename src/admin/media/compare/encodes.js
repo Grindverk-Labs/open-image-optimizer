@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 import { formatBytes, formatPercent } from '../../common/format';
-import { copyReasonText, encodingText, reasonText } from '../format';
+import { copyReasonText, encodingText, reasonText } from '../messages';
 
 /** How long the quality must stay put before it is encoded. */
 const ENCODE_DELAY = 400;

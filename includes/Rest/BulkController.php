@@ -11,6 +11,7 @@ use OpenOptimizer\Admin\BulkPage;
 use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_REST_Request;
@@ -31,7 +32,7 @@ final class BulkController {
 	 * Registers routes.
 	 */
 	public function register_routes(): void {
-		$ns = SettingsController::NAMESPACE;
+		$ns = Plugin::REST_NAMESPACE;
 		register_rest_route(
 			$ns,
 			'/bulk',

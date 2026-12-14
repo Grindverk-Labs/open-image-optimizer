@@ -244,7 +244,7 @@ final class Diagnostics {
 	 * the settings screen run; this section doesn't run one.
 	 */
 	private static function exposure(): string {
-		$last = ExposureProbe::last_exposure();
+		$last = ExposureProbe::last();
 		if ( ! $last ) {
 			return 'not checked yet';
 		}

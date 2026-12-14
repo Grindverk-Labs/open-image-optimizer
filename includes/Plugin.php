@@ -45,6 +45,9 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Plugin {
 
+	/** The namespace of the plugin's REST routes. */
+	public const REST_NAMESPACE = 'open-optimizer/v1';
+
 	/**
 	 * Registers all hooks. Runs on plugins_loaded.
 	 */

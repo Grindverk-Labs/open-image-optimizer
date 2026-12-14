@@ -85,7 +85,7 @@ final class RestoreAll {
 				$id,
 				static function () use ( $id, $check_busy ) {
 					if ( $check_busy ) {
-						$busy = FilePolicy::can_restore_attachment( $id );
+						$busy = FilePolicy::restore_error( $id );
 						if ( $busy ) {
 							return $busy;
 						}

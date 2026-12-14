@@ -11,7 +11,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
-use OpenOptimizer\Media\StatusPresenter;
+use OpenOptimizer\Media\PanelStatus;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -140,7 +140,7 @@ class CopiesTest extends WP_UnitTestCase {
 		clearstatcache();
 		$this->assertSame( filesize( $path ), $recorded['source_bytes'] );
 		$this->assertSame( array( 'webp' ), array_keys( FileSet::file( $id, $item['file_key'] )['copies'] ) );
-		$listed = StatusPresenter::for_attachment( $id )['files'][0]['copies'];
+		$listed = PanelStatus::for_attachment( $id )['files'][0]['copies'];
 		$this->assertSame(
 			array(
 				'bytes'   => filesize( $copy ),

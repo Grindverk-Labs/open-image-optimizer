@@ -13,10 +13,10 @@ use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\Replacer;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
-use OpenOptimizer\Replace\Replacer;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 
@@ -92,7 +92,7 @@ final class JobService {
 	 */
 	public static function start( int $attachment_id, int $user_id, bool $png_lossy = false, string $type = 'manual', string $status = 'queued', int $run_id = 0, array $skipped = array() ) {
 		self::expire_held();
-		$error = FilePolicy::can_optimize_attachment( $attachment_id );
+		$error = FilePolicy::optimize_error( $attachment_id );
 		if ( $error ) {
 			return $error;
 		}

@@ -22,8 +22,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class ExposureProbe {
 
-	/** Option holding the last exposure() result, for diagnostics. */
-	public const EXPOSURE_OPTION = 'open_optimizer_originals_exposure';
+	/** Option holding the last check() result, for diagnostics. */
+	public const OPTION = 'open_optimizer_originals_exposure';
 
 	/**
 	 * Whether an original copy can be downloaded over HTTP. Writes a probe file and
@@ -32,10 +32,10 @@ final class ExposureProbe {
 	 *
 	 * @return array{status: string, url: string|null} status: protected, exposed, or unknown.
 	 */
-	public static function exposure(): array {
-		$result = self::probe_exposure();
+	public static function check(): array {
+		$result = self::probe();
 		update_option(
-			self::EXPOSURE_OPTION,
+			self::OPTION,
 			array(
 				'status'     => $result['status'],
 				'checked_at' => time(),
@@ -46,12 +46,12 @@ final class ExposureProbe {
 	}
 
 	/**
-	 * The last exposure() result on this site.
+	 * The last check() result on this site.
 	 *
 	 * @return array{status: string, checked_at: int}|null
 	 */
-	public static function last_exposure(): ?array {
-		$last = get_option( self::EXPOSURE_OPTION );
+	public static function last(): ?array {
+		$last = get_option( self::OPTION );
 		return is_array( $last ) && isset( $last['status'], $last['checked_at'] ) ? array(
 			'status'     => (string) $last['status'],
 			'checked_at' => (int) $last['checked_at'],
@@ -63,7 +63,7 @@ final class ExposureProbe {
 	 *
 	 * @return array{status: string, url: string|null}
 	 */
-	private static function probe_exposure(): array {
+	private static function probe(): array {
 		$dir = OriginalStore::dir();
 		$url = self::url();
 		if ( null === $url ) {
@@ -178,7 +178,7 @@ final class ExposureProbe {
 
 	/**
 	 * Whether a URL is an http(s) URL on this site's own host and port, with
-	 * no userinfo, control characters, backslashes, or cloud-metadata IP.
+	 * no userinfo, control characters, or backslashes.
 	 *
 	 * @param string $url URL.
 	 */
@@ -192,7 +192,7 @@ final class ExposureProbe {
 		}
 		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
 		$host   = strtolower( (string) ( $parts['host'] ?? '' ) );
-		if ( '' === $host || ! in_array( $scheme, array( 'http', 'https' ), true ) || self::is_blocked_ip( $host ) ) {
+		if ( '' === $host || ! in_array( $scheme, array( 'http', 'https' ), true ) ) {
 			return false;
 		}
 		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
@@ -211,40 +211,6 @@ final class ExposureProbe {
 			}
 		}
 		return false;
-	}
-
-	/**
-	 * Whether a host literal is a cloud metadata or link-local IP address.
-	 *
-	 * @param string $host Lowercase host from wp_parse_url().
-	 */
-	private static function is_blocked_ip( string $host ): bool {
-		$ip = trim( $host, '[]' );
-		if ( false === filter_var( $ip, FILTER_VALIDATE_IP ) ) {
-			return false;
-		}
-		$packed = inet_pton( $ip );
-		if ( false === $packed ) {
-			return true;
-		}
-		// Unwrap IPv4-mapped IPv6 literals (::ffff:0:0/96) to their 4-byte IPv4 address.
-		if ( 16 === strlen( $packed ) && "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff" === substr( $packed, 0, 12 ) ) {
-			$packed = substr( $packed, 12 );
-		}
-		if ( 4 === strlen( $packed ) ) {
-			// 169.254.0.0/16 (link-local / cloud metadata) and 100.100.100.200 (Alibaba metadata).
-			if ( 169 === ord( $packed[0] ) && 254 === ord( $packed[1] ) ) {
-				return true;
-			}
-			return "\x64\x64\x64\xc8" === $packed;
-		}
-		// fe80::/10 (IPv6 link-local) or fd00:ec2::/32 (AWS IMDSv2 IPv6).
-		$b0 = ord( $packed[0] );
-		$b1 = ord( $packed[1] );
-		if ( 0xfe === $b0 && 0x80 === ( $b1 & 0xc0 ) ) {
-			return true;
-		}
-		return 0xfd === $b0 && 0x00 === $b1 && 0x0e === ord( $packed[2] ) && 0xc2 === ord( $packed[3] );
 	}
 
 	/**

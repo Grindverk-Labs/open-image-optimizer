@@ -13,6 +13,7 @@ use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Plugin;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -31,7 +32,7 @@ final class StorageController {
 	 * Registers routes.
 	 */
 	public function register_routes(): void {
-		$ns = SettingsController::NAMESPACE;
+		$ns = Plugin::REST_NAMESPACE;
 		register_rest_route(
 			$ns,
 			'/originals',
@@ -103,7 +104,7 @@ final class StorageController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function purge_all() {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_PURGE_ORIGINALS );
+		$error = FilePolicy::site_action_error( FilePolicy::SITE_PURGE_ORIGINALS );
 		if ( $error ) {
 			return $error;
 		}
@@ -130,7 +131,7 @@ final class StorageController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public function delete_copies() {
-		$error = FilePolicy::can_run_site_action( FilePolicy::SITE_DELETE_COPIES );
+		$error = FilePolicy::site_action_error( FilePolicy::SITE_DELETE_COPIES );
 		if ( $error ) {
 			return $error;
 		}
@@ -150,7 +151,7 @@ final class StorageController {
 	public function restore_all( WP_REST_Request $request ) {
 		$gate = FilePolicy::with_restore_gate(
 			static function (): ?WP_Error {
-				$error = FilePolicy::can_run_site_action( FilePolicy::SITE_RESTORE_ALL );
+				$error = FilePolicy::site_action_error( FilePolicy::SITE_RESTORE_ALL );
 				if ( $error ) {
 					return $error;
 				}
@@ -192,7 +193,7 @@ final class StorageController {
 			'leftover'   => OriginalStore::leftover_dir(),
 		);
 		if ( $request['check'] ) {
-			$data['exposure']  = ExposureProbe::exposure()['status'];
+			$data['exposure']  = ExposureProbe::check()['status'];
 			$data['nginxRule'] = ExposureProbe::nginx_rule();
 		}
 		return new WP_REST_Response( $data );

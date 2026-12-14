@@ -13,8 +13,9 @@ use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Copies;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\StatusPresenter;
+use OpenOptimizer\Media\PanelStatus;
 use OpenOptimizer\Media\Support;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
@@ -41,7 +42,7 @@ final class MediaController {
 	 * Registers routes.
 	 */
 	public function register_routes(): void {
-		$ns = SettingsController::NAMESPACE;
+		$ns = Plugin::REST_NAMESPACE;
 		register_rest_route(
 			$ns,
 			'/media/' . self::ID,
@@ -214,7 +215,7 @@ final class MediaController {
 	 * @param WP_REST_Request $request Request.
 	 */
 	public function get_media( WP_REST_Request $request ): WP_REST_Response {
-		return new WP_REST_Response( StatusPresenter::for_attachment( (int) $request['id'] ) );
+		return new WP_REST_Response( PanelStatus::for_attachment( (int) $request['id'] ) );
 	}
 
 	/**
@@ -398,6 +399,8 @@ final class MediaController {
 			return null;
 		}
 		$tmp = $entry['tmp_name'];
+		// PHPUnit posts files from the command line, where nothing counts as
+		// uploaded; real uploads never arrive there.
 		if ( '' === $tmp || ( 'cli' !== PHP_SAPI && ! is_uploaded_file( $tmp ) ) || ! is_readable( $tmp ) ) {
 			return null;
 		}
@@ -431,7 +434,7 @@ final class MediaController {
 		return Lock::with(
 			$id,
 			static function () use ( $id ) {
-				$busy = FilePolicy::can_restore_attachment( $id );
+				$busy = FilePolicy::restore_error( $id );
 				if ( $busy ) {
 					return $busy;
 				}
@@ -440,7 +443,7 @@ final class MediaController {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
 				$result = OriginalStore::restore( $id );
-				return new WP_REST_Response( $result + array( 'media' => StatusPresenter::for_attachment( $id ) ) );
+				return new WP_REST_Response( $result + array( 'media' => PanelStatus::for_attachment( $id ) ) );
 			}
 		);
 	}
@@ -459,7 +462,7 @@ final class MediaController {
 			static function () use ( $id ) {
 				$purged = FilePolicy::with_restore_gate(
 					static function () use ( $id ) {
-						$busy = FilePolicy::can_purge_originals( $id );
+						$busy = FilePolicy::purge_error( $id );
 						if ( $busy ) {
 							return $busy;
 						}
@@ -473,7 +476,7 @@ final class MediaController {
 					array(
 						'freedBytes' => $purged['freed'],
 						'failed'     => $purged['kept'],
-						'media'      => StatusPresenter::for_attachment( $id ),
+						'media'      => PanelStatus::for_attachment( $id ),
 					)
 				);
 			}

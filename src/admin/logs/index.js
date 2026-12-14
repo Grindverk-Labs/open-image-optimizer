@@ -4,7 +4,7 @@
 import { createRoot } from '@wordpress/element';
 
 import LogsPage from './logs-page';
-import { setLimits } from '../media/format';
+import { setLimits } from '../media/messages';
 import './logs.scss';
 
 const container = document.getElementById( 'open-optimizer-logs' );

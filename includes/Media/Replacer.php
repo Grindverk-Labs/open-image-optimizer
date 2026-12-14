@@ -5,12 +5,9 @@
  * @package OpenOptimizer
  */
 
-namespace OpenOptimizer\Replace;
+namespace OpenOptimizer\Media;
 
 use OpenOptimizer\Originals\OriginalStore;
-use OpenOptimizer\Media\FilePolicy;
-use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
