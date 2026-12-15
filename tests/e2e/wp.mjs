@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const WP_PATH =
@@ -106,5 +107,18 @@ export function authCookies( userId ) {
 			$make( SECURE_AUTH_COOKIE, 'secure_auth', PLUGINS_COOKIE_PATH, true ),
 			$make( LOGGED_IN_COOKIE, 'logged_in', COOKIEPATH, false ),
 		) );`
+	);
+}
+
+/**
+ * Signs the first administrator in for every page the tests open from now
+ * on (`storageState` in playwright.config.js).
+ */
+export function saveAdminSession() {
+	const file = path.resolve( import.meta.dirname, '.auth/admin.json' );
+	fs.mkdirSync( path.dirname( file ), { recursive: true } );
+	fs.writeFileSync(
+		file,
+		JSON.stringify( { cookies: authCookies( adminId() ), origins: [] } )
 	);
 }
