@@ -450,3 +450,16 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
 `bin/compat upgrade` unpacks and checks the zip before it removes the plugin, so a damaged or wrong zip changes nothing.
 Later (maintainer, 2026-12-15): releases will get a published checksum. The upgrade test should then check each old
 zip against it.
+
+### Pages left open from 0.9.10 or older (2026-12-15)
+
+Found by the maintainer testing the first 0.9.11 zip: a new image got no WebP versions ("no optimized file was
+received"). A tab opened before the update still ran the queue. Pages up to 0.9.10 send no protocol header, and the
+gate let requests without one through, for beacons and other clients. The old script loaded the new worker file,
+which returns `versions` where it expects `copies`, so it reported the versions without sending them. A tab whose
+old worker was already running would have dropped metadata instead: it doesn't know the mode `keep-list`.
+
+- The gate also refuses a request with the REST nonce in a header and no protocol: only admin pages send that.
+  Beacons carry the nonce in the form.
+- The queue's lock and channel names include `REST_PROTOCOL`, so a refused tab can't keep the queue from new tabs.
+- `upgrade.spec` keeps the old release's page open through the update.

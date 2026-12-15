@@ -1,6 +1,6 @@
 # Settings hash per format
 
-Status: approved 2026-12-14 (decisions below), implemented on `feat/per-format-settings`.
+Status: approved 2026-12-14 (decisions below), merged in PR #127.
 
 ## The problem
 
@@ -122,3 +122,6 @@ file is optimized. Files tried before this update have no entry: the next bulk r
 - All 302 originals put back byte for byte afterwards.
 
 The upgrade test passes from 0.9.9 and 0.9.10, and checks the versions' hashes too.
+
+Again with the 0.9.11 zip, after the review changes (2026-12-15, same server copy from 0.9.10): schema 8 to 12 in
+0.17 s, the same counts, no image on disk changed, and all 302 originals put back byte for byte.

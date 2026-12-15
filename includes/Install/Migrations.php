@@ -866,8 +866,12 @@ final class Migrations {
 	/**
 	 * Answers the plugin's REST routes before they run: 409 for a page built
 	 * for another REST protocol (it must reload), 503 while the site is
-	 * paused. Requests without the protocol header (beacons, other clients)
-	 * are only checked for the pause (rest_pre_dispatch).
+	 * paused (rest_pre_dispatch).
+	 *
+	 * Pages of releases up to 0.9.10 send no protocol, but like every admin
+	 * page they send the REST nonce as a header: they must reload too. Their
+	 * runner would lose WebP versions and drop metadata. Beacons (nonce in
+	 * the form) and other clients (no nonce) are only checked for the pause.
 	 *
 	 * @param mixed           $result  Short-circuit value, passed through.
 	 * @param mixed           $server  REST server.
@@ -882,7 +886,8 @@ final class Migrations {
 			return $result;
 		}
 		$protocol = $request->get_header( 'X-Open-Optimizer-Protocol' );
-		if ( null !== $protocol && (string) Plugin::REST_PROTOCOL !== $protocol ) {
+		$page     = null !== $protocol || null !== $request->get_header( 'X-WP-Nonce' );
+		if ( $page && (string) Plugin::REST_PROTOCOL !== $protocol ) {
 			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::paused() ) {

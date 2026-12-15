@@ -11,6 +11,7 @@ use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Migrations;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Progress;
 use WP_Admin_Bar;
@@ -74,7 +75,9 @@ final class Runner {
 	 */
 	public static function config(): array {
 		$user = get_current_user_id();
-		$name = 'open-optimizer-' . get_current_blog_id() . '-' . $user;
+		// With the protocol: a tab left open from before an update can't work
+		// on the queue any more, and mustn't keep it from the tabs that can.
+		$name = 'open-optimizer-' . get_current_blog_id() . '-' . $user . '-p' . Plugin::REST_PROTOCOL;
 		return Assets::worker_config() + array(
 			'lockName'  => $name . '-runner',
 			'channel'   => $name,
