@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { startSiteProxy } from './site-proxy.mjs';
-import { WP_PATH, authCookies, wp } from './wp.mjs';
+import { WP_PATH, saveAdminSession } from './wp.mjs';
 
 const RECORDER = 'open-optimizer-test-recorder.php';
 
 /**
  * Installs the test-only hook recorder as a must-use plugin, signs in as
- * the first administrator (see authCookies()), and starts the proxy the
+ * the first administrator (see saveAdminSession()), and starts the proxy the
  * Firefox and WebKit projects reach the site through, when they run.
  *
  * @param {import('@playwright/test').FullConfig} config Playwright config.
@@ -22,15 +22,7 @@ export default async function globalSetup( config ) {
 		path.join( muDir, RECORDER )
 	);
 
-	const cookies = authCookies(
-		wp(
-			'eval',
-			"echo get_users( array( 'role' => 'administrator', 'number' => 1 ) )[0]->ID;"
-		)
-	);
-	const file = path.resolve( import.meta.dirname, '.auth/admin.json' );
-	fs.mkdirSync( path.dirname( file ), { recursive: true } );
-	fs.writeFileSync( file, JSON.stringify( { cookies, origins: [] } ) );
+	saveAdminSession();
 
 	// Only Firefox and WebKit go through it (OO_BROWSERS=all).
 	const stopProxy = config.projects.some( ( p ) => p.name !== 'chromium' )

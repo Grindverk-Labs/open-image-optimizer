@@ -16,11 +16,13 @@
 #                                     runs), OO_FILL_JOBS batches at once
 #                                     (4); turns automatic optimization off
 #   bin/compat upgrade <dir> <site> <zip>
-#                                     clear the plugin's data and run a
+#                                     rebuild a site from scratch with a
 #                                     release zip's plugin instead of this
 #                                     checkout (to fill a site before an update
 #                                     test, tests/e2e/upgrade.spec.mjs)
 #   bin/compat link <dir> <site>      run this checkout again (the update)
+#   bin/compat reset <dir> <site>     rebuild a site from scratch with this
+#                                     checkout: new database, no uploads
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
 # Sites: oldest, multisite, current. Ports and database names come from <dir>,
@@ -74,6 +76,15 @@ db_name() {
 	echo "oo_compat_$2_$(($(dir_id "$1") % 100000))"
 }
 
+# Installs WordPress in an empty database, with the plugin active.
+install_single() {
+	local path=$1 url=$2 name=$3
+	wp core install --path="$path" --url="$url" --title="OO compat $name" \
+		--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
+	wp plugin activate open-optimizer --path="$path"
+	wp theme activate twentytwentyfour --path="$path" --url="$url"
+}
+
 install_site() {
 	local dir=$1 name=$2 version=$3
 	local path="$dir/$name" db url
@@ -97,12 +108,29 @@ install_site() {
 			--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
 		wp site create --path="$path" --url="$url" --slug=second --title="Second site"
 		wp plugin activate open-optimizer --network --path="$path" --url="$url"
+		wp theme activate twentytwentyfour --path="$path" --url="$url"
 	else
-		wp core install --path="$path" --url="$url" --title="OO compat $name" \
-			--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
-		wp plugin activate open-optimizer --path="$path"
+		install_single "$path" "$url" "$name"
 	fi
-	wp theme activate twentytwentyfour --path="$path" --url="$url"
+}
+
+# Stops unless setup made the site, known by its database's name. Run before
+# deleting anything: on another site the plugin's folder may be a checkout.
+check_site() {
+	local dir=$1 name=$2
+	if [ "$(wp config get DB_NAME --path="$dir/$name" 2>/dev/null)" != "$(db_name "$dir" "$name")" ]; then
+		echo "compat: $dir/$name isn't a site made by setup" >&2
+		exit 2
+	fi
+}
+
+# check_site, and stops for the multisite, which can't be rebuilt in place.
+check_single() {
+	if [ "$2" = multisite ]; then
+		echo "compat: only single sites can be rebuilt; destroy and set up the multisite instead" >&2
+		exit 2
+	fi
+	check_site "$1" "$2"
 }
 
 # Removes the plugin from a site's plugins folder: the link to this checkout
@@ -116,11 +144,25 @@ unlink_plugin() {
 	fi
 }
 
+# Rebuilds a single site from scratch, as setup left it, with the plugin that
+# is in its plugins folder: a new database and no uploads. Nothing an earlier
+# run left can reach the next one. A running server carries on; browsers are
+# signed out. After check_single.
+rebuild_site() {
+	local dir=$1 name=$2
+	local path="$dir/$name" db url
+	db=$(db_name "$dir" "$name")
+	url="http://localhost:$(port "$dir" "$name")"
+	mysql -uroot -proot -e "DROP DATABASE IF EXISTS \`$db\`; CREATE DATABASE \`$db\`" 2>/dev/null
+	rm -rf "$path/wp-content/uploads" "$path/wp-content/open-optimizer-hook-log.jsonl"
+	install_single "$path" "$url" "$name"
+}
+
 envrc
 cmd=${1:-}
 dir=${2:-}
 if [ -z "$cmd" ] || [ -z "$dir" ]; then
-	sed -n '3,29p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,31p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 fi
 case "$dir" in
@@ -194,28 +236,31 @@ case "$cmd" in
 	upgrade)
 		site=${3:?site}
 		zip=${4:?zip}
+		check_single "$dir" "$site"
+		[ -f "$zip" ] || { echo "compat: no file $zip" >&2; exit 2; }
 		plugins="$dir/$site/wp-content/plugins"
 		unlink_plugin "$plugins"
 		unzip -q "$zip" -d "$plugins"
 		[ -f "$plugins/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
-		# The old release starts on a site without the plugin's data: data a
-		# newer checkout left (a newer schema) would be updated by nothing.
-		# Single site only.
-		wp --path="$dir/$site" --url="http://localhost:$(port "$dir" "$site")" eval '
-			global $wpdb;
-			foreach ( array( "oo_job_items", "oo_jobs", "oo_log", "oo_bulk_items", "oo_bulk_runs" ) as $table ) {
-				$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}{$table}" );
-			}
-			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE \"open\\_optimizer\\_%\"" );
-			$wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE \"\\_open\\_optimizer%\"" );
-			wp_cache_flush();
-			OpenOptimizer\Install\Installer::install();'
+		# The old release starts on a new site: a newer checkout's schema would
+		# be updated by nothing, and images an earlier run left without records
+		# would be queued by the update.
+		rebuild_site "$dir" "$site"
 		;;
 	link)
 		site=${3:?site}
+		check_site "$dir" "$site"
 		plugins="$dir/$site/wp-content/plugins"
 		unlink_plugin "$plugins"
 		ln -sfn "$PLUGIN" "$plugins/open-optimizer"
+		;;
+	reset)
+		site=${3:?site}
+		check_single "$dir" "$site"
+		plugins="$dir/$site/wp-content/plugins"
+		unlink_plugin "$plugins"
+		ln -sfn "$PLUGIN" "$plugins/open-optimizer"
+		rebuild_site "$dir" "$site"
 		;;
 	destroy)
 		for name in oldest multisite current; do

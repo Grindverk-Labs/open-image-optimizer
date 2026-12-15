@@ -428,3 +428,16 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
   step 9's hashes; no old name left; none of the 922 files in uploads changed. Putting everything back restored all
   302 originals byte for byte, the edited image's pre-edit files included. When WP-Cron ran the steps, REST requests
   got the pause's 503 for about two seconds.
+
+### After the stack: upgrade tests on a rebuilt site (`fix/compat-upgrade-reset`)
+
+- `bin/compat upgrade` rebuilds the site (new database, no uploads) before it installs the release zip. It used to
+  delete only the plugin's own data, so the images of an earlier run stayed without records: the update queued them,
+  correctly, and they were optimized in the middle of later specs (extra announcements in `bulk.spec`).
+- `bin/compat reset <dir> <site>` does the same with this checkout. `upgrade.spec.mjs` ends with it, so it can run
+  before the suite or in it, and several times on one site.
+- `upgrade`, `link` and `reset` first check that `setup` made the site. They used to delete its plugin folder
+  unchecked, which on the dev site is the main checkout.
+- Seen earlier and not explained: on a site that had run the whole suite, 0.9.9's runner didn't claim its jobs. It
+  passed on such a site on 2026-12-14, before this change. A rebuilt site rules out anything left in the database
+  or uploads.
