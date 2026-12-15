@@ -771,7 +771,8 @@ final class Migrations {
 			if ( ! $made || '' === $mime ) {
 				continue;
 			}
-			$state['files'][ $key ]['settings_hash'] = self::output_hash( $made, $mime );
+			$lossy                                   = $file['encoding']['lossy'] ?? true;
+			$state['files'][ $key ]['settings_hash'] = self::output_hash( $made, $mime, null, ! $lossy );
 			$changed                                 = true;
 
 			$version = $state['versions'][ $key ]['webp'] ?? null;
@@ -796,9 +797,10 @@ final class Migrations {
 	 * @param array{quality: array<string, int>, png_lossy: bool} $settings Settings.
 	 * @param string                                              $mime     MIME type of the file.
 	 * @param string|null                                         $version  Version format, or null for the file.
+	 * @param bool                                                $lossless Whether the file was encoded lossless (a lossless WebP stays so).
 	 */
-	private static function output_quality( array $settings, string $mime, ?string $version = null ): ?int {
-		if ( 'image/png' === $mime && ! $settings['png_lossy'] ) {
+	private static function output_quality( array $settings, string $mime, ?string $version = null, bool $lossless = false ): ?int {
+		if ( 'image/png' === $mime ? ! $settings['png_lossy'] : ( $lossless && 'image/webp' === $mime ) ) {
 			return null;
 		}
 		$names = array(
@@ -817,12 +819,13 @@ final class Migrations {
 	 * @param array{quality: array<string, int>, png_lossy: bool} $settings Settings.
 	 * @param string                                              $mime     MIME type of the file.
 	 * @param string|null                                         $version  Version format, or null for the file.
+	 * @param bool                                                $lossless Whether the file was encoded lossless (a lossless WebP stays so).
 	 */
-	private static function output_hash( array $settings, string $mime, ?string $version = null ): string {
+	private static function output_hash( array $settings, string $mime, ?string $version = null, bool $lossless = false ): string {
 		return md5(
 			(string) wp_json_encode(
 				array(
-					'quality'  => self::output_quality( $settings, $mime, $version ),
+					'quality'  => self::output_quality( $settings, $mime, $version, $lossless ),
 					'metadata' => self::metadata_options( (string) Settings::get()['metadata']['mode'] ),
 				)
 			)

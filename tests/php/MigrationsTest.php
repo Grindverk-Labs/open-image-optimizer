@@ -815,11 +815,12 @@ class MigrationsTest extends WP_UnitTestCase {
 			State::META,
 			array(
 				'files'    => array(
-					'a.jpg'        => $file( 'image/jpeg', 60, $this->whole_hash( $options ) ),
-					'b.jpg'        => $file( 'image/jpeg', 60, $this->whole_hash( $older ) ),
-					'lossless.png' => $file( 'image/png', null, $this->whole_hash( $options ) ),
-					'lossy.png'    => $file( 'image/png', 85, $this->whole_hash( $lossy ) ),
-					'limits.jpg'   => $file( 'image/jpeg', 60, $this->whole_hash( $limits ) ),
+					'a.jpg'         => $file( 'image/jpeg', 60, $this->whole_hash( $options ) ),
+					'b.jpg'         => $file( 'image/jpeg', 60, $this->whole_hash( $older ) ),
+					'lossless.png'  => $file( 'image/png', null, $this->whole_hash( $options ) ),
+					'lossy.png'     => $file( 'image/png', 85, $this->whole_hash( $lossy ) ),
+					'lossless.webp' => $file( 'image/webp', null, $this->whole_hash( $options ) ),
+					'limits.jpg'    => $file( 'image/jpeg', 60, $this->whole_hash( $limits ) ),
 				),
 				'versions' => array(
 					'a.jpg'        => $version( 55 ),
@@ -859,6 +860,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg' ), $hash( 'b.jpg' ), 'The mode step 9 left.' );
 		$this->assertSame( JobService::settings_hash( $made, 'image/png' ), $hash( 'lossless.png' ) );
 		$this->assertSame( JobService::settings_hash( $lossy, 'image/png' ), $hash( 'lossy.png' ) );
+		$this->assertSame( JobService::settings_hash( $made, 'image/webp', null, true ), $hash( 'lossless.webp' ) );
 		$this->assertSame( $before['files']['limits.jpg'], $state['files']['limits.jpg'], 'No match, no guess.' );
 
 		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg', 'webp' ), $state['versions']['a.jpg']['webp']['settings_hash'] );

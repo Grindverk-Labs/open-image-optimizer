@@ -28,9 +28,10 @@ final class Replacer {
 	 * @param string               $upload        Path of the uploaded optimized file.
 	 * @param array<string, mixed> $options       Worker options used.
 	 * @param array<string, mixed> $encoding      How the browser encoded it ({ mime, lossy, quality }), if it said.
+	 * @param bool                 $may_grow      Whether other settings may make an optimized file bigger: in runs a user started.
 	 * @return array{status: string, reason?: string, source_bytes?: int, optimized_bytes?: int} Item outcome.
 	 */
-	public static function accept( array $item, string $upload, array $options, ?array $encoding = null ): array {
+	public static function accept( array $item, string $upload, array $options, ?array $encoding = null, bool $may_grow = false ): array {
 		$attachment_id = (int) $item['attachment_id'];
 		$file          = get_post( $attachment_id ) ? FileSet::file( $attachment_id, (string) $item['file_key'] ) : null;
 
@@ -43,8 +44,14 @@ final class Replacer {
 			return FilePolicy::outcome( 'skipped', (string) $file['reason'] );
 		}
 
-		$source_bytes = self::source_bytes( $file );
-		$check        = FilePolicy::validate_upload( $file, $upload, (string) $file['mime'], min( $source_bytes, (int) $file['bytes'] ) );
+		$source_bytes  = self::source_bytes( $file );
+		$lossy         = $encoding['lossy'] ?? true;
+		$settings_hash = JobService::settings_hash( $options, (string) $file['mime'], null, ! $lossy );
+		// Optimized again with other settings, it may grow (a higher quality),
+		// but stays smaller than its original.
+		$other     = $may_grow && $file['original'] && $file['optimized'] && ( $file['optimized']['settings_hash'] ?? null ) !== $settings_hash;
+		$max_bytes = $other ? $source_bytes : min( $source_bytes, (int) $file['bytes'] );
+		$check     = FilePolicy::validate_upload( $file, $upload, (string) $file['mime'], $max_bytes );
 		if ( 'ok' !== $check['status'] ) {
 			if ( 'not-smaller' === ( $check['reason'] ?? '' ) ) {
 				// The size a version beside the kept file is measured against.
@@ -79,7 +86,7 @@ final class Replacer {
 		// The checksum lets Restore tell our file from a later edit of the same size.
 		$record = $result + array(
 			'optimized_sha1' => $sha1,
-			'settings_hash'  => JobService::settings_hash( $options, $mime ),
+			'settings_hash'  => $settings_hash,
 		);
 		// Only an encoding of the file that was written describes it.
 		if ( $encoding && $encoding['mime'] === $mime ) {

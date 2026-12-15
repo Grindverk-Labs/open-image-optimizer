@@ -24,7 +24,8 @@ A hash covers only what can change that output (read from `src/worker/pipeline.j
 | JPEG file | JPEG quality, metadata settings |
 | PNG file, lossless | lossy off, metadata settings |
 | PNG file, lossy | lossy on, PNG quality, metadata settings |
-| WebP file | WebP quality, metadata settings |
+| WebP file, lossy | WebP quality, metadata settings |
+| WebP file, lossless | metadata settings |
 | WebP version of a JPEG, or of a PNG in a lossy run | WebP quality, metadata settings |
 | WebP version of a PNG in a lossless run | lossy off, metadata settings |
 
@@ -91,6 +92,19 @@ file is optimized. Files tried before this update have no entry: the next bulk r
   the compressed file.
 - Step 12 tries the mode `whitelist` as well: step 9 renamed the mode only in hashes of the settings current then.
 - It tries at most 25 qualities per format, so a batch stays fast whatever the records hold.
+
+## After the review (maintainer, 2026-12-15)
+
+- **A higher quality now takes effect.** Since stage 3.3 a new file replaced the current one only if it was smaller
+  than it, so an image optimized at 65 stayed at 65 when 82 was chosen, and every bulk run encoded it again for
+  nothing. Now a file optimized with other settings is replaced by any result smaller than its kept original. With the
+  same settings the old rule stands. The same goes for a lossy PNG in a lossless run: it becomes lossless, and bigger.
+  The Bulk Optimize page says so under the lossy PNG box while it is unticked, with the number of files and images in
+  the chosen scope (`GET /bulk/lossy-png`, asked once when the form appears: `GET /bulk` is polled).
+- Only runs a user starts may make an optimized file bigger. Automatic jobs always run without lossy PNG and cover the
+  whole image, so a plugin that makes sizes again would otherwise undo lossy PNGs without anyone choosing it.
+- A result that isn't smaller than the original is remembered for optimized files too, so it is tried once.
+- Lossless WebP files stay lossless whatever the quality, so their hash leaves it out (also in step 12).
 
 ## Outcome
 

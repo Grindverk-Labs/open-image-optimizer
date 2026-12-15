@@ -28,6 +28,7 @@ import { formatBytes, formatPercent } from '../common/format';
 import { useRunnerPoll, wakeRunner } from '../common/runner-poll';
 import { announcedHere } from '../runner/run-summary';
 import { Stats } from '../runner/widget';
+import { lossyPngText } from './lossy-png';
 
 const BASE = API_BASE;
 const wake = wakeRunner;
@@ -226,6 +227,15 @@ function StartForm( {
 	);
 	const [ regenerate, setRegenerate ] = useState( false );
 	const [ pngLossy, setPngLossy ] = useState( false );
+	// Files optimized with lossy PNG, by image: {} until loaded, null if that
+	// failed. The form is gone during a run, so it loads again after one.
+	const [ lossyPng, setLossyPng ] = useState( {} );
+	useEffect( () => {
+		apiFetch( { path: `${ BASE }/bulk/lossy-png` } ).then(
+			( { files } ) => setLossyPng( files ),
+			() => setLossyPng( null )
+		);
+	}, [] );
 	const count = scope === 'selected' ? selected.length : supported;
 
 	const options = [
@@ -346,6 +356,14 @@ function StartForm( {
 							'Use lossy PNG compression',
 							'open-optimizer'
 						) }
+						help={
+							pngLossy
+								? undefined
+								: lossyPngText(
+										lossyPng,
+										scope === 'selected' ? selected : null
+									)
+						}
 						checked={ pngLossy }
 						onChange={ setPngLossy }
 					/>

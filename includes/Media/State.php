@@ -26,9 +26,9 @@ defined( 'ABSPATH' ) || exit;
  * `declined`: `{ key: { format: { reason, source_sha1, settings_hash, at } } }`,
  * versions a run made but didn't keep (not smaller than the file), so bulk runs
  * don't make them again while the file and the settings stay the same (see
- * JobService::misses_versions). The format `file` is the file itself, when it
- * isn't optimized because the result wasn't smaller. An entry that no longer
- * matches is ignored.
+ * JobService::misses_versions). The format `file` is the file itself, whose
+ * result wasn't smaller; its entry also has `lossy`, how that was encoded. An
+ * entry that no longer matches is ignored.
  * `_open_optimizer_originals`: the manifest of originals, `{ key: { file, bytes,
  * sha1, created, stale? } }`, written by the originals store. A stale entry is
  * an original that no longer matches its file but couldn't be deleted yet.

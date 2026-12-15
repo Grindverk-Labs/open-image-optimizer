@@ -238,6 +238,45 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from originals.' );
 	}
 
+	public function test_lossy_png_files_a_run_would_make_lossless_are_counted(): void {
+		$optimize = function ( int $id, string $mime, bool $lossy, bool $keep = true ): int {
+			$files = FileSet::for_attachment( $id );
+			foreach ( $files as $file ) {
+				if ( $keep ) {
+					$this->assertTrue( OriginalStore::keep( $id, $file ) );
+				}
+				State::record_file(
+					$id,
+					$file['key'],
+					array(
+						'source_bytes'    => $file['bytes'],
+						'optimized_bytes' => $file['bytes'],
+						'optimized_sha1'  => $file['fingerprint'],
+						'settings_hash'   => 'h',
+						'encoding'        => array(
+							'mime'    => $mime,
+							'lossy'   => $lossy,
+							'quality' => $lossy ? 80 : null,
+						),
+					)
+				);
+			}
+			return count( $files );
+		};
+		$lossy    = $this->upload( 'graphic-alpha.png' );
+		$files    = $optimize( $lossy, 'image/png', true );
+		$optimize( $this->upload( 'graphic-alpha.png' ), 'image/png', false );
+		$optimize( $this->upload( 'photo.jpg' ), 'image/jpeg', true );
+		// Without an original, a run leaves it alone.
+		$optimize( $this->upload( 'graphic-alpha.png' ), 'image/png', true, false );
+		// A size the image no longer has.
+		$state                     = State::get( $lossy );
+		$state['files']['old.png'] = current( $state['files'] );
+		update_post_meta( $lossy, State::META, $state );
+
+		$this->assertSame( array( $lossy => $files ), BulkRepository::lossy_png_files() );
+	}
+
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {
 		$ids      = array( $this->upload( 'photo.jpg' ), $this->upload( 'graphic-alpha.png' ) );
 		$run      = $this->start( 'selected', $ids );

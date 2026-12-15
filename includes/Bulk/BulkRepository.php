@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Bulk;
 
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
@@ -54,6 +55,45 @@ final class BulkRepository {
 	public static function supported_count(): int {
 		$query = self::supported_query( array( 'posts_per_page' => 1 ) );
 		return $query ? max( 0, (int) $query->found_posts - count( self::made_from_originals() ) ) : 0;
+	}
+
+	/**
+	 * The images with PNG files optimized with lossy compression that a run
+	 * without it would make lossless again: those with an original.
+	 *
+	 * @return array<int, int> Attachment ID => number of files.
+	 */
+	public static function lossy_png_files(): array {
+		global $wpdb;
+		// As State stores `encoding`, so only these images are read.
+		$encoding = substr(
+			maybe_serialize(
+				array(
+					'mime'  => 'image/png',
+					'lossy' => true,
+				)
+			),
+			strlen( 'a:2:{' ),
+			-1
+		);
+		$ids      = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s ORDER BY post_id", State::META, '%' . $wpdb->esc_like( $encoding ) . '%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$found    = array();
+		foreach ( array_chunk( $ids, self::CHUNK ) as $chunk ) {
+			_prime_post_caches( $chunk, false, true );
+			foreach ( $chunk as $id ) {
+				if ( ! Support::is_supported( $id ) ) {
+					continue;
+				}
+				$files = array_filter(
+					array_intersect_key( State::get( $id )['files'], State::originals( $id ), FileSet::size_names( $id ) ),
+					static fn( $file ): bool => 'image/png' === ( $file['encoding']['mime'] ?? '' ) && ! empty( $file['encoding']['lossy'] )
+				);
+				if ( $files ) {
+					$found[ $id ] = count( $files );
+				}
+			}
+		}
+		return $found;
 	}
 
 	/**

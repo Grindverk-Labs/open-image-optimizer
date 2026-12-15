@@ -128,16 +128,17 @@ final class JobService {
 	 *
 	 * @param array<string, mixed> $options Worker options.
 	 * @param string               $mime    MIME type of the file.
-	 * @param string|null          $version Format of the version made from it, or null for the file itself.
+	 * @param string|null          $version  Format of the version made from it, or null for the file itself.
+	 * @param bool                 $lossless Whether the file was encoded lossless: a lossless WebP stays so, whatever the quality.
 	 */
-	public static function settings_hash( array $options, string $mime, ?string $version = null ): string {
+	public static function settings_hash( array $options, string $mime, ?string $version = null, bool $lossless = false ): string {
 		$formats = array(
 			'image/jpeg' => 'jpeg',
 			'image/webp' => 'webp',
 			'image/png'  => 'png_lossy',
 		);
 		// Without lossy PNG, a PNG and its versions are lossless: no quality.
-		$lossy   = 'image/png' !== $mime || ! empty( $options['pngLossy'] );
+		$lossy   = 'image/png' === $mime ? ! empty( $options['pngLossy'] ) : ! ( $lossless && 'image/webp' === $mime );
 		$quality = $options['quality'][ $version ?? ( $formats[ $mime ] ?? '' ) ] ?? null;
 		return md5(
 			(string) wp_json_encode(
@@ -151,18 +152,24 @@ final class JobService {
 
 	/**
 	 * Whether optimizing a file with these options would give what is there:
-	 * it was optimized with them, or tried with them and not made smaller.
+	 * it was optimized with them, or tried with them and the result not kept
+	 * (not smaller).
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          From FileSet::for_attachment().
 	 * @param array<string, mixed> $options       Worker options.
 	 */
 	private static function is_current( int $attachment_id, array $file, array $options ): bool {
-		$hash = self::settings_hash( $options, (string) $file['mime'] );
+		$mime = (string) $file['mime'];
 		if ( $file['optimized'] ) {
-			return ( $file['optimized']['settings_hash'] ?? null ) === $hash;
+			$lossless = false === ( $file['optimized']['encoding']['lossy'] ?? null );
+			if ( ( $file['optimized']['settings_hash'] ?? null ) === self::settings_hash( $options, $mime, null, $lossless ) ) {
+				return true;
+			}
 		}
-		return self::was_declined( $attachment_id, $file, State::FILE, $hash );
+		$declined = State::get( $attachment_id )['declined'][ $file['key'] ][ State::FILE ] ?? array();
+		$lossless = false === ( $declined['lossy'] ?? null );
+		return self::was_declined( $attachment_id, $file, State::FILE, self::settings_hash( $options, $mime, null, $lossless ) );
 	}
 
 	/**
@@ -518,19 +525,22 @@ final class JobService {
 	}
 
 	/**
-	 * Remembers that a file couldn't be made smaller, so bulk runs don't try
-	 * again while the file and the settings stay the same. Only a file that
-	 * isn't optimized: one optimized with other settings is served as those
-	 * left it, which says nothing about these.
+	 * Remembers that a file's result wasn't kept (not smaller), so bulk runs
+	 * don't try again while the file and the settings stay the same. Also for
+	 * a file optimized with other settings, which stays as those left it,
+	 * unless the job was automatic: that one had to make it even smaller, which
+	 * a run a user starts doesn't (Replacer::accept()).
 	 *
-	 * @param array<string, mixed> $item    Job item.
-	 * @param array<string, mixed> $options Job options.
+	 * @param array<string, mixed>      $item     Job item.
+	 * @param array<string, mixed>      $job      Job.
+	 * @param array<string, mixed>|null $encoding How the browser encoded the result ({ mime, lossy, quality }), if it said.
 	 */
-	private static function remember_declined( array $item, array $options ): void {
+	private static function remember_declined( array $item, array $job, ?array $encoding ): void {
 		$file = FileSet::file( (int) $item['attachment_id'], (string) $item['file_key'], false );
-		if ( ! $file || $file['optimized'] ) {
+		if ( ! $file || ( $file['optimized'] && 'upload' === $job['type'] ) ) {
 			return;
 		}
+		$lossy = $encoding['lossy'] ?? true;
 		State::record_declined(
 			(int) $item['attachment_id'],
 			(string) $item['file_key'],
@@ -538,7 +548,8 @@ final class JobService {
 			array(
 				'reason'        => 'not-smaller',
 				'source_sha1'   => (string) $item['fingerprint'],
-				'settings_hash' => self::settings_hash( $options, (string) $file['mime'] ),
+				'settings_hash' => self::settings_hash( $job['options'], (string) $file['mime'], null, ! $lossy ),
+				'lossy'         => $lossy,
 			)
 		);
 	}
@@ -570,7 +581,7 @@ final class JobService {
 
 		if ( 'optimized' === $result['outcome'] ) {
 			$outcome = $upload
-				? Replacer::accept( $item, $upload, $job['options'], $result['encoding'] )
+				? Replacer::accept( $item, $upload, $job['options'], $result['encoding'], 'upload' !== $job['type'] )
 				: array(
 					'status' => 'failed',
 					'reason' => 'missing-file',
@@ -587,7 +598,7 @@ final class JobService {
 			}
 		}
 		if ( 'skipped' === $outcome['status'] && 'not-smaller' === ( $outcome['reason'] ?? '' ) ) {
-			self::remember_declined( $item, $job['options'] );
+			self::remember_declined( $item, $job, $result['encoding'] );
 		}
 		$result = array_merge( $result, $outcome );
 		// Settled after the file; a rejected version leaves the file's outcome alone.
