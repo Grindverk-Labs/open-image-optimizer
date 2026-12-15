@@ -209,7 +209,7 @@ class BulkTest extends WP_UnitTestCase {
 	public function test_files_already_optimized_with_these_settings_are_left_alone(): void {
 		$done  = $this->upload( 'photo.jpg' );
 		$other = $this->upload( 'photo.jpg' );
-		$hash  = JobService::settings_hash( JobService::worker_options( false ) );
+		$hash  = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' );
 		foreach ( array(
 			$done  => $hash,
 			$other => 'older-settings',

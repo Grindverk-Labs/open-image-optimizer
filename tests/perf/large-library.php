@@ -61,9 +61,9 @@ function open_optimizer_timed( callable $call ): array {
 }
 
 if ( in_array( 'mark-optimized', $args, true ) ) {
-	$open_optimizer_hash                          = JobService::settings_hash( JobService::worker_options() );
+	$open_optimizer_options                       = JobService::worker_options();
 	list( , $open_optimizer_out['mark_seconds'] ) = open_optimizer_timed(
-		static function () use ( $open_optimizer_hash ): void {
+		static function () use ( $open_optimizer_options ): void {
 			foreach ( BulkRepository::all_supported_ids() as $id ) {
 				foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
 					State::record_file(
@@ -73,7 +73,7 @@ if ( in_array( 'mark-optimized', $args, true ) ) {
 							'source_bytes'    => $file['bytes'] ?? 0,
 							'optimized_bytes' => $file['bytes'] ?? 0,
 							'optimized_sha1'  => $file['fingerprint'],
-							'settings_hash'   => $open_optimizer_hash,
+							'settings_hash'   => JobService::settings_hash( $open_optimizer_options, (string) $file['mime'] ),
 						)
 					);
 				}

@@ -50,10 +50,14 @@ final class Migrations {
 		9  => array( self::class, 'keep_list' ),
 		10 => array( self::class, 'bulk_run_columns' ),
 		11 => array( self::class, 'versions' ),
+		12 => array( self::class, 'hash_per_format' ),
 	);
 
 	/** Rows a data step reads per batch. */
 	private const BATCH = 500;
+
+	/** How many qualities step 12 tries for each format. */
+	private const QUALITIES = 25;
 
 	/**
 	 * The oldest schema there are steps from (0.9.9). Never raised: only early
@@ -441,30 +445,57 @@ final class Migrations {
 		if ( 'keep-list' !== $s['metadata']['mode'] ) {
 			return array();
 		}
-		$hashes = array();
+		$hashes  = array();
+		$quality = array_map( 'intval', $s['quality'] );
 		foreach ( array( false, true ) as $png_lossy ) {
-			$options                     = array(
-				'quality'  => array(
-					'jpeg'      => (int) $s['quality']['jpeg'],
-					'webp'      => (int) $s['quality']['webp'],
-					'png_lossy' => (int) $s['quality']['png_lossy'],
-				),
-				'pngLossy' => $png_lossy,
-				'metadata' => array(
-					'mode'     => 'whitelist',
-					'keepIcc'  => (bool) $s['metadata']['keep_icc'],
-					'embedded' => array_values( (array) $s['metadata']['embedded'] ),
-				),
-				'limits'   => array(
-					'maxBytes'      => (int) $s['limits']['max_bytes'],
-					'maxMegapixels' => (int) $s['limits']['max_megapixels'],
-				),
-			);
-			$old                         = md5( (string) wp_json_encode( $options ) );
-			$options['metadata']['mode'] = 'keep-list';
-			$hashes[ $old ]              = md5( (string) wp_json_encode( $options ) );
+			$hashes[ self::whole_hash( $quality, $png_lossy, 'whitelist' ) ] = self::whole_hash( $quality, $png_lossy, 'keep-list' );
 		}
 		return $hashes;
+	}
+
+	/**
+	 * The settings hash releases before schema 12 stored: one over every
+	 * worker option. With the current metadata settings (but the mode) and
+	 * limits.
+	 *
+	 * @param array<string, int> $quality   { jpeg, webp, png_lossy }.
+	 * @param bool               $png_lossy Lossy PNG.
+	 * @param string             $mode      Metadata mode.
+	 */
+	private static function whole_hash( array $quality, bool $png_lossy, string $mode ): string {
+		$limits = Settings::get()['limits'];
+		return md5(
+			(string) wp_json_encode(
+				array(
+					'quality'  => array(
+						'jpeg'      => $quality['jpeg'],
+						'webp'      => $quality['webp'],
+						'png_lossy' => $quality['png_lossy'],
+					),
+					'pngLossy' => $png_lossy,
+					'metadata' => self::metadata_options( $mode ),
+					'limits'   => array(
+						'maxBytes'      => (int) $limits['max_bytes'],
+						'maxMegapixels' => (int) $limits['max_megapixels'],
+					),
+				)
+			)
+		);
+	}
+
+	/**
+	 * The metadata part of the hashed options, from the current settings.
+	 *
+	 * @param string $mode Metadata mode.
+	 * @return array<string, mixed>
+	 */
+	private static function metadata_options( string $mode ): array {
+		$metadata = Settings::get()['metadata'];
+		return array(
+			'mode'     => $mode,
+			'keepIcc'  => (bool) $metadata['keep_icc'],
+			'embedded' => array_values( (array) $metadata['embedded'] ),
+		);
 	}
 
 	/**
@@ -599,6 +630,203 @@ final class Migrations {
 			'phase' => $next[ $phase ],
 			'after' => 0,
 		) : true;
+	}
+
+	/**
+	 * Step 12: a settings hash now covers only the settings that can change
+	 * that file or version, and versions have one too. A stored hash can't be
+	 * read back, so this computes the hashes of the settings the records can
+	 * have been made with and looks for them: a match proves which settings
+	 * made a file. First reads every quality the records mention, then
+	 * rewrites the hashes, both in batches. A hash without a match stays: the
+	 * file counts as out of date, as it did.
+	 *
+	 * @param mixed $cursor Null at first, then { phase, after, quality }.
+	 * @return true|array{phase: string, after: int, quality: array<string, int[]>}
+	 * @throws \RuntimeException When a record can't be read or saved; the step is tried again.
+	 */
+	public static function hash_per_format( $cursor ) {
+		global $wpdb;
+		if ( ! is_array( $cursor ) ) {
+			$cursor = array(
+				'phase'   => 'collect',
+				'after'   => 0,
+				'quality' => array_map( static fn( $value ): array => array( (int) $value ), Settings::get()['quality'] ),
+			);
+			foreach ( Settings::defaults()['quality'] as $name => $value ) {
+				self::add_quality( $cursor['quality'], $name, $value );
+			}
+		}
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id LIMIT %d", State::META, (int) $cursor['after'], self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::check_read();
+		if ( ! $rows ) {
+			if ( 'rehash' === $cursor['phase'] ) {
+				return true;
+			}
+			return array(
+				'phase' => 'rehash',
+				'after' => 0,
+			) + $cursor;
+		}
+		$settings = 'rehash' === $cursor['phase'] ? self::settings_by_hash( $cursor['quality'] ) : array();
+		foreach ( $rows as $row ) {
+			$state = maybe_unserialize( $row->meta_value );
+			if ( ! is_array( $state ) ) {
+				continue;
+			}
+			if ( 'collect' === $cursor['phase'] ) {
+				self::collect_qualities( $state, $cursor['quality'] );
+			} elseif ( self::split_hashes( $state, $settings ) ) {
+				self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
+			}
+		}
+		$cursor['after'] = (int) end( $rows )->meta_id;
+		return $cursor;
+	}
+
+	/**
+	 * Adds a quality to the ones step 12 tries.
+	 *
+	 * @param array<string, int[]> $quality Qualities by setting.
+	 * @param string               $name    Setting: jpeg, webp or png_lossy.
+	 * @param mixed                $value   Quality, or null for a lossless file.
+	 */
+	private static function add_quality( array &$quality, string $name, $value ): void {
+		if ( is_numeric( $value ) && ! in_array( (int) $value, $quality[ $name ], true ) && count( $quality[ $name ] ) < self::QUALITIES ) {
+			$quality[ $name ][] = (int) $value;
+		}
+	}
+
+	/**
+	 * Adds the qualities an attachment's files and versions were made at.
+	 *
+	 * @param array<string, mixed> $state   The `_open_optimizer` meta.
+	 * @param array<string, int[]> $quality Qualities by setting.
+	 */
+	private static function collect_qualities( array $state, array &$quality ): void {
+		$names = array(
+			'image/jpeg' => 'jpeg',
+			'image/webp' => 'webp',
+			'image/png'  => 'png_lossy',
+		);
+		foreach ( (array) ( $state['files'] ?? array() ) as $file ) {
+			$name = $names[ $file['encoding']['mime'] ?? '' ] ?? null;
+			if ( $name ) {
+				self::add_quality( $quality, $name, $file['encoding']['quality'] ?? null );
+			}
+		}
+		foreach ( (array) ( $state['versions'] ?? array() ) as $formats ) {
+			self::add_quality( $quality, 'webp', $formats['webp']['quality'] ?? null );
+		}
+	}
+
+	/**
+	 * The settings behind the hashes step 12 looks for. Step 9 renamed the
+	 * mode only in hashes of the settings current then, so `whitelist` is
+	 * tried as well.
+	 *
+	 * @param array<string, int[]> $quality Qualities to try, by setting.
+	 * @return array<string, array{quality: array<string, int>, png_lossy: bool}> By old hash.
+	 */
+	private static function settings_by_hash( array $quality ): array {
+		$mode  = (string) Settings::get()['metadata']['mode'];
+		$modes = 'keep-list' === $mode ? array( 'keep-list', 'whitelist' ) : array( $mode );
+		$found = array();
+		foreach ( $quality['jpeg'] as $jpeg ) {
+			foreach ( $quality['webp'] as $webp ) {
+				foreach ( $quality['png_lossy'] as $png ) {
+					foreach ( array( false, true ) as $png_lossy ) {
+						$settings = array(
+							'quality'   => array(
+								'jpeg'      => $jpeg,
+								'webp'      => $webp,
+								'png_lossy' => $png,
+							),
+							'png_lossy' => $png_lossy,
+						);
+						foreach ( $modes as $try ) {
+							$found[ self::whole_hash( $settings['quality'], $png_lossy, $try ) ] = $settings;
+						}
+					}
+				}
+			}
+		}
+		return $found;
+	}
+
+	/**
+	 * Rewrites the settings hashes in an attachment's state as step 12 wants
+	 * them. A version gets the hash of its file's settings, if it was made at
+	 * their quality.
+	 *
+	 * @param array<string, mixed>                                               $state    The `_open_optimizer` meta.
+	 * @param array<string, array{quality: array<string, int>, png_lossy: bool}> $settings Settings by old hash.
+	 * @return bool Whether anything changed.
+	 */
+	private static function split_hashes( array &$state, array $settings ): bool {
+		$changed = false;
+		foreach ( (array) ( $state['files'] ?? array() ) as $key => $file ) {
+			$made = $settings[ $file['settings_hash'] ?? '' ] ?? null;
+			$mime = (string) ( $file['encoding']['mime'] ?? wp_check_filetype( wp_basename( (string) $key ) )['type'] );
+			if ( ! $made || '' === $mime ) {
+				continue;
+			}
+			$state['files'][ $key ]['settings_hash'] = self::output_hash( $made, $mime );
+			$changed                                 = true;
+
+			$version = $state['versions'][ $key ]['webp'] ?? null;
+			if ( is_array( $version ) && array_key_exists( 'quality', $version ) && self::output_quality( $made, $mime, 'webp' ) === ( null === $version['quality'] ? null : (int) $version['quality'] ) ) {
+				$state['versions'][ $key ]['webp']['settings_hash'] = self::output_hash( $made, $mime, 'webp' );
+			}
+		}
+		foreach ( (array) ( $state['declined'] ?? array() ) as $key => $formats ) {
+			$made = $settings[ $formats['webp']['settings_hash'] ?? '' ] ?? null;
+			$mime = (string) wp_check_filetype( wp_basename( (string) $key ) )['type'];
+			if ( $made && '' !== $mime ) {
+				$state['declined'][ $key ]['webp']['settings_hash'] = self::output_hash( $made, $mime, 'webp' );
+				$changed = true;
+			}
+		}
+		return $changed;
+	}
+
+	/**
+	 * The quality settings give a file or its version, null when lossless.
+	 *
+	 * @param array{quality: array<string, int>, png_lossy: bool} $settings Settings.
+	 * @param string                                              $mime     MIME type of the file.
+	 * @param string|null                                         $version  Version format, or null for the file.
+	 */
+	private static function output_quality( array $settings, string $mime, ?string $version = null ): ?int {
+		if ( 'image/png' === $mime && ! $settings['png_lossy'] ) {
+			return null;
+		}
+		$names = array(
+			'image/jpeg' => 'jpeg',
+			'image/webp' => 'webp',
+			'image/png'  => 'png_lossy',
+		);
+		return $settings['quality'][ $version ?? ( $names[ $mime ] ?? '' ) ] ?? null;
+	}
+
+	/**
+	 * The settings hash of schema 12 for a file or its version. Built here, not
+	 * with JobService::settings_hash(), so that a later change there can't
+	 * change what this step stores.
+	 *
+	 * @param array{quality: array<string, int>, png_lossy: bool} $settings Settings.
+	 * @param string                                              $mime     MIME type of the file.
+	 * @param string|null                                         $version  Version format, or null for the file.
+	 */
+	private static function output_hash( array $settings, string $mime, ?string $version = null ): string {
+		return md5(
+			(string) wp_json_encode(
+				array(
+					'quality'  => self::output_quality( $settings, $mime, $version ),
+					'metadata' => self::metadata_options( (string) Settings::get()['metadata']['mode'] ),
+				)
+			)
+		);
 	}
 
 	/**

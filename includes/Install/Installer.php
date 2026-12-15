@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 11;
+	public const SCHEMA_VERSION = 12;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 

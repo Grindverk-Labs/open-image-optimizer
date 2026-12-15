@@ -372,7 +372,7 @@ class VersionsTest extends WP_UnitTestCase {
 
 		// Already optimized with these settings: only its version is asked for.
 		$this->assertSame( array( $key ), $job['options']['versionsOnly'] );
-		$this->assertSame( JobService::settings_hash( JobService::worker_options() ), JobService::settings_hash( $job['options'] ), 'Not a change of settings.' );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options(), 'image/jpeg' ), JobService::settings_hash( $job['options'], 'image/jpeg' ), 'Not a change of settings.' );
 		list( $item, $lease ) = $this->lease_file( $job, $key );
 		$this->assertTrue( $lease['versionsOnly'] );
 		$this->assertSame( filesize( $path ), $lease['servedBytes'] );
@@ -433,7 +433,7 @@ class VersionsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'skipped', 'not-smaller' ), array( $result['versions']['webp']['status'], $result['versions']['webp']['reason'] ) );
 		$declined = State::get( $id )['declined'][ $key ]['webp'];
 		$this->assertSame( sha1_file( $path ), $declined['source_sha1'], 'The file as served.' );
-		$this->assertSame( JobService::settings_hash( $job['options'] ), $declined['settings_hash'] );
+		$this->assertSame( JobService::settings_hash( $job['options'], 'image/jpeg', 'webp' ), $declined['settings_hash'] );
 
 		// Same file, same settings: the next run leaves it out.
 		JobService::cancel( $job['id'] );
@@ -464,7 +464,7 @@ class VersionsTest extends WP_UnitTestCase {
 		list( $id, $key, $job ) = $this->optimized_then_bulk( array( 'quality' => $quality ) );
 		$path                   = (string) FileSet::path_for( $key );
 		$this->assertSame( 'no-original', FileSet::file( $id, $key )['reason'] );
-		$this->assertNotSame( JobService::settings_hash( $job['options'] ), State::get( $id )['files'][ $key ]['settings_hash'] );
+		$this->assertNotSame( JobService::settings_hash( $job['options'], 'image/jpeg' ), State::get( $id )['files'][ $key ]['settings_hash'] );
 		$this->assertSame( array( $key ), $job['options']['versionsOnly'] );
 
 		list( $item, $lease ) = $this->lease_file( $job, $key );
@@ -547,14 +547,107 @@ class VersionsTest extends WP_UnitTestCase {
 		$path    = (string) get_attached_file( $id );
 		$version = $this->encoded( $path, 'image/webp', 20 );
 
-		$this->assertSame( 'missing', Versions::accept( $id, '../../wp-config.php', 'webp', $version )['reason'] );
-		$this->assertSame( 'missing', Versions::accept( $id, (string) FileSet::key_for( $path ), 'gif', $version )['reason'] );
+		$this->assertSame( 'missing', Versions::accept( $id, '../../wp-config.php', 'webp', $version, 'h' )['reason'] );
+		$this->assertSame( 'missing', Versions::accept( $id, (string) FileSet::key_for( $path ), 'gif', $version, 'h' )['reason'] );
 
 		// No version of a WebP file in WebP.
 		$webp = $this->upload( 'photo.webp' );
 		$key  = (string) FileSet::key_for( (string) get_attached_file( $webp ) );
-		$this->assertSame( 'unsupported-format', Versions::accept( $webp, $key, 'webp', $version )['reason'] );
+		$this->assertSame( 'unsupported-format', Versions::accept( $webp, $key, 'webp', $version, 'h' )['reason'] );
 		$this->assertSame( array(), State::get( $webp )['versions'] );
+	}
+
+	public function test_a_hash_changes_only_with_the_settings_that_change_that_output(): void {
+		$outputs = array(
+			'jpeg'      => array( 'image/jpeg', null ),
+			'png'       => array( 'image/png', null ),
+			'webp'      => array( 'image/webp', null ),
+			'jpeg webp' => array( 'image/jpeg', 'webp' ),
+			'png webp'  => array( 'image/png', 'webp' ),
+		);
+		$changed = static function ( array $from, array $to ) use ( $outputs ): array {
+			return array_keys( array_filter( $outputs, static fn( $o ): bool => JobService::settings_hash( $from, ...$o ) !== JobService::settings_hash( $to, ...$o ) ) );
+		};
+		$with    = static fn( array $change, bool $png_lossy = false ): array => array_replace_recursive( JobService::worker_options( $png_lossy ), $change );
+		$off     = $with( array() );
+		$on      = $with( array(), true );
+
+		$this->assertSame( array( 'jpeg' ), $changed( $off, $with( array( 'quality' => array( 'jpeg' => 50 ) ) ) ) );
+		$this->assertSame( array( 'webp', 'jpeg webp' ), $changed( $off, $with( array( 'quality' => array( 'webp' => 50 ) ) ) ), 'A lossless PNG has a lossless version.' );
+		$this->assertSame( array( 'webp', 'jpeg webp', 'png webp' ), $changed( $on, $with( array( 'quality' => array( 'webp' => 50 ) ), true ) ) );
+		$this->assertSame( array(), $changed( $off, $with( array( 'quality' => array( 'png_lossy' => 50 ) ) ) ), 'Not used without lossy PNG.' );
+		$this->assertSame( array( 'png' ), $changed( $on, $with( array( 'quality' => array( 'png_lossy' => 50 ) ), true ) ) );
+		$this->assertSame( array( 'png', 'png webp' ), $changed( $off, $on ) );
+		$this->assertSame( array(), $changed( $off, $with( array( 'limits' => array( 'maxBytes' => 1 ) ) ) ) );
+		$this->assertSame( array_keys( $outputs ), $changed( $off, $with( array( 'metadata' => array( 'keepIcc' => ! $off['metadata']['keepIcc'] ) ) ) ) );
+	}
+
+	public function test_a_new_webp_quality_makes_only_the_versions_again(): void {
+		list( $id, $key, $job ) = $this->optimized_then_bulk();
+		$path                   = (string) FileSet::path_for( $key );
+		$optimized              = sha1_file( $path );
+		list( $item )           = $this->lease_file( $job, $key );
+		$this->record( $item, null, $this->encoded( OriginalStore::path( $key ), 'image/webp', 20 ) );
+		JobService::cancel( $job['id'] );
+		$this->assertSame( JobService::settings_hash( $job['options'], 'image/jpeg', 'webp' ), State::get( $id )['versions'][ $key ]['webp']['settings_hash'] );
+
+		Settings::update( array( 'quality' => array( 'webp' => 33 ) ) );
+		$again = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4245 );
+		$this->assertIsArray( $again );
+		$this->assertContains( $key, $again['options']['versionsOnly'] );
+		list( $item ) = $this->lease_file( $again, $key );
+		$version      = $this->encoded( OriginalStore::path( $key ), 'image/webp', 10 );
+		$this->record( $item, null, $version );
+		$this->assertSame( $optimized, sha1_file( $path ), 'The file stays as it is.' );
+		$this->assertSame( sha1_file( $version ), sha1_file( $path . '.webp' ) );
+
+		JobService::cancel( $again['id'] );
+		$last = JobService::start( $id, get_current_user_id(), false, 'bulk', 'queued', 4246 );
+		$this->assertIsArray( $last );
+		$this->assertNotContains( $key, $last['options']['versionsOnly'] ?? array() );
+	}
+
+	public function test_bulk_does_not_try_again_a_file_that_was_not_smaller(): void {
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		$id   = $this->upload( 'photo.jpg' );
+		$user = get_current_user_id();
+		$bulk = static fn( int $run ) => JobService::start( $id, $user, false, 'bulk', 'queued', $run );
+		$job  = $bulk( 4242 );
+		$this->assertIsArray( $job );
+		$keys         = array_column( $job['items'], 'fileKey' );
+		$key          = $keys[0];
+		$path         = (string) FileSet::path_for( $key );
+		$plain        = array(
+			'outcome' => 'skipped',
+			'reason'  => 'not-smaller',
+		);
+		list( $item ) = $this->lease_file( $job, $key );
+		$this->assertSame( 'not-smaller', JobService::record( $item, $plain, null, array() )['reason'] );
+		$declined = State::get( $id )['declined'][ $key ][ State::FILE ];
+		$this->assertSame( sha1_file( $path ), $declined['source_sha1'] );
+		JobService::cancel( $job['id'] );
+
+		// Same file, same settings: left out of a bulk run, not of one the user starts.
+		$again = $bulk( 4243 );
+		$this->assertSame( array_values( array_diff( $keys, array( $key ) ) ), array_column( $again['items'], 'fileKey' ) );
+		JobService::cancel( $again['id'] );
+		$manual = JobService::start( $id, $user );
+		$this->assertContains( $key, array_column( $manual['items'], 'fileKey' ) );
+		JobService::cancel( $manual['id'] );
+
+		// Its versions are still made once they are turned on.
+		Settings::update( array( 'formats' => array( 'webp' => true ) ) );
+		$versions = $bulk( 4244 );
+		$this->assertSame( array( $key ), $versions['options']['versionsOnly'] );
+		JobService::cancel( $versions['id'] );
+
+		// Another quality may make it smaller; optimized, the entry goes.
+		Settings::update( array( 'quality' => array( 'jpeg' => 50 ) ) );
+		$retry = $bulk( 4245 );
+		$this->assertArrayNotHasKey( 'versionsOnly', $retry['options'] );
+		list( $item ) = $this->lease_file( $retry, $key );
+		$this->assertSame( 'done', $this->record( $item, $this->encoded( $path, 'image/jpeg', 30 ), $this->encoded( $path, 'image/webp', 10 ) )['status'] );
+		$this->assertArrayNotHasKey( State::FILE, State::get( $id )['declined'][ $key ] ?? array() );
 	}
 
 	public function test_turning_versions_on_keeps_the_settings_hash(): void {
@@ -565,7 +658,7 @@ class VersionsTest extends WP_UnitTestCase {
 
 		$this->assertSame( array(), $off['targets'] );
 		$this->assertSame( array( 'webp' ), $on['targets'] );
-		$this->assertSame( JobService::settings_hash( $off ), JobService::settings_hash( $on ) );
+		$this->assertSame( JobService::settings_hash( $off, 'image/jpeg' ), JobService::settings_hash( $on, 'image/jpeg' ) );
 	}
 
 	/**

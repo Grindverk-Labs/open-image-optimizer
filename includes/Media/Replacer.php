@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Media;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -25,11 +26,11 @@ final class Replacer {
 	 *
 	 * @param array<string, mixed> $item          Job item.
 	 * @param string               $upload        Path of the uploaded optimized file.
-	 * @param string               $settings_hash Hash of the worker options used.
+	 * @param array<string, mixed> $options       Worker options used.
 	 * @param array<string, mixed> $encoding      How the browser encoded it ({ mime, lossy, quality }), if it said.
 	 * @return array{status: string, reason?: string, source_bytes?: int, optimized_bytes?: int} Item outcome.
 	 */
-	public static function accept( array $item, string $upload, string $settings_hash, ?array $encoding = null ): array {
+	public static function accept( array $item, string $upload, array $options, ?array $encoding = null ): array {
 		$attachment_id = (int) $item['attachment_id'];
 		$file          = get_post( $attachment_id ) ? FileSet::file( $attachment_id, (string) $item['file_key'] ) : null;
 
@@ -78,7 +79,7 @@ final class Replacer {
 		// The checksum lets Restore tell our file from a later edit of the same size.
 		$record = $result + array(
 			'optimized_sha1' => $sha1,
-			'settings_hash'  => $settings_hash,
+			'settings_hash'  => JobService::settings_hash( $options, $mime ),
 		);
 		// Only an encoding of the file that was written describes it.
 		if ( $encoding && $encoding['mime'] === $mime ) {

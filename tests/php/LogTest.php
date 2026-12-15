@@ -231,7 +231,7 @@ class LogTest extends WP_UnitTestCase {
 	public function test_every_image_a_run_skips_without_a_job_is_logged_with_why(): void {
 		$current = $this->upload( 'photo.jpg' );
 		$busy    = $this->upload( 'photo.webp' );
-		$hash    = JobService::settings_hash( JobService::worker_options( false ) );
+		$hash    = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' );
 		foreach ( FileSet::for_attachment( $current ) as $file ) {
 			$this->assertTrue( OriginalStore::keep( $current, $file ) );
 			State::record_file(

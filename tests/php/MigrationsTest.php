@@ -341,7 +341,17 @@ class MigrationsTest extends WP_UnitTestCase {
 	private function whitelist_hash( bool $png_lossy ): string {
 		$options                     = JobService::worker_options( $png_lossy );
 		$options['metadata']['mode'] = 'whitelist';
-		return JobService::settings_hash( $options );
+		return $this->whole_hash( $options );
+	}
+
+	/**
+	 * The hash releases before schema 12 stored: one over every worker option.
+	 *
+	 * @param array<string, mixed> $options Worker options.
+	 */
+	private function whole_hash( array $options ): string {
+		unset( $options['targets'], $options['versionsOnly'] );
+		return md5( (string) wp_json_encode( $options ) );
 	}
 
 	public function test_step_9_renames_whitelist_to_keep_list_everywhere_the_code_reads_it(): void {
@@ -359,12 +369,12 @@ class MigrationsTest extends WP_UnitTestCase {
 			State::META,
 			array(
 				'files'       => array(
-					'full'      => array( 'settings_hash' => $lossless ),
-					'medium'    => array( 'settings_hash' => $lossy ),
-					'thumbnail' => array( 'settings_hash' => 'other-settings' ),
+					'full.jpg'  => array( 'settings_hash' => $lossless ),
+					'lossy.png' => array( 'settings_hash' => $lossy ),
+					'other.jpg' => array( 'settings_hash' => 'other-settings' ),
 				),
 				'copies'      => array(),
-				'declined'    => array( 'full' => array( 'webp' => array( 'settings_hash' => $lossless ) ) ),
+				'declined'    => array( 'full.jpg' => array( 'webp' => array( 'settings_hash' => $lossless ) ) ),
 				'last_job_id' => 3,
 			)
 		);
@@ -408,10 +418,10 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'] );
 		$this->assertSame( 75, Settings::get()['quality']['jpeg'], 'Other settings are kept.' );
 		$state = State::get( $id );
-		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ) ), $state['files']['full']['settings_hash'], 'Files optimized with the current settings stay current.' );
-		$this->assertSame( JobService::settings_hash( JobService::worker_options( true ) ), $state['files']['medium']['settings_hash'] );
-		$this->assertSame( 'other-settings', $state['files']['thumbnail']['settings_hash'], 'Other settings optimize again in either release.' );
-		$this->assertSame( $state['files']['full']['settings_hash'], $state['declined']['full']['webp']['settings_hash'] );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' ), $state['files']['full.jpg']['settings_hash'], 'Files optimized with the current settings stay current.' );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( true ), 'image/png' ), $state['files']['lossy.png']['settings_hash'] );
+		$this->assertSame( 'other-settings', $state['files']['other.jpg']['settings_hash'], 'Other settings optimize again in either release.' );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg', 'webp' ), $state['declined']['full.jpg']['webp']['settings_hash'] );
 		$this->assertSame( 'keep-list', JobRepository::job( $job )['options']['metadata']['mode'] );
 		$settings = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM ' . JobRepository::table( 'oo_log' ) . ' WHERE id = %d', $log ) ), true ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		$this->assertSame( 'keep-list', $settings['metadata']['mode'] );
@@ -762,5 +772,127 @@ class MigrationsTest extends WP_UnitTestCase {
 
 		$this->assertNotFalse( get_option( Settings::OPTION ), 'Settings of a newer release are left for it.' );
 		$this->assertSame( Installer::SCHEMA_VERSION + 1, Migrations::stored() );
+	}
+
+	/**
+	 * Stores an attachment's state as schema 11 left it: a JPEG at 60 with a
+	 * WebP at 55, one whose WebP was made at 40, a lossless PNG, a lossy PNG
+	 * with a declined WebP, and a JPEG made with other limits.
+	 *
+	 * @return int Attachment ID.
+	 */
+	private function schema_11_state(): int {
+		$options            = JobService::worker_options( false );
+		$options['quality'] = array(
+			'jpeg'      => 60,
+			'webp'      => 55,
+			'png_lossy' => 85,
+		);
+		$lossy              = array_replace( $options, array( 'pngLossy' => true ) );
+		$older              = $options;
+		// Step 9 left the mode in hashes of settings that weren't current.
+		$older['metadata']['mode'] = 'whitelist';
+		$limits                    = $options;
+		$limits['limits']          = array( 'maxBytes' => 1 ) + $options['limits'];
+
+		$file    = static fn( string $mime, ?int $quality, string $hash ): array => array(
+			'encoding'      => array(
+				'mime'    => $mime,
+				'lossy'   => null !== $quality,
+				'quality' => $quality,
+			),
+			'settings_hash' => $hash,
+		);
+		$version = static fn( ?int $quality ): array => array(
+			'webp' => array(
+				'lossy'   => null !== $quality,
+				'quality' => $quality,
+			),
+		);
+		$id      = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'files'    => array(
+					'a.jpg'        => $file( 'image/jpeg', 60, $this->whole_hash( $options ) ),
+					'b.jpg'        => $file( 'image/jpeg', 60, $this->whole_hash( $older ) ),
+					'lossless.png' => $file( 'image/png', null, $this->whole_hash( $options ) ),
+					'lossy.png'    => $file( 'image/png', 85, $this->whole_hash( $lossy ) ),
+					'limits.jpg'   => $file( 'image/jpeg', 60, $this->whole_hash( $limits ) ),
+				),
+				'versions' => array(
+					'a.jpg'        => $version( 55 ),
+					'b.jpg'        => $version( 40 ),
+					'lossless.png' => $version( null ),
+					'limits.jpg'   => $version( 55 ),
+				),
+				'declined' => array( 'lossy.png' => array( 'webp' => array( 'settings_hash' => $this->whole_hash( $lossy ) ) ) ),
+			)
+		);
+		return $id;
+	}
+
+	public function test_step_12_finds_the_settings_behind_each_hash(): void {
+		$id     = $this->schema_11_state();
+		$before = State::get( $id );
+		// The settings now: none of the files' qualities.
+		Settings::update( array( 'quality' => array( 'jpeg' => 75 ) ) );
+		$this->stored( 11 );
+		$requests = 0;
+		while ( Migrations::paused() && ++$requests < 20 ) {
+			Migrations::run( null, 0.0 );
+		}
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+
+		$made  = array(
+			'quality' => array(
+				'jpeg'      => 60,
+				'webp'      => 55,
+				'png_lossy' => 85,
+			),
+		) + JobService::worker_options( false );
+		$lossy = array( 'pngLossy' => true ) + $made;
+		$state = State::get( $id );
+		$hash  = static fn( string $key ): ?string => $state['files'][ $key ]['settings_hash'] ?? null;
+		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg' ), $hash( 'a.jpg' ) );
+		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg' ), $hash( 'b.jpg' ), 'The mode step 9 left.' );
+		$this->assertSame( JobService::settings_hash( $made, 'image/png' ), $hash( 'lossless.png' ) );
+		$this->assertSame( JobService::settings_hash( $lossy, 'image/png' ), $hash( 'lossy.png' ) );
+		$this->assertSame( $before['files']['limits.jpg'], $state['files']['limits.jpg'], 'No match, no guess.' );
+
+		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg', 'webp' ), $state['versions']['a.jpg']['webp']['settings_hash'] );
+		$this->assertSame( JobService::settings_hash( $made, 'image/png', 'webp' ), $state['versions']['lossless.png']['webp']['settings_hash'] );
+		$this->assertSame( $before['versions']['b.jpg'], $state['versions']['b.jpg'], 'Made at another quality.' );
+		$this->assertSame( $before['versions']['limits.jpg'], $state['versions']['limits.jpg'] );
+		$this->assertSame( JobService::settings_hash( $lossy, 'image/png', 'webp' ), $state['declined']['lossy.png']['webp']['settings_hash'] );
+
+		// Once more over finished data.
+		$this->stored( 11 );
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertSame( $state, State::get( $id ) );
+	}
+
+	public function test_step_12_does_a_batch_again_when_a_record_cant_be_read_or_saved(): void {
+		global $wpdb;
+		foreach ( array( 'SELECT meta_id, post_id', "UPDATE `{$wpdb->postmeta}`" ) as $query ) {
+			$id     = $this->schema_11_state();
+			$before = State::get( $id );
+			$this->stored( 11 );
+			$break  = static fn( $sql ) => 0 === strpos( ltrim( $sql ), $query ) ? 'SELECT broken FROM no_such_table' : $sql;
+			$errors = $wpdb->suppress_errors( true );
+			add_filter( 'query', $break );
+			Migrations::run();
+			remove_filter( 'query', $break );
+			$wpdb->suppress_errors( $errors );
+			$this->assertSame( 11, Migrations::stored(), $query );
+			wp_cache_delete( $id, 'post_meta' );
+			$this->assertSame( $before, State::get( $id ), $query );
+
+			Migrations::run();
+			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $query );
+			$this->assertNotSame( $before, State::get( $id ), $query );
+		}
 	}
 }

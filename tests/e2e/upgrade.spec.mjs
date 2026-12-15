@@ -156,9 +156,16 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 	expect( Number( wp( 'eval', LOG_ROWS ) ) ).toBe( logRows );
 
 	// Restoring and the originals manifest are unchanged by the update, and
-	// the WebP versions' records carry over (named `copies` before schema 11).
+	// the WebP versions' records carry over (named `copies` before schema 11),
+	// each with the hash of its settings (schema 12), checked below.
 	const after = wpJson( RECORDS( ids ) );
 	const versionsOf = ( state ) => state.versions ?? state.copies ?? {};
+	const withoutHash = ( versions ) =>
+		JSON.parse(
+			JSON.stringify( versions, ( key, value ) =>
+				'settings_hash' === key ? undefined : value
+			)
+		);
 	expect(
 		ids.some(
 			( id ) => Object.keys( versionsOf( before[ id ].state ) ).length
@@ -170,7 +177,7 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		expect( Object.keys( after[ id ].state.files ) ).toEqual(
 			Object.keys( before[ id ].state.files )
 		);
-		expect( after[ id ].state.versions ?? {} ).toEqual(
+		expect( withoutHash( after[ id ].state.versions ?? {} ) ).toEqual(
 			versionsOf( before[ id ].state )
 		);
 		expect( after[ id ].state ).not.toHaveProperty( 'copies' );
@@ -181,14 +188,22 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		'Saved settings carry the current mode name.'
 	).toBe( 'keep-list' );
 
-	// Files optimized with the current settings stay as they are: a bulk run
-	// would leave them alone.
+	// Files optimized with the current settings stay as they are, and so do
+	// their versions: a bulk run would leave them alone.
 	const stale = wpJson( `
-		$hash  = OpenOptimizer\\Queue\\JobService::settings_hash( OpenOptimizer\\Queue\\JobService::worker_options() );
-		$stale = array();
+		$options = OpenOptimizer\\Queue\\JobService::worker_options();
+		$stale   = array();
 		foreach ( array( ${ ids.join( ',' ) } ) as $id ) {
-			foreach ( OpenOptimizer\\Media\\State::get( $id )['files'] as $key => $file ) {
-				if ( ( $file['settings_hash'] ?? '' ) !== $hash ) {
+			$state = OpenOptimizer\\Media\\State::get( $id );
+			foreach ( $state['versions'] as $key => $formats ) {
+				$mime = wp_check_filetype( $key )['type'];
+				if ( ( $formats['webp']['settings_hash'] ?? '' ) !== OpenOptimizer\\Queue\\JobService::settings_hash( $options, $mime, 'webp' ) ) {
+					$stale[] = $key . '.webp';
+				}
+			}
+			foreach ( $state['files'] as $key => $file ) {
+				$mime = wp_check_filetype( $key )['type'];
+				if ( ( $file['settings_hash'] ?? '' ) !== OpenOptimizer\\Queue\\JobService::settings_hash( $options, $mime ) ) {
 					$stale[] = $key;
 				}
 			}

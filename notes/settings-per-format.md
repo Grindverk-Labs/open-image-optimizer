@@ -1,6 +1,6 @@
 # Settings hash per format
 
-Status: proposed 2026-12-14, waiting for the maintainer's decisions (below). Nothing is implemented.
+Status: approved 2026-12-14 (decisions below), implemented on `feat/per-format-settings`.
 
 ## The problem
 
@@ -72,12 +72,36 @@ Expected on the server copy: 258 files out of date instead of 291, before any ne
 - `upgrade.spec`: still nothing to optimize again after an update, and originals restorable.
 - apache.local from its snapshot: counts before and after, then every original put back.
 
-## Decisions needed
+## Decisions (maintainer, 2026-12-14)
 
-1. **Version quality changes.** Make only the versions again when just the WebP quality changed (recommended), or
-   leave existing versions until their file is optimized again?
-2. **Old records.** Match them in step 12 (recommended), or skip the migration and let the first bulk run after the
-   update redo everything once? Skipping is simpler, but on a large library that is hours of work for nothing.
-3. **Files that didn't get smaller.** They get no record today, so every bulk run encodes them again to the same
-   result. Remembering them, as is already done for versions (`declined`), would fit in the same change. Include it,
-   or keep it separate (recommended: separate, after this)?
+1. **Version quality changes:** only the versions are made again when just the WebP quality changed.
+2. **Old records:** matched in step 12.
+3. **Files that didn't get smaller:** remembered too, in the same branch.
+
+## Files that didn't get smaller
+
+They had no record, so every bulk run encoded them again to the same result. They now get an entry in `declined`, under
+`file` beside the version formats: the file's checksum and settings hash. A bulk run leaves the file out while both
+match, and still makes its missing versions. Optimizing an image yourself always tries again. The entry goes when the
+file is optimized. Files tried before this update have no entry: the next bulk run tries them once more.
+
+## Details decided while implementing
+
+- A file without a kept original keeps the version it has when the WebP quality changes: a new one would be made from
+  the compressed file.
+- Step 12 tries the mode `whitelist` as well: step 9 renamed the mode only in hashes of the settings current then.
+- It tries at most 25 qualities per format, so a batch stays fast whatever the records hold.
+
+## Outcome
+
+2026-12-14, on the server copy (apache.local, updated from 0.9.10):
+
+- Schema 8 to 12 in 0.25 s. All 302 file hashes, 21 declined versions and 252 of 259 versions got their new hash;
+  nothing else in the records changed, and no file on disk did.
+- 258 files out of date in a lossless run, as expected. A bulk run takes 252: the other 6 are the old files of an
+  image edited in WordPress, which bulk runs never touch.
+- With JPEG 75 and WebP 72 (what most files were made with): 72 files and the versions of 9 others. With WebP changed
+  to 60: the same 72 files, and only the versions of 206 others.
+- All 302 originals put back byte for byte afterwards.
+
+The upgrade test passes from 0.9.9 and 0.9.10, and checks the versions' hashes too.
