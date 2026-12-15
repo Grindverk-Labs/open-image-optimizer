@@ -41,7 +41,8 @@ final class Migrations {
 	 * Steps by the schema version they bring a site to. Each takes a cursor
 	 * (null at first) and returns true when done, or the cursor to resume
 	 * from. A step can run more than once and must give the same result.
-	 * Steps older than OLDEST are deleted.
+	 * Steps are never deleted: a site updates straight from any release since
+	 * 0.9.9, however many it skipped.
 	 *
 	 * @var array<int, callable(mixed): (true|mixed)>
 	 */
@@ -54,7 +55,10 @@ final class Migrations {
 	/** Rows a data step reads per batch. */
 	private const BATCH = 500;
 
-	/** The oldest schema this release updates from (0.9.9). */
+	/**
+	 * The oldest schema there are steps from (0.9.9). Never raised: only early
+	 * test releases stored an older one.
+	 */
 	public const OLDEST = 8;
 
 	/** Progress of the steps: { step, cursor, started_at, last_error }. */
@@ -670,7 +674,7 @@ final class Migrations {
 					)
 					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-optimizer' );
 			case 'too-old':
-				return __( 'The image optimizer can’t update data from releases before 0.9.9. Install 0.9.9 first, then this release.', 'open-optimizer' );
+				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-optimizer' );
 			case 'ahead':
 				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-optimizer' );
 		}

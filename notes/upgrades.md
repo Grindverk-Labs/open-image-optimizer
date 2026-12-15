@@ -73,8 +73,11 @@ Also part of the contract, though not stored:
    (`Plugin::REST_PROTOCOL`); a mismatch stops them. The protocol goes up only when what the browser and the
    server exchange changes, so most updates leave open pages working (decided 2026-12-13, instead of the plugin
    version: an overnight bulk run would otherwise stop at every automatic update).
-8. **Steps are deleted when no supported release needs them.** Each release states the oldest release it upgrades
-   from. A step older than that goes, and a site older than that is told to update through the release in between.
+8. **Steps are never deleted** (decided 2026-12-15; the plan first had them deleted with old releases). A site
+   updates straight to the latest release from any release since 0.9.9, however many it skipped: WordPress only
+   offers the latest one, so nobody is asked to find and install an older one first. `OLDEST` stays 8. A lower
+   schema comes only from early test releases, some with the originals under names the plugin no longer knows:
+   the plugin pauses there and says so.
 9. **What restoring needs is tested from real old releases.** AGENTS.md rule: a change to `_open_optimizer`,
    `_open_optimizer_originals`, the suffix option or the originals folder is tested by updating a site from the
    oldest supported zip and then putting its originals back.
@@ -181,7 +184,7 @@ pass over the plugin's post meta and rows. `tests/perf/large-library.php` measur
 - Before 1.0 (AGENTS.md): rename hooks, filters and routes outright, with a changelog line.
 - From 1.0: renames of public names are what this plan can't make go away, because other people's code calls them.
   Either avoid them, or keep the old hook for one release through `apply_filters_deprecated()` and
-  `do_action_deprecated()`, deleted on the same schedule as migration steps (rule 8).
+  `do_action_deprecated()`, then delete it.
 
 ## Testing
 
@@ -209,8 +212,8 @@ The upgrade fill on the old release creates:
 
 After the update, the test checks that a bulk run with unchanged settings optimizes nothing again.
 
-Only the migration tests know old shapes; the rest of the suite seeds data through the current code. When a step is
-deleted (rule 8), its tests go with it.
+Only the migration tests know old shapes; the rest of the suite seeds data through the current code. They stay as
+long as their steps do (rule 8).
 
 Every released zip stays in `dist/` (not committed) so upgrades can be tested from any supported one.
 
@@ -222,8 +225,7 @@ Every released zip stays in `dist/` (not committed) so upgrades can be tested fr
    check's result.
 3. readme.txt gets an `== Upgrade Notice ==` entry for releases that migrate data: what changes, that the plugin
    pauses briefly while it finishes, and that a backup first is advised.
-4. The release notes state the oldest release it upgrades from (rule 8).
-5. The maintainer updates their own servers from the zip before the PR opens (as today), and checks Site Health
+4. The maintainer updates their own servers from the zip before the PR opens (as today), and checks Site Health
    for a finished migration.
 
 ## The two renames, step by step

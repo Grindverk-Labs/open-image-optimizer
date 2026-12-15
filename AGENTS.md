@@ -93,7 +93,8 @@ in a home-folder config, unless it only makes sense for one harness.
 - Text domain `open-optimizer`; hooks prefixed `open_optimizer_` and documented in docs/hooks.md.
 - Stored data (notes/upgrades.md): the code knows only the current shape. Any change to what the plugin stores
   (options, post meta, table rows or columns, JSON inside them) is a numbered step in
-  `includes/Install/Migrations.php`, with its tests; never a reader that also accepts the old shape.
+  `includes/Install/Migrations.php`, with its tests; never a reader that also accepts the old shape. Steps are never
+  deleted: any release since 0.9.9 updates straight to the latest, and no message asks for an older version first.
 - Bump `Plugin::REST_PROTOCOL` with any change to a REST request or response shape, or to anything else a page left
   open sends or reads: pages built for the old protocol are then told to reload. Review checks for a missed bump.
 
