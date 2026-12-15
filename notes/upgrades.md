@@ -399,6 +399,10 @@ Deviations:
 - PHPUnit: `ALTER TABLE` commits the test's transaction, so step 10 has its own test that calls the step directly
   (nothing a later test would see is written before it), and step 11's test starts from schema 10. A first version
   that ran steps 8 to 11 left the stored schema at 9 for every later test.
+- Rebased onto `main` after #123 (2026-12-14). Its read and write checks apply here too: `replace_batch()` (step 9's
+  job and log batches and step 11's tables), step 10's `SHOW COLUMNS` (a failed read would look like the columns were
+  already renamed, and `Installer::tables()` would add empty `versions_*` columns beside the old ones) and its
+  `ALTER TABLE`, and step 11's meta read and save.
 
 Updates on real data (steps 9 to 11 together, 2026-12-14):
 

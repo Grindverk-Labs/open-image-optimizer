@@ -500,18 +500,20 @@ final class Migrations {
 	 *
 	 * @param mixed $cursor Unused: the step runs at once.
 	 * @return true
-	 * @throws \RuntimeException When a column can't be renamed; the step is tried again.
+	 * @throws \RuntimeException When the table can't be read or a column renamed; the step is tried again.
 	 */
 	public static function bulk_run_columns( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
 		global $wpdb;
 		$table   = JobRepository::table( 'oo_bulk_runs' );
 		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		// Read, or the old columns would look gone and stay beside the new ones.
+		self::check_read();
 		foreach ( array(
 			'copies_made'  => 'versions_made int(10) unsigned NOT NULL DEFAULT 0',
 			'copies_saved' => 'versions_saved bigint(20) unsigned NOT NULL DEFAULT 0',
 		) as $old => $new ) {
-			if ( in_array( $old, $columns, true ) && false === $wpdb->query( "ALTER TABLE {$table} CHANGE {$old} {$new}" ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table and column names.
-				throw new \RuntimeException( esc_html( $wpdb->last_error ) );
+			if ( in_array( $old, $columns, true ) ) {
+				self::check_write( $wpdb->query( "ALTER TABLE {$table} CHANGE {$old} {$new}" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table and column names.
 			}
 		}
 		return true;
@@ -527,7 +529,7 @@ final class Migrations {
 	 *
 	 * @param mixed $cursor Null at first, then { phase, after }.
 	 * @return true|array{phase: string, after: int}
-	 * @throws \RuntimeException When a table can't be updated; the step is tried again.
+	 * @throws \RuntimeException When a table can't be read or updated; the step is tried again.
 	 */
 	public static function versions( $cursor ) {
 		global $wpdb;
@@ -541,12 +543,13 @@ final class Migrations {
 
 		if ( 'meta' === $phase ) {
 			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d AND meta_value LIKE %s ORDER BY meta_id LIMIT %d", State::META, $after, '%' . $wpdb->esc_like( 's:6:"copies";' ) . '%', self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::check_read();
 			foreach ( $rows as $row ) {
 				$state = maybe_unserialize( $row->meta_value );
 				if ( is_array( $state ) && array_key_exists( 'copies', $state ) ) {
 					$state['versions'] = (array) $state['copies'] + ( is_array( $state['versions'] ?? null ) ? $state['versions'] : array() );
 					unset( $state['copies'] );
-					update_post_meta( (int) $row->post_id, State::META, $state );
+					self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
 				}
 			}
 			$last = $rows ? (int) end( $rows )->meta_id : null;

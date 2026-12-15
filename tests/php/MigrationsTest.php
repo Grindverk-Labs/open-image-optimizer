@@ -570,6 +570,60 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 3, 1234 ), array( (int) $this->row( 'oo_bulk_runs', $run )['versions_made'], (int) $this->row( 'oo_bulk_runs', $run )['versions_saved'] ), 'The counts are kept.' );
 	}
 
+	public function test_step_10_stops_when_the_columns_cant_be_read(): void {
+		global $wpdb;
+		$fail     = static fn( string $query ): string => 0 === strpos( $query, 'SHOW COLUMNS FROM ' ) ? str_replace( 'SHOW COLUMNS FROM ', 'SHOW COLUMNS FROM no_such_table_', $query ) : $query;
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		$error = '';
+		try {
+			Migrations::bulk_run_columns( null );
+		} catch ( \RuntimeException $e ) {
+			$error = $e->getMessage();
+		}
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertStringContainsString( 'no_such_table_', $error, 'A failed read would look like columns already renamed.' );
+	}
+
+	public function test_step_11_does_a_batch_again_when_a_record_cant_be_read_or_saved(): void {
+		global $wpdb;
+		$failures = array(
+			'read'  => static fn( string $query ): string => 0 === strpos( $query, "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta}" ) ? str_replace( 'SELECT ', 'SELECT no_such_column, ', $query ) : $query,
+			'write' => static fn( string $query ): string => 0 === strpos( $query, "UPDATE `{$wpdb->postmeta}`" ) && false !== strpos( $query, "'" . State::META . "'" ) ? preg_replace( '/ SET /', ' SET no_such_column = 1, ', $query, 1 ) : $query,
+		);
+		$suppress = $wpdb->suppress_errors( true );
+		foreach ( $failures as $what => $fail ) {
+			$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+			update_post_meta( $id, State::META, array( 'copies' => array( 'full' => array( 'webp' => array( 'bytes' => 900 ) ) ) ) );
+
+			add_filter( 'query', $fail );
+			$error = '';
+			try {
+				Migrations::versions( null );
+			} catch ( \RuntimeException $e ) {
+				$error = $e->getMessage();
+			}
+			remove_filter( 'query', $fail );
+			$this->assertStringContainsString( 'no_such_column', $error, "A failed {$what} would be passed over." );
+
+			// Tried again from the same cursor, the batch goes through.
+			$this->assertSame(
+				array(
+					'phase' => 'meta',
+					'after' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s", $id, State::META ) ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				),
+				Migrations::versions( null ),
+				$what
+			);
+			$state = get_post_meta( $id, State::META, true );
+			$this->assertArrayNotHasKey( 'copies', $state, $what );
+			$this->assertSame( 900, $state['versions']['full']['webp']['bytes'], $what );
+		}
+		$wpdb->suppress_errors( $suppress );
+	}
+
 	public function test_step_11_renames_copies_to_versions_everywhere_the_code_reads_them(): void {
 		global $wpdb;
 		$now  = current_time( 'mysql', true );
