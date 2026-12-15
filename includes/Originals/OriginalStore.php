@@ -458,7 +458,7 @@ final class OriginalStore {
 			'skipped'  => array(),
 		);
 		$state  = State::get( $attachment_id );
-		foreach ( FileSet::for_attachment( $attachment_id, false ) + FileSet::backups( $attachment_id ) as $key => $file ) {
+		foreach ( FileSet::with_backups( $attachment_id ) as $key => $file ) {
 			if ( ! $file['original'] ) {
 				continue;
 			}

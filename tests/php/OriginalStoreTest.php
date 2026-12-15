@@ -110,31 +110,8 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
 		}
 
-		// Edited in WordPress's image editor afterwards: new files, and the
-		// optimized ones kept as backup sizes for "Restore original image".
-		$meta     = wp_get_attachment_metadata( $id );
-		$attached = get_attached_file( $id );
-		$dir      = dirname( $attached );
-		$backups  = array(
-			'full-orig' => array(
-				'width'    => $meta['width'],
-				'height'   => $meta['height'],
-				'filesize' => filesize( $attached ),
-				'file'     => wp_basename( $attached ),
-			),
-		);
-		foreach ( $meta['sizes'] as $name => $size ) {
-			$backups[ "$name-orig" ] = $size + array( 'filesize' => filesize( "$dir/{$size['file']}" ) );
-			$edited                  = preg_replace( '/(-\d+x\d+)\.jpg$/', '-e1700000000$1.jpg', $size['file'] );
-			file_put_contents( "$dir/$edited", 'edited ' . $name );
-			$meta['sizes'][ $name ]['file'] = $edited;
-		}
-		$edited = preg_replace( '/\.jpg$/', '-e1700000000.jpg', $attached );
-		file_put_contents( $edited, 'edited full' );
-		update_attached_file( $id, $edited );
-		$meta['file'] = _wp_relative_upload_path( $edited );
-		wp_update_attachment_metadata( $id, $meta );
-		update_post_meta( $id, '_wp_attachment_backup_sizes', $backups );
+		$edited = $this->edit_in_wordpress( $id );
+		$dir    = dirname( $edited );
 
 		$kept = array_keys( FileSet::backups( $id ) );
 		$this->assertEqualsCanonicalizing( array_keys( $original ), $kept );

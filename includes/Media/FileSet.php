@@ -106,6 +106,17 @@ final class FileSet {
 	}
 
 	/**
+	 * The attachment's files, then those WordPress kept from before an edit:
+	 * every file whose original "Restore original images" puts back.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>> File key => file record (see describe()), without fingerprints.
+	 */
+	public static function with_backups( int $attachment_id ): array {
+		return self::for_attachment( $attachment_id, false ) + self::backups( $attachment_id );
+	}
+
+	/**
 	 * The size names of each of an attachment's files, without touching the
 	 * files.
 	 *

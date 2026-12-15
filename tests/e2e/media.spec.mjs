@@ -101,6 +101,52 @@ test( 'classic upload: optimize from the list view, restore, purge', async ( {
 	expect( purged.every( ( f ) => ! f.original ) ).toBe( true );
 } );
 
+test( 'an image edited after optimizing: Restore puts back the files from before the edit', async ( {
+	page,
+} ) => {
+	const id = await uploadClassic( page, 'photo.jpg' );
+	const before = files( id );
+	await page.goto( '/wp-admin/upload.php?mode=list' );
+	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
+	await optimize( panel );
+
+	// Rotated in WordPress's image editor: new files, and the optimized ones
+	// kept for its own "Restore original image".
+	const edited = wpJson( `
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$_REQUEST = array( 'history' => '[{"r":90}]', 'target' => 'all', 'do' => 'save' );
+		$saved = wp_save_image( ${ id } );
+		echo wp_json_encode( array( 'error' => $saved->error ?? null, 'file' => get_attached_file( ${ id } ) ) );` );
+	expect( edited.error ).toBeNull();
+	const editedSha1 = wpJson(
+		`echo wp_json_encode( sha1_file( '${ edited.file }' ) );`
+	);
+
+	await page.reload();
+	const summary = panel.locator( '.open-optimizer-panel__summary' );
+	await expect( summary ).toHaveText(
+		'Not optimized since it was edited. Restoring puts back the files from before the edit; the edited image stays.'
+	);
+	await panel
+		.getByRole( 'button', { name: 'Restore original images' } )
+		.click();
+	await expect( summary ).toHaveText( 'Not optimized.' );
+	await expect(
+		panel.getByRole( 'button', { name: 'Restore original images' } )
+	).toHaveCount( 0 );
+
+	const sums = wpJson( `
+		echo wp_json_encode( array_map(
+			fn( $key ) => sha1_file( OpenOptimizer\\Media\\FileSet::path_for( $key ) ),
+			json_decode( '${ JSON.stringify( before.map( ( f ) => f.key ) ) }', true )
+		) );` );
+	expect( sums ).toEqual( before.map( ( f ) => f.sha1 ) );
+	expect(
+		wpJson( `echo wp_json_encode( sha1_file( '${ edited.file }' ) );` ),
+		'The edited image stays.'
+	).toBe( editedSha1 );
+} );
+
 test( 'a job carries on after the page is left', async ( { page } ) => {
 	const id = await uploadClassic( page, 'photo.webp' );
 	await page.goto( '/wp-admin/upload.php?mode=list' );

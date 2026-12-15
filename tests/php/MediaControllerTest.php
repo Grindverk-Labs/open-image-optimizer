@@ -215,6 +215,30 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status(), 'Nothing to restore.' );
 	}
 
+	public function test_an_edited_image_restores_the_files_kept_from_before_the_edit(): void {
+		$id       = $this->upload_as( 'author' );
+		$original = array();
+		foreach ( FileSet::for_attachment( $id ) as $key => $file ) {
+			$original[ $key ] = $file['fingerprint'];
+		}
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+		$edited = $this->edit_in_wordpress( $id );
+
+		// The edit's files aren't optimized; the files before it are.
+		$totals = $this->as( 'author', 'GET', "/media/$id" )->get_data()['totals'];
+		$this->assertSame( 0, $totals['optimized'] );
+		$this->assertSame( count( $original ), $totals['originals'] );
+		$this->assertSame( count( $original ), $totals['restorable'] );
+
+		$restored = $this->as( 'author', 'POST', "/media/$id/restore" );
+		$this->assertSame( 200, $restored->get_status() );
+		foreach ( $original as $key => $sha1 ) {
+			$this->assertSame( $sha1, sha1_file( FileSet::path_for( $key ) ), "$key is byte-identical." );
+		}
+		$this->assertSame( 'edited full', file_get_contents( $edited ), 'The edited image stays.' );
+		$this->assertSame( 0, $restored->get_data()['media']['totals']['restorable'] );
+	}
+
 	public function test_the_status_tells_where_each_file_is_in_the_job(): void {
 		$id   = $this->upload_as( 'author' );
 		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
