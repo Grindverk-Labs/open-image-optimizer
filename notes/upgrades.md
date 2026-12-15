@@ -441,7 +441,10 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
 - The test sometimes failed because 0.9.9's jobs were never claimed. The cause was the test server, not 0.9.9: after
   `upgrade` swapped the plugin's folder, PHP kept running the old folder's code from its opcode cache, so pages and
   WP-CLI ran different releases. `serve` tried to turn that cache off with `opcache.enable_cli`, which doesn't cover
-  PHP's built-in web server; it is `opcache.enable` now (checked 2026-12-15 by asking the server which file it runs).
+  PHP's built-in web server. The cache now stays on but looks paths up again (`opcache.revalidate_path`), checked
+  2026-12-15 by asking the server which file it runs after each swap. Turning it off (`opcache.enable=0`) was right too,
+  but slowed requests so much that a file being handed out as a page closed was often left until its lease ran out
+  (two minutes), and `queue.spec` timed out.
   Passing runs were real: current code on 0.9.9's data would have renamed the `whitelist` mode the test looks for.
 
 `bin/compat upgrade` unpacks and checks the zip before it removes the plugin, so a damaged or wrong zip changes nothing.
