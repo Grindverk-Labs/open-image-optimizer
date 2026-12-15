@@ -59,7 +59,9 @@ final class BulkRepository {
 
 	/**
 	 * The images with PNG files optimized with lossy compression that a run
-	 * without it would make lossless again: those with an original.
+	 * without it would make lossless again: those a job would take, with
+	 * their original. Files aren't hashed, as a job does: that reads all of
+	 * them, so a changed file is told by its size.
 	 *
 	 * @return array<int, int> Attachment ID => number of files.
 	 */
@@ -84,12 +86,18 @@ final class BulkRepository {
 				if ( ! Support::is_supported( $id ) ) {
 					continue;
 				}
-				$files = array_filter(
-					array_intersect_key( State::get( $id )['files'], State::originals( $id ), FileSet::size_names( $id ) ),
-					static fn( $file ): bool => 'image/png' === ( $file['encoding']['mime'] ?? '' ) && ! empty( $file['encoding']['lossy'] )
-				);
-				if ( $files ) {
-					$found[ $id ] = count( $files );
+				$count = 0;
+				foreach ( array_intersect_key( State::get( $id )['files'], State::originals( $id ) ) as $key => $record ) {
+					if ( 'image/png' !== ( $record['encoding']['mime'] ?? '' ) || empty( $record['encoding']['lossy'] ) ) {
+						continue;
+					}
+					$file = FileSet::file( $id, (string) $key, false );
+					if ( $file && $file['eligible'] && (int) ( $record['optimized_bytes'] ?? 0 ) === $file['bytes'] && is_file( OriginalStore::path( (string) $key ) ) ) {
+						++$count;
+					}
+				}
+				if ( $count ) {
+					$found[ $id ] = $count;
 				}
 			}
 		}

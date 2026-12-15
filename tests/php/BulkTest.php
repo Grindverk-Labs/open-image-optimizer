@@ -275,6 +275,24 @@ class BulkTest extends WP_UnitTestCase {
 		update_post_meta( $lossy, State::META, $state );
 
 		$this->assertSame( array( $lossy => $files ), BulkRepository::lossy_png_files() );
+
+		// Files a run wouldn't take, or couldn't start from the original.
+		$keys = array_keys( FileSet::for_attachment( $lossy ) );
+		$this->assertGreaterThan( 3, count( $keys ) );
+		file_put_contents( (string) FileSet::path_for( $keys[0] ), 'x', FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		clearstatcache();
+		$this->assertSame( array( $lossy => $files - 1 ), BulkRepository::lossy_png_files(), 'Rewritten.' );
+		wp_delete_file( OriginalStore::path( $keys[1] ) );
+		$this->assertSame( array( $lossy => $files - 2 ), BulkRepository::lossy_png_files(), 'Its original is gone.' );
+		$originals                      = State::originals( $lossy );
+		$originals[ $keys[2] ]['bytes'] = Settings::get()['limits']['max_bytes'] + 1;
+		State::save_originals( $lossy, $originals );
+		$this->assertSame( array( $lossy => $files - 3 ), BulkRepository::lossy_png_files(), 'Over the size limit.' );
+		// As an offload plugin leaves an image whose local files it removed.
+		foreach ( $keys as $key ) {
+			wp_delete_file( (string) FileSet::path_for( $key ) );
+		}
+		$this->assertSame( array(), BulkRepository::lossy_png_files(), 'No local files.' );
 	}
 
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {

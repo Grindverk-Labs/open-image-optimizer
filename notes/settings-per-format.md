@@ -101,6 +101,9 @@ file is optimized. Files tried before this update have no entry: the next bulk r
   same settings the old rule stands. The same goes for a lossy PNG in a lossless run: it becomes lossless, and bigger.
   The Bulk Optimize page says so under the lossy PNG box while it is unticked, with the number of files and images in
   the chosen scope (`GET /bulk/lossy-png`, asked once when the form appears: `GET /bulk` is polled).
+  It counts only files a job would take: there, within the limits, the size they were optimized to, and with the
+  original on disk. With WP Offload Media's "Remove local media" on that is usually none, as for the run itself.
+  Files aren't hashed: that would read every size of each image, or download them where uploads are on remote storage.
 - Only runs a user starts may make an optimized file bigger. Automatic jobs always run without lossy PNG and cover the
   whole image, so a plugin that makes sizes again would otherwise undo lossy PNGs without anyone choosing it.
 - A result that isn't smaller than the original is remembered for optimized files too, so it is tried once.
