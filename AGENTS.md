@@ -131,10 +131,11 @@ in a home-folder config, unless it only makes sense for one harness.
   code), none for docs, version numbers or wording. Group small related steps into one PR.
 - Releases: version and changelog on a `release/x.y.z` branch, zip from `bin/package`. Open the PR once the maintainer has
   tested the zip on their servers; tag after they merge.
-- Before 1.0, rename and restructure outright: no migrations, aliases or old names. **Except what restoring originals needs:**
-  the maintainer's servers run 0.9.9 with real images. A change to the `_open_optimizer` or `_open_optimizer_originals` post
-  meta, the `open_optimizer_originals_suffix` option, or the originals folder's name or layout needs a migration, tested by
-  updating a site from the 0.9.9 zip and then putting its originals back.
+- Before 1.0, rename and restructure code, hooks, filters and routes outright: no aliases or old names. **Stored data is
+  the exception:** real sites run released versions, so any change to it is a migration step (Constraints, "Stored data").
+- A change to what restoring needs (the `_open_optimizer` and `_open_optimizer_originals` post meta, the
+  `open_optimizer_originals_suffix` option, the originals folder's name or layout) is also tested by updating a site from
+  the 0.9.9 zip and then putting its originals back.
 
 ## Current work: a bug review of 0.9.11
 - The refactor (`notes/refactor/`, PRs #99 to #108) is finished. Don't continue it or start another broad pass.
