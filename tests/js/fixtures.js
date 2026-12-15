@@ -17,7 +17,7 @@ export const sample = ( name ) =>
 	new Uint8Array( fs.readFileSync( path.join( SAMPLES, name ) ) );
 
 /**
- * Default embedded-metadata whitelist. Mirrors Settings::defaults() in
+ * Default embedded-metadata keep list. Mirrors Settings::defaults() in
  * includes/Settings/Settings.php, which is the source of truth at runtime;
  * tests/php/SettingsTest.php checks that the two match.
  */

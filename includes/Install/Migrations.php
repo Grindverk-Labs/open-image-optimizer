@@ -10,8 +10,10 @@ namespace OpenOptimizer\Install;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Plugin;
+use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Queue\UploadHook;
+use OpenOptimizer\Settings\Settings;
 use WP_Error;
 use WP_REST_Request;
 
@@ -43,7 +45,12 @@ final class Migrations {
 	 *
 	 * @var array<int, callable(mixed): (true|mixed)>
 	 */
-	public const STEPS = array();
+	public const STEPS = array(
+		9 => array( self::class, 'keep_list' ),
+	);
+
+	/** Rows a data step reads per batch. */
+	private const BATCH = 500;
 
 	/** The oldest schema this release updates from (0.9.9). */
 	public const OLDEST = 8;
@@ -305,6 +312,188 @@ final class Migrations {
 		$pending['after'] = end( $ids );
 		update_option( self::CATCH_UP, $pending, false );
 		wp_schedule_single_event( time(), self::CATCH_UP_HOOK );
+	}
+
+	/**
+	 * Step 9: the metadata mode `whitelist` is now `keep-list`. Renames it in
+	 * the settings, then, in batches: rewrites the settings hashes of files
+	 * and declined versions made with the current settings (the mode is part
+	 * of the hash, so they would look out of date to bulk runs), and renames
+	 * it in the options of jobs and of log records.
+	 *
+	 * @param mixed $cursor Null at first, then { phase, after }.
+	 * @return true|array{phase: string, after: int}
+	 * @throws \RuntimeException When a table can't be read or updated; the step is tried again.
+	 */
+	public static function keep_list( $cursor ) {
+		global $wpdb;
+		if ( ! is_array( $cursor ) ) {
+			$stored = get_option( Settings::OPTION );
+			if ( is_array( $stored ) && 'whitelist' === ( $stored['metadata']['mode'] ?? null ) ) {
+				$stored['metadata']['mode'] = 'keep-list';
+				// Saved, or the hashes below would be matched against the old
+				// mode and skipped.
+				self::check_write( update_option( Settings::OPTION, $stored ) );
+			}
+			return array(
+				'phase' => 'meta',
+				'after' => 0,
+			);
+		}
+
+		$after = (int) $cursor['after'];
+		if ( 'meta' === $cursor['phase'] ) {
+			$hashes = self::keep_list_hashes();
+			$rows   = array();
+			if ( $hashes ) {
+				$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id LIMIT %d", State::META, $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				self::check_read();
+			}
+			if ( ! $rows ) {
+				return array(
+					'phase' => 'jobs',
+					'after' => 0,
+				);
+			}
+			foreach ( $rows as $row ) {
+				$state = maybe_unserialize( $row->meta_value );
+				if ( is_array( $state ) && self::rehash( $state, $hashes ) ) {
+					self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
+				}
+			}
+			return array(
+				'phase' => 'meta',
+				'after' => (int) end( $rows )->meta_id,
+			);
+		}
+
+		// Job options and log settings are JSON with the mode in one place.
+		$table  = JobRepository::table( 'jobs' === $cursor['phase'] ? 'oo_jobs' : 'oo_log' );
+		$column = 'jobs' === $cursor['phase'] ? 'options' : 'settings';
+		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		self::check_read();
+		if ( ! $ids ) {
+			return 'jobs' === $cursor['phase']
+				? array(
+					'phase' => 'log',
+					'after' => 0,
+				)
+				: true;
+		}
+		$last    = (int) end( $ids );
+		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET {$column} = REPLACE( {$column}, %s, %s ) WHERE id > %d AND id <= %d", '"mode":"whitelist"', '"mode":"keep-list"', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table and column names.
+		self::check_write( $updated );
+		return array(
+			'phase' => $cursor['phase'],
+			'after' => $last,
+		);
+	}
+
+	/**
+	 * Throws when the query just run failed. A failed read returns no rows,
+	 * which a step would take for the end of a table and finish with rows
+	 * left; thrown, the step is tried again from the same cursor.
+	 *
+	 * @throws \RuntimeException With the database's error.
+	 */
+	private static function check_read(): void {
+		global $wpdb;
+		if ( '' !== $wpdb->last_error ) {
+			throw new \RuntimeException( esc_html( $wpdb->last_error ) );
+		}
+	}
+
+	/**
+	 * Throws when a write failed, so the step is tried again from the same
+	 * cursor instead of going past what wasn't saved. Only for writes that
+	 * change something: update_option() and update_post_meta() also return
+	 * false for a value that is already saved.
+	 *
+	 * @param mixed $result What the write returned.
+	 * @throws \RuntimeException With the database's error.
+	 */
+	private static function check_write( $result ): void {
+		global $wpdb;
+		if ( false === $result ) {
+			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-optimizer' ) );
+		}
+	}
+
+	/**
+	 * The settings hashes step 9 replaces: for the current settings, with lossy
+	 * PNG off and on, the hash 0.9.9 stored (mode `whitelist`) => the hash with
+	 * `keep-list`. Built here, not with JobService::worker_options(), so that
+	 * a later change to the worker options can't change what this step
+	 * matches. Empty when the mode isn't `keep-list`: the hashes don't change.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function keep_list_hashes(): array {
+		$s = Settings::get();
+		if ( 'keep-list' !== $s['metadata']['mode'] ) {
+			return array();
+		}
+		$hashes = array();
+		foreach ( array( false, true ) as $png_lossy ) {
+			$options                     = array(
+				'quality'  => array(
+					'jpeg'      => (int) $s['quality']['jpeg'],
+					'webp'      => (int) $s['quality']['webp'],
+					'png_lossy' => (int) $s['quality']['png_lossy'],
+				),
+				'pngLossy' => $png_lossy,
+				'metadata' => array(
+					'mode'     => 'whitelist',
+					'keepIcc'  => (bool) $s['metadata']['keep_icc'],
+					'embedded' => array_values( (array) $s['metadata']['embedded'] ),
+				),
+				'limits'   => array(
+					'maxBytes'      => (int) $s['limits']['max_bytes'],
+					'maxMegapixels' => (int) $s['limits']['max_megapixels'],
+				),
+			);
+			$old                         = md5( (string) wp_json_encode( $options ) );
+			$options['metadata']['mode'] = 'keep-list';
+			$hashes[ $old ]              = md5( (string) wp_json_encode( $options ) );
+		}
+		return $hashes;
+	}
+
+	/**
+	 * Replaces the settings hashes in an attachment's state, in files and in
+	 * declined versions.
+	 *
+	 * @param array<string, mixed>  $state  The `_open_optimizer` meta.
+	 * @param array<string, string> $hashes Old hash => new hash.
+	 * @return bool Whether anything changed.
+	 */
+	private static function rehash( array &$state, array $hashes ): bool {
+		$changed = false;
+		$swap    = static function ( &$entry ) use ( $hashes, &$changed ): void {
+			$hash = is_array( $entry ) ? ( $entry['settings_hash'] ?? null ) : null;
+			if ( is_string( $hash ) && isset( $hashes[ $hash ] ) ) {
+				$entry['settings_hash'] = $hashes[ $hash ];
+				$changed                = true;
+			}
+		};
+		if ( isset( $state['files'] ) && is_array( $state['files'] ) ) {
+			foreach ( $state['files'] as &$file ) {
+				$swap( $file );
+			}
+			unset( $file );
+		}
+		if ( isset( $state['declined'] ) && is_array( $state['declined'] ) ) {
+			foreach ( $state['declined'] as &$formats ) {
+				if ( is_array( $formats ) ) {
+					foreach ( $formats as &$entry ) {
+						$swap( $entry );
+					}
+					unset( $entry );
+				}
+			}
+			unset( $formats );
+		}
+		return $changed;
 	}
 
 	/**

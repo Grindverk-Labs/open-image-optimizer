@@ -13,15 +13,15 @@ const packet = ( name ) =>
 			)
 		)
 	);
-const whitelist = keyFilter( {
-	mode: 'whitelist',
+const keepList = keyFilter( {
+	mode: 'keep-list',
 	embedded: DEFAULT_EMBEDDED,
 } );
 const everything = () => true;
 
 describe( 'XMP filter', () => {
-	it( 'keeps whitelisted properties and drops the rest', () => {
-		const result = filterXmp( [ packet( 'meta-be.jpg' ) ], whitelist );
+	it( 'keeps listed properties and drops the rest', () => {
+		const result = filterXmp( [ packet( 'meta-be.jpg' ) ], keepList );
 		expect( result.kept.sort() ).toEqual(
 			[
 				'xmp:dc:creator',
@@ -39,7 +39,7 @@ describe( 'XMP filter', () => {
 	} );
 
 	it( 'writes a packet that parses back to the same properties and values', () => {
-		const first = filterXmp( [ packet( 'meta-be.jpg' ) ], whitelist );
+		const first = filterXmp( [ packet( 'meta-be.jpg' ) ], keepList );
 		const again = selectXmp( [ first.packet ], everything );
 		expect( again.kept.sort() ).toEqual( first.kept.sort() );
 		expect( first.packet ).toContain( 'Copyright Test Co' );
@@ -50,7 +50,7 @@ describe( 'XMP filter', () => {
 		const odd = packet( 'meta-be.jpg' )
 			.replaceAll( 'dc:', 'dcx:' )
 			.replace( 'xmlns:dc=', 'xmlns:dcx=' );
-		expect( filterXmp( [ odd ], whitelist ).kept ).toContain(
+		expect( filterXmp( [ odd ], keepList ).kept ).toContain(
 			'xmp:dc:rights'
 		);
 	} );
@@ -60,7 +60,7 @@ describe( 'XMP filter', () => {
 			'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
 			'<rdf:Description rdf:about="" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" photoshop:Credit="A &amp; B &lt;C&gt;" photoshop:City="Dropped"/>' +
 			'</rdf:RDF></x:xmpmeta>';
-		const result = filterXmp( [ xml ], whitelist );
+		const result = filterXmp( [ xml ], keepList );
 		expect( result.kept ).toEqual( [ 'xmp:photoshop:Credit' ] );
 		expect( result.packet ).toContain(
 			'<photoshop:Credit>A &amp; B &lt;C&gt;</photoshop:Credit>'
@@ -81,7 +81,7 @@ describe( 'XMP filter', () => {
 
 		const result = filterXmp(
 			[ packet( 'xmp-extended.jpg' ), extended ],
-			whitelist
+			keepList
 		);
 		expect( result.kept ).toContain( 'xmp:photoshop:Source' );
 		expect( result.dropped ).toContain( 'xmp:xmpNote:HasExtendedXMP' );
@@ -96,7 +96,7 @@ describe( 'XMP filter', () => {
 
 	it( 'throws on malformed XML', () => {
 		expect( () =>
-			filterXmp( [ '<x:xmpmeta><rdf:RDF>' ], whitelist )
+			filterXmp( [ '<x:xmpmeta><rdf:RDF>' ], keepList )
 		).toThrow();
 	} );
 
@@ -117,7 +117,7 @@ describe( 'XMP filter', () => {
 			'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
 			'<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:rights><plain>ok</plain></dc:rights></rdf:Description>' +
 			'</rdf:RDF></x:xmpmeta>';
-		const result = filterXmp( [ xml ], whitelist );
+		const result = filterXmp( [ xml ], keepList );
 		expect( result.packet ).toContain( '<plain>ok</plain>' );
 		expect( result.packet ).not.toContain( 'xmlns:ns=""' );
 	} );

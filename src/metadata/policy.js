@@ -5,7 +5,7 @@
  *
  * Modes:
  * - all:       every block is copied unchanged (except C2PA, see below).
- * - whitelist: only listed keys, plus the always-kept ones.
+ * - keep-list: only listed keys, plus the always-kept ones.
  * - strip:     only the always-kept keys.
  *
  * Always kept: the EXIF Orientation tag (codecs keep the stored pixel
@@ -31,7 +31,7 @@ const HDR_PREFIXES = [ 'hdrgm', 'Container', 'Item' ];
 /** PNG chunks that describe color and are always kept. */
 const PNG_COLOR = new Set( [ 'sRGB', 'gAMA', 'cHRM', 'cICP', 'mDCV', 'cLLI' ] );
 
-/** PNG text keywords that map onto EXIF whitelist keys. */
+/** PNG text keywords that map onto EXIF keep-list keys. */
 export const PNG_TEXT_KEYS = {
 	Copyright: 'exif:Copyright',
 	Author: 'exif:Artist',
@@ -60,13 +60,13 @@ export const PNG_TEXT_KEYS = {
 
 /**
  * @param {Object}   options            Metadata options.
- * @param {string}   options.mode       'all', 'whitelist' or 'strip'.
- * @param {string[]} [options.embedded] Whitelisted keys.
+ * @param {string}   options.mode       'all', 'keep-list' or 'strip'.
+ * @param {string[]} [options.embedded] Listed keys.
  * @param {boolean}  [options.keepHdr]  Keep gain-map XMP.
  * @return {(key: string) => boolean} Key filter for the chosen mode.
  */
 export function keyFilter( { mode, embedded = [], keepHdr = false } ) {
-	const listed = new Set( mode === 'whitelist' ? embedded : [] );
+	const listed = new Set( mode === 'keep-list' ? embedded : [] );
 	const hdr = keepHdr ? HDR_PREFIXES.map( ( p ) => `xmp:${ p }:` ) : [];
 	return ( key ) =>
 		mode === 'all' ||

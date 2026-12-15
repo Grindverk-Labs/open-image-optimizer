@@ -61,7 +61,7 @@ export default function MetadataCard( { metadata, defaults, onChange } ) {
 									'Keep rights, layout, and color information (recommended)',
 									'open-optimizer'
 								),
-								value: 'whitelist',
+								value: 'keep-list',
 							},
 							{
 								label: __(
@@ -93,7 +93,7 @@ export default function MetadataCard( { metadata, defaults, onChange } ) {
 							onChange( 'metadata.keep_icc', value )
 						}
 					/>
-					{ metadata.mode === 'whitelist' && (
+					{ metadata.mode === 'keep-list' && (
 						<KeepList
 							label={ __(
 								'Embedded metadata to keep',

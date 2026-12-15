@@ -28,7 +28,7 @@ const EXIF_POINTER = 0x8769;
 const GPS_POINTER = 0x8825;
 const INTEROP_POINTER = 0xa005;
 
-/** Tag names used in whitelists and reports. Unlisted tags report as hex. */
+/** Tag names used in keep lists and reports. Unlisted tags report as hex. */
 const TAG_NAMES = {
 	ifd0: {
 		0x010e: 'ImageDescription',
@@ -72,7 +72,7 @@ const MAX_TIFF_OUTPUT_BYTES = 4 * 1024 * 1024;
 /**
  * @param {string} dir Directory name (ifd0, exif, gps).
  * @param {number} tag Tag number.
- * @return {string} Name for whitelists and reports, e.g. "Copyright" or "GPSLatitude".
+ * @return {string} Name for keep lists and reports, e.g. "Copyright" or "GPSLatitude".
  */
 function tagName( dir, tag ) {
 	if ( dir === 'gps' ) {

@@ -39,7 +39,7 @@ const FILE_STATUSES = {
 };
 
 const METADATA_MODES = {
-	whitelist: __( 'kept rights, layout and color', 'open-optimizer' ),
+	'keep-list': __( 'kept rights, layout and color', 'open-optimizer' ),
 	all: __( 'kept all', 'open-optimizer' ),
 	strip: __( 'removed nonessential', 'open-optimizer' ),
 };

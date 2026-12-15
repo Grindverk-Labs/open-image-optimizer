@@ -16,7 +16,7 @@ const codecs = nodeCodecs();
 const options = ( metadata = {} ) => ( {
 	quality: { jpeg: 60, webp: 60 },
 	metadata: {
-		mode: 'whitelist',
+		mode: 'keep-list',
 		keepIcc: true,
 		embedded: DEFAULT_EMBEDDED,
 		...metadata,
@@ -54,7 +54,7 @@ describe( 'JPEG round trip', () => {
 		}
 	);
 
-	it( 'writes whitelisted EXIF, XMP, ICC and IPTC that decode cleanly', async () => {
+	it( 'writes listed EXIF, XMP, ICC and IPTC that decode cleanly', async () => {
 		const result = await optimize(
 			fixture( 'meta-be.jpg' ),
 			options(),

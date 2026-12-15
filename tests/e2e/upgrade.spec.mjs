@@ -55,6 +55,29 @@ const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) F
 
 const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
 
+// Read raw: the current Settings class would correct an old name on the way.
+const SAVED_MODE = `echo get_option( 'open_optimizer_settings' )['metadata']['mode'] ?? '';`;
+
+// `bin/compat upgrade` clears the plugin's data and the test turns automatic
+// optimization on: the suite's other tests get the settings back.
+let settings = null;
+
+test.beforeAll( () => {
+	if ( ! RUNS ) {
+		return;
+	}
+	try {
+		settings = wp(
+			'option',
+			'get',
+			'open_optimizer_settings',
+			'--format=json'
+		);
+	} catch {
+		settings = null;
+	}
+} );
+
 test.afterAll( () => {
 	// Playwright skips this hook along with the test. The check keeps it off
 	// every site but a compat one even if that changes.
@@ -63,6 +86,17 @@ test.afterAll( () => {
 	}
 	// Whatever happened, the site runs this checkout again.
 	compat( 'link' );
+	if ( settings ) {
+		wp(
+			'option',
+			'update',
+			'open_optimizer_settings',
+			settings,
+			'--format=json'
+		);
+	} else {
+		wp( 'option', 'delete', 'open_optimizer_settings' );
+	}
 } );
 
 test( 'an update keeps every image restorable and optimized once', async ( {
@@ -89,6 +123,10 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 
 	const before = wpJson( RECORDS( ids ) );
 	const logRows = Number( wp( 'eval', LOG_ROWS ) );
+	expect(
+		wp( 'eval', SAVED_MODE ),
+		'The old releases save their default mode.'
+	).toBe( 'whitelist' );
 	for ( const id of ids ) {
 		expect(
 			Object.keys( before[ id ].originals ).length,
@@ -98,13 +136,23 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 
 	// The update: this checkout runs from now on.
 	compat( 'link' );
-	await page.goto( '/wp-admin/upload.php' );
-
-	const [ stored, current, paused ] = wpJson(
-		'echo wp_json_encode( array( OpenOptimizer\\Install\\Migrations::stored(), OpenOptimizer\\Install\\Installer::SCHEMA_VERSION, OpenOptimizer\\Install\\Migrations::paused() ) );'
-	);
-	expect( stored ).toBe( current );
-	expect( paused ).toBe( false );
+	// Admin pages run the steps; one that finds another request running
+	// them goes on without waiting, so the update may finish on a later one.
+	const schema = () =>
+		wpJson(
+			'echo wp_json_encode( array( OpenOptimizer\\Install\\Migrations::stored(), OpenOptimizer\\Install\\Installer::SCHEMA_VERSION, OpenOptimizer\\Install\\Migrations::paused() ) );'
+		);
+	await expect
+		.poll(
+			async () => {
+				await page.goto( '/wp-admin/upload.php' );
+				const [ stored, current ] = schema();
+				return stored === current;
+			},
+			{ timeout: 30000 }
+		)
+		.toBe( true );
+	expect( schema()[ 2 ], 'Not paused.' ).toBe( false );
 	expect( Number( wp( 'eval', LOG_ROWS ) ) ).toBe( logRows );
 
 	// Restoring and the originals manifest are unchanged by the update.
@@ -115,6 +163,11 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 			Object.keys( before[ id ].state.files )
 		);
 	}
+
+	expect(
+		wp( 'eval', SAVED_MODE ),
+		'Saved settings carry the current mode name.'
+	).toBe( 'keep-list' );
 
 	// Files optimized with the current settings stay as they are: a bulk run
 	// would leave them alone.

@@ -16,9 +16,10 @@
 #                                     runs), OO_FILL_JOBS batches at once
 #                                     (4); turns automatic optimization off
 #   bin/compat upgrade <dir> <site> <zip>
-#                                     run a release zip's plugin instead of
-#                                     this checkout (to fill a site before an
-#                                     update test, tests/e2e/upgrade.spec.mjs)
+#                                     clear the plugin's data and run a
+#                                     release zip's plugin instead of this
+#                                     checkout (to fill a site before an update
+#                                     test, tests/e2e/upgrade.spec.mjs)
 #   bin/compat link <dir> <site>      run this checkout again (the update)
 #   bin/compat destroy <dir>          drop the databases, delete the sites
 #
@@ -119,7 +120,7 @@ envrc
 cmd=${1:-}
 dir=${2:-}
 if [ -z "$cmd" ] || [ -z "$dir" ]; then
-	sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '3,29p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 fi
 case "$dir" in
@@ -173,7 +174,10 @@ case "$cmd" in
 		site=${3:?site}
 		# Several workers: the runner fetches and posts files in parallel. The
 		# router serves a subdirectory multisite's paths, as rewrites would.
-		PHP_CLI_SERVER_WORKERS=4 php -S "localhost:$(port "$dir" "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
+		# No opcode or realpath cache: `upgrade` and `link` swap the plugin's
+		# folder under the running server, and cached paths would keep
+		# serving the old one.
+		PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 -d realpath_cache_size=0 -S "localhost:$(port "$dir" "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
 		;;
 	test)
 		site=${3:?site}
@@ -194,6 +198,18 @@ case "$cmd" in
 		unlink_plugin "$plugins"
 		unzip -q "$zip" -d "$plugins"
 		[ -f "$plugins/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
+		# The old release starts on a site without the plugin's data: data a
+		# newer checkout left (a newer schema) would be updated by nothing.
+		# Single site only.
+		wp --path="$dir/$site" --url="http://localhost:$(port "$dir" "$site")" eval '
+			global $wpdb;
+			foreach ( array( "oo_job_items", "oo_jobs", "oo_log", "oo_bulk_items", "oo_bulk_runs" ) as $table ) {
+				$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}{$table}" );
+			}
+			$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE \"open\\_optimizer\\_%\"" );
+			$wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE \"\\_open\\_optimizer%\"" );
+			wp_cache_flush();
+			OpenOptimizer\Install\Installer::install();'
 		;;
 	link)
 		site=${3:?site}

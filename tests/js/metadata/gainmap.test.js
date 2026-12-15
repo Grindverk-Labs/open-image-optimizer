@@ -8,7 +8,7 @@ import { DEFAULT_EMBEDDED, SAMPLES, fixture, sample } from '../fixtures';
 import { nodeCodecs } from '../node-codecs';
 
 const codecs = nodeCodecs();
-const options = ( mode = 'whitelist' ) => ( {
+const options = ( mode = 'keep-list' ) => ( {
 	quality: { jpeg: 60 },
 	metadata: { mode, keepIcc: true, embedded: DEFAULT_EMBEDDED },
 } );
@@ -49,7 +49,7 @@ function expectGainMapCarried( source, output ) {
 }
 
 describe( 'Ultra HDR gain map', () => {
-	it.each( [ 'whitelist', 'strip', 'all' ] )(
+	it.each( [ 'keep-list', 'strip', 'all' ] )(
 		'is carried over in %s mode',
 		async ( mode ) => {
 			const source = fixture( 'ultrahdr.jpg' );

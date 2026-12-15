@@ -44,7 +44,7 @@ final class Settings {
 				'px'   => 2560,
 			),
 			'metadata'       => array(
-				'mode'            => 'whitelist',
+				'mode'            => 'keep-list',
 				'keep_icc'        => true,
 				'embedded'        => array(
 					// Rights.
@@ -147,7 +147,7 @@ final class Settings {
 	}
 
 	/**
-	 * Recursively merges associative arrays. Lists (whitelists) are replaced,
+	 * Recursively merges associative arrays. Lists (keep lists) are replaced,
 	 * not merged. A non-array where the base holds an array is ignored, so a
 	 * malformed payload can't change a section's shape.
 	 *
@@ -204,7 +204,7 @@ final class Settings {
 		$s['max_size']['px']   = max( self::MAX_SIZE_MIN, min( self::MAX_SIZE_MAX, (int) $s['max_size']['px'] ) );
 
 		$mode                              = $s['metadata']['mode'];
-		$s['metadata']['mode']             = in_array( $mode, array( 'whitelist', 'all', 'strip' ), true ) ? $mode : 'whitelist';
+		$s['metadata']['mode']             = in_array( $mode, array( 'keep-list', 'all', 'strip' ), true ) ? $mode : 'keep-list';
 		$s['metadata']['keep_icc']         = (bool) $s['metadata']['keep_icc'];
 		$s['metadata']['embedded']         = $keys( $s['metadata']['embedded'] );
 		$s['metadata']['attachment_meta']  = $keys( $s['metadata']['attachment_meta'] );

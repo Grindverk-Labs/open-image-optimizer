@@ -18,7 +18,7 @@ import {
 const HEADER = 'Photoshop 3.0\0';
 const IPTC_RESOURCE = 0x0404;
 
-/** Record 2 dataset names used in whitelists and reports. */
+/** Record 2 dataset names used in keep lists and reports. */
 const DATASETS = {
 	5: 'ObjectName',
 	15: 'Category',

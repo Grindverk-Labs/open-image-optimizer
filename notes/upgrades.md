@@ -337,3 +337,35 @@ Changed after review (Copilot, 2026-12-14):
   before the progress goes, and looks back an hour before the pause.
 - Not done: detecting a `dbDelta()` failure. It reports none, and `$wpdb->last_error` only shows its last query;
   steps that change columns run and check their own `ALTER TABLE` instead.
+
+### PR 2: step 9, `whitelist` to `keep-list` (`feat/keep-list`)
+
+- `Migrations::keep_list()`: the settings first, then in batches of 500 the `settings_hash` of files and of declined
+  WebP versions in `_open_optimizer`, then the mode inside `oo_jobs.options` and `oo_log.settings` by ID range. The
+  hashes are built in the step from the settings (the 0.9.9 shape of the worker options), so a later change to
+  `JobService::worker_options()` can't change what step 9 matches. `SCHEMA_VERSION` 9, `REST_PROTOCOL` 2.
+- Tested from both released zips with schema 8, `open-optimizer-0.9.9.zip` and `open-optimizer-0.9.10.zip` (#116,
+  not tagged), on the WordPress 6.6 compat site, with every original put back.
+
+Deviations from the plan:
+
+- `oo_bulk_runs.options` holds only `regenerate` and `pngLossy`, so step 9 leaves it alone.
+- Declined WebP versions carry a settings hash too, and are rewritten with the files.
+- The harness needed three fixes to test a real update: `bin/compat serve` runs without the opcode and realpath
+  caches (after `upgrade` swapped the plugin folder, the running server kept loading the old path, and the old
+  release's scripts pointed at the worktree); `bin/compat upgrade` clears the plugin's data, so the old release
+  never runs on a newer schema; and `upgrade.spec.mjs` puts the site's settings back, since later specs failed on
+  WebP versions and automatic optimization it had turned on.
+- Once in four runs the first admin page after the update left the schema at 8 with no progress recorded; the next
+  request finished it. The cause wasn't found. The test reloads until the update is done, as later requests or
+  WP-Cron would on a real site.
+
+Changed after review (Copilot, 2026-12-14, two rounds):
+
+- A failed read returned no rows, which the step took for the end of the table: it finished at schema 9 with rows
+  left. Each batch read is followed by `check_read()`, which throws with the database's error.
+- A failed write was ignored: the settings save (the hashes were then matched against the old mode and skipped)
+  and the meta save of each image record. `check_write()` throws when either returns false, as the `UPDATE` of
+  jobs and logs already did. Both only write a changed value, so false means the write failed.
+- Thrown, the step keeps its cursor and the next request tries the batch again. Steps 10 and 11 get the same checks.
+- The upgrade test asserts the saved mode exactly: `whitelist` before the update, `keep-list` after.

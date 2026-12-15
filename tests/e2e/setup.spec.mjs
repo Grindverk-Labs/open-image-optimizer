@@ -457,7 +457,7 @@ test.describe( 'setup screen', () => {
 			.getByRole( 'textbox', { name: 'Attachment metadata to keep' } )
 			.fill( 'image_meta\nfocal_point' );
 
-		// Only listed in the whitelist mode.
+		// Only listed in the keep-list mode.
 		await page.getByRole( 'radio', { name: 'Keep all metadata' } ).check();
 		await expect( embedded ).toHaveCount( 0 );
 		await page
