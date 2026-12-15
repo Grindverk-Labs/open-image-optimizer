@@ -8,7 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
@@ -56,16 +56,16 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertSame( $sha1, State::get( $id )['files'][ $file['key'] ]['optimized_sha1'] );
 	}
 
-	public function test_write_and_delete_copy_files_keep_disk_and_state_in_sync(): void {
+	public function test_write_and_delete_version_files_keep_disk_and_state_in_sync(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$file   = $this->first_file( $id );
-		$upload = $this->temp_path( 'copy.webp' );
+		$upload = $this->temp_path( 'version.webp' );
 		file_put_contents( $upload, 'webp-bytes' );
-		$dest = Copies::path( $file['path'], 'webp' );
+		$dest = Versions::path( $file['path'], 'webp' );
 		$sha1 = (string) sha1_file( $upload );
 
 		$this->assertTrue(
-			FileStore::write_copy(
+			FileStore::write_version(
 				$id,
 				$file['key'],
 				'webp',
@@ -81,12 +81,12 @@ class FileStoreTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertFileExists( $dest );
-		$this->assertArrayHasKey( 'webp', State::get( $id )['copies'][ $file['key'] ] );
+		$this->assertArrayHasKey( 'webp', State::get( $id )['versions'][ $file['key'] ] );
 
-		$deleted = FileStore::delete_copy_files( $id, $file['key'], 'webp', false );
+		$deleted = FileStore::delete_version_files( $id, $file['key'], 'webp', false );
 		$this->assertSame( array( $file['key'] . '.webp' ), $deleted );
 		$this->assertFileDoesNotExist( $dest );
-		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['copies'] );
+		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['versions'] );
 	}
 
 	public function test_original_file_operations_reject_unsafe_keys_and_paths(): void {

@@ -5,7 +5,7 @@
  * Request:  { type: 'optimize', id, source: ArrayBuffer, codecBase, options }
  * Response: { type: 'result', id, ...OptimizeResult } with `output` as a
  *           transferred ArrayBuffer when the outcome is 'optimized', and
- *           each copy's `output` the same way.
+ *           each version's `output` the same way.
  */
 import { createCodecs } from '../codecs';
 import { loadWasm } from '../codecs/wasm';
@@ -46,7 +46,7 @@ self.addEventListener( 'message', async ( { data } ) => {
 		const transfer = [];
 		for ( const holder of [
 			result,
-			...Object.values( result.copies || {} ),
+			...Object.values( result.versions || {} ),
 		] ) {
 			if ( holder.output ) {
 				holder.output = exactBuffer( holder.output );

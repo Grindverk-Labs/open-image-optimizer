@@ -14,8 +14,8 @@ use OpenOptimizer\Originals\OriginalStore;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Reports whether original copies can be downloaded over HTTP,
- * copies left in the default folder after the folder was changed, and
+ * Reports whether originals can be downloaded over HTTP,
+ * originals left in the default folder after the folder was changed, and
  * LiteSpeed Cache's "Auto Rescale Original Images" while it is on.
  */
 final class SiteHealth {
@@ -92,7 +92,7 @@ final class SiteHealth {
 	}
 
 	/**
-	 * Copies made before the folder was changed. Only registered while the
+	 * Originals made before the folder was changed. Only registered while the
 	 * default folder still holds some.
 	 *
 	 * @return array<string, mixed> Site Health result.
@@ -112,7 +112,7 @@ final class SiteHealth {
 	}
 
 	/**
-	 * Where the copies made before the folder was changed are, and where
+	 * Where the originals made before the folder was changed are, and where
 	 * they go.
 	 */
 	private static function leftover_text(): string {
@@ -156,7 +156,7 @@ final class SiteHealth {
 	}
 
 	/**
-	 * How to keep the copies outside the web root: changing the folder
+	 * How to keep the originals outside the web root: changing the folder
 	 * alone leaves them behind, where they are no longer found. A filter
 	 * overrides the constant, so then the filter has to change.
 	 */

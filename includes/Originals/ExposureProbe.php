@@ -26,7 +26,7 @@ final class ExposureProbe {
 	public const OPTION = 'open_optimizer_originals_exposure';
 
 	/**
-	 * Whether an original copy can be downloaded over HTTP. Writes a probe file and
+	 * Whether an original can be downloaded over HTTP. Writes a probe file and
 	 * requests it from the site itself (a loopback request, never a third
 	 * party such as a CDN).
 	 *

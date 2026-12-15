@@ -110,7 +110,7 @@ export function reasonText( reason, sizeNames = [] ) {
 			'open-optimizer'
 		),
 		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
-		'copies-only': __(
+		'versions-only': __(
 			'already optimized; only its missing WebP versions were made',
 			'open-optimizer'
 		),
@@ -166,12 +166,12 @@ export function reasonText( reason, sizeNames = [] ) {
 }
 
 /**
- * Why a file has no copy in another format.
+ * Why a file has no version in another format.
  *
  * @param {string} reason Reason code from the server or worker.
  * @return {string} Explanation.
  */
-export function copyReasonText( reason ) {
+export function versionReasonText( reason ) {
 	const texts = {
 		'not-smaller': __( 'not smaller than the file', 'open-optimizer' ),
 		'gain-map': __(
@@ -194,7 +194,10 @@ export function copyReasonText( reason ) {
 			'the image is served from cloud storage',
 			'open-optimizer'
 		),
-		'missing-copy': __( 'no WebP version was received', 'open-optimizer' ),
+		'missing-version': __(
+			'no WebP version was received',
+			'open-optimizer'
+		),
 		'outside-uploads': __(
 			'the WebP version would be outside the uploads folder',
 			'open-optimizer'
@@ -208,14 +211,14 @@ export function copyReasonText( reason ) {
 }
 
 /**
- * A copy's size and what it saves against the file before optimization,
+ * A version's size and what it saves against the file before optimization,
  * e.g. "400 kB (−60%)", the same base as the file's own percentage.
  *
- * @param {number} bytes Copy size.
+ * @param {number} bytes Version size.
  * @param {number} base  The file's size before optimization.
  * @return {string} Size and saving.
  */
-export const copySize = ( bytes, base ) =>
+export const versionSize = ( bytes, base ) =>
 	base > bytes
 		? sprintf(
 				/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
@@ -226,36 +229,36 @@ export const copySize = ( bytes, base ) =>
 		: formatBytes( bytes );
 
 /**
- * The WebP copy of a file, for the details list: its size and saving, or
+ * The WebP version of a file, for the details list: its size and saving, or
  * why the last run made none. Empty when there is nothing to say.
  *
  * @param {Object} file   From GET /media/{id}.
  * @param {Object} [last] This file's result from the last run, or its state
  *                        in the active job.
- * @return {string} Copy text.
+ * @return {string} Version text.
  */
-export function copyText( file, last ) {
+export function versionText( file, last ) {
 	if ( last?.status === 'waiting' || last?.status === 'working' ) {
 		return '';
 	}
-	const outcome = last?.copies?.webp;
+	const outcome = last?.versions?.webp;
 	if ( outcome && outcome.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason, e.g. "not smaller than the file". */
 			__( 'No WebP version: %s', 'open-optimizer' ),
-			copyReasonText( outcome.reason )
+			versionReasonText( outcome.reason )
 		);
 	}
-	const copy = file.copies?.webp;
-	if ( ! copy ) {
+	const version = file.versions?.webp;
+	if ( ! version ) {
 		return '';
 	}
-	const size = copySize(
-		copy.bytes,
+	const size = versionSize(
+		version.bytes,
 		file.optimized?.source_bytes ?? file.bytes
 	);
 	const encoding = encodingText(
-		typeof copy.lossy === 'boolean' ? copy : undefined
+		typeof version.lossy === 'boolean' ? version : undefined
 	);
 	return encoding
 		? sprintf(

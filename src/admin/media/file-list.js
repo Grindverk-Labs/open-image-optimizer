@@ -4,7 +4,7 @@
 import { Spinner } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 
-import { copyText, fileText } from './messages';
+import { versionText, fileText } from './messages';
 
 /**
  * @param {Object}                  props
@@ -36,7 +36,7 @@ export default function FileList( {
 					// This browser's result arrives before the refresh.
 					const last =
 						lastRun[ file.key ] ?? activeJob?.files?.[ file.key ];
-					const copy = copyText( file, last );
+					const version = versionText( file, last );
 					return (
 						<li key={ file.key }>
 							<strong>{ file.sizeNames.join( ', ' ) }</strong>
@@ -45,11 +45,11 @@ export default function FileList( {
 								<Spinner className="open-optimizer-panel__spinner" />
 							) }
 							{ fileText( file, last ) }
-							{ copy && (
+							{ version && (
 								<>
 									<br />
-									<span className="open-optimizer-panel__copy">
-										{ copy }
+									<span className="open-optimizer-panel__version">
+										{ version }
 									</span>
 								</>
 							) }

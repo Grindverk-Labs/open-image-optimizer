@@ -12,7 +12,7 @@ import { API_BASE } from '../../runner/api';
 const USAGE = `${ API_BASE }/originals/usage`;
 
 /**
- * Where the copies are, by where the folder is set: the default one is the
+ * Where the originals are, by where the folder is set: the default one is the
  * plugin's own, not something the admin has to set up.
  *
  * @param {Object} usage          Usage response.
@@ -59,7 +59,7 @@ const privacyText = ( exposure ) =>
 	} )[ exposure ] ?? '';
 
 /**
- * How to keep the copies outside the web root: changing the folder alone
+ * How to keep the originals outside the web root: changing the folder alone
  * leaves them behind, where they are no longer found. A filter overrides
  * the constant, so then the filter has to change.
  *

@@ -47,13 +47,13 @@ export const restApi = {
 	},
 
 	/**
-	 * One of an attachment's files as it is now, its original copy, or its
+	 * One of an attachment's files as it is now, its original, or its
 	 * version in another format.
 	 *
 	 * @param {number}  attachmentId
 	 * @param {string}  key              File key.
 	 * @param {Object}  [which]
-	 * @param {boolean} [which.original] The original copy instead.
+	 * @param {boolean} [which.original] The original instead.
 	 * @param {string}  [which.format]   Its version in this format ('webp') instead.
 	 * @return {Promise<ArrayBuffer>} File bytes.
 	 */
@@ -75,18 +75,18 @@ export const restApi = {
 	 * @param {string}               leaseToken
 	 * @param {Object}               report     Worker result without its bytes.
 	 * @param {Blob|null}            file       Optimized file.
-	 * @param {Object<string, Blob>} [copies]   Copies in other formats, by format.
+	 * @param {Object<string, Blob>} [versions] Versions in other formats, by format.
 	 * @return {Promise<{ item: Object, jobStatus: string }>} Server outcome.
 	 */
-	result( itemId, leaseToken, report, file, copies = {} ) {
+	result( itemId, leaseToken, report, file, versions = {} ) {
 		const body = new FormData();
 		body.append( 'leaseToken', leaseToken );
 		body.append( 'report', JSON.stringify( report ) );
 		if ( file ) {
 			body.append( 'file', file, 'optimized' );
 		}
-		for ( const [ format, copy ] of Object.entries( copies ) ) {
-			body.append( format, copy, `copy.${ format }` );
+		for ( const [ format, version ] of Object.entries( versions ) ) {
+			body.append( format, version, `version.${ format }` );
 		}
 		return apiFetch( {
 			path: `${ BASE }/items/${ itemId }/result`,

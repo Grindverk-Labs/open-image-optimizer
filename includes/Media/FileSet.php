@@ -21,8 +21,8 @@ defined( 'ABSPATH' ) || exit;
  * Order: the full file first, then sizes from small to large, then
  * `original_image`.
  *
- * Each record also lists the file's copies in other formats that are
- * recorded and on disk (`copies`: format => record, see State).
+ * Each record also lists the file's versions in other formats that are
+ * recorded and on disk (`versions`: format => record, see State).
  */
 final class FileSet {
 
@@ -38,9 +38,9 @@ final class FileSet {
 		$originals = State::originals( $attachment_id );
 		$files     = array();
 		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
-			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints, $state['copies'][ $key ] ?? array() );
+			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints, $state['versions'][ $key ] ?? array() );
 			$files[ $key ]['size_names'] = $names;
-			$files[ $key ]['copies']     = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
+			$files[ $key ]['versions']   = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}
@@ -60,9 +60,9 @@ final class FileSet {
 		}
 		list( $names, $path ) = $paths[ $key ];
 		$state                = State::get( $attachment_id );
-		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint, $state['copies'][ $key ] ?? array() );
+		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint, $state['versions'][ $key ] ?? array() );
 		$file['size_names']   = $names;
-		$file['copies']       = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
+		$file['versions']     = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		return $file;
 	}
 
@@ -99,8 +99,8 @@ final class FileSet {
 				$files[ $key ]['size_names'][] = (string) $name;
 				continue;
 			}
-			$files[ $key ]           = self::describe( $key, (string) $name, $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, false, $state['copies'][ $key ] ?? array() );
-			$files[ $key ]['copies'] = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
+			$files[ $key ]             = self::describe( $key, (string) $name, $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, false, $state['versions'][ $key ] ?? array() );
+			$files[ $key ]['versions'] = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}
@@ -202,12 +202,12 @@ final class FileSet {
 	 * @param string                    $name      First size name.
 	 * @param string                    $path      Absolute path.
 	 * @param array<string, mixed>|null $optimized Record from State, if optimized.
-	 * @param array<string, mixed>|null $original  Manifest entry of its original copy, if any.
+	 * @param array<string, mixed>|null $original  Manifest entry of its original, if any.
 	 * @param bool                      $hash      Compute the fingerprint.
-	 * @param array<string, mixed>      $copies    Recorded copies in other formats, by format.
+	 * @param array<string, mixed>      $versions    Recorded versions in other formats, by format.
 	 * @return array<string, mixed>
 	 */
-	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $original, bool $hash, array $copies = array() ): array {
+	private static function describe( string $key, string $name, string $path, ?array $optimized, ?array $original, bool $hash, array $versions = array() ): array {
 		$file = array(
 			'key'         => $key,
 			'size_names'  => array( $name ),
@@ -235,7 +235,7 @@ final class FileSet {
 		$file['width']       = (int) ( $size[0] ?? 0 );
 		$file['height']      = (int) ( $size[1] ?? 0 );
 		$file['fingerprint'] = $hash ? (string) sha1_file( $path ) : '';
-		$file['changed']     = $hash && self::is_changed( $file, $copies );
+		$file['changed']     = $hash && self::is_changed( $file, $versions );
 		$file['reason']      = self::ineligible_reason( $file );
 		$file['eligible']    = null === $file['reason'];
 		return $file;
@@ -243,24 +243,24 @@ final class FileSet {
 
 	/**
 	 * Whether something other than this plugin rewrote the file since its
-	 * record or original copy was made (another plugin replaced, cropped or
-	 * regenerated it under the same name). Its record and copy then describe
+	 * record or original was made (another plugin replaced, cropped or
+	 * regenerated it under the same name). Its record and version then describe
 	 * an older picture.
 	 *
 	 * @param array<string, mixed> $file   File record, with its fingerprint.
-	 * @param array<string, mixed> $copies Recorded copies in other formats, by format.
+	 * @param array<string, mixed> $versions Recorded versions in other formats, by format.
 	 */
-	private static function is_changed( array $file, array $copies ): bool {
+	private static function is_changed( array $file, array $versions ): bool {
 		if ( $file['optimized'] ) {
 			return ( $file['optimized']['optimized_sha1'] ?? null ) !== $file['fingerprint'];
 		}
-		// Restored, or not replaced: the copy holds the current file.
+		// Restored, or not replaced: the original holds the current file.
 		if ( $file['original'] ) {
 			return $file['original']['sha1'] !== $file['fingerprint'];
 		}
-		// Kept as it was, with copies made from it.
-		foreach ( $copies as $copy ) {
-			if ( is_array( $copy ) && isset( $copy['source_sha1'] ) && $copy['source_sha1'] !== $file['fingerprint'] ) {
+		// Kept as it was, with versions made from it.
+		foreach ( $versions as $version ) {
+			if ( is_array( $version ) && isset( $version['source_sha1'] ) && $version['source_sha1'] !== $file['fingerprint'] ) {
 				return true;
 			}
 		}
@@ -279,7 +279,7 @@ final class FileSet {
 		if ( Support::is_animated( $file['path'], $file['mime'] ) ) {
 			return 'animated';
 		}
-		// Re-optimization starts from the original copy, so the limits apply to it.
+		// Re-optimization starts from the original, so the limits apply to it.
 		$bytes = $file['original'] ? (int) $file['original']['bytes'] : $file['bytes'];
 		$limit = Support::limit_reason( $bytes, $file['width'], $file['height'] );
 		if ( $limit ) {

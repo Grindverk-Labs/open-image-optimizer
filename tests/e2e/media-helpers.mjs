@@ -30,7 +30,7 @@ const maxId = () =>
 	);
 
 /**
- * Every file of an attachment as stored on disk, plus its copy URL.
+ * Every file of an attachment as stored on disk, plus its version URL.
  *
  * @param {number} id Attachment ID.
  * @return {Object[]} { key, sha1, bytes, width, height, url, originalUrl }.
@@ -180,7 +180,7 @@ export async function optimize( panel ) {
 
 /**
  * Checks files after optimization: same keys, URLs and dimensions, the
- * main file smaller, nothing larger, copies present and not downloadable.
+ * main file smaller, nothing larger, versions present and not downloadable.
  *
  * @param {import('@playwright/test').APIRequestContext} request
  * @param {Object[]}                                     before

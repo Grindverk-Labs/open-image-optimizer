@@ -585,7 +585,7 @@ export default function OptimizationPanel( {
 					original={ preview.original }
 					optimized={ preview.file }
 					report={ preview.report }
-					copies={ preview.copies }
+					versions={ preview.versions }
 					quality={
 						preview.compareOnly
 							? preview.quality

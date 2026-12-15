@@ -46,7 +46,7 @@ async function carry( info, encoded, options, plan, format ) {
  * @param {Object}     info     inspect() result for the source.
  * @param {Uint8Array} encoded  Codec output.
  * @param {Object}     options  Metadata options: { mode, keepIcc, embedded }.
- * @param {string}     [format] Format of `encoded` when it is a copy in
+ * @param {string}     [format] Format of `encoded` when it is a version in
  *                              another format; the source's by default.
  * @return {Promise<{ bytes: Uint8Array, report: Object }>} Output and report.
  */
@@ -54,7 +54,7 @@ export async function carryMetadata( info, encoded, options, format ) {
 	const to = format || info.format;
 	// An Ultra HDR gain map is kept when its MPF index checks out;
 	// its HDR XMP and ISO 21496-1 segments are kept along with it. If
-	// keeping it fails, the image is written without them instead. A copy
+	// keeping it fails, the image is written without them instead. A version
 	// in another format has nowhere to keep it.
 	const plan =
 		info.gainMap && to === info.format ? planGainMap( info ) : null;

@@ -12,7 +12,7 @@ use OpenOptimizer\Media\FileSet;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Plugins that walk the uploads folder see the original copies as files no
+ * Plugins that walk the uploads folder see the originals as files no
  * image uses: Media Cleaner reports them as orphans and moves them to its
  * trash, Media Sync imports them as new images. Both have a filter for
  * leaving folders out; they are used while the originals folder is inside

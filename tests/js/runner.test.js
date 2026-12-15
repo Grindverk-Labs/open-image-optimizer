@@ -25,8 +25,8 @@ function fakeApi( replies = {} ) {
 	return {
 		posted,
 		source: vi.fn( async () => new Uint8Array( [ 1, 2, 3 ] ).buffer ),
-		result: vi.fn( async ( id, token, report, file, copies = {} ) => {
-			posted.push( { id, token, report, file, copies } );
+		result: vi.fn( async ( id, token, report, file, versions = {} ) => {
+			posted.push( { id, token, report, file, versions } );
 			const status =
 				replies[ id ]?.shift() ??
 				( report.outcome === 'optimized' ? 'done' : report.outcome );
@@ -114,7 +114,7 @@ describe( 'runItem', () => {
 		expect( worker.optimize.mock.calls[ 0 ][ 1 ] ).toEqual( {
 			quality: { jpeg: 70 },
 			targets: [],
-			copiesOnly: false,
+			versionsOnly: false,
 			servedBytes: 0,
 		} );
 		expect( api.posted[ 0 ].token ).toBe( 't1' );
@@ -244,7 +244,7 @@ const httpError = ( status, code ) =>
 	Object.assign( new Error( `HTTP ${ status }` ), { status, code } );
 
 describe( 'runItem HTTP errors', () => {
-	it( 'records a missing file or copy as failed and carries on', async () => {
+	it( 'records a missing file or version as failed and carries on', async () => {
 		const api = fakeApi();
 		api.source
 			.mockRejectedValueOnce( httpError( 404, 'open_optimizer_missing' ) )
@@ -391,17 +391,21 @@ describe( 'runItem HTTP errors', () => {
 	} );
 } );
 
-describe( 'copies in other formats', () => {
-	const withCopy = ( fileBytes, copyBytes, outcome = 'optimized' ) => ( {
+describe( 'versions in other formats', () => {
+	const withVersion = (
+		fileBytes,
+		versionBytes,
+		outcome = 'optimized'
+	) => ( {
 		optimize: vi.fn( async () => ( {
 			outcome,
 			reason: outcome === 'optimized' ? undefined : 'not-smaller',
 			mime: 'image/jpeg',
 			output: new ArrayBuffer( fileBytes ),
-			copies: {
+			versions: {
 				webp: {
 					outcome: 'optimized',
-					output: new ArrayBuffer( copyBytes ),
+					output: new ArrayBuffer( versionBytes ),
 					encoding: { mime: 'image/webp', lossy: true, quality: 80 },
 				},
 			},
@@ -413,9 +417,9 @@ describe( 'copies in other formats', () => {
 		return payload;
 	};
 
-	it( "asks the worker for the item's targets and posts the copy beside the file", async () => {
+	it( "asks the worker for the item's targets and posts the version beside the file", async () => {
 		const api = fakeApi();
-		const worker = withCopy( 3, 2 );
+		const worker = withVersion( 3, 2 );
 		await runJob( jobWithTargets( [ 'webp' ] ), {
 			api,
 			worker,
@@ -426,9 +430,9 @@ describe( 'copies in other formats', () => {
 		] );
 		const [ posted ] = api.posted;
 		expect( posted.file.size ).toBe( 3 );
-		expect( posted.copies.webp.size ).toBe( 2 );
-		expect( posted.copies.webp.type ).toBe( 'image/webp' );
-		expect( posted.report.copies ).toEqual( {
+		expect( posted.versions.webp.size ).toBe( 2 );
+		expect( posted.versions.webp.type ).toBe( 'image/webp' );
+		expect( posted.report.versions ).toEqual( {
 			webp: {
 				outcome: 'optimized',
 				encoding: { mime: 'image/webp', lossy: true, quality: 80 },
@@ -436,40 +440,40 @@ describe( 'copies in other formats', () => {
 		} );
 	} );
 
-	it( 'posts a copy when the file itself was not smaller', async () => {
+	it( 'posts a version when the file itself was not smaller', async () => {
 		const api = fakeApi();
 		await runJob( jobWithTargets( [ 'webp' ] ), {
 			api,
-			worker: withCopy( 3, 2, 'skipped' ),
+			worker: withVersion( 3, 2, 'skipped' ),
 			support: supported,
 		} );
 		expect( api.posted[ 0 ].file ).toBeNull();
-		expect( api.posted[ 0 ].copies.webp.size ).toBe( 2 );
+		expect( api.posted[ 0 ].versions.webp.size ).toBe( 2 );
 	} );
 
-	it( 'leaves the copies out when they would push the request over the limit', async () => {
+	it( 'leaves the versions out when they would push the request over the limit', async () => {
 		const api = fakeApi();
 		await runJob(
 			{ ...jobWithTargets( [ 'webp' ] ), maxUploadBytes: 100 * 1024 },
 			{
 				api,
-				worker: withCopy( 30 * 1024, 20 * 1024 ),
+				worker: withVersion( 30 * 1024, 20 * 1024 ),
 				support: supported,
 			}
 		);
 		const [ posted ] = api.posted;
 		expect( posted.file.size ).toBe( 30 * 1024 );
-		expect( posted.copies ).toEqual( {} );
+		expect( posted.versions ).toEqual( {} );
 		expect( posted.report.outcome ).toBe( 'optimized' );
-		expect( posted.report.copies.webp ).toMatchObject( {
+		expect( posted.report.versions.webp ).toMatchObject( {
 			outcome: 'skipped',
 			reason: 'upload-too-large',
 		} );
 	} );
 
-	it( "previews with the item's targets and posts the previewed copies", async () => {
+	it( "previews with the item's targets and posts the previewed versions", async () => {
 		const api = fakeApi();
-		const worker = withCopy( 3, 2 );
+		const worker = withVersion( 3, 2 );
 		const payload = job( [ 'queued' ] );
 		payload.items[ 0 ].targets = [ 'webp' ];
 		const preview = await previewFirst( payload, {
@@ -480,7 +484,7 @@ describe( 'copies in other formats', () => {
 		expect( worker.optimize.mock.calls[ 0 ][ 1 ].targets ).toEqual( [
 			'webp',
 		] );
-		expect( preview.copies.webp.size ).toBe( 2 );
+		expect( preview.versions.webp.size ).toBe( 2 );
 
 		await runJob( payload, {
 			api,
@@ -489,7 +493,7 @@ describe( 'copies in other formats', () => {
 			prepared: new Map( [ [ 1, preview ] ] ),
 		} );
 		expect( worker.optimize ).toHaveBeenCalledTimes( 1 );
-		expect( api.posted[ 0 ].copies.webp ).toBe( preview.copies.webp );
+		expect( api.posted[ 0 ].versions.webp ).toBe( preview.versions.webp );
 	} );
 } );
 

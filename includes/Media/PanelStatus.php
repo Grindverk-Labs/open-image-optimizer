@@ -58,9 +58,9 @@ final class PanelStatus {
 				'reason'      => $file['reason'],
 				'optimized'   => $file['optimized'],
 				'hasOriginal' => (bool) $file['original'],
-				'copies'      => (object) array_map(
-					static fn( array $copy ): array => array_intersect_key( $copy, array_flip( array( 'bytes', 'lossy', 'quality' ) ) ),
-					$file['copies']
+				'versions'    => (object) array_map(
+					static fn( array $version ): array => array_intersect_key( $version, array_flip( array( 'bytes', 'lossy', 'quality' ) ) ),
+					$file['versions']
 				),
 			);
 		}
@@ -129,27 +129,27 @@ final class PanelStatus {
 
 	/**
 	 * A file's state in a job for the panel: its status and reason, and its
-	 * copies' (by format) once it has them.
+	 * versions' (by format) once it has them.
 	 *
 	 * @param array<string, mixed> $item   Job item.
 	 * @param string               $status Status to show.
 	 * @return array<string, mixed>
 	 */
 	private static function item_state( array $item, string $status ): array {
-		$result = is_array( $item['result'] ) ? $item['result'] : array();
-		$state  = array(
+		$result   = is_array( $item['result'] ) ? $item['result'] : array();
+		$state    = array(
 			'status' => $status,
 			'reason' => (string) ( $result['reason'] ?? '' ),
 		);
-		$copies = array();
-		foreach ( is_array( $result['copies'] ?? null ) ? $result['copies'] : array() as $format => $copy ) {
-			$copies[ $format ] = array(
-				'status' => (string) ( $copy['status'] ?? '' ),
-				'reason' => (string) ( $copy['reason'] ?? '' ),
+		$versions = array();
+		foreach ( is_array( $result['versions'] ?? null ) ? $result['versions'] : array() as $format => $version ) {
+			$versions[ $format ] = array(
+				'status' => (string) ( $version['status'] ?? '' ),
+				'reason' => (string) ( $version['reason'] ?? '' ),
 			);
 		}
-		if ( $copies ) {
-			$state['copies'] = $copies;
+		if ( $versions ) {
+			$state['versions'] = $versions;
 		}
 		return $state;
 	}

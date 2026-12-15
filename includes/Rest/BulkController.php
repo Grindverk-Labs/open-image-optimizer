@@ -210,8 +210,8 @@ final class BulkController {
 			'bytesSaved'    => $run['bytes_saved'],
 			// The size before of the files optimized: the base of the saving.
 			'sourceBytes'   => $run['source_bytes'],
-			'copiesMade'    => $run['copies_made'],
-			'copiesSaved'   => $run['copies_saved'],
+			'versionsMade'  => $run['versions_made'],
+			'versionsSaved' => $run['versions_saved'],
 			'createdAt'     => mysql_to_rfc3339( (string) $run['created_at'] ),
 			'finishedAt'    => $run['finished_at'] ? mysql_to_rfc3339( (string) $run['finished_at'] ) : null,
 			'can'           => array(

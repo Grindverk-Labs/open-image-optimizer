@@ -1,13 +1,13 @@
 <?php
 /**
- * Sending browsers the copies in other formats.
+ * Sending browsers the versions in other formats.
  *
  * @package OpenOptimizer
  */
 
 namespace OpenOptimizer\Front;
 
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Media\State;
@@ -16,17 +16,17 @@ use WP_HTML_Tag_Processor;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Points the `<img>` tags of attachments whose files have WebP copies to the
- * copies, in `src` and `srcset`: content images (`wp_content_img_tag`, images
+ * Points the `<img>` tags of attachments whose files have WebP versions to the
+ * versions, in `src` and `srcset`: content images (`wp_content_img_tag`, images
  * with a `wp-image-{id}` class) and images WordPress builds
  * (`wp_get_attachment_image`: featured images, galleries, the site logo).
  *
  * The page keeps its elements, so themes and scripts find what they expect.
- * A script loads the file itself where its copy fails (FALLBACK).
+ * A script loads the file itself where its version fails (FALLBACK).
  *
- * Only recorded copies that exist on disk, of files that weren't replaced
+ * Only recorded versions that exist on disk, of files that weren't replaced
  * since, are used. Nothing is rewritten in the admin, feeds, REST responses,
- * embeds or emails, for offloaded attachments, or while copies are off or
+ * embeds or emails, for offloaded attachments, or while versions are off or
  * Modern Image Formats is active.
  */
 final class Delivery {
@@ -102,7 +102,7 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * Whether copies are sent at all in this request.
+	 * Whether versions are sent at all in this request.
 	 */
 	private static function active(): bool {
 		// Before the main query exists, is_feed() and is_embed() can't answer.
@@ -114,11 +114,11 @@ document.addEventListener( "error", function ( event ) {
 		if ( wp_doing_cron() || doing_action( 'woocommerce_email_order_details' ) ) {
 			return false;
 		}
-		return in_array( 'webp', Copies::enabled(), true );
+		return in_array( 'webp', Versions::enabled(), true );
 	}
 
 	/**
-	 * Points one `<img>` tag to its copies, if it gets any.
+	 * Points one `<img>` tag to its versions, if it gets any.
 	 *
 	 * @param string $html          The `<img>` tag.
 	 * @param int    $attachment_id Attachment ID.
@@ -136,8 +136,8 @@ document.addEventListener( "error", function ( event ) {
 		if ( ! is_string( $src ) || '' === $src ) {
 			return $html;
 		}
-		$copies = self::copies( $attachment_id );
-		if ( ! $copies ) {
+		$versions = self::versions( $attachment_id );
+		if ( ! $versions ) {
 			return $html;
 		}
 
@@ -153,15 +153,15 @@ document.addEventListener( "error", function ( event ) {
 			return $html;
 		}
 
-		$copy = self::copy_url( $src, $copies );
-		if ( null !== $copy ) {
-			$img->set_attribute( 'src', $copy );
+		$version = self::version_url( $src, $versions );
+		if ( null !== $version ) {
+			$img->set_attribute( 'src', $version );
 		}
 		$srcset = $img->get_attribute( 'srcset' );
 		if ( is_string( $srcset ) && '' !== trim( $srcset ) ) {
 			$candidates = array();
 			foreach ( self::split_srcset( $srcset ) as list( $url, $descriptor ) ) {
-				$candidates[] = trim( ( self::copy_url( $url, $copies ) ?? $url ) . ' ' . $descriptor );
+				$candidates[] = trim( ( self::version_url( $url, $versions ) ?? $url ) . ' ' . $descriptor );
 			}
 			$img->set_attribute( 'srcset', implode( ', ', $candidates ) );
 		}
@@ -182,21 +182,21 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * The URL of a file's copy, from the file's URL, or null when the file
+	 * The URL of a file's version, from the file's URL, or null when the file
 	 * has none or the URL isn't the attachment's own: posts can name another
 	 * site (after a move) or another file of the same name, where there is
-	 * no copy. Browsers don't fall back from a missing one.
+	 * no version. Browsers don't fall back from a missing one.
 	 *
 	 * @param string              $url    File URL.
-	 * @param array<string, true> $copies Addresses with a copy (see copies()).
+	 * @param array<string, true> $versions Addresses with a version (see versions()).
 	 */
-	private static function copy_url( string $url, array $copies ): ?string {
+	private static function version_url( string $url, array $versions ): ?string {
 		$cut     = strcspn( $url, '?#' );
 		$address = self::address( substr( $url, 0, $cut ) );
 		if ( '' === $address ) {
 			return null;
 		}
-		return isset( $copies[ $address ] ) ? substr( $url, 0, $cut ) . '.webp' . substr( $url, $cut ) : null;
+		return isset( $versions[ $address ] ) ? substr( $url, 0, $cut ) . '.webp' . substr( $url, $cut ) : null;
 	}
 
 	/**
@@ -221,21 +221,21 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * The addresses of an attachment's files that have a WebP copy to send:
+	 * The addresses of an attachment's files that have a WebP version to send:
 	 * in the uploads folder, and beside the attachment's URL, which CDN
 	 * plugins filter.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return array<string, true>
 	 */
-	private static function copies( int $attachment_id ): array {
+	private static function versions( int $attachment_id ): array {
 		$addresses      = array();
 		$uploads        = wp_get_upload_dir()['baseurl'];
 		$attachment_url = (string) wp_get_attachment_url( $attachment_id );
 		$folder         = '' === $attachment_url ? '' : dirname( (string) preg_replace( '/[?#].*/', '', $attachment_url ) );
-		foreach ( State::get( $attachment_id )['copies'] as $key => $formats ) {
+		foreach ( State::get( $attachment_id )['versions'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
-			if ( null !== $path && isset( $formats['webp'] ) && Copies::is_current( $formats['webp'], $path, 'webp' ) ) {
+			if ( null !== $path && isset( $formats['webp'] ) && Versions::is_current( $formats['webp'], $path, 'webp' ) ) {
 				$upload_addr = self::address( $uploads . '/' . $key );
 				if ( '' !== $upload_addr ) {
 					$addresses[ $upload_addr ] = true;

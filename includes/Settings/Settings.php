@@ -34,7 +34,7 @@ final class Settings {
 				'webp'      => 80,
 				'png_lossy' => 80,
 			),
-			// Copies in other formats beside each file.
+			// Versions in other formats beside each file.
 			'formats'        => array(
 				'webp' => false,
 			),

@@ -37,7 +37,7 @@ final class Replacer {
 		if ( ! $file || $file['fingerprint'] !== $item['fingerprint'] ) {
 			return FilePolicy::outcome( 'skipped', 'stale' );
 		}
-		// Still allowed? Original copies may have been deleted since the job started.
+		// Still allowed? Originals may have been deleted since the job started.
 		if ( ! $file['eligible'] ) {
 			return FilePolicy::outcome( 'skipped', (string) $file['reason'] );
 		}
@@ -46,7 +46,7 @@ final class Replacer {
 		$check        = FilePolicy::validate_upload( $file, $upload, (string) $file['mime'], min( $source_bytes, (int) $file['bytes'] ) );
 		if ( 'ok' !== $check['status'] ) {
 			if ( 'not-smaller' === ( $check['reason'] ?? '' ) ) {
-				// The size a copy beside the kept file is measured against.
+				// The size a version beside the kept file is measured against.
 				return $check + array( 'source_bytes' => $source_bytes );
 			}
 			return $check;

@@ -7,7 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
-use OpenOptimizer\Media\Copies;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
@@ -61,9 +61,9 @@ final class OriginalStore {
 	private static array $deleting = array();
 
 	/**
-	 * Removes a deleted attachment's original copies and its copies in other
+	 * Removes a deleted attachment's originals and its versions in other
 	 * formats, unless another attachment keeps using its files: that one
-	 * takes over its records and copies.
+	 * takes over its records, originals and versions.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
@@ -76,8 +76,8 @@ final class OriginalStore {
 			return;
 		}
 		self::purge( $attachment_id );
-		// WordPress deletes the files it knows; their copies are ours.
-		Copies::delete_all( $attachment_id );
+		// WordPress deletes the files it knows; their versions are ours.
+		Versions::delete_all( $attachment_id );
 	}
 
 	/**
@@ -145,7 +145,7 @@ final class OriginalStore {
 
 	/**
 	 * The default folder in uploads, relative to the WordPress root, when
-	 * the folder is now set elsewhere and copies are still in the default
+	 * the folder is now set elsewhere and originals are still in the default
 	 * one, where they are no longer found; otherwise ''.
 	 */
 	public static function leftover_dir(): string {
@@ -185,14 +185,14 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Removes what is left on disk once the copies are deleted: when the
+	 * Removes what is left on disk once the originals are deleted: when the
 	 * plugin named the directory (the default folder, or a site's folder
 	 * under the constant's path), every empty folder in it; then, if nothing
 	 * but the guard files is left, the guard files and that directory. A
 	 * directory set by the constant on a single site or by the filter is
-	 * kept, and so are empty folders in it that no deleted copy was in
+	 * kept, and so are empty folders in it that no deleted original was in
 	 * (purge_all() removes those). Other files are never touched, and while
-	 * any remain (such as a copy made before its manifest was saved, or
+	 * any remain (such as an original made before its manifest was saved, or
 	 * a folder that can't be read) the guards stay to protect them.
 	 * Empty folders don't keep the guards.
 	 *
@@ -273,10 +273,10 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Removes the folders deleted copies were in, from the deepest up to
+	 * Removes the folders deleted originals were in, from the deepest up to
 	 * the originals folder, as long as they are empty.
 	 *
-	 * @param string[] $keys Keys of deleted copies.
+	 * @param string[] $keys Keys of deleted originals.
 	 */
 	public static function remove_empty_parents( array $keys ): void {
 		foreach ( $keys as $key ) {
@@ -360,7 +360,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Absolute path of an original copy.
+	 * Absolute path of an original.
 	 *
 	 * @param string $key File key (path relative to uploads).
 	 */
@@ -369,7 +369,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Where optimization of a file starts: its original copy when there is one,
+	 * Where optimization of a file starts: its original when there is one,
 	 * otherwise the current file.
 	 *
 	 * @param array<string, mixed> $file FileSet record.
@@ -379,12 +379,12 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Copies a file before its first replacement. An existing copy is
+	 * Copies a file before its first replacement. An existing original is
 	 * never overwritten.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          FileSet record.
-	 * @return bool Whether a verified copy exists afterwards.
+	 * @return bool Whether a verified original exists afterwards.
 	 */
 	public static function keep( int $attachment_id, array $file ): bool {
 		$manifest = State::originals( $attachment_id, true );
@@ -397,7 +397,7 @@ final class OriginalStore {
 			return false;
 		}
 		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
-			// A copy of an earlier version of the file: it must go first.
+			// The original of an earlier version of the file: it must go first.
 			if ( ! FileStore::delete_original_file( $key ) ) {
 				return false;
 			}
@@ -405,16 +405,16 @@ final class OriginalStore {
 			unset( $manifest[ $key ] );
 		}
 		if ( isset( $manifest[ $key ] ) ) {
-			// Only an intact copy lets the original be replaced.
+			// Only an intact original lets the original be replaced.
 			return is_file( $target ) && sha1_file( $target ) === $manifest[ $key ]['sha1'];
 		}
 		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
 		if ( is_file( $target ) ) {
-			// A copy without a manifest entry (the request died before saving
+			// An original without a manifest entry (the request died before saving
 			// it). Adopt it: if the original was replaced since, it is the only
-			// copy left, so it must not be overwritten.
+			// original left, so it must not be overwritten.
 			$sha1 = (string) sha1_file( $target );
 		} else {
 			$sha1 = (string) sha1_file( $file['path'] );
@@ -434,8 +434,8 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Puts every copied file back. The copies are kept, so the item can
-	 * be optimized again from them. Copies in other formats are deleted,
+	 * Puts every copied file back. The originals are kept, so the item can
+	 * be optimized again from them. Versions in other formats are deleted,
 	 * except those of a file that couldn't be put back.
 	 *
 	 * A file is only overwritten while it is still the one this plugin wrote
@@ -443,8 +443,8 @@ final class OriginalStore {
 	 * regenerated since, is left alone and reported as skipped.
 	 *
 	 * Only the attachment's current files are restored, and the files
-	 * WordPress keeps from before an edit (FileSet::backups()): a copy kept
-	 * under a name nothing uses any more (renamed or deleted by another
+	 * WordPress keeps from before an edit (FileSet::backups()): an original
+	 * kept under a name nothing uses any more (renamed or deleted by another
 	 * plugin) is never written back, so no file appears that nothing
 	 * references.
 	 *
@@ -478,10 +478,10 @@ final class OriginalStore {
 			Disk::update_filesizes( $attachment_id, $result['restored'] );
 			State::forget_files( $attachment_id, $result['restored'] );
 		}
-		// Copies in other formats go with the optimization, except those of
+		// Versions in other formats go with the optimization, except those of
 		// a file still optimized because it couldn't be put back.
-		$copies = Copies::delete_all( $attachment_id, $result['failed'], false );
-		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $copies ) );
+		$versions = Versions::delete_all( $attachment_id, $result['failed'], false );
+		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $versions ) );
 
 		/**
 		 * Fires after an attachment's originals were restored.
@@ -494,7 +494,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Deletes an attachment's original copies and keeps its (optimized) files. An
+	 * Deletes an attachment's originals and keeps its (optimized) files. An
 	 * entry is dropped only once its file is gone (deleted now, or already
 	 * missing); a file that can't be deleted keeps its entry, so it stays
 	 * tracked and counted.
@@ -520,22 +520,22 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Forgets one file's optimization: deletes its original copy and its
-	 * copies in other formats, and drops its record. Used when WordPress
+	 * Forgets one file's optimization: deletes its original and its
+	 * versions in other formats, and drops its record. Used when WordPress
 	 * rewrote the file, so none of them matches it.
 	 *
-	 * A copy that can't be deleted keeps its entry, marked stale: it is
+	 * An original that can't be deleted keeps its entry, marked stale: it is
 	 * then neither a source nor restored, and isn't adopted as the new
-	 * file's copy. The next copy of the file deletes it first.
+	 * file's original. The next original of the file deletes it first.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
 	 * @return bool Whether there was anything to forget.
 	 */
 	public static function forget_file( int $attachment_id, string $key ): bool {
-		$copied = isset( State::get( $attachment_id )['copies'][ $key ] );
-		if ( $copied ) {
-			Copies::delete( $attachment_id, $key );
+		$has_versions = isset( State::get( $attachment_id )['versions'][ $key ] );
+		if ( $has_versions ) {
+			Versions::delete( $attachment_id, $key );
 		}
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
@@ -549,14 +549,14 @@ final class OriginalStore {
 			State::save_originals( $attachment_id, $manifest );
 		}
 		$had_file = State::forget_file_records( $attachment_id, $key );
-		return $copied || $had_original || $had_file;
+		return $has_versions || $had_original || $had_file;
 	}
 
 	/**
-	 * Deletes every original copy on the site, in batches, and the folders they
+	 * Deletes every original on the site, in batches, and the folders they
 	 * leave empty.
 	 *
-	 * @param int[] $except Attachments whose copies stay.
+	 * @param int[] $except Attachments whose originals stay.
 	 * @return int Attachments purged.
 	 */
 	public static function purge_all( array $except = array() ): int {
@@ -609,8 +609,8 @@ final class OriginalStore {
 
 	/**
 	 * Files in the originals folder that no attachment's manifest lists, such
-	 * as the copies of an attachment deleted with raw SQL (no hook runs).
-	 * Only counted, never deleted: a missing manifest doesn't prove a copy
+	 * as the originals of an attachment deleted with raw SQL (no hook runs).
+	 * Only counted, never deleted: a missing manifest doesn't prove an original
 	 * is unwanted (a database restored from a backup lists it again).
 	 *
 	 * @return array{files: int, bytes: int}|null Null when part of the folder can't be read.
@@ -654,7 +654,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Total bytes held in original copies.
+	 * Total bytes held in originals.
 	 */
 	public static function usage(): int {
 		return max( 0, (int) get_option( self::USAGE_OPTION, 0 ) );

@@ -41,10 +41,10 @@ class DeletedPostsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Records every file of an attachment as optimized, with its copy kept.
+	 * Records every file of an attachment as optimized, with its original kept.
 	 *
 	 * @param int $id Attachment ID.
-	 * @return string[] Paths of its copies.
+	 * @return string[] Paths of its originals.
 	 */
 	private function optimize( int $id ): array {
 		$copies = array();

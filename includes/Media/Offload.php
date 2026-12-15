@@ -114,8 +114,8 @@ final class Offload {
 	/**
 	 * Whether Offload Media puts this image's files in its bucket: the image
 	 * is already there, or every upload is copied there (`copy-to-s3`).
-	 * Copies in other formats stay local and its URLs point to the bucket,
-	 * so such an image gets no copies and none are served. Checked against
+	 * Versions in other formats stay local and its URLs point to the bucket,
+	 * so such an image gets no versions and none are served. Checked against
 	 * Offload Media 3.4.4 (`$as3cf`).
 	 *
 	 * @param int $attachment_id Attachment ID.

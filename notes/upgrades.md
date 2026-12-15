@@ -73,8 +73,11 @@ Also part of the contract, though not stored:
    (`Plugin::REST_PROTOCOL`); a mismatch stops them. The protocol goes up only when what the browser and the
    server exchange changes, so most updates leave open pages working (decided 2026-12-13, instead of the plugin
    version: an overnight bulk run would otherwise stop at every automatic update).
-8. **Steps are deleted when no supported release needs them.** Each release states the oldest release it upgrades
-   from. A step older than that goes, and a site older than that is told to update through the release in between.
+8. **Steps are never deleted** (decided 2026-12-15; the plan first had them deleted with old releases). A site
+   updates straight to the latest release from any release since 0.9.9, however many it skipped: WordPress only
+   offers the latest one, so nobody is asked to find and install an older one first. `OLDEST` stays 8. A lower
+   schema comes only from early test releases, some with the originals under names the plugin no longer knows:
+   the plugin pauses there and says so.
 9. **What restoring needs is tested from real old releases.** AGENTS.md rule: a change to `_open_optimizer`,
    `_open_optimizer_originals`, the suffix option or the originals folder is tested by updating a site from the
    oldest supported zip and then putting its originals back.
@@ -181,7 +184,7 @@ pass over the plugin's post meta and rows. `tests/perf/large-library.php` measur
 - Before 1.0 (AGENTS.md): rename hooks, filters and routes outright, with a changelog line.
 - From 1.0: renames of public names are what this plan can't make go away, because other people's code calls them.
   Either avoid them, or keep the old hook for one release through `apply_filters_deprecated()` and
-  `do_action_deprecated()`, deleted on the same schedule as migration steps (rule 8).
+  `do_action_deprecated()`, then delete it.
 
 ## Testing
 
@@ -209,8 +212,8 @@ The upgrade fill on the old release creates:
 
 After the update, the test checks that a bulk run with unchanged settings optimizes nothing again.
 
-Only the migration tests know old shapes; the rest of the suite seeds data through the current code. When a step is
-deleted (rule 8), its tests go with it.
+Only the migration tests know old shapes; the rest of the suite seeds data through the current code. They stay as
+long as their steps do (rule 8).
 
 Every released zip stays in `dist/` (not committed) so upgrades can be tested from any supported one.
 
@@ -222,8 +225,7 @@ Every released zip stays in `dist/` (not committed) so upgrades can be tested fr
    check's result.
 3. readme.txt gets an `== Upgrade Notice ==` entry for releases that migrate data: what changes, that the plugin
    pauses briefly while it finishes, and that a backup first is advised.
-4. The release notes state the oldest release it upgrades from (rule 8).
-5. The maintainer updates their own servers from the zip before the PR opens (as today), and checks Site Health
+4. The maintainer updates their own servers from the zip before the PR opens (as today), and checks Site Health
    for a finished migration.
 
 ## The two renames, step by step
@@ -369,3 +371,60 @@ Changed after review (Copilot, 2026-12-14, two rounds):
   jobs and logs already did. Both only write a changed value, so false means the write failed.
 - Thrown, the step keeps its cursor and the next request tries the batch again. Steps 10 and 11 get the same checks.
 - The upgrade test asserts the saved mode exactly: `whitelist` before the update, `keep-list` after.
+
+### PR 3: steps 10 and 11, `copies` to `versions` (`feat/versions`)
+
+- Step 10 (`Migrations::bulk_run_columns()`): `ALTER TABLE ... CHANGE` for each of `copies_made` and `copies_saved`
+  while it exists. Step 11 (`Migrations::versions()`), in batches of 500: `_open_optimizer` meta rows that hold a
+  `copies` key (found with `LIKE 's:6:"copies";'`) get it as `versions`; then `oo_jobs.options`, `oo_job_items.result`
+  and `oo_log` (`settings`, `files`, `reason`) by ID range with `REPLACE()`. Step 9's job and log batches now use the
+  same helper (`replace_batch()`). `SCHEMA_VERSION` is 11, `REST_PROTOCOL` 4.
+- The code: `Copies` is `Versions`; `State::record_version()`, `forget_versions()`; `FileStore::write_version()`,
+  `delete_version_files()`, `move_version_files()`; the route `/versions`; REST `versionsMade`, `versionsSaved`, and
+  `versions` in media, item and log responses; `versionsOnly` in job options. Tests and e2e follow
+  (`VersionsTest`, `VersionLifecycleTest`, `webp-versions.spec`).
+- Comments that called originals "original copies" say "originals". "Copy" stays where it means a duplicate: PHP's
+  `copy()`, test helpers that write a recompressed copy, attachments that share a file (`SharedFilesTest`), the S3
+  `copy-to-s3` setting. Test method names that call an original a copy are unchanged.
+- Upgrade test from `open-optimizer-0.9.9.zip` and `open-optimizer-0.9.10.zip` on the WordPress 6.6 compat site: passed
+  both; afterwards the bulk run table has `versions_made` and `versions_saved`, and no `_open_optimizer` row has
+  `copies`. The test also checks that each image's WebP version records carry over and that no `copies` key is left.
+
+Deviations:
+
+- Step 11 also renames the reason codes `copies-only` and `missing-copy` (`versions-only`, `missing-version`) in item
+  results and in the log (`files`, and `oo_log.reason`), and `copiesOnly` in `oo_log.settings` (the job's options are
+  stored there too). The plan's table didn't list them.
+- Method names: `bulk_run_columns` and `versions`, not the plan's sketch names.
+- Not changed: the `.htaccess` guard text in the originals folder ("original copies are not public"). Its contents are
+  compared with the file on disk, so changing it would make existing sites' guard look like a file someone added.
+- PHPUnit: `ALTER TABLE` commits the test's transaction, so step 10 has its own test that calls the step directly
+  (nothing a later test would see is written before it), and step 11's test starts from schema 10. A first version
+  that ran steps 8 to 11 left the stored schema at 9 for every later test.
+- Rebased onto `main` after #123 (2026-12-14). Its read and write checks apply here too: `replace_batch()` (step 9's
+  job and log batches and step 11's tables), step 10's `SHOW COLUMNS` (a failed read would look like the columns were
+  already renamed, and `Installer::tables()` would add empty `versions_*` columns beside the old ones) and its
+  `ALTER TABLE`, and step 11's meta read and save.
+- Rebased again after #125 (2026-12-15), which took `REST_PROTOCOL` 3. Its `FileSet::backups()` still read the
+  `copies` key and called `Copies`: Git merged that without a conflict. It uses `versions` now, and the edited-image
+  test checks the WebP versions of the pre-edit files.
+
+Updates on real data (steps 9 to 11 together, 2026-12-14):
+
+- Dev site (`oio.local`, schema 8, nginx): one REST request ran all three steps in about two seconds. 6,058 jobs,
+  34,840 items and 5,968 log rows converted with every count unchanged; bulk run totals unchanged. It had no optimized
+  images, so the post meta phases had nothing to do. Full `bin/check` with `OO_SAMPLE_IMAGES` afterwards: all passed
+  but one real-photo worker test, a sample added after its expectations were written (26 MP, over the test's limit).
+- A copy of one of the maintainer's 0.9.10 servers (`apache.local`, Apache, WordPress 7.2): installed a zip of
+  `feat/versions` with `wp plugin install --force`, then one REST request ran the steps in about a second. 46 records
+  and their 259 WebP version records carried over unchanged; the saved mode became `keep-list`; step 9 rewrote the
+  settings hashes of 8 records' current files, so the count a bulk run would redo stayed the same (291 of 302, from
+  older settings); originals, the manifest, the folder name and the guard files unchanged, and an original still
+  answers 403 over HTTP. Putting everything back restored 46 images, all files byte for byte except 6: the
+  pre-edit sizes WordPress keeps for an image edited after optimizing (`_wp_attachment_backup_sizes`). That gap is
+  in 0.9.10 too (the restore file set didn't change); fixed in #125.
+- The same server copy again, reset to its 0.9.10 snapshot, with a zip of the stack rebased after #125 (2026-12-15):
+  every image record, job, item, log row and bulk run compared value by value, the same but for the renames and
+  step 9's hashes; no old name left; none of the 922 files in uploads changed. Putting everything back restored all
+  302 originals byte for byte, the edited image's pre-edit files included. When WP-Cron ran the steps, REST requests
+  got the pause's 503 for about two seconds.

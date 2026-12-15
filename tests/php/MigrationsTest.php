@@ -400,10 +400,10 @@ class MigrationsTest extends WP_UnitTestCase {
 		while ( Migrations::paused() && ++$requests < 20 ) {
 			Migrations::run( null, 0.0 );
 		}
-		$this->assertSame( 9, Migrations::stored() );
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 		$this->stored( 8 );
 		Migrations::run();
-		$this->assertSame( 9, Migrations::stored() );
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 
 		$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'] );
 		$this->assertSame( 75, Settings::get()['quality']['jpeg'], 'Other settings are kept.' );
@@ -507,6 +507,241 @@ class MigrationsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'strip', Settings::get()['metadata']['mode'] );
 		$this->assertSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'] );
+	}
+
+	/**
+	 * Runs the steps one batch per request until the site is current, then
+	 * once more over finished data, as a second request would.
+	 *
+	 * @param int $from Stored schema version to start from.
+	 * @return int Requests the steps took.
+	 */
+	private function migrate_from( int $from ): int {
+		$this->stored( $from );
+		$requests = 0;
+		while ( Migrations::paused() && ++$requests < 50 ) {
+			Migrations::run( null, 0.0 );
+		}
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		return $requests;
+	}
+
+	/**
+	 * A row of a plugin table, as stored.
+	 *
+	 * @param string $table Table name without the prefix.
+	 * @param int    $id    Row ID.
+	 * @return array<string, mixed>
+	 */
+	private function row( string $table, int $id ): array {
+		global $wpdb;
+		return (array) $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . JobRepository::table( $table ) . ' WHERE id = %d', $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	/**
+	 * Step 10 is called directly: ALTER TABLE commits the test's transaction,
+	 * so nothing a later test would see (such as the stored schema) is
+	 * written before it.
+	 */
+	public function test_step_10_renames_the_bulk_run_columns_and_keeps_their_counts(): void {
+		global $wpdb;
+		$runs = JobRepository::table( 'oo_bulk_runs' );
+		$now  = current_time( 'mysql', true );
+		$wpdb->query( "ALTER TABLE {$runs} CHANGE versions_made copies_made int(10) unsigned NOT NULL DEFAULT 0, CHANGE versions_saved copies_saved bigint(20) unsigned NOT NULL DEFAULT 0" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$runs,
+			array(
+				'owner_id'     => 1,
+				'scope'        => 'all',
+				'options'      => '{"regenerate":false,"pngLossy":false}',
+				'copies_made'  => 3,
+				'copies_saved' => 1234,
+				'created_at'   => $now,
+				'updated_at'   => $now,
+			)
+		);
+		$run = (int) $wpdb->insert_id;
+
+		$this->assertTrue( Migrations::bulk_run_columns( null ) );
+		$this->assertTrue( Migrations::bulk_run_columns( null ), 'It can run again.' );
+
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$runs}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$this->assertSame( array(), array_intersect( array( 'copies_made', 'copies_saved' ), $columns ) );
+		$this->assertSame( array( 3, 1234 ), array( (int) $this->row( 'oo_bulk_runs', $run )['versions_made'], (int) $this->row( 'oo_bulk_runs', $run )['versions_saved'] ), 'The counts are kept.' );
+	}
+
+	public function test_step_10_stops_when_the_columns_cant_be_read(): void {
+		global $wpdb;
+		$fail     = static fn( string $query ): string => 0 === strpos( $query, 'SHOW COLUMNS FROM ' ) ? str_replace( 'SHOW COLUMNS FROM ', 'SHOW COLUMNS FROM no_such_table_', $query ) : $query;
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		$error = '';
+		try {
+			Migrations::bulk_run_columns( null );
+		} catch ( \RuntimeException $e ) {
+			$error = $e->getMessage();
+		}
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertStringContainsString( 'no_such_table_', $error, 'A failed read would look like columns already renamed.' );
+	}
+
+	public function test_step_11_does_a_batch_again_when_a_record_cant_be_read_or_saved(): void {
+		global $wpdb;
+		$failures = array(
+			'read'  => static fn( string $query ): string => 0 === strpos( $query, "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta}" ) ? str_replace( 'SELECT ', 'SELECT no_such_column, ', $query ) : $query,
+			'write' => static fn( string $query ): string => 0 === strpos( $query, "UPDATE `{$wpdb->postmeta}`" ) && false !== strpos( $query, "'" . State::META . "'" ) ? preg_replace( '/ SET /', ' SET no_such_column = 1, ', $query, 1 ) : $query,
+		);
+		$suppress = $wpdb->suppress_errors( true );
+		foreach ( $failures as $what => $fail ) {
+			$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+			update_post_meta( $id, State::META, array( 'copies' => array( 'full' => array( 'webp' => array( 'bytes' => 900 ) ) ) ) );
+
+			add_filter( 'query', $fail );
+			$error = '';
+			try {
+				Migrations::versions( null );
+			} catch ( \RuntimeException $e ) {
+				$error = $e->getMessage();
+			}
+			remove_filter( 'query', $fail );
+			$this->assertStringContainsString( 'no_such_column', $error, "A failed {$what} would be passed over." );
+
+			// Tried again from the same cursor, the batch goes through.
+			$this->assertSame(
+				array(
+					'phase' => 'meta',
+					'after' => (int) $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s", $id, State::META ) ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				),
+				Migrations::versions( null ),
+				$what
+			);
+			$state = get_post_meta( $id, State::META, true );
+			$this->assertArrayNotHasKey( 'copies', $state, $what );
+			$this->assertSame( 900, $state['versions']['full']['webp']['bytes'], $what );
+		}
+		$wpdb->suppress_errors( $suppress );
+	}
+
+	public function test_step_11_renames_copies_to_versions_everywhere_the_code_reads_them(): void {
+		global $wpdb;
+		$now  = current_time( 'mysql', true );
+		$webp = array(
+			'created'      => 1700000000,
+			'bytes'        => 900,
+			'sha1'         => 'webp-sha1',
+			'source_sha1'  => 'jpeg-sha1',
+			'source_bytes' => 1000,
+		);
+		$id   = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'files'       => array( 'full' => array( 'settings_hash' => 'h' ) ),
+				'copies'      => array( 'full' => array( 'webp' => $webp ) ),
+				'declined'    => array(),
+				'last_job_id' => 3,
+			)
+		);
+		$empty = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta( $empty, State::META, array( 'copies' => array() ) );
+		$plain = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta( $plain, State::META, array( 'files' => array( 'full' => array( 'settings_hash' => 'h' ) ) ) );
+
+		$options = (string) wp_json_encode( JobService::worker_options() + array( 'copiesOnly' => array( 'full' ) ) );
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			JobRepository::table( 'oo_jobs' ),
+			array(
+				'type'       => 'manual',
+				'priority'   => 1,
+				'owner_id'   => 1,
+				'options'    => $options,
+				'created_at' => $now,
+				'updated_at' => $now,
+			)
+		);
+		$job    = (int) $wpdb->insert_id;
+		$result = array(
+			'outcome' => 'skipped',
+			'reason'  => 'copies-only',
+			'copies'  => array(
+				'webp' => array(
+					'status' => 'failed',
+					'reason' => 'missing-copy',
+				),
+			),
+		);
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			JobRepository::table( 'oo_job_items' ),
+			array(
+				'job_id'        => $job,
+				'attachment_id' => $id,
+				'file_key'      => 'full',
+				'file_path'     => 'full.jpg',
+				'status'        => 'skipped',
+				'result'        => (string) wp_json_encode( $result ),
+				'created_at'    => $now,
+				'updated_at'    => $now,
+			)
+		);
+		$item = (int) $wpdb->insert_id;
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => $now,
+				'job_id'        => $job,
+				'attachment_id' => $id,
+				'user_id'       => 1,
+				'outcome'       => 'skipped',
+				'reason'        => 'copies-only',
+				'settings'      => $options,
+				'files'         => (string) wp_json_encode(
+					array(
+						array(
+							'key'    => 'full',
+							'status' => 'skipped',
+						) + $result,
+					)
+				),
+			)
+		);
+		$log = (int) $wpdb->insert_id;
+
+		$this->assertGreaterThan( 4, $this->migrate_from( 10 ), 'One batch per request, through every phase.' );
+		$this->migrate_from( 10 );
+
+		$this->assertSame( array( 'full' => array( 'webp' => $webp ) ), State::get( $id )['versions'] );
+		$this->assertArrayNotHasKey( 'copies', get_post_meta( $id, State::META, true ) );
+		$this->assertSame( array( 'versions' => array() ), get_post_meta( $empty, State::META, true ) );
+		$this->assertArrayNotHasKey( 'versions', get_post_meta( $plain, State::META, true ), 'A state without copies is left as it was.' );
+
+		$expected = array(
+			'outcome'  => 'skipped',
+			'reason'   => 'versions-only',
+			'versions' => array(
+				'webp' => array(
+					'status' => 'failed',
+					'reason' => 'missing-version',
+				),
+			),
+		);
+		$this->assertSame( array( 'full' ), JobRepository::job( $job )['options']['versionsOnly'] );
+		$this->assertArrayNotHasKey( 'copiesOnly', JobRepository::job( $job )['options'] );
+		$this->assertSame( $expected, json_decode( (string) $this->row( 'oo_job_items', $item )['result'], true ) );
+		$row = $this->row( 'oo_log', $log );
+		$this->assertSame( 'versions-only', $row['reason'] );
+		$this->assertSame( array( 'full' ), json_decode( (string) $row['settings'], true )['versionsOnly'] );
+		$this->assertSame(
+			array(
+				array(
+					'key'    => 'full',
+					'status' => 'skipped',
+				) + $expected,
+			),
+			json_decode( (string) $row['files'], true )
+		);
 	}
 
 	public function test_uninstall_keeps_everything_while_the_data_cant_be_updated(): void {

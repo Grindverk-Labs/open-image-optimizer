@@ -55,7 +55,7 @@ const importManyAs = ( user, names ) =>
 	);
 
 /**
- * The attachment's latest job and log outcome, and its files with copies.
+ * The attachment's latest job and log outcome, and its files with versions.
  *
  * @param {number} id Attachment ID.
  * @return {Object} { job, outcome, files: [{ key, bytes, originalBytes }] }.

@@ -55,7 +55,7 @@ final class Plugin {
 	 * page left open sends or reads: pages built for another protocol are
 	 * told to reload (Migrations::gate()). Other updates leave them working.
 	 */
-	public const REST_PROTOCOL = 3;
+	public const REST_PROTOCOL = 4;
 
 	/**
 	 * Registers all hooks. Runs on plugins_loaded.
@@ -91,7 +91,7 @@ final class Plugin {
 		add_action( 'open_optimizer_purge_cache', array( MediaIntegration::class, 'remember_cache_notice' ) );
 		Offload::register();
 		Caches::register();
-		// Front-end image tags; does nothing unless WebP copies are on.
+		// Front-end image tags; does nothing unless WebP versions are on.
 		Delivery::register();
 		// WordPress's big image threshold, from the settings.
 		MaxSize::register();
@@ -115,7 +115,7 @@ final class Plugin {
 	 * turned into another post type before it was deleted, such as Media
 	 * Cleaner's trash (`wmpc-trash`): WordPress then deletes it as a post,
 	 * which fires before_delete_post but never delete_attachment. Its meta,
-	 * the only record of its original copies, is still there.
+	 * the only record of its originals, is still there.
 	 *
 	 * @param int     $post_id Post ID.
 	 * @param WP_Post $post    Post being deleted.

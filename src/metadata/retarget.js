@@ -1,6 +1,6 @@
 /**
  * Moves a metadata bundle collected from one format into the shape another
- * format's writer takes (a copy in another format). Only WebP is a target
+ * format's writer takes (a version in another format). Only WebP is a target
  * for now. EXIF, XMP and the ICC profile carry over as they are; what the
  * target can't hold is removed from the bundle and returned as unretainable
  * keys, named as the report names them.

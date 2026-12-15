@@ -28,7 +28,7 @@ const run = wpJson(
 );
 const counts = () =>
 	wpJson(
-		`$run = OpenOptimizer\\Bulk\\BulkRepository::run( ${ run.id } ); echo wp_json_encode( OpenOptimizer\\Bulk\\BulkRepository::counts( ${ run.id } ) + array( 'files_done' => $run['files_done'], 'files_skipped' => $run['files_skipped'], 'copies_made' => $run['copies_made'] ?? 0 ) );`
+		`$run = OpenOptimizer\\Bulk\\BulkRepository::run( ${ run.id } ); echo wp_json_encode( OpenOptimizer\\Bulk\\BulkRepository::counts( ${ run.id } ) + array( 'files_done' => $run['files_done'], 'files_skipped' => $run['files_skipped'], 'versions_made' => $run['versions_made'] ?? 0 ) );`
 	);
 
 // The run is cancelled however this ends: an active run would stop the next

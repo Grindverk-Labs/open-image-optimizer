@@ -1,6 +1,6 @@
 /**
  * Multisite: each site has its own settings, queue, log and
- * copies, and the network admin has no runner. Runs only against a network,
+ * originals, and the network admin has no runner. Runs only against a network,
  * such as the bin/compat multisite with its site at /second/.
  */
 import { expect, test } from './test.mjs';
@@ -159,7 +159,7 @@ test( "a site's upload is optimized and logged on that site only", async ( {
 	expect( logCount( wp ), 'Nothing is logged on the main site.' ).toBe(
 		mainRecords
 	);
-	// The site's own copies, in its own uploads.
+	// The site's own originals, in its own uploads.
 	expect(
 		onSecond(
 			'eval',

@@ -2,7 +2,7 @@
  * Format codecs. Each returns new bytes in the source's format with the
  * same pixel dimensions and pixel order. Metadata is handled separately.
  * decode() and encodeWebp() let the pipeline decode a file once and encode
- * it in several formats (copies in another format).
+ * it in several formats (versions in another format).
  *
  * Codecs are created with a loader that returns compiled WebAssembly
  * modules by file name (see manifest.json), so the same code runs in the

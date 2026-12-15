@@ -105,7 +105,7 @@ describe( 'optimize with real codecs', () => {
 	} );
 } );
 
-describe( 'copies in another format (WebP)', () => {
+describe( 'versions in another format (WebP)', () => {
 	const webp = { targets: [ 'webp' ] };
 
 	it( 'makes a smaller WebP of a JPEG without changing the JPEG', async () => {
@@ -113,31 +113,31 @@ describe( 'copies in another format (WebP)', () => {
 		const result = await optimize( photo( 'jpg' ), webp, codecs );
 		expect( result.output ).toEqual( plain.output );
 
-		const copy = result.copies.webp;
-		expect( copy ).toMatchObject( {
+		const version = result.versions.webp;
+		expect( version ).toMatchObject( {
 			outcome: 'optimized',
 			mime: 'image/webp',
 			encoding: { mime: 'image/webp', lossy: true, quality: 80 },
 		} );
-		expect( inspect( copy.output ) ).toMatchObject( {
+		expect( inspect( version.output ) ).toMatchObject( {
 			format: 'webp',
 			width: 1600,
 			height: 900,
 		} );
-		expect( copy.outputBytes ).toBe( copy.output.length );
-		expect( copy.outputBytes ).toBeLessThan( result.outputBytes );
+		expect( version.outputBytes ).toBe( version.output.length );
+		expect( version.outputBytes ).toBeLessThan( result.outputBytes );
 	} );
 
-	it( 'makes PNG copies lossless unless the run is lossy', async () => {
+	it( 'makes PNG versions lossless unless the run is lossy', async () => {
 		const result = await optimize( photo( 'png' ), webp, codecs );
-		const copy = result.copies.webp;
-		expect( copy.encoding ).toEqual( {
+		const version = result.versions.webp;
+		expect( version.encoding ).toEqual( {
 			mime: 'image/webp',
 			lossy: false,
 			quality: null,
 		} );
 		const original = await codecs.decode( photo( 'png' ), 'png' );
-		const copied = await codecs.decode( copy.output, 'webp' );
+		const copied = await codecs.decode( version.output, 'webp' );
 		expect(
 			Buffer.from( copied.data ).equals( Buffer.from( original.data ) )
 		).toBe( true );
@@ -147,36 +147,36 @@ describe( 'copies in another format (WebP)', () => {
 			{ ...webp, pngLossy: true },
 			codecs
 		);
-		expect( lossy.copies.webp.encoding ).toEqual( {
+		expect( lossy.versions.webp.encoding ).toEqual( {
 			mime: 'image/webp',
 			lossy: true,
 			quality: 80,
 		} );
-		expect( lossy.copies.webp.outputBytes ).toBeLessThan(
-			copy.outputBytes
+		expect( lossy.versions.webp.outputBytes ).toBeLessThan(
+			version.outputBytes
 		);
 	} );
 
 	it( 'makes none for WebP sources or without targets', async () => {
 		expect(
-			( await optimize( photo( 'webp' ), webp, codecs ) ).copies
+			( await optimize( photo( 'webp' ), webp, codecs ) ).versions
 		).toBeUndefined();
 		expect(
-			( await optimize( photo( 'jpg' ), {}, codecs ) ).copies
+			( await optimize( photo( 'jpg' ), {}, codecs ) ).versions
 		).toBeUndefined();
 	} );
 
 	it.each( [
 		[ 'ultrahdr.jpg', 'gain-map' ],
 		[ 'orient-6.jpg', 'orientation' ],
-	] )( '%s gets no copy: %s', async ( name, reason ) => {
+	] )( '%s gets no version: %s', async ( name, reason ) => {
 		const result = await optimize( fixture( name ), webp, codecs );
 		expect( result.outcome ).toBe( 'optimized' );
-		expect( result.copies.webp ).toMatchObject( {
+		expect( result.versions.webp ).toMatchObject( {
 			outcome: 'skipped',
 			reason,
 		} );
-		expect( result.copies.webp.output ).toBeUndefined();
+		expect( result.versions.webp.output ).toBeUndefined();
 	} );
 
 	it( 'skips images wider than WebP allows', async () => {
@@ -192,13 +192,13 @@ describe( 'copies in another format (WebP)', () => {
 		};
 		const result = await optimize( source, webp, same );
 		expect( result.width ).toBe( 16400 );
-		expect( result.copies.webp ).toMatchObject( {
+		expect( result.versions.webp ).toMatchObject( {
 			outcome: 'skipped',
 			reason: 'too-large-for-webp',
 		} );
 	} );
 
-	it( 'keeps a copy only if smaller than the file served without it', async () => {
+	it( 'keeps a version only if smaller than the file served without it', async () => {
 		// Against the optimized JPEG.
 		const result = await optimize(
 			photo( 'jpg' ),
@@ -206,11 +206,11 @@ describe( 'copies in another format (WebP)', () => {
 			codecs
 		);
 		expect( result.outcome ).toBe( 'optimized' );
-		expect( result.copies.webp ).toMatchObject( {
+		expect( result.versions.webp ).toMatchObject( {
 			outcome: 'skipped',
 			reason: 'not-smaller',
 		} );
-		expect( result.copies.webp.output ).toBeUndefined();
+		expect( result.versions.webp.output ).toBeUndefined();
 
 		// Against the source, when the JPEG wasn't made smaller.
 		const unchanged = await optimize(
@@ -219,13 +219,13 @@ describe( 'copies in another format (WebP)', () => {
 			codecs
 		);
 		expect( unchanged.reason ).toBe( 'not-smaller' );
-		expect( unchanged.copies.webp.outcome ).toBe( 'optimized' );
-		expect( unchanged.copies.webp.outputBytes ).toBeLessThan(
+		expect( unchanged.versions.webp.outcome ).toBe( 'optimized' );
+		expect( unchanged.versions.webp.outputBytes ).toBeLessThan(
 			unchanged.sourceBytes
 		);
 	} );
 
-	it( 'makes only the copies of a file left as it is', async () => {
+	it( 'makes only the versions of a file left as it is', async () => {
 		let encodedJpeg = false;
 		const watching = {
 			...codecs,
@@ -237,21 +237,21 @@ describe( 'copies in another format (WebP)', () => {
 		const source = photo( 'jpg' );
 		const result = await optimize(
 			source,
-			{ ...webp, copiesOnly: true, servedBytes: source.length },
+			{ ...webp, versionsOnly: true, servedBytes: source.length },
 			watching
 		);
 		expect( encodedJpeg ).toBe( false );
 		expect( result ).toMatchObject( {
 			outcome: 'skipped',
-			reason: 'copies-only',
+			reason: 'versions-only',
 			outputBytes: 0,
 		} );
 		expect( result.output ).toBeUndefined();
-		expect( result.copies.webp ).toMatchObject( {
+		expect( result.versions.webp ).toMatchObject( {
 			outcome: 'optimized',
 			encoding: { mime: 'image/webp', lossy: true, quality: 80 },
 		} );
-		expect( inspect( result.copies.webp.output ) ).toMatchObject( {
+		expect( inspect( result.versions.webp.output ) ).toMatchObject( {
 			width: 1600,
 			height: 900,
 		} );
@@ -259,16 +259,16 @@ describe( 'copies in another format (WebP)', () => {
 		// Measured against the file served now, not the source given.
 		const tiny = await optimize(
 			source,
-			{ ...webp, copiesOnly: true, servedBytes: 1000 },
+			{ ...webp, versionsOnly: true, servedBytes: 1000 },
 			codecs
 		);
-		expect( tiny.copies.webp ).toMatchObject( {
+		expect( tiny.versions.webp ).toMatchObject( {
 			outcome: 'skipped',
 			reason: 'not-smaller',
 		} );
 	} );
 
-	it( 'a failed copy leaves the file alone', async () => {
+	it( 'a failed version leaves the file alone', async () => {
 		const failing = {
 			...codecs,
 			encodeWebp: async () => {
@@ -277,7 +277,7 @@ describe( 'copies in another format (WebP)', () => {
 		};
 		const failed = await optimize( photo( 'jpg' ), webp, failing );
 		expect( failed.outcome ).toBe( 'optimized' );
-		expect( failed.copies.webp ).toMatchObject( {
+		expect( failed.versions.webp ).toMatchObject( {
 			outcome: 'failed',
 			reason: 'encode-failed',
 		} );
@@ -288,7 +288,7 @@ describe( 'copies in another format (WebP)', () => {
 		};
 		const result = await optimize( photo( 'jpg' ), webp, wrongSize );
 		expect( result.outcome ).toBe( 'optimized' );
-		expect( result.copies.webp ).toMatchObject( {
+		expect( result.versions.webp ).toMatchObject( {
 			outcome: 'failed',
 			reason: 'verify-failed',
 		} );

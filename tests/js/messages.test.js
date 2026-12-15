@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-	copyReasonText,
-	copyText,
+	versionReasonText,
+	versionText,
 	fileText,
 	reasonText,
 	setLimits,
@@ -73,20 +73,20 @@ describe( 'fileText', () => {
 	} );
 } );
 
-describe( 'copyText', () => {
+describe( 'versionText', () => {
 	const optimized = {
 		optimized: { source_bytes: 1000 * 1024, optimized_bytes: 600 * 1024 },
 	};
 
-	it( 'shows the copy against the file before optimization', () => {
+	it( 'shows the version against the file before optimization', () => {
 		const copied = file( {
 			...optimized,
-			copies: { webp: { bytes: 400 * 1024, lossy: true, quality: 80 } },
+			versions: { webp: { bytes: 400 * 1024, lossy: true, quality: 80 } },
 		} );
-		expect( copyText( copied ) ).toMatch(
+		expect( versionText( copied ) ).toMatch(
 			/^WebP version: 400 kB \(−60%\), lossy, quality 80$/
 		);
-		expect( copyText( copied, { status: 'done' } ) ).toMatch(
+		expect( versionText( copied, { status: 'done' } ) ).toMatch(
 			/^WebP version: 400 kB \(−60%\), lossy/
 		);
 	} );
@@ -94,48 +94,50 @@ describe( 'copyText', () => {
 	it( 'measures a file kept as it was against its current size', () => {
 		const kept = file( {
 			bytes: 1000 * 1024,
-			copies: { webp: { bytes: 900 * 1024, lossy: false } },
+			versions: { webp: { bytes: 900 * 1024, lossy: false } },
 		} );
-		expect( copyText( kept ) ).toMatch(
+		expect( versionText( kept ) ).toMatch(
 			/^WebP version: 900 kB \(−10%\), lossless$/
 		);
 	} );
 
-	it( 'says why the last run made no copy', () => {
+	it( 'says why the last run made no version', () => {
 		expect(
-			copyText( file( optimized ), {
+			versionText( file( optimized ), {
 				status: 'done',
-				copies: { webp: { status: 'skipped', reason: 'not-smaller' } },
+				versions: {
+					webp: { status: 'skipped', reason: 'not-smaller' },
+				},
 			} )
 		).toBe( 'No WebP version: not smaller than the file' );
 		expect(
-			copyText( file(), {
+			versionText( file(), {
 				status: 'skipped',
 				reason: 'not-smaller',
-				copies: { webp: { status: 'skipped', reason: 'offloaded' } },
+				versions: { webp: { status: 'skipped', reason: 'offloaded' } },
 			} )
 		).toBe( 'No WebP version: the image is served from cloud storage' );
 	} );
 
-	it( 'says nothing without a copy, or while the file waits', () => {
-		expect( copyText( file( optimized ) ) ).toBe( '' );
+	it( 'says nothing without a version, or while the file waits', () => {
+		expect( versionText( file( optimized ) ) ).toBe( '' );
 		expect(
-			copyText( file( { copies: { webp: { bytes: 1024 } } } ), {
+			versionText( file( { versions: { webp: { bytes: 1024 } } } ), {
 				status: 'waiting',
 			} )
 		).toBe( '' );
 	} );
 } );
 
-describe( 'copyReasonText', () => {
-	it( 'explains copy reasons, and falls back to file reasons', () => {
-		expect( copyReasonText( 'too-large-for-webp' ) ).toMatch(
+describe( 'versionReasonText', () => {
+	it( 'explains version reasons, and falls back to file reasons', () => {
+		expect( versionReasonText( 'too-large-for-webp' ) ).toMatch(
 			/^over 16.383 pixels wide or high/
 		);
-		expect( copyReasonText( 'encode-failed' ) ).toBe(
+		expect( versionReasonText( 'encode-failed' ) ).toBe(
 			'file could not be compressed'
 		);
-		expect( copyReasonText( 'something-new' ) ).toBe( 'something-new' );
+		expect( versionReasonText( 'something-new' ) ).toBe( 'something-new' );
 	} );
 } );
 

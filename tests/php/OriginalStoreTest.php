@@ -1,6 +1,6 @@
 <?php
 /**
- * Original copies store tests.
+ * Originals store tests.
  *
  * @package OpenOptimizer
  */
@@ -13,6 +13,7 @@ use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Media\Versions;
 use WP_UnitTestCase;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions -- Test fixtures on local disk.
@@ -108,6 +109,8 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			OriginalStore::keep( $id, $file );
 			file_put_contents( $file['path'], 'optimized ' . $key );
 			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
+			file_put_contents( Versions::path( $file['path'], 'webp' ), 'webp' );
+			State::record_version( $id, $key, 'webp', array( 'bytes' => 4 ) );
 		}
 
 		$edited = $this->edit_in_wordpress( $id );
@@ -115,6 +118,9 @@ class OriginalStoreTest extends WP_UnitTestCase {
 
 		$kept = array_keys( FileSet::backups( $id ) );
 		$this->assertEqualsCanonicalizing( array_keys( $original ), $kept );
+		foreach ( FileSet::backups( $id ) as $key => $file ) {
+			$this->assertSame( 4, $file['versions']['webp']['bytes'] ?? null, "The WebP version of $key is still known." );
+		}
 		$this->assertSame( array(), array_intersect( $kept, array_keys( FileSet::for_attachment( $id ) ) ), 'They are never optimized.' );
 		$this->assertTrue( RestoreAll::restorable( $id ) );
 
@@ -122,6 +128,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 
 		foreach ( $original as $key => $sha1 ) {
 			$this->assertSame( $sha1, sha1_file( FileSet::path_for( $key ) ), $key );
+			$this->assertFileDoesNotExist( Versions::path( FileSet::path_for( $key ), 'webp' ), 'Its version went with the optimization.' );
 		}
 		$this->assertFalse( RestoreAll::restorable( $id ) );
 		$this->assertSame( 0, RestoreAll::remaining() );

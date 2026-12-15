@@ -97,11 +97,11 @@ test.describe( 'setup screen', () => {
 	} );
 	test.beforeEach( async ( { page } ) => {
 		wp( 'eval', "delete_option( 'open_optimizer_settings' );" );
-		// No WebP copies, whatever the site has: the deletion summary names them.
+		// No WebP versions, whatever the site has: the deletion summary names them.
 		await page.route(
 			( url ) =>
 				decodeURIComponent( url.toString() ).includes(
-					'/open-optimizer/v1/copies'
+					'/open-optimizer/v1/versions'
 				),
 			( route ) =>
 				route.fulfill( { json: { bytes: 0, files: 0, images: 0 } } )

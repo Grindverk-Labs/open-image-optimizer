@@ -171,7 +171,7 @@ class BulkControllerTest extends WP_UnitTestCase {
 			)
 		)->get_data();
 		$this->assertSame( 0, $run['sourceBytes'] );
-		$this->assertSame( 0, $run['copiesSaved'] );
+		$this->assertSame( 0, $run['versionsSaved'] );
 		$this->as( 'administrator', 'POST', '/bulk/advance' );
 		$item = BulkRepository::item_for_job( (int) JobRepository::active_job_for( $id )['id'] );
 		$this->assertIsArray( $item );
@@ -180,12 +180,12 @@ class BulkControllerTest extends WP_UnitTestCase {
 		$active = $this->as( 'administrator', 'GET', '/bulk' )->get_data()['active'];
 		$this->assertSame(
 			array(
-				'bytesSaved'  => 300,
-				'sourceBytes' => 1000,
-				'copiesMade'  => 2,
-				'copiesSaved' => 150,
+				'bytesSaved'    => 300,
+				'sourceBytes'   => 1000,
+				'versionsMade'  => 2,
+				'versionsSaved' => 150,
 			),
-			array_intersect_key( $active, array_flip( array( 'bytesSaved', 'sourceBytes', 'copiesMade', 'copiesSaved' ) ) )
+			array_intersect_key( $active, array_flip( array( 'bytesSaved', 'sourceBytes', 'versionsMade', 'versionsSaved' ) ) )
 		);
 	}
 

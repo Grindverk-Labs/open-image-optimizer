@@ -1,6 +1,6 @@
 <?php
 /**
- * Drops original copies that no longer match their file.
+ * Drops originals that no longer match their file.
  *
  * @package OpenOptimizer
  */
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * When WordPress writes a size file (a bulk run generating sizes, WP-CLI
  * `media regenerate`, another plugin) over one the plugin optimized, the
- * copy is the original of a file that no longer exists, and the record
+ * original belongs to a file that no longer exists, and the record
  * describes the wrong file. Both are dropped for that file.
  *
  * WordPress names the attachment before making its sizes, in
@@ -90,8 +90,8 @@ final class StaleGuard {
 	/**
 	 * Forgets the optimization of a file WordPress just wrote, under the
 	 * attachment's lock so a result saved meanwhile isn't lost. If the lock
-	 * times out it is forgotten anyway: keeping a copy of an older file
-	 * is worse than losing another file's manifest entry, whose copy is
+	 * times out it is forgotten anyway: keeping the original of an older file
+	 * is worse than losing another file's manifest entry, whose original is
 	 * adopted again on its next optimization.
 	 *
 	 * @param mixed $filename Path of the new size file.

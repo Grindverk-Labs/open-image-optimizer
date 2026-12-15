@@ -12,7 +12,7 @@ import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../common/format';
 import CacheWarning from './cache-warning';
 
-const COPIES = `${ API_BASE }/copies`;
+const VERSIONS = `${ API_BASE }/versions`;
 
 /**
  * @param {Object}                  props
@@ -20,7 +20,7 @@ const COPIES = `${ API_BASE }/copies`;
  * @param {boolean}                 props.busy    Another tool, or this one, is running.
  * @param {(busy: boolean) => void} props.onBusy  Called when the deletion starts and ends.
  */
-export default function CopiesStatus( { refresh, busy, onBusy } ) {
+export default function VersionsStatus( { refresh, busy, onBusy } ) {
 	const [ usage, setUsage ] = useState( null );
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
@@ -31,7 +31,7 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 	const warning = useId();
 
 	useEffect( () => {
-		apiFetch( { path: COPIES } )
+		apiFetch( { path: VERSIONS } )
 			.then( setUsage )
 			.catch( ( e ) => setError( e.message ) );
 	}, [ refresh ] );
@@ -42,7 +42,10 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 		setError( null );
 		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
 		try {
-			const result = await apiFetch( { path: COPIES, method: 'DELETE' } );
+			const result = await apiFetch( {
+				path: VERSIONS,
+				method: 'DELETE',
+			} );
 			setUsage( result );
 			setConfirming( false );
 			setDeleted( true );
@@ -76,7 +79,7 @@ export default function CopiesStatus( { refresh, busy, onBusy } ) {
 	}
 
 	return (
-		<div className="open-optimizer-copies-status">
+		<div className="open-optimizer-versions-status">
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */

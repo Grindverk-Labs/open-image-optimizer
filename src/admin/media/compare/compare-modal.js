@@ -18,7 +18,7 @@ import { __, sprintf } from '@wordpress/i18n';
 
 import { FOCUSABLE_WHEN_DISABLED } from '../../common/focusable';
 import { formatBytes, formatPercent } from '../../common/format';
-import { copyReasonText, encodingText, reasonText } from '../messages';
+import { versionReasonText, encodingText, reasonText } from '../messages';
 import CompareView from './compare-view';
 import {
 	outputName,
@@ -33,25 +33,25 @@ import './compare.scss';
 
 /**
  * @param {Object}                        props
- * @param {Blob}                          props.original  Source bytes.
- * @param {Blob|null}                     props.optimized Optimized bytes, or null when not smaller.
- * @param {Object}                        props.report    Worker report, or { encoding } of the file on disk.
- * @param {Object<string, Blob>}          [props.copies]  Copies the preview made, by format.
- * @param {Object}                        [props.quality] The qualities the preview used: { jpeg, webp, png_lossy }.
- * @param {?(quality: Object) => Promise} [props.encode]  Encodes the main file at other qualities, or
- *                                                        null when only comparing.
- * @param {boolean}                       [props.onDisk]  The first result is the file on disk.
- * @param {boolean}                       props.busy      Replacing is in progress.
- * @param {?(choice: Object) => void}     props.onReplace Replaces the files with the result chosen
- *                                                        ({ quality, report, file, copies }), or null
- *                                                        while there is nothing to replace with.
- * @param {() => void}                    props.onCancel  Cancels, or closes when only comparing.
+ * @param {Blob}                          props.original   Source bytes.
+ * @param {Blob|null}                     props.optimized  Optimized bytes, or null when not smaller.
+ * @param {Object}                        props.report     Worker report, or { encoding } of the file on disk.
+ * @param {Object<string, Blob>}          [props.versions] Versions the preview made, by format.
+ * @param {Object}                        [props.quality]  The qualities the preview used: { jpeg, webp, png_lossy }.
+ * @param {?(quality: Object) => Promise} [props.encode]   Encodes the main file at other qualities, or
+ *                                                         null when only comparing.
+ * @param {boolean}                       [props.onDisk]   The first result is the file on disk.
+ * @param {boolean}                       props.busy       Replacing is in progress.
+ * @param {?(choice: Object) => void}     props.onReplace  Replaces the files with the result chosen
+ *                                                         ({ quality, report, file, versions }), or null
+ *                                                         while there is nothing to replace with.
+ * @param {() => void}                    props.onCancel   Cancels, or closes when only comparing.
  */
 export default function CompareModal( {
 	original,
 	optimized,
 	report,
-	copies = {},
+	versions = {},
 	quality = {},
 	encode = null,
 	onDisk = false,
@@ -66,7 +66,7 @@ export default function CompareModal( {
 	const outputFor = ( result ) =>
 		outputsOf( result.report ).includes( chosen ) ? chosen : 'file';
 	const encodes = useEncodes( {
-		initial: { report, file: optimized, copies },
+		initial: { report, file: optimized, versions },
 		quality,
 		encode,
 		onShown: ( result ) =>
@@ -95,7 +95,7 @@ export default function CompareModal( {
 					/* translators: 1: output name, e.g. "WebP version", 2: reason. */
 					__( 'No %1$s: %2$s.', 'open-optimizer' ),
 					name,
-					copyReasonText( shown.report.reason )
+					versionReasonText( shown.report.reason )
 				);
 
 	/**
@@ -277,7 +277,7 @@ export default function CompareModal( {
 								quality: current.quality,
 								report: current.report,
 								file: current.file,
-								copies: current.copies,
+								versions: current.versions,
 							} )
 						}
 						isBusy={ busy }

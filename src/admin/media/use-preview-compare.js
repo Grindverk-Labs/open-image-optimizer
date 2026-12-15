@@ -128,19 +128,19 @@ export default function usePreviewCompare( {
 		} );
 
 	// An optimized image: show its file, its WebP version and the original
-	// copy, as they are, at the qualities they were made with.
+	// version, as they are, at the qualities they were made with.
 	const startCompare = () =>
 		perform( 'compare', async () => {
-			const { key, mime, optimized, copies } = status.files[ 0 ];
-			const formats = Object.keys( copies ?? {} );
+			const { key, mime, optimized, versions } = status.files[ 0 ];
+			const formats = Object.keys( versions ?? {} );
 			const report = {
 				mime,
 				encoding: optimized?.encoding,
 				// Each version on disk as a worker report would describe it.
 				...( formats.length && {
-					copies: Object.fromEntries(
+					versions: Object.fromEntries(
 						formats.map( ( format ) => {
-							const { lossy, quality } = copies[ format ];
+							const { lossy, quality } = versions[ format ];
 							// Unknown when its record doesn't say.
 							return [
 								format,
@@ -158,7 +158,7 @@ export default function usePreviewCompare( {
 					[ await restApi.mediaFile( attachmentId, key, which ) ],
 					{ type }
 				);
-			const [ original, file, ...versions ] = await Promise.all( [
+			const [ original, file, ...blobs ] = await Promise.all( [
 				bytes( { original: true }, mime ),
 				bytes( {}, mime ),
 				...formats.map( ( format ) =>
@@ -170,15 +170,15 @@ export default function usePreviewCompare( {
 				compareOnly: true,
 				original,
 				file,
-				copies: Object.fromEntries(
-					formats.map( ( format, i ) => [ format, versions[ i ] ] )
+				versions: Object.fromEntries(
+					formats.map( ( format, i ) => [ format, blobs[ i ] ] )
 				),
 				report,
 				quality: {
 					...config.quality,
 					...( own && { [ own ]: optimized.encoding.quality } ),
-					...( copies?.webp?.quality && {
-						webp: copies.webp.quality,
+					...( versions?.webp?.quality && {
+						webp: versions.webp.quality,
 					} ),
 				},
 			} );
@@ -266,7 +266,7 @@ export default function usePreviewCompare( {
 
 	// Posts the previewed file as chosen, then lets the runner do the rest
 	// with the same qualities.
-	const replaceFromPreview = ( { quality, report, file, copies } ) => {
+	const replaceFromPreview = ( { quality, report, file, versions } ) => {
 		const { job, item } = preview;
 		compareHold.current = null;
 		setPreview( null );
@@ -279,7 +279,7 @@ export default function usePreviewCompare( {
 				const result = await runItem( item, options, {
 					worker,
 					support: browserSupport(),
-					prepared: { report, file, copies },
+					prepared: { report, file, versions },
 					maxUploadBytes: job.maxUploadBytes,
 				} );
 				if ( result !== CLOSED ) {

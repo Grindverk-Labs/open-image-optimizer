@@ -10,7 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Media\FileSet;
 
 /**
- * Creates real uploads from fixtures and cleans up uploads and copies.
+ * Creates real uploads from fixtures and cleans up uploads and originals.
  */
 trait UploadsFixtures {
 

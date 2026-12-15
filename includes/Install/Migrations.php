@@ -29,8 +29,8 @@ defined( 'ABSPATH' ) || exit;
  * routes answer 503 and new uploads wait. Steps run in batches, on admin
  * and REST requests and from WP-Cron, one request at a time, and the schema
  * version moves forward after each finished step. When the last one is
- * done, the tables get their current shape and uploads that arrived
- * meanwhile are queued.
+ * done, the tables get their current shape, and images uploaded meanwhile
+ * are queued for optimization.
  *
  * Nothing fires when a plugin is updated (core reactivates it silently), so
  * the stored version is compared with the code's on each request.
@@ -41,18 +41,24 @@ final class Migrations {
 	 * Steps by the schema version they bring a site to. Each takes a cursor
 	 * (null at first) and returns true when done, or the cursor to resume
 	 * from. A step can run more than once and must give the same result.
-	 * Steps older than OLDEST are deleted.
+	 * Steps are never deleted: a site updates straight from any release since
+	 * 0.9.9, however many it skipped.
 	 *
 	 * @var array<int, callable(mixed): (true|mixed)>
 	 */
 	public const STEPS = array(
-		9 => array( self::class, 'keep_list' ),
+		9  => array( self::class, 'keep_list' ),
+		10 => array( self::class, 'bulk_run_columns' ),
+		11 => array( self::class, 'versions' ),
 	);
 
 	/** Rows a data step reads per batch. */
 	private const BATCH = 500;
 
-	/** The oldest schema this release updates from (0.9.9). */
+	/**
+	 * The oldest schema there are steps from (0.9.9). Never raised: only early
+	 * test releases stored an older one.
+	 */
 	public const OLDEST = 8;
 
 	/** Progress of the steps: { step, cursor, started_at, last_error }. */
@@ -133,10 +139,17 @@ final class Migrations {
 	}
 
 	/**
-	 * Runs the steps a site is behind on, for up to `$seconds`, unless
-	 * another request is running them. When none are left, gives the tables
-	 * their current shape, stores the current version and starts queueing
-	 * the uploads that arrived meanwhile (catch_up()).
+	 * Runs the steps this site still needs, in order.
+	 *
+	 * Admin requests, REST requests and WP-Cron all call this, often at the
+	 * same moment. A lock lets one of them do the work; the others return at
+	 * once. It stops after about `$seconds`, even partway through a step, and
+	 * the next call carries on from the last finished batch.
+	 *
+	 * After the last step, it gives the tables their current shape and stores
+	 * the current version, which ends the pause. Images uploaded during the
+	 * pause were not queued for optimization, so it also schedules a cron job
+	 * that queues them (catch_up()).
 	 *
 	 * @param array<int, callable(mixed): mixed>|null $steps   Steps by version; STEPS by default.
 	 * @param float                                   $seconds Time budget; 0 runs one batch.
@@ -368,21 +381,16 @@ final class Migrations {
 		}
 
 		// Job options and log settings are JSON with the mode in one place.
-		$table  = JobRepository::table( 'jobs' === $cursor['phase'] ? 'oo_jobs' : 'oo_log' );
-		$column = 'jobs' === $cursor['phase'] ? 'options' : 'settings';
-		$ids    = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
-		self::check_read();
-		if ( ! $ids ) {
-			return 'jobs' === $cursor['phase']
+		$jobs = 'jobs' === $cursor['phase'];
+		$last = self::replace_batch( $jobs ? 'oo_jobs' : 'oo_log', array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
+		if ( null === $last ) {
+			return $jobs
 				? array(
 					'phase' => 'log',
 					'after' => 0,
 				)
 				: true;
 		}
-		$last    = (int) end( $ids );
-		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET {$column} = REPLACE( {$column}, %s, %s ) WHERE id > %d AND id <= %d", '"mode":"whitelist"', '"mode":"keep-list"', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table and column names.
-		self::check_write( $updated );
 		return array(
 			'phase' => $cursor['phase'],
 			'after' => $last,
@@ -497,6 +505,134 @@ final class Migrations {
 	}
 
 	/**
+	 * Step 10: the bulk run columns `copies_made` and `copies_saved` are now
+	 * `versions_made` and `versions_saved`. Each is renamed only while it
+	 * exists, so the step can run again.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When the table can't be read or a column renamed; the step is tried again.
+	 */
+	public static function bulk_run_columns( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		global $wpdb;
+		$table   = JobRepository::table( 'oo_bulk_runs' );
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		// Read, or the old columns would look gone and stay beside the new ones.
+		self::check_read();
+		foreach ( array(
+			'copies_made'  => 'versions_made int(10) unsigned NOT NULL DEFAULT 0',
+			'copies_saved' => 'versions_saved bigint(20) unsigned NOT NULL DEFAULT 0',
+		) as $old => $new ) {
+			if ( in_array( $old, $columns, true ) ) {
+				self::check_write( $wpdb->query( "ALTER TABLE {$table} CHANGE {$old} {$new}" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table and column names.
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Step 11: copies in other formats are now versions. In batches: the
+	 * `copies` of attachment states become `versions`; in job options and log
+	 * settings, `copiesOnly` becomes `versionsOnly`; in item results and log
+	 * files, each file's `copies` become `versions`, and the reasons
+	 * `copies-only` and `missing-copy` become `versions-only` and
+	 * `missing-version`.
+	 *
+	 * @param mixed $cursor Null at first, then { phase, after }.
+	 * @return true|array{phase: string, after: int}
+	 * @throws \RuntimeException When a table can't be read or updated; the step is tried again.
+	 */
+	public static function versions( $cursor ) {
+		global $wpdb;
+		$phase = is_array( $cursor ) ? (string) $cursor['phase'] : 'meta';
+		$after = is_array( $cursor ) ? (int) $cursor['after'] : 0;
+		$next  = array(
+			'meta'  => 'jobs',
+			'jobs'  => 'items',
+			'items' => 'log',
+		);
+
+		if ( 'meta' === $phase ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d AND meta_value LIKE %s ORDER BY meta_id LIMIT %d", State::META, $after, '%' . $wpdb->esc_like( 's:6:"copies";' ) . '%', self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::check_read();
+			foreach ( $rows as $row ) {
+				$state = maybe_unserialize( $row->meta_value );
+				if ( is_array( $state ) && array_key_exists( 'copies', $state ) ) {
+					$state['versions'] = (array) $state['copies'] + ( is_array( $state['versions'] ?? null ) ? $state['versions'] : array() );
+					unset( $state['copies'] );
+					self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
+				}
+			}
+			$last = $rows ? (int) end( $rows )->meta_id : null;
+		} else {
+			$results = array(
+				'"copies":'      => '"versions":',
+				'"copies-only"'  => '"versions-only"',
+				'"missing-copy"' => '"missing-version"',
+			);
+			$options = array( '"copiesOnly":' => '"versionsOnly":' );
+			$tables  = array(
+				'jobs'  => array( 'oo_jobs', array( 'options' => $options ) ),
+				'items' => array( 'oo_job_items', array( 'result' => $results ) ),
+				'log'   => array(
+					'oo_log',
+					array(
+						'settings' => $options,
+						'files'    => $results,
+						'reason'   => array(
+							'copies-only'  => 'versions-only',
+							'missing-copy' => 'missing-version',
+						),
+					),
+				),
+			);
+			$last    = self::replace_batch( $tables[ $phase ][0], $tables[ $phase ][1], $after );
+		}
+
+		if ( null !== $last ) {
+			return array(
+				'phase' => $phase,
+				'after' => $last,
+			);
+		}
+		return isset( $next[ $phase ] ) ? array(
+			'phase' => $next[ $phase ],
+			'after' => 0,
+		) : true;
+	}
+
+	/**
+	 * Replaces strings in the columns of a plugin table's next batch of rows.
+	 *
+	 * @param string                               $table   Table name without the prefix.
+	 * @param array<string, array<string, string>> $columns Column => ( search => replacement ).
+	 * @param int                                  $after   The last ID done.
+	 * @return int|null The batch's last ID, or null when no rows are left.
+	 * @throws \RuntimeException When the table can't be read or updated.
+	 */
+	private static function replace_batch( string $table, array $columns, int $after ): ?int {
+		global $wpdb;
+		$table = JobRepository::table( $table );
+		$ids   = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE id > %d ORDER BY id LIMIT %d", $after, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		self::check_read();
+		if ( ! $ids ) {
+			return null;
+		}
+		$set = array();
+		foreach ( $columns as $column => $pairs ) {
+			$value = $column;
+			foreach ( $pairs as $search => $replace ) {
+				$value = $wpdb->prepare( "REPLACE( {$value}, %s, %s )", $search, $replace ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Column name and prepared SQL.
+			}
+			$set[] = "{$column} = {$value}";
+		}
+		$last    = (int) end( $ids );
+		$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET " . implode( ', ', $set ) . ' WHERE id > %d AND id <= %d', $after, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Table, column names and prepared SQL.
+		self::check_write( $updated );
+		return $last;
+	}
+
+	/**
 	 * Answers the plugin's REST routes before they run: 409 for a page built
 	 * for another REST protocol (it must reload), 503 while the site is
 	 * paused. Requests without the protocol header (beacons, other clients)
@@ -545,7 +681,7 @@ final class Migrations {
 					)
 					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-optimizer' );
 			case 'too-old':
-				return __( 'The image optimizer can’t update data from releases before 0.9.9. Install 0.9.9 first, then this release.', 'open-optimizer' );
+				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-optimizer' );
 			case 'ahead':
 				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-optimizer' );
 		}

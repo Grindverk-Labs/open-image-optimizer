@@ -182,7 +182,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 		OriginalStore::keep( $id, $file );
 		$file = FileSet::file( $id, $file['key'], false );
 
-		// Disk matches original copy.
+		// Disk matches original.
 		$this->assertSame( FilePolicy::RESTORE_ALREADY_ORIGINAL, FilePolicy::restore_decision( $file, null ) );
 
 		// Disk matches what the plugin wrote.
@@ -206,7 +206,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 		$this->assertNull( FilePolicy::restore_error( $id ) );
 		$this->assertNull( FilePolicy::purge_error( $id ) );
 		$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_PURGE_ORIGINALS ) );
-		$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_DELETE_COPIES ) );
+		$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_DELETE_VERSIONS ) );
 		$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_RESTORE_ALL ) );
 
 		// Active job blocks attachment restore/purge and all site-wide actions.
@@ -223,7 +223,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 		$this->assertSame( 'open_optimizer_busy', $purge_err->get_error_code() );
 		$this->assertSame( 409, $purge_err->get_error_data()['status'] );
 
-		foreach ( array( FilePolicy::SITE_PURGE_ORIGINALS, FilePolicy::SITE_DELETE_COPIES, FilePolicy::SITE_RESTORE_ALL ) as $action ) {
+		foreach ( array( FilePolicy::SITE_PURGE_ORIGINALS, FilePolicy::SITE_DELETE_VERSIONS, FilePolicy::SITE_RESTORE_ALL ) as $action ) {
 			$site_err = FilePolicy::site_action_error( $action );
 			$this->assertInstanceOf( WP_Error::class, $site_err, $action );
 			$this->assertSame( 'open_optimizer_busy', $site_err->get_error_code(), $action );
@@ -232,7 +232,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 		JobService::cancel( (int) $job['id'] );
 
 		// Active site-wide restore blocks new jobs, per-image purge, and site-wide purge,
-		// but allows RestoreAll::batch() (restore_error) and deleting copies.
+		// but allows RestoreAll::batch() (restore_error) and deleting versions.
 		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
 		try {
 			$conflict = FilePolicy::restore_conflict();
@@ -255,7 +255,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 			$site_purge_err = FilePolicy::site_action_error( FilePolicy::SITE_PURGE_ORIGINALS );
 			$this->assertInstanceOf( WP_Error::class, $site_purge_err );
 			$this->assertSame( 'open_optimizer_restoring', $site_purge_err->get_error_code() );
-			$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_DELETE_COPIES ) );
+			$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_DELETE_VERSIONS ) );
 			$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_RESTORE_ALL ) );
 		} finally {
 			delete_transient( RestoreAll::RUNNING );

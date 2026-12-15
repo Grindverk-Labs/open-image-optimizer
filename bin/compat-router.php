@@ -19,7 +19,7 @@ if ( ! file_exists( $oo_root . $oo_path )
 	$oo_path = $oo_match[1];
 }
 
-// The deny rule a site needs for original copies when its server ignores .htaccess.
+// The deny rule a site needs for originals when its server ignores .htaccess.
 if ( false !== strpos( $oo_path, '/open-optimizer-originals-' ) ) {
 	http_response_code( 403 );
 	exit;

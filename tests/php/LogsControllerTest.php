@@ -96,8 +96,8 @@ class LogsControllerTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/', $row['createdAt'] );
 		$this->assertSame( array( 'full' ), $row['files'][0]['sizeNames'] );
 		$this->assertSame( 'cancelled', $row['files'][0]['status'] );
-		$this->assertSame( array(), $row['settings']['copies'] );
-		$this->assertEquals( (object) array(), $row['files'][0]['copies'] );
+		$this->assertSame( array(), $row['settings']['versions'] );
+		$this->assertEquals( (object) array(), $row['files'][0]['versions'] );
 
 		wp_delete_attachment( $id, true );
 		$gone = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0]['attachment'];
@@ -105,7 +105,7 @@ class LogsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'photo.jpg', preg_replace( '/-\d+(?=\.jpg$)/', '', $gone['file'] ), 'Named by its file.' );
 	}
 
-	public function test_a_record_lists_each_files_copies(): void {
+	public function test_a_record_lists_each_files_versions(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$keys = array_keys( FileSet::for_attachment( $id, false ) );
 		$item = static fn( string $key, array $result ): array => array(
@@ -127,7 +127,7 @@ class LogsControllerTest extends WP_UnitTestCase {
 				$item(
 					$keys[0],
 					array(
-						'copies' => array(
+						'versions' => array(
 							'webp' => array(
 								'status'   => 'done',
 								'bytes'    => 400,
@@ -139,7 +139,7 @@ class LogsControllerTest extends WP_UnitTestCase {
 				$item(
 					$keys[1],
 					array(
-						'copies' => array(
+						'versions' => array(
 							'webp' => array(
 								'status' => 'skipped',
 								'reason' => 'orientation',
@@ -153,7 +153,7 @@ class LogsControllerTest extends WP_UnitTestCase {
 		);
 
 		$row = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0];
-		$this->assertSame( array( 'webp' ), $row['settings']['copies'] );
+		$this->assertSame( array( 'webp' ), $row['settings']['versions'] );
 		$this->assertSame(
 			array(
 				'status'       => 'done',
@@ -162,11 +162,11 @@ class LogsControllerTest extends WP_UnitTestCase {
 				'bytes'        => 400,
 				'unretainable' => array( 'IPTC' ),
 			),
-			$row['files'][0]['copies']->webp
+			$row['files'][0]['versions']->webp
 		);
-		$this->assertSame( 'orientation', $row['files'][1]['copies']->webp['reason'] );
-		$this->assertSame( 'EXIF orientation 6', $row['files'][1]['copies']->webp['detail'] );
-		$this->assertEquals( (object) array(), $row['files'][2]['copies'] );
+		$this->assertSame( 'orientation', $row['files'][1]['versions']->webp['reason'] );
+		$this->assertSame( 'EXIF orientation 6', $row['files'][1]['versions']->webp['detail'] );
+		$this->assertEquals( (object) array(), $row['files'][2]['versions'] );
 	}
 
 	public function test_paging_and_outcome_filter(): void {

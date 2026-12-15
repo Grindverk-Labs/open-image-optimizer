@@ -71,7 +71,7 @@ export default function SetupScreen( {
 	// For the deletion card's summary, null while unknown. The Originals card
 	// loads the first.
 	const [ originalsBytes, setOriginalsBytes ] = useState( null );
-	const [ copiesBytes, setCopiesBytes ] = useState( null );
+	const [ versionsBytes, setVersionsBytes ] = useState( null );
 	const confirmed = initialSettings.setup_complete;
 	const errorRef = useRef( null );
 	// Set when a save succeeded and the page reloads on purpose.
@@ -79,8 +79,8 @@ export default function SetupScreen( {
 	const unsaved = hasUnsavedEdits( settings, initialSettings );
 
 	useEffect( () => {
-		apiFetch( { path: `${ API_BASE }/copies` } )
-			.then( ( usage ) => setCopiesBytes( usage.bytes ) )
+		apiFetch( { path: `${ API_BASE }/versions` } )
+			.then( ( usage ) => setVersionsBytes( usage.bytes ) )
 			.catch( () => {} ); // The summary leaves them out.
 	}, [] );
 
@@ -508,7 +508,7 @@ export default function SetupScreen( {
 					uninstall={ settings.uninstall }
 					initialUninstall={ initialSettings.uninstall }
 					originalsBytes={ originalsBytes }
-					copiesBytes={ copiesBytes }
+					versionsBytes={ versionsBytes }
 					restoreLink={ restoreLink }
 					onChange={ ( next ) => set( 'uninstall', next ) }
 				/>
