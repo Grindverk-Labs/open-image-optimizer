@@ -54,8 +54,8 @@ The stored hash can't be read back, but it can be matched: compute the old hash 
 A match proves which settings made the file. Candidates: every quality that appears in the records (files and versions
 store the quality they were encoded with), the current settings and the defaults, with lossy PNG on and off.
 
-Tried on the server copy: all 7 distinct hashes matched. Those 7 were found by trying every quality from 1 to 100
-(2 million combinations, 4.4 s), too slow for a web request; the candidate list must be shown to find the same 7.
+Tried on the server copy: 100 combinations, 0.3 ms, and all 7 distinct hashes of its 302 files matched. The quality
+of 252 of its 259 WebP versions agrees with their file's settings; the other 7 were made at another quality.
 
 - Matched: files, declined versions and versions get their new hashes. A version's stored quality must agree with the
   matched settings; otherwise it gets none.
