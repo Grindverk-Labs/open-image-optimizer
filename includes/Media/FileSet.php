@@ -67,6 +67,56 @@ final class FileSet {
 	}
 
 	/**
+	 * The files WordPress keeps from before the image was edited
+	 * (`_wp_attachment_backup_sizes`), so that "Restore original image" can
+	 * undo the edit. They aren't the attachment's files and are never
+	 * optimized, but one optimized before the edit has its original put back
+	 * with the others.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>> File key => file record (see describe()), without fingerprints.
+	 */
+	public static function backups( int $attachment_id ): array {
+		$attached = get_attached_file( $attachment_id, true );
+		$backups  = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+		if ( ! $attached || ! is_array( $backups ) ) {
+			return array();
+		}
+		$current   = self::paths( $attachment_id );
+		$state     = State::get( $attachment_id );
+		$originals = State::originals( $attachment_id );
+		$files     = array();
+		foreach ( $backups as $name => $backup ) {
+			if ( ! is_array( $backup ) || empty( $backup['file'] ) ) {
+				continue;
+			}
+			$path = dirname( $attached ) . '/' . wp_basename( (string) $backup['file'] );
+			$key  = self::key_for( $path );
+			if ( null === $key || isset( $current[ $key ] ) ) {
+				continue;
+			}
+			if ( isset( $files[ $key ] ) ) {
+				$files[ $key ]['size_names'][] = (string) $name;
+				continue;
+			}
+			$files[ $key ]           = self::describe( $key, (string) $name, $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, false, $state['copies'][ $key ] ?? array() );
+			$files[ $key ]['copies'] = Copies::existing( $state['copies'][ $key ] ?? array(), $path );
+		}
+		return $files;
+	}
+
+	/**
+	 * The attachment's files, then those WordPress kept from before an edit:
+	 * every file whose original "Restore original images" puts back.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>> File key => file record (see describe()), without fingerprints.
+	 */
+	public static function with_backups( int $attachment_id ): array {
+		return self::for_attachment( $attachment_id, false ) + self::backups( $attachment_id );
+	}
+
+	/**
 	 * The size names of each of an attachment's files, without touching the
 	 * files.
 	 *

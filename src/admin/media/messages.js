@@ -320,7 +320,14 @@ export function summaryText( status ) {
 				reasonText( reason )
 			);
 		}
-		return __( 'Not optimized.', 'open-optimizer' );
+		// Only the files WordPress kept from before an edit are optimized:
+		// Restore puts them back, not the image as it was.
+		return totals.restorable
+			? __(
+					'Not optimized since it was edited. Restoring puts back the files from before the edit; the edited image stays.',
+					'open-optimizer'
+				)
+			: __( 'Not optimized.', 'open-optimizer' );
 	}
 	const saved = totals.sourceBytes - totals.optimizedBytes;
 	let text = sprintf(

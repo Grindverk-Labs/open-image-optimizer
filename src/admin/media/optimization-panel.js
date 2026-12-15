@@ -503,7 +503,7 @@ export default function OptimizationPanel( {
 									: __( 'Preview…', 'open-optimizer' ) }
 							</Button>
 						) }
-						{ totals.originals > 0 && totals.optimized > 0 && (
+						{ totals.restorable > 0 && (
 							<Button
 								variant="secondary"
 								size={ size }

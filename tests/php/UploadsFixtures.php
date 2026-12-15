@@ -90,4 +90,39 @@ trait UploadsFixtures {
 		$files = FileSet::for_attachment( $id );
 		return reset( $files );
 	}
+
+	/**
+	 * Edits a JPEG attachment as WordPress's image editor does: new files
+	 * (with placeholder contents), and the old ones kept as backup sizes
+	 * for "Restore original image".
+	 *
+	 * @param int $id Attachment ID.
+	 * @return string The edited full-size file.
+	 */
+	protected function edit_in_wordpress( int $id ): string {
+		$meta     = wp_get_attachment_metadata( $id );
+		$attached = get_attached_file( $id );
+		$dir      = dirname( $attached );
+		$backups  = array(
+			'full-orig' => array(
+				'width'    => $meta['width'],
+				'height'   => $meta['height'],
+				'filesize' => filesize( $attached ),
+				'file'     => wp_basename( $attached ),
+			),
+		);
+		foreach ( $meta['sizes'] as $name => $size ) {
+			$backups[ "$name-orig" ] = $size + array( 'filesize' => filesize( "$dir/{$size['file']}" ) );
+			$edited                  = preg_replace( '/(-\d+x\d+)\.jpg$/', '-e1700000000$1.jpg', $size['file'] );
+			file_put_contents( "$dir/$edited", 'edited ' . $name ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+			$meta['sizes'][ $name ]['file'] = $edited;
+		}
+		$edited = preg_replace( '/\.jpg$/', '-e1700000000.jpg', $attached );
+		file_put_contents( $edited, 'edited full' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		update_attached_file( $id, $edited );
+		$meta['file'] = _wp_relative_upload_path( $edited );
+		wp_update_attachment_metadata( $id, $meta );
+		update_post_meta( $id, '_wp_attachment_backup_sizes', $backups );
+		return $edited;
+	}
 }

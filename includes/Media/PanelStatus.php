@@ -37,6 +37,7 @@ final class PanelStatus {
 			'optimizedBytes' => 0,
 			'originalBytes'  => 0,
 			'originals'      => 0,
+			'restorable'     => 0,
 		);
 		$list      = array();
 		foreach ( $files as $file ) {
@@ -45,10 +46,6 @@ final class PanelStatus {
 				++$totals['optimized'];
 				$totals['sourceBytes']    += (int) $file['optimized']['source_bytes'];
 				$totals['optimizedBytes'] += (int) $file['optimized']['optimized_bytes'];
-			}
-			if ( $file['original'] ) {
-				++$totals['originals'];
-				$totals['originalBytes'] += (int) $file['original']['bytes'];
 			}
 			$list[] = array(
 				'key'         => $file['key'],
@@ -66,6 +63,16 @@ final class PanelStatus {
 					$file['copies']
 				),
 			);
+		}
+
+		// Originals count those of files kept from before an edit too: Restore
+		// and Delete originals reach them, though they aren't listed.
+		foreach ( $files + ( $supported ? FileSet::backups( $attachment_id ) : array() ) as $file ) {
+			if ( $file['original'] ) {
+				++$totals['originals'];
+				$totals['originalBytes'] += (int) $file['original']['bytes'];
+				$totals['restorable']    += $file['optimized'] ? 1 : 0;
+			}
 		}
 
 		$job    = $supported ? JobRepository::active_job_for( $attachment_id ) : null;

@@ -6,6 +6,7 @@ import {
 	fileText,
 	reasonText,
 	setLimits,
+	summaryText,
 } from '../../src/admin/media/messages';
 
 const file = ( changes = {} ) => ( {
@@ -16,6 +17,33 @@ const file = ( changes = {} ) => ( {
 	reason: null,
 	optimized: null,
 	...changes,
+} );
+
+describe( 'summaryText', () => {
+	const totals = ( changes = {} ) => ( {
+		files: 6,
+		eligible: 6,
+		optimized: 0,
+		sourceBytes: 0,
+		optimizedBytes: 0,
+		originals: 0,
+		restorable: 0,
+		...changes,
+	} );
+
+	it( 'says what Restore does for an image edited after optimizing', () => {
+		expect(
+			summaryText( {
+				totals: totals( { originals: 6, restorable: 6 } ),
+				files: [ file() ],
+			} )
+		).toBe(
+			'Not optimized since it was edited. Restoring puts back the files from before the edit; the edited image stays.'
+		);
+		expect( summaryText( { totals: totals(), files: [ file() ] } ) ).toBe(
+			'Not optimized.'
+		);
+	} );
 } );
 
 describe( 'fileText', () => {
