@@ -139,9 +139,12 @@ final class Migrations {
 	}
 
 	/**
-	 * Runs the steps a site is behind on, for up to `$seconds`, unless
-	 * another request is running them. Steps still left then are for a later
-	 * request or cron run.
+	 * Runs the steps this site still needs, in order.
+	 *
+	 * Admin requests, REST requests and WP-Cron all call this, often at the
+	 * same moment. A lock lets one of them do the work; the others return at
+	 * once. It stops after about `$seconds`, even partway through a step, and
+	 * the next call carries on from the last finished batch.
 	 *
 	 * After the last step, it gives the tables their current shape and stores
 	 * the current version, which ends the pause. Images uploaded during the
