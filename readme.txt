@@ -176,7 +176,7 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Fixed: after an image was edited in WordPress, the originals of the files from before the edit couldn't be put back from its optimization panel or with "Put the original images back now".
 * Fixed: access checks on cancelling jobs, deleting originals and reading logs. Some requests were allowed without the permission they need.
 * Damaged or deliberately malformed images are handled more safely.
-* Pages left open during an update ask to be reloaded instead of failing.
+* Pages left open during an update no longer work on images until they are reloaded.
 
 = 0.9.10 =
 * WordPress 7.2 compatibility: tracks client-side media pipeline uploads on Media › Add New and Media Library grid view accurately without double-counting, wakes optimization immediately when saving image edits in the Block Editor, and guards against duplicate jobs on retried finalize requests.

@@ -176,6 +176,33 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->settings_request()->get_status(), 'Requests without the header (beacons) pass.' );
 	}
 
+	public function test_a_page_from_before_the_protocol_is_told_to_reload(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		foreach ( array(
+			'GET'  => '/settings',
+			'POST' => '/queue/claim',
+		) as $method => $route ) {
+			$request = new WP_REST_Request( $method, '/open-optimizer/v1' . $route );
+			$request->set_header( 'X-WP-Nonce', wp_create_nonce( 'wp_rest' ) );
+			$response = rest_get_server()->dispatch( $request );
+			$this->assertSame( 409, $response->get_status(), $route );
+			$this->assertSame( 'open_optimizer_updated', $response->get_data()['code'] );
+
+			$request->set_header( 'X-Open-Optimizer-Protocol', (string) Plugin::REST_PROTOCOL );
+			$this->assertSame( 200, rest_get_server()->dispatch( $request )->get_status(), $route );
+		}
+
+		// A beacon while the page unloads: the nonce is in the form.
+		$beacon = new WP_REST_Request( 'POST', '/open-optimizer/v1/queue/release' );
+		$beacon->set_body_params(
+			array(
+				'_wpnonce' => wp_create_nonce( 'wp_rest' ),
+				'leases'   => '{}',
+			)
+		);
+		$this->assertNotSame( 409, rest_get_server()->dispatch( $beacon )->get_status() );
+	}
+
 	public function test_uploads_wait_during_the_pause_and_are_queued_after_it(): void {
 		Settings::update(
 			array(

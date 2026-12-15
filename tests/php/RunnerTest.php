@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Admin\QueuePage;
 use OpenOptimizer\Admin\Runner;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
@@ -62,8 +63,8 @@ class RunnerTest extends WP_UnitTestCase {
 	public function test_config_names_the_lock_and_channel_per_site_and_user(): void {
 		$this->complete_setup();
 		$config = Runner::config();
-		$this->assertSame( 'open-optimizer-' . get_current_blog_id() . '-' . get_current_user_id() . '-runner', $config['lockName'] );
-		$this->assertSame( 'open-optimizer-' . get_current_blog_id() . '-' . get_current_user_id(), $config['channel'] );
+		$this->assertSame( 'open-optimizer-' . get_current_blog_id() . '-' . get_current_user_id() . '-p' . Plugin::REST_PROTOCOL . '-runner', $config['lockName'] );
+		$this->assertSame( 'open-optimizer-' . get_current_blog_id() . '-' . get_current_user_id() . '-p' . Plugin::REST_PROTOCOL, $config['channel'] );
 		$this->assertFalse( $config['canManage'] );
 		$this->assertSame( rest_url(), $config['restRoot'] );
 		$this->assertArrayHasKey( 'workerUrl', $config );

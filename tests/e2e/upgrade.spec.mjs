@@ -3,8 +3,9 @@
  * the old release itself: its runner optimizes real uploads in this browser,
  * with originals and WebP versions. Then this checkout takes over, as an
  * update would, and the test checks that the data was carried over, that
- * nothing would be optimized again, and that every original can still be
- * put back byte for byte. It rebuilds the site before and after, so it can
+ * nothing would be optimized again, that a page left open from before the
+ * update no longer works on images, and that every original can still be put
+ * back byte for byte. It rebuilds the site before and after, so it can
  * run before or after the other specs.
  *
  * Only on a throwaway compat site, with the zip to start from:
@@ -115,6 +116,20 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		).toBeGreaterThan( 0 );
 	}
 
+	// The old release's page stays open: it runs the queue, and its worker
+	// has loaded the old code.
+	const oldPage = page;
+	const answers = [];
+	oldPage.on( 'response', ( response ) => {
+		const url = decodeURIComponent( response.url() );
+		if ( url.includes( '/open-optimizer/v1/' ) ) {
+			answers.push(
+				`${ response.status() } ${ url.split( '/v1' )[ 1 ] }`
+			);
+		}
+	} );
+	page = await oldPage.context().newPage();
+
 	// The update: this checkout runs from now on.
 	compat( 'link' );
 	// Admin pages run the steps; one that finds another request running
@@ -191,6 +206,39 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		}
 		echo wp_json_encode( $stale );` );
 	expect( stale ).toEqual( [] );
+
+	// A new image, with the old page still open: that page is refused, and
+	// the new page optimizes it, WebP versions included.
+	const [ added ] = importMedia(
+		[ path.join( ROOT, 'tests/fixtures/photo.jpg' ) ],
+		{ user: adminId() }
+	);
+	answers.length = 0;
+	await oldPage.evaluate( () => window.wp.heartbeat.connectNow() );
+	await expect
+		.poll( () => answers.some( ( answer ) => answer.includes( 'claim' ) ), {
+			timeout: 30000,
+		} )
+		.toBe( true );
+	expect(
+		answers.filter( ( answer ) => ! answer.startsWith( '409 ' ) ),
+		'The old page is told to reload.'
+	).toEqual( [] );
+	// The page that ran the update was built while the plugin was paused,
+	// without a runner: the next one has it.
+	await page.goto( '/wp-admin/upload.php' );
+	await expect
+		.poll( () => Number( wp( 'eval', ACTIVE_JOBS ) ), { timeout: 60000 } )
+		.toBe( 0 );
+	const { state: addedState } = wpJson( RECORDS( [ added ] ) )[ added ];
+	expect( Object.keys( addedState.files ).length ).toBeGreaterThan( 0 );
+	expect( Object.keys( addedState.versions ).sort() ).toEqual(
+		Object.keys( addedState.files ).sort()
+	);
+	expect(
+		answers.filter( ( answer ) => ! answer.startsWith( '409 ' ) )
+	).toEqual( [] );
+	await oldPage.close();
 
 	// Every original goes back, byte for byte.
 	const restored = wpJson(
