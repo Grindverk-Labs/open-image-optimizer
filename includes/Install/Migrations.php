@@ -29,8 +29,8 @@ defined( 'ABSPATH' ) || exit;
  * routes answer 503 and new uploads wait. Steps run in batches, on admin
  * and REST requests and from WP-Cron, one request at a time, and the schema
  * version moves forward after each finished step. When the last one is
- * done, the tables get their current shape and uploads that arrived
- * meanwhile are queued.
+ * done, the tables get their current shape, and images uploaded meanwhile
+ * are queued for optimization.
  *
  * Nothing fires when a plugin is updated (core reactivates it silently), so
  * the stored version is compared with the code's on each request.
@@ -140,9 +140,13 @@ final class Migrations {
 
 	/**
 	 * Runs the steps a site is behind on, for up to `$seconds`, unless
-	 * another request is running them. When none are left, gives the tables
-	 * their current shape, stores the current version and starts queueing
-	 * the uploads that arrived meanwhile (catch_up()).
+	 * another request is running them. Steps still left then are for a later
+	 * request or cron run.
+	 *
+	 * After the last step, it gives the tables their current shape and stores
+	 * the current version, which ends the pause. Images uploaded during the
+	 * pause were not queued for optimization, so it also schedules a cron job
+	 * that queues them (catch_up()).
 	 *
 	 * @param array<int, callable(mixed): mixed>|null $steps   Steps by version; STEPS by default.
 	 * @param float                                   $seconds Time budget; 0 runs one batch.
