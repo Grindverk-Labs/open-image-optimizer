@@ -438,6 +438,12 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
   before the suite or in it, and several times on one site.
 - `upgrade`, `link` and `reset` first check that `setup` made the site. They used to delete its plugin folder
   unchecked, which on the dev site is the main checkout.
-- Seen earlier and not explained: on a site that had run the whole suite, 0.9.9's runner didn't claim its jobs. It
-  passed on such a site on 2026-12-14, before this change. A rebuilt site rules out anything left in the database
-  or uploads.
+- The test sometimes failed because 0.9.9's jobs were never claimed. The cause was the test server, not 0.9.9: after
+  `upgrade` swapped the plugin's folder, PHP kept running the old folder's code from its opcode cache, so pages and
+  WP-CLI ran different releases. `serve` tried to turn that cache off with `opcache.enable_cli`, which doesn't cover
+  PHP's built-in web server; it is `opcache.enable` now (checked 2026-12-15 by asking the server which file it runs).
+  Passing runs were real: current code on 0.9.9's data would have renamed the `whitelist` mode the test looks for.
+
+`bin/compat upgrade` unpacks and checks the zip before it removes the plugin, so a damaged or wrong zip changes nothing.
+Later (maintainer, 2026-12-15): releases will get a published checksum. The upgrade test should then check each old
+zip against it.

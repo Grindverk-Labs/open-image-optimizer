@@ -218,8 +218,8 @@ case "$cmd" in
 		# router serves a subdirectory multisite's paths, as rewrites would.
 		# No opcode or realpath cache: `upgrade` and `link` swap the plugin's
 		# folder under the running server, and cached paths would keep
-		# serving the old one.
-		PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 -d realpath_cache_size=0 -S "localhost:$(port "$dir" "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
+		# serving the old one. (opcache.enable_cli doesn't cover this server.)
+		PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable=0 -d realpath_cache_size=0 -S "localhost:$(port "$dir" "$site")" -t "$dir/$site" "$PLUGIN/bin/compat-router.php"
 		;;
 	test)
 		site=${3:?site}
@@ -239,9 +239,13 @@ case "$cmd" in
 		check_single "$dir" "$site"
 		[ -f "$zip" ] || { echo "compat: no file $zip" >&2; exit 2; }
 		plugins="$dir/$site/wp-content/plugins"
+		# Unpacked and checked first: a bad zip leaves the site as it was.
+		unpacked=$(mktemp -d "$dir/unpacked.XXXXXX")
+		trap 'rm -rf "$unpacked"' EXIT
+		unzip -q "$zip" -d "$unpacked" || { echo "compat: can't unpack $zip" >&2; exit 2; }
+		[ -f "$unpacked/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
 		unlink_plugin "$plugins"
-		unzip -q "$zip" -d "$plugins"
-		[ -f "$plugins/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
+		mv "$unpacked/open-optimizer" "$plugins/open-optimizer"
 		# The old release starts on a new site: a newer checkout's schema would
 		# be updated by nothing, and images an earlier run left without records
 		# would be queued by the update.
