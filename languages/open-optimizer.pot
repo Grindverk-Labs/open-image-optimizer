@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-15T16:40:36+00:00\n"
+"POT-Creation-Date: 2026-12-15T17:51:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -223,7 +223,7 @@ msgstr ""
 msgid "Optimization Queue"
 msgstr ""
 
-#: includes/Admin/Runner.php:144
+#: includes/Admin/Runner.php:147
 msgid "Image optimization progress"
 msgstr ""
 
@@ -395,29 +395,29 @@ msgstr ""
 msgid "A change couldn’t be saved."
 msgstr ""
 
-#: includes/Install/Migrations.php:886
+#: includes/Install/Migrations.php:891
 msgid "The image optimizer was updated. Reload the page to continue."
 msgstr ""
 
-#: includes/Install/Migrations.php:905
+#: includes/Install/Migrations.php:910
 msgid "The image optimizer is finishing an update. Try again in a moment."
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/Install/Migrations.php:910
+#: includes/Install/Migrations.php:915
 #, php-format
 msgid "The image optimizer couldn’t finish an update and will try again: %s"
 msgstr ""
 
-#: includes/Install/Migrations.php:913
+#: includes/Install/Migrations.php:918
 msgid "The image optimizer couldn’t finish an update and will try again."
 msgstr ""
 
-#: includes/Install/Migrations.php:915
+#: includes/Install/Migrations.php:920
 msgid "The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed."
 msgstr ""
 
-#: includes/Install/Migrations.php:917
+#: includes/Install/Migrations.php:922
 msgid "The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change."
 msgstr ""
 
