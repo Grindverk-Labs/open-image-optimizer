@@ -428,3 +428,25 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
   step 9's hashes; no old name left; none of the 922 files in uploads changed. Putting everything back restored all
   302 originals byte for byte, the edited image's pre-edit files included. When WP-Cron ran the steps, REST requests
   got the pause's 503 for about two seconds.
+
+### After the stack: upgrade tests on a rebuilt site (`fix/compat-upgrade-reset`)
+
+- `bin/compat upgrade` rebuilds the site (new database, no uploads) before it installs the release zip. It used to
+  delete only the plugin's own data, so the images of an earlier run stayed without records: the update queued them,
+  correctly, and they were optimized in the middle of later specs (extra announcements in `bulk.spec`).
+- `bin/compat reset <dir> <site>` does the same with this checkout. `upgrade.spec.mjs` ends with it, so it can run
+  before the suite or in it, and several times on one site.
+- `upgrade`, `link` and `reset` first check that `setup` made the site. They used to delete its plugin folder
+  unchecked, which on the dev site is the main checkout.
+- The test sometimes failed because 0.9.9's jobs were never claimed. The cause was the test server, not 0.9.9: after
+  `upgrade` swapped the plugin's folder, PHP kept running the old folder's code from its opcode cache, so pages and
+  WP-CLI ran different releases. `serve` tried to turn that cache off with `opcache.enable_cli`, which doesn't cover
+  PHP's built-in web server. The cache now stays on but looks paths up again (`opcache.revalidate_path`), checked
+  2026-12-15 by asking the server which file it runs after each swap. Turning it off (`opcache.enable=0`) was right too,
+  but slowed requests so much that a file being handed out as a page closed was often left until its lease ran out
+  (two minutes), and `queue.spec` timed out.
+  Passing runs were real: current code on 0.9.9's data would have renamed the `whitelist` mode the test looks for.
+
+`bin/compat upgrade` unpacks and checks the zip before it removes the plugin, so a damaged or wrong zip changes nothing.
+Later (maintainer, 2026-12-15): releases will get a published checksum. The upgrade test should then check each old
+zip against it.

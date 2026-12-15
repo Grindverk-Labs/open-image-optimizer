@@ -68,7 +68,9 @@ in a home-folder config, unless it only makes sense for one harness.
   `bin/compat test <dir> <site>` run the e2e suite there (`bin/compat url` prints the address; ports
   and databases come from `<dir>`). `bin/compat test` sets `OO_DISPOSABLE_SITE=1`, so site-wide deletions
   (all logs, all originals, put every image back) reach the server and are checked for real;
-  on the dev site `guardSiteWide()` (tests/e2e/disposable.mjs) stubs them, and the flag is refused. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
+  on the dev site `guardSiteWide()` (tests/e2e/disposable.mjs) stubs them, and the flag is refused.
+  `bin/compat upgrade <dir> <site> <zip>` installs a release on a rebuilt site, and `bin/compat reset <dir> <site>`
+  rebuilds it with this checkout; both delete the site's database and uploads. Release zip: `bin/package` (dist/); it regenerates languages/*.pot.
 
 ## Parallel work
 - PHPUnit gets its own database (`local_tests`, `local_tests_ms`, plus a suffix per worktree) and

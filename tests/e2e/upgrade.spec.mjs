@@ -4,7 +4,8 @@
  * with originals and WebP versions. Then this checkout takes over, as an
  * update would, and the test checks that the data was carried over, that
  * nothing would be optimized again, and that every original can still be
- * put back byte for byte.
+ * put back byte for byte. It rebuilds the site before and after, so it can
+ * run before or after the other specs.
  *
  * Only on a throwaway compat site, with the zip to start from:
  *   OO_UPGRADE_FROM=dist/open-optimizer-0.9.9.zip bin/compat test <dir> oldest upgrade.spec
@@ -15,7 +16,15 @@ import path from 'node:path';
 import { expect } from '@playwright/test';
 
 import { test } from './test.mjs';
-import { WP_PATH, adminId, importMedia, wp, wpJson } from './wp.mjs';
+import {
+	WP_PATH,
+	adminId,
+	authCookies,
+	importMedia,
+	saveAdminSession,
+	wp,
+	wpJson,
+} from './wp.mjs';
 
 const ZIP = process.env.OO_UPGRADE_FROM;
 const SITE = process.env.OO_COMPAT_SITE;
@@ -28,7 +37,7 @@ test.skip( ! RUNS, 'Set OO_UPGRADE_FROM and run on a compat site.' );
 /**
  * Runs bin/compat on this site.
  *
- * @param {string}    command upgrade or link.
+ * @param {string}    command upgrade, link or reset.
  * @param {...string} args    Its arguments after <dir> <site>.
  */
 function compat( command, ...args ) {
@@ -58,45 +67,15 @@ const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM
 // Read raw: the current Settings class would correct an old name on the way.
 const SAVED_MODE = `echo get_option( 'open_optimizer_settings' )['metadata']['mode'] ?? '';`;
 
-// `bin/compat upgrade` clears the plugin's data and the test turns automatic
-// optimization on: the suite's other tests get the settings back.
-let settings = null;
-
-test.beforeAll( () => {
-	if ( ! RUNS ) {
-		return;
-	}
-	try {
-		settings = wp(
-			'option',
-			'get',
-			'open_optimizer_settings',
-			'--format=json'
-		);
-	} catch {
-		settings = null;
-	}
-} );
-
 test.afterAll( () => {
 	// Playwright skips this hook along with the test. The check keeps it off
 	// every site but a compat one even if that changes.
 	if ( ! RUNS ) {
 		return;
 	}
-	// Whatever happened, the site runs this checkout again.
-	compat( 'link' );
-	if ( settings ) {
-		wp(
-			'option',
-			'update',
-			'open_optimizer_settings',
-			settings,
-			'--format=json'
-		);
-	} else {
-		wp( 'option', 'delete', 'open_optimizer_settings' );
-	}
+	// Whatever happened, the other specs get a new site with this checkout.
+	compat( 'reset' );
+	saveAdminSession();
 } );
 
 test( 'an update keeps every image restorable and optimized once', async ( {
@@ -104,6 +83,8 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 } ) => {
 	test.setTimeout( 5 * 60 * 1000 );
 	compat( 'upgrade', path.resolve( ROOT, ZIP ) );
+	// The site is new: the session from before it is gone.
+	await page.context().addCookies( authCookies( adminId() ) );
 
 	// The old release: settings confirmed, WebP versions on.
 	wp(
