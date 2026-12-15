@@ -136,14 +136,16 @@ in a home-folder config, unless it only makes sense for one harness.
   meta, the `open_optimizer_originals_suffix` option, or the originals folder's name or layout needs a migration, tested by
   updating a site from the 0.9.9 zip and then putting its originals back.
 
-## Current work: the refactor
-- The plan is `notes/refactor/refactor-ai.md`. `notes/audit-brief.md` is the map of the code, with the decisions to
-  discuss before changing.
-- That plan's rule against running the WordPress tests (decision 5) was for while another agent used the dev site. Ask
-  the maintainer whether it's free, then run them.
-- Refactoring steps don't change behavior. Changes to the interface or to public names are separate PRs.
-- Part of the refactor: one place for the rules on which files may be replaced or deleted, and when. They are spread over
-  many classes now, and reviews kept finding gaps between them (`notes/tools-page.md`).
+## Current work: a bug review of 0.9.11
+- The refactor (`notes/refactor/`, PRs #99 to #108) is finished. Don't continue it or start another broad pass.
+- The review's brief is `notes/review-0.9.11.md`: findings first, no code changes until the maintainer has picked which
+  to fix. Restructure only where a finding shows the structure caused the bug.
+- `notes/audit-brief.md` is the map of the code, with the decisions to discuss before changing. It describes 0.9.9; the
+  review's brief lists what has changed since.
+- The rules on which files may be replaced, restored or deleted, and when, are in `includes/Media/FilePolicy.php`, and
+  writes to image files go through `includes/Media/FileStore.php`. Add new rules and writes there, not in their callers.
+- Optimize for speed or memory only with a measurement before and after.
+- Ask the maintainer whether the dev site is free before running the WordPress tests there.
 
 ## Safety
 - The main checkout is the dev site's plugin folder, and its untracked and ignored files have no other copy. Push commits
