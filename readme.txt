@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.10
+Stable tag: 0.9.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -45,7 +45,7 @@ No. Images are optimized in the browser, and WP-CLI runs on the server, where th
 
 = How do I optimize images uploaded before the plugin was installed? =
 
-Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone; with WebP versions on, they still get the WebP versions they are missing.
+Use Media › Bulk Optimize (administrators only). It can also generate image sizes your theme or plugins register that older images don't have yet, then optimize those too. The run is optimized in your browser after new uploads and single images, keeps going on any admin page, and can be paused, resumed or cancelled. Files already optimized with the current settings are left alone; with WebP versions on, they still get the WebP versions they are missing. After you change a setting, a run optimizes again only the files that setting affects, from their originals.
 
 = Does it convert images to WebP? =
 
@@ -167,6 +167,17 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 == Changelog ==
 
+= 0.9.11 =
+* Updating: this release changes how the plugin stores its records. They are converted by themselves after the update, usually within seconds, and the plugin pauses until that is done. Images uploaded meanwhile are optimized afterwards. Back up your database first: going back to an older release needs that backup.
+* Bulk Optimize redoes only what a changed setting affects: a new JPEG quality only the JPEG files, the lossy PNG checkbox only the PNG files, and a new WebP quality only the WebP files and WebP versions. Any change used to redo every file.
+* A higher quality now takes effect on images that are already optimized, when their originals were kept. The larger file used to be thrown away, as was the result of every later run. A file never gets larger than its original, and automatic optimization never makes an optimized file larger.
+* Bulk Optimize says how many PNG files optimized with lossy compression would become lossless again, and usually larger, when the checkbox is off.
+* Bulk runs no longer try again files that couldn't be made smaller, until the file or the settings change.
+* Fixed: after an image was edited in WordPress, the originals of the files from before the edit couldn't be put back from its optimization panel or with "Put the original images back now".
+* Fixed: access checks on cancelling jobs, deleting originals and reading logs. Some requests were allowed without the permission they need.
+* Damaged or deliberately malformed images are handled more safely.
+* Pages left open during an update ask to be reloaded instead of failing.
+
 = 0.9.10 =
 * WordPress 7.2 compatibility: tracks client-side media pipeline uploads on Media › Add New and Media Library grid view accurately without double-counting, wakes optimization immediately when saving image edits in the Block Editor, and guards against duplicate jobs on retried finalize requests.
 * Media Library grid view: Bulk select now includes an "Optimize" button beside "Delete permanently" to open Media › Bulk Optimize with the selected images prefilled, matching List view.
@@ -264,3 +275,8 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Metadata kept by a configurable list (rights, layout and color by default), or all, or only the essentials.
 * Optimization log with per-file details, visible to each user for their own images and to administrators for all, pruned by age and count.
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
+
+== Upgrade Notice ==
+
+= 0.9.11 =
+Back up your database first. This release converts the plugin's records after the update, usually within seconds, and pauses optimizing until it is done. Your images aren't changed. Going back to an older release needs the backup.
