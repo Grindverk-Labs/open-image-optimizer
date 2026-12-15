@@ -543,6 +543,48 @@ test( 'without originals, the page says what a run can’t do', async ( {
 	}
 } );
 
+test( 'without lossy PNG, the page counts the files that get bigger', async ( {
+	page,
+} ) => {
+	const help = page.getByText( /^PNG files already optimized with lossy/ );
+	const lossy = page.getByRole( 'checkbox', {
+		name: 'Use lossy PNG compression',
+	} );
+	const [ png, photo ] = importFixtures( 'graphic-alpha.png', 'photo.jpg' );
+	const pngFiles = Number(
+		wp(
+			'eval',
+			`$files = OpenOptimizer\\Media\\FileSet::for_attachment( ${ png } );
+			foreach ( $files as $key => $file ) {
+				OpenOptimizer\\Originals\\OriginalStore::keep( ${ png }, $file );
+				OpenOptimizer\\Media\\State::record_file( ${ png }, $key, array(
+					'source_bytes'    => $file['bytes'],
+					'optimized_bytes' => $file['bytes'],
+					'optimized_sha1'  => $file['fingerprint'],
+					'settings_hash'   => 'h',
+					'encoding'        => array( 'mime' => 'image/png', 'lossy' => true, 'quality' => 80 ),
+				) );
+			}
+			echo count( $files );`
+		)
+	);
+
+	await page.goto( `${ BULK_PAGE }&ids=${ png },${ photo }` );
+	await expect( help ).toContainText( `Files: ${ pngFiles }, in images: 1.` );
+	await expect( lossy ).toHaveAccessibleDescription( /makes them bigger/ );
+	await lossy.check();
+	await expect( help ).toHaveCount( 0 );
+
+	// Nothing to say about a selection without such files.
+	const loaded = page.waitForResponse( ( response ) =>
+		decodeURIComponent( response.url() ).includes( '/bulk/lossy-png' )
+	);
+	await page.goto( `${ BULK_PAGE }&ids=${ photo }` );
+	await loaded;
+	await expect( lossy ).not.toBeChecked();
+	await expect( help ).toHaveCount( 0 );
+} );
+
 test( 'in Safari’s engine, the page suggests another browser for bulk runs', async ( {
 	page,
 	browser,

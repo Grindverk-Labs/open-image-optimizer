@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Media;
 
+use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -150,10 +151,10 @@ final class Versions {
 	 * @param string[]              $targets  Requested formats (targets_for()).
 	 * @param array<string, mixed>  $result   The file's result: status, reason, versions (cleaned reports).
 	 * @param array<string, string> $uploads  Uploaded versions: format => path.
-	 * @param string                $settings The job's settings hash (JobService::settings_hash()).
+	 * @param array<string, mixed>  $options  The job's options.
 	 * @return array<string, array<string, mixed>> Format => version result.
 	 */
-	public static function settle( array $item, array $targets, array $result, array $uploads, string $settings = '' ): array {
+	public static function settle( array $item, array $targets, array $result, array $uploads, array $options ): array {
 		$attachment_id = (int) $item['attachment_id'];
 		$key           = (string) $item['file_key'];
 		$replaced      = 'done' === $result['status'];
@@ -170,11 +171,13 @@ final class Versions {
 		$reports = (array) ( $result['versions'] ?? array() );
 		$settled = array();
 		$skip    = self::skip_reason( $attachment_id );
+		$mime    = (string) ( FileSet::file( $attachment_id, $key, false )['mime'] ?? '' );
 		foreach ( $targets as $format ) {
 			if ( null !== $skip ) {
 				$settled[ $format ] = FilePolicy::outcome( 'skipped', $skip );
 				continue;
 			}
+			$hash    = JobService::settings_hash( $options, $mime, $format );
 			$report  = (array) ( $reports[ $format ] ?? array() );
 			$version = array_intersect_key( $report, array_flip( array( 'reason', 'detail', 'metadata', 'notes', 'encoding' ) ) );
 			if ( ! $report ) {
@@ -185,7 +188,7 @@ final class Versions {
 				$outcome = FilePolicy::outcome( 'failed', 'missing-file' );
 			} else {
 				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
-				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $report['encoding'] ?? null, $fingerprint );
+				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $hash, $report['encoding'] ?? null, $fingerprint );
 			}
 			if ( 'done' !== $outcome['status'] ) {
 				// The job purges the version URLs when it finishes.
@@ -193,7 +196,7 @@ final class Versions {
 			}
 			if ( 'done' === $outcome['status'] ) {
 				State::forget_declined( $attachment_id, $key, $format );
-			} elseif ( 'not-smaller' === ( $outcome['reason'] ?? '' ) && '' !== $settings ) {
+			} elseif ( 'not-smaller' === ( $outcome['reason'] ?? '' ) ) {
 				State::record_declined(
 					$attachment_id,
 					$key,
@@ -202,7 +205,7 @@ final class Versions {
 						'reason'        => 'not-smaller',
 						// The file as served: just written, or as leased.
 						'source_sha1'   => $replaced ? (string) ( State::get( $attachment_id )['files'][ $key ]['optimized_sha1'] ?? '' ) : (string) $item['fingerprint'],
-						'settings_hash' => $settings,
+						'settings_hash' => $hash,
 					)
 				);
 			}
@@ -219,12 +222,13 @@ final class Versions {
 	 * @param string                    $key           File key.
 	 * @param string                    $format        Version format.
 	 * @param string                    $upload        Path of the uploaded version.
+	 * @param string                    $settings_hash JobService::settings_hash() for this version.
 	 * @param array<string, mixed>|null $encoding      How the browser encoded it ({ mime, lossy, quality }).
 	 * @param string|null               $fingerprint   The file's checksum when the job leased it, for a file
 	 *                                                 left as it was; null when this run just wrote it.
 	 * @return array{status: string, reason?: string, bytes?: int}
 	 */
-	public static function accept( int $attachment_id, string $key, string $format, string $upload, ?array $encoding = null, ?string $fingerprint = null ): array {
+	public static function accept( int $attachment_id, string $key, string $format, string $upload, string $settings_hash, ?array $encoding = null, ?string $fingerprint = null ): array {
 		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key ) : null;
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return FilePolicy::outcome( 'failed', 'missing' );
@@ -253,10 +257,11 @@ final class Versions {
 		// file rewritten or renamed behind our back is found by it. Pages
 		// compare the size: hashing is too slow there.
 		$record = array(
-			'bytes'        => $bytes,
-			'sha1'         => $sha1,
-			'source_sha1'  => $file['fingerprint'],
-			'source_bytes' => (int) $file['bytes'],
+			'bytes'         => $bytes,
+			'sha1'          => $sha1,
+			'source_sha1'   => $file['fingerprint'],
+			'source_bytes'  => (int) $file['bytes'],
+			'settings_hash' => $settings_hash,
 		);
 		if ( $encoding && self::FORMATS[ $format ] === $encoding['mime'] ) {
 			$record += array(

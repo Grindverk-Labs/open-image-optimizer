@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Bulk;
 
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Queue\JobRepository;
@@ -54,6 +55,53 @@ final class BulkRepository {
 	public static function supported_count(): int {
 		$query = self::supported_query( array( 'posts_per_page' => 1 ) );
 		return $query ? max( 0, (int) $query->found_posts - count( self::made_from_originals() ) ) : 0;
+	}
+
+	/**
+	 * The images with PNG files optimized with lossy compression that a run
+	 * without it would make lossless again: those a job would take, with
+	 * their original. Files aren't hashed, as a job does: that reads all of
+	 * them, so a changed file is told by its size.
+	 *
+	 * @return array<int, int> Attachment ID => number of files.
+	 */
+	public static function lossy_png_files(): array {
+		global $wpdb;
+		// As State stores `encoding`, so only these images are read.
+		$encoding = substr(
+			maybe_serialize(
+				array(
+					'mime'  => 'image/png',
+					'lossy' => true,
+				)
+			),
+			strlen( 'a:2:{' ),
+			-1
+		);
+		$ids      = array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s ORDER BY post_id", State::META, '%' . $wpdb->esc_like( $encoding ) . '%' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$found    = array();
+		foreach ( array_chunk( $ids, self::CHUNK ) as $chunk ) {
+			_prime_post_caches( $chunk, false, true );
+			foreach ( $chunk as $id ) {
+				if ( ! Support::is_supported( $id ) ) {
+					continue;
+				}
+				$count = 0;
+				foreach ( array_intersect_key( State::get( $id )['files'], State::originals( $id ) ) as $key => $record ) {
+					if ( 'image/png' !== ( $record['encoding']['mime'] ?? '' ) || empty( $record['encoding']['lossy'] ) ) {
+						continue;
+					}
+					$file = FileSet::file( $id, (string) $key, false );
+					if ( $file && $file['eligible'] && (int) ( $record['optimized_bytes'] ?? 0 ) === $file['bytes'] && is_file( OriginalStore::path( (string) $key ) ) ) {
+						++$count;
+					}
+				}
+				if ( $count ) {
+					$found[ $id ] = $count;
+				}
+			}
+		}
+		return $found;
 	}
 
 	/**

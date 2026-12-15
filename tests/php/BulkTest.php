@@ -209,7 +209,7 @@ class BulkTest extends WP_UnitTestCase {
 	public function test_files_already_optimized_with_these_settings_are_left_alone(): void {
 		$done  = $this->upload( 'photo.jpg' );
 		$other = $this->upload( 'photo.jpg' );
-		$hash  = JobService::settings_hash( JobService::worker_options( false ) );
+		$hash  = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' );
 		foreach ( array(
 			$done  => $hash,
 			$other => 'older-settings',
@@ -236,6 +236,63 @@ class BulkTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $counts['queued'] );
 		$this->assertNull( JobRepository::active_job_for( $done ) );
 		$this->assertCount( count( FileSet::for_attachment( $other ) ), JobRepository::items( JobRepository::active_job_for( $other )['id'] ), 'Redone from originals.' );
+	}
+
+	public function test_lossy_png_files_a_run_would_make_lossless_are_counted(): void {
+		$optimize = function ( int $id, string $mime, bool $lossy, bool $keep = true ): int {
+			$files = FileSet::for_attachment( $id );
+			foreach ( $files as $file ) {
+				if ( $keep ) {
+					$this->assertTrue( OriginalStore::keep( $id, $file ) );
+				}
+				State::record_file(
+					$id,
+					$file['key'],
+					array(
+						'source_bytes'    => $file['bytes'],
+						'optimized_bytes' => $file['bytes'],
+						'optimized_sha1'  => $file['fingerprint'],
+						'settings_hash'   => 'h',
+						'encoding'        => array(
+							'mime'    => $mime,
+							'lossy'   => $lossy,
+							'quality' => $lossy ? 80 : null,
+						),
+					)
+				);
+			}
+			return count( $files );
+		};
+		$lossy    = $this->upload( 'graphic-alpha.png' );
+		$files    = $optimize( $lossy, 'image/png', true );
+		$optimize( $this->upload( 'graphic-alpha.png' ), 'image/png', false );
+		$optimize( $this->upload( 'photo.jpg' ), 'image/jpeg', true );
+		// Without an original, a run leaves it alone.
+		$optimize( $this->upload( 'graphic-alpha.png' ), 'image/png', true, false );
+		// A size the image no longer has.
+		$state                     = State::get( $lossy );
+		$state['files']['old.png'] = current( $state['files'] );
+		update_post_meta( $lossy, State::META, $state );
+
+		$this->assertSame( array( $lossy => $files ), BulkRepository::lossy_png_files() );
+
+		// Files a run wouldn't take, or couldn't start from the original.
+		$keys = array_keys( FileSet::for_attachment( $lossy ) );
+		$this->assertGreaterThan( 3, count( $keys ) );
+		file_put_contents( (string) FileSet::path_for( $keys[0] ), 'x', FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		clearstatcache();
+		$this->assertSame( array( $lossy => $files - 1 ), BulkRepository::lossy_png_files(), 'Rewritten.' );
+		wp_delete_file( OriginalStore::path( $keys[1] ) );
+		$this->assertSame( array( $lossy => $files - 2 ), BulkRepository::lossy_png_files(), 'Its original is gone.' );
+		$originals                      = State::originals( $lossy );
+		$originals[ $keys[2] ]['bytes'] = Settings::get()['limits']['max_bytes'] + 1;
+		State::save_originals( $lossy, $originals );
+		$this->assertSame( array( $lossy => $files - 3 ), BulkRepository::lossy_png_files(), 'Over the size limit.' );
+		// As an offload plugin leaves an image whose local files it removed.
+		foreach ( $keys as $key ) {
+			wp_delete_file( (string) FileSet::path_for( $key ) );
+		}
+		$this->assertSame( array(), BulkRepository::lossy_png_files(), 'No local files.' );
 	}
 
 	public function test_a_run_finishes_with_its_jobs_and_reports_counts(): void {

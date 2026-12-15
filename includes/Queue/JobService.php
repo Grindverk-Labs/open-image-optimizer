@@ -121,15 +121,69 @@ final class JobService {
 	}
 
 	/**
-	 * The hash recorded with each optimized file: which worker options made it.
-	 * Version formats are left out: they don't change the file, so turning one on
-	 * doesn't make bulk optimize the files again.
+	 * The hash recorded with each optimized file and each version: the worker
+	 * options that can change that output, and no others, so a bulk run leaves
+	 * alone what would come out the same. The size limits are left out: they
+	 * decide whether a file is optimized, not what comes out.
 	 *
 	 * @param array<string, mixed> $options Worker options.
+	 * @param string               $mime    MIME type of the file.
+	 * @param string|null          $version  Format of the version made from it, or null for the file itself.
+	 * @param bool                 $lossless Whether the file was encoded lossless: a lossless WebP stays so, whatever the quality.
 	 */
-	public static function settings_hash( array $options ): string {
-		unset( $options['targets'], $options['versionsOnly'] );
-		return md5( (string) wp_json_encode( $options ) );
+	public static function settings_hash( array $options, string $mime, ?string $version = null, bool $lossless = false ): string {
+		$formats = array(
+			'image/jpeg' => 'jpeg',
+			'image/webp' => 'webp',
+			'image/png'  => 'png_lossy',
+		);
+		// Without lossy PNG, a PNG and its versions are lossless: no quality.
+		$lossy   = 'image/png' === $mime ? ! empty( $options['pngLossy'] ) : ! ( $lossless && 'image/webp' === $mime );
+		$quality = $options['quality'][ $version ?? ( $formats[ $mime ] ?? '' ) ] ?? null;
+		return md5(
+			(string) wp_json_encode(
+				array(
+					'quality'  => $lossy ? $quality : null,
+					'metadata' => $options['metadata'] ?? null,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Whether optimizing a file with these options would give what is there:
+	 * it was optimized with them, or tried with them and the result not kept
+	 * (not smaller).
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $file          From FileSet::for_attachment().
+	 * @param array<string, mixed> $options       Worker options.
+	 */
+	private static function is_current( int $attachment_id, array $file, array $options ): bool {
+		$mime = (string) $file['mime'];
+		if ( $file['optimized'] ) {
+			$lossless = false === ( $file['optimized']['encoding']['lossy'] ?? null );
+			if ( ( $file['optimized']['settings_hash'] ?? null ) === self::settings_hash( $options, $mime, null, $lossless ) ) {
+				return true;
+			}
+		}
+		$declined = State::get( $attachment_id )['declined'][ $file['key'] ][ State::FILE ] ?? array();
+		$lossless = false === ( $declined['lossy'] ?? null );
+		return self::was_declined( $attachment_id, $file, State::FILE, self::settings_hash( $options, $mime, null, $lossless ) );
+	}
+
+	/**
+	 * Whether a run already made this output from the file as it is now, with
+	 * the same settings, and didn't keep it (not smaller).
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $file          From FileSet::for_attachment().
+	 * @param string               $output        Version format, or State::FILE.
+	 * @param string               $hash          Settings hash of that output.
+	 */
+	private static function was_declined( int $attachment_id, array $file, string $output, string $hash ): bool {
+		$entry = State::get( $attachment_id )['declined'][ $file['key'] ][ $output ] ?? array();
+		return ( $entry['source_sha1'] ?? null ) === $file['fingerprint'] && ( $entry['settings_hash'] ?? null ) === $hash;
 	}
 
 	/**
@@ -170,7 +224,6 @@ final class JobService {
 		Reconciler::reconcile( $attachment_id );
 
 		$options = self::worker_options( $png_lossy );
-		$hash    = self::settings_hash( $options );
 		$all     = FileSet::for_attachment( $attachment_id );
 		// A file rewritten behind our back is a new file: starting from its
 		// old original would put the old picture back.
@@ -184,13 +237,14 @@ final class JobService {
 		$files = array_values(
 			array_filter(
 				$all,
-				// Bulk leaves files already optimized with these settings alone.
-				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ( $f['optimized']['settings_hash'] ?? null ) !== $hash )
+				// Bulk leaves files that would come out the same alone.
+				static fn( $f ): bool => $f['eligible'] && ( ! $run_id || ! self::is_current( $attachment_id, $f, $options ) )
 			)
 		);
 		if ( $run_id ) {
-			// ...but makes the versions they are missing, without touching them.
-			$versions_only = array_keys( array_filter( $all, static fn( $f ): bool => self::misses_versions( $attachment_id, $f, $options, $hash ) ) );
+			// ...but makes the versions they are missing, or that were made with
+			// other settings, without touching the files.
+			$versions_only = array_keys( array_filter( $all, static fn( $f ): bool => self::misses_versions( $attachment_id, $f, $options ) ) );
 			if ( $versions_only ) {
 				$options['versionsOnly'] = array_map( 'strval', $versions_only );
 				$files                   = array_merge( $files, array_values( array_intersect_key( $all, array_flip( $versions_only ) ) ) );
@@ -244,31 +298,36 @@ final class JobService {
 
 	/**
 	 * Whether a file bulk leaves alone is missing a version the settings ask
-	 * for: bulk then makes only its versions. That is a file optimized with
-	 * these settings, or one without an original whatever its settings (it
-	 * isn't optimized again); other files are optimized, versions included.
-	 * A version made before from this file with these settings and not kept
-	 * (not smaller) isn't missing: it would come out the same.
+	 * for, or has one made with other settings: bulk then makes only its
+	 * versions. That is a file that would come out the same (is_current()), or
+	 * one without an original whatever its settings (it isn't optimized
+	 * again); other files are optimized, versions included. A version made
+	 * before from this file with these settings and not kept (not smaller)
+	 * isn't missing: it would come out the same. Without an original, a version
+	 * there is stays: a new one would start from the compressed file.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          From FileSet::for_attachment().
 	 * @param array<string, mixed> $options       Worker options.
-	 * @param string               $hash          Their settings hash.
 	 */
-	private static function misses_versions( int $attachment_id, array $file, array $options, string $hash ): bool {
+	private static function misses_versions( int $attachment_id, array $file, array $options ): bool {
 		// Without an original a file isn't optimized again, but can get versions.
-		$left = 'no-original' === $file['reason']
-			|| ( $file['eligible'] && ( $file['optimized']['settings_hash'] ?? null ) === $hash );
+		$no_original = 'no-original' === $file['reason'];
+		$left        = $no_original || ( $file['eligible'] && self::is_current( $attachment_id, $file, $options ) );
 		if ( ! $left || null !== Versions::skip_reason( $attachment_id ) ) {
 			return false;
 		}
-		$declined = array_keys(
-			array_filter(
-				(array) ( State::get( $attachment_id )['declined'][ $file['key'] ] ?? array() ),
-				static fn( array $entry ): bool => ( $entry['source_sha1'] ?? null ) === $file['fingerprint'] && ( $entry['settings_hash'] ?? null ) === $hash
-			)
-		);
-		return (bool) array_diff( Versions::targets_for( $options, $attachment_id, (string) $file['key'] ), array_keys( $file['versions'] ), $declined );
+		foreach ( Versions::targets_for( $options, $attachment_id, (string) $file['key'] ) as $format ) {
+			$hash    = self::settings_hash( $options, (string) $file['mime'], $format );
+			$version = $file['versions'][ $format ] ?? null;
+			$settled = $version
+				? $no_original || ( $version['settings_hash'] ?? null ) === $hash
+				: self::was_declined( $attachment_id, $file, $format, $hash );
+			if ( ! $settled ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -466,6 +525,36 @@ final class JobService {
 	}
 
 	/**
+	 * Remembers that a file's result wasn't kept (not smaller), so bulk runs
+	 * don't try again while the file and the settings stay the same. Also for
+	 * a file optimized with other settings, which stays as those left it,
+	 * unless the job was automatic: that one had to make it even smaller, which
+	 * a run a user starts doesn't (Replacer::accept()).
+	 *
+	 * @param array<string, mixed>      $item     Job item.
+	 * @param array<string, mixed>      $job      Job.
+	 * @param array<string, mixed>|null $encoding How the browser encoded the result ({ mime, lossy, quality }), if it said.
+	 */
+	private static function remember_declined( array $item, array $job, ?array $encoding ): void {
+		$file = FileSet::file( (int) $item['attachment_id'], (string) $item['file_key'], false );
+		if ( ! $file || ( $file['optimized'] && 'upload' === $job['type'] ) ) {
+			return;
+		}
+		$lossy = $encoding['lossy'] ?? true;
+		State::record_declined(
+			(int) $item['attachment_id'],
+			(string) $item['file_key'],
+			State::FILE,
+			array(
+				'reason'        => 'not-smaller',
+				'source_sha1'   => (string) $item['fingerprint'],
+				'settings_hash' => self::settings_hash( $job['options'], (string) $file['mime'], null, ! $lossy ),
+				'lossy'         => $lossy,
+			)
+		);
+	}
+
+	/**
 	 * Records a result; runs under the attachment's lock.
 	 *
 	 * @param array<string, mixed>  $item   Fresh item row.
@@ -492,7 +581,7 @@ final class JobService {
 
 		if ( 'optimized' === $result['outcome'] ) {
 			$outcome = $upload
-				? Replacer::accept( $item, $upload, self::settings_hash( $job['options'] ), $result['encoding'] )
+				? Replacer::accept( $item, $upload, $job['options'], $result['encoding'], 'upload' !== $job['type'] )
 				: array(
 					'status' => 'failed',
 					'reason' => 'missing-file',
@@ -508,9 +597,12 @@ final class JobService {
 				$outcome['source_bytes'] = Replacer::source_bytes( $file );
 			}
 		}
+		if ( 'skipped' === $outcome['status'] && 'not-smaller' === ( $outcome['reason'] ?? '' ) ) {
+			self::remember_declined( $item, $job, $result['encoding'] );
+		}
 		$result = array_merge( $result, $outcome );
 		// Settled after the file; a rejected version leaves the file's outcome alone.
-		$result['versions'] = Versions::settle( $item, Versions::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $versions, self::settings_hash( $job['options'] ) );
+		$result['versions'] = Versions::settle( $item, Versions::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $versions, $job['options'] );
 		if ( ! $result['versions'] ) {
 			unset( $result['versions'] );
 		} elseif ( $versions_only && $file && ! $file['original'] ) {

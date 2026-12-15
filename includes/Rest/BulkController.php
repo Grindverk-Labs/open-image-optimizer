@@ -72,6 +72,15 @@ final class BulkController {
 		);
 		register_rest_route(
 			$ns,
+			'/bulk/lossy-png',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'get_lossy_png' ),
+				'permission_callback' => array( $this, 'can_run_bulk' ),
+			)
+		);
+		register_rest_route(
+			$ns,
 			'/bulk/advance',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -113,6 +122,14 @@ final class BulkController {
 				'supported' => BulkRepository::supported_count(),
 			)
 		);
+	}
+
+	/**
+	 * GET /bulk/lossy-png: the images whose PNG files a run without lossy
+	 * compression makes lossless again. Apart from GET /bulk, which is polled.
+	 */
+	public function get_lossy_png(): WP_REST_Response {
+		return new WP_REST_Response( array( 'files' => (object) BulkRepository::lossy_png_files() ) );
 	}
 
 	/**

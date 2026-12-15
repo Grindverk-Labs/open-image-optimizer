@@ -442,7 +442,7 @@ class JobServiceTest extends WP_UnitTestCase {
 			'file_key'      => $file['key'],
 			'fingerprint'   => $file['fingerprint'],
 		);
-		$this->assertSame( 'animated', Replacer::accept( $item, $this->copy_of( $file['path'] ), '' )['reason'] );
+		$this->assertSame( 'animated', Replacer::accept( $item, $this->copy_of( $file['path'] ), JobService::worker_options() )['reason'] );
 	}
 
 	public function test_filter_can_veto_a_replacement(): void {

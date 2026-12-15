@@ -14,9 +14,11 @@ defined( 'ABSPATH' ) || exit;
  *
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
  * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, versions: { key:
- * { format: { created, bytes, sha1, source_sha1, source_bytes, lossy?,
- * quality? } } }, last_job_id }`. A version's `source_sha1` and `source_bytes`
- * are the checksum and size of the file it was made from.
+ * { format: { created, bytes, sha1, source_sha1, source_bytes, settings_hash,
+ * lossy?, quality? } } }, last_job_id }`. A version's `source_sha1` and
+ * `source_bytes` are the checksum and size of the file it was made from.
+ * `settings_hash` covers the settings that can change that file or version
+ * (JobService::settings_hash()); bulk runs do it again when they differ.
  * `encoding` is `{ mime, lossy, quality }`: the format written and whether
  * (and at what quality) it was lossy; quality is null when lossless.
  * `versions` lists the versions in other formats beside each file (see Versions),
@@ -24,7 +26,9 @@ defined( 'ABSPATH' ) || exit;
  * `declined`: `{ key: { format: { reason, source_sha1, settings_hash, at } } }`,
  * versions a run made but didn't keep (not smaller than the file), so bulk runs
  * don't make them again while the file and the settings stay the same (see
- * JobService::misses_versions). An entry that no longer matches is ignored.
+ * JobService::misses_versions). The format `file` is the file itself, whose
+ * result wasn't smaller; its entry also has `lossy`, how that was encoded. An
+ * entry that no longer matches is ignored.
  * `_open_optimizer_originals`: the manifest of originals, `{ key: { file, bytes,
  * sha1, created, stale? } }`, written by the originals store. A stale entry is
  * an original that no longer matches its file but couldn't be deleted yet.
@@ -34,6 +38,9 @@ final class State {
 	public const META = '_open_optimizer';
 
 	public const ORIGINALS_META = '_open_optimizer_originals';
+
+	/** In `declined`: the file itself, not a version of it. */
+	public const FILE = 'file';
 
 	/**
 	 * Optimization state of an attachment.
@@ -62,6 +69,10 @@ final class State {
 	public static function record_file( int $attachment_id, string $key, array $record ): void {
 		$state                  = self::get( $attachment_id );
 		$state['files'][ $key ] = array( 'optimized_at' => time() ) + $record;
+		unset( $state['declined'][ $key ][ self::FILE ] );
+		if ( empty( $state['declined'][ $key ] ) ) {
+			unset( $state['declined'][ $key ] );
+		}
 		update_post_meta( $attachment_id, self::META, $state );
 	}
 
@@ -103,11 +114,11 @@ final class State {
 	}
 
 	/**
-	 * Records that a version of a file was made but not kept.
+	 * Records that a version of a file, or a smaller file, was made but not kept.
 	 *
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
-	 * @param string               $format        Version format.
+	 * @param string               $format        Version format, or FILE.
 	 * @param array<string, mixed> $record        { reason, source_sha1, settings_hash }.
 	 */
 	public static function record_declined( int $attachment_id, string $key, string $format, array $record ): void {
