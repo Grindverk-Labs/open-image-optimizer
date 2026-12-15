@@ -376,7 +376,7 @@ Changed after review (Copilot, 2026-12-14, two rounds):
   while it exists. Step 11 (`Migrations::versions()`), in batches of 500: `_open_optimizer` meta rows that hold a
   `copies` key (found with `LIKE 's:6:"copies";'`) get it as `versions`; then `oo_jobs.options`, `oo_job_items.result`
   and `oo_log` (`settings`, `files`, `reason`) by ID range with `REPLACE()`. Step 9's job and log batches now use the
-  same helper (`replace_batch()`). `SCHEMA_VERSION` is 11, `REST_PROTOCOL` 3.
+  same helper (`replace_batch()`). `SCHEMA_VERSION` is 11, `REST_PROTOCOL` 4.
 - The code: `Copies` is `Versions`; `State::record_version()`, `forget_versions()`; `FileStore::write_version()`,
   `delete_version_files()`, `move_version_files()`; the route `/versions`; REST `versionsMade`, `versionsSaved`, and
   `versions` in media, item and log responses; `versionsOnly` in job options. Tests and e2e follow
@@ -403,6 +403,9 @@ Deviations:
   job and log batches and step 11's tables), step 10's `SHOW COLUMNS` (a failed read would look like the columns were
   already renamed, and `Installer::tables()` would add empty `versions_*` columns beside the old ones) and its
   `ALTER TABLE`, and step 11's meta read and save.
+- Rebased again after #125 (2026-12-15), which took `REST_PROTOCOL` 3. Its `FileSet::backups()` still read the
+  `copies` key and called `Copies`: Git merged that without a conflict. It uses `versions` now, and the edited-image
+  test checks the WebP versions of the pre-edit files.
 
 Updates on real data (steps 9 to 11 together, 2026-12-14):
 
@@ -417,4 +420,9 @@ Updates on real data (steps 9 to 11 together, 2026-12-14):
   older settings); originals, the manifest, the folder name and the guard files unchanged, and an original still
   answers 403 over HTTP. Putting everything back restored 46 images, all files byte for byte except 6: the
   pre-edit sizes WordPress keeps for an image edited after optimizing (`_wp_attachment_backup_sizes`). That gap is
-  in 0.9.10 too (the restore file set didn't change) and is tracked separately.
+  in 0.9.10 too (the restore file set didn't change); fixed in #125.
+- The same server copy again, reset to its 0.9.10 snapshot, with a zip of the stack rebased after #125 (2026-12-15):
+  every image record, job, item, log row and bulk run compared value by value, the same but for the renames and
+  step 9's hashes; no old name left; none of the 922 files in uploads changed. Putting everything back restored all
+  302 originals byte for byte, the edited image's pre-edit files included. When WP-Cron ran the steps, REST requests
+  got the pause's 503 for about two seconds.
