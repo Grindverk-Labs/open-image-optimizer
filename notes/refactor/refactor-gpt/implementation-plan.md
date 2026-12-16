@@ -1,0 +1,223 @@
+# Plan: safer image file operations
+
+Status: proposed, for maintainer approval. This plan implements the decisions
+discussed in [image-boundary-investigation.md](image-boundary-investigation.md);
+it is not approval to begin changing plugin behavior.
+
+## Aim
+
+Make the existing file and record operations safer without introducing an
+image-object hierarchy, a background retry service or a general filesystem
+framework. Keep the shared restore operation already evaluated on this
+branch. Address the concrete failures in [findings.md](findings.md), not
+the number of deletion calls or the number of classes.
+
+An attachment operation must not claim a file was deleted, restored or
+preserved when that did not happen. A file's name alone is not proof that
+the plugin owns it. A filesystem write and a database update are not one
+transaction.
+
+## Decisions and limits
+
+The discussion established:
+
+- Never delete an unreferenced original merely because its manifest is
+  missing. A restored database or an interrupted operation may need it.
+- Do not add automatic retries for an original that cannot follow a rename.
+  Preserve the bytes and log the conflict; a summary is optional.
+- Prefer the simpler shared restore operation to the object pilot.
+
+The following are **proposals**, not decisions to silently implement:
+
+1. **Rename conflict:** preserve the old original for manual recovery and
+   log its old and new names, rather than maintaining an automatic Restore
+   association. This means the normal Restore action may not reach that
+   copy, and logs can be pruned. Confirm that tradeoff.
+2. **Version ownership:** permit overwrite or deletion of an existing
+   version only when a plugin record and matching checksum support it.
+   Otherwise leave it alone, do not advertise it and report a conflict.
+3. **Failed deletion:** while the attachment remains, retain the information
+   needed for a user to try Delete again, but mark the version
+   non-deliverable. After WordPress deletes the attachment, log cleanup
+   failures without adding a site-wide retry ledger. This can leave a WebP
+   file on disk with no later automatic retry.
+4. **WordPress rewriting a size:** replace the current unlocked destructive
+   fallback only after agreeing on a way to avoid using stale data while
+   cleanup is deferred. Do not silently skip cleanup and trust old records.
+
+Approve these tradeoffs before their steps. In particular, do not claim that
+logging alone makes a retained original restorable or that an attachment
+lock prevents another plugin from writing.
+
+## Step 1: Preserve originals when a rename fails
+
+**Goal:** a conflicting destination or failed move must not destroy the
+only retained original.
+
+- In [Reconciler](../../../includes/Originals/Reconciler.php), separate a
+  successful move from a failed move. Leave both the old original and any
+  conflicting destination untouched. Continue a normal successful rename
+  as before.
+- For the proposed log-only approach, record the attachment and the old and
+  new relative names in an administrator-accessible log. Inspect the
+  existing job-oriented [Logger](../../../includes/Log/Logger.php) before
+  choosing how to record non-job events; do not assume it already supports
+  them. Do not expose absolute server paths to unauthorized users.
+- Ensure another reconciliation cannot later delete the preserved copy.
+  [OriginalStore::keep](../../../includes/Originals/OriginalStore.php)
+  currently adopts an unreferenced original at the expected path. A reused
+  name must not cause the preserved copy to be adopted as the original of a
+  different image. Prefer an explicit conflict and no optimization when
+  ownership cannot be established; do not overwrite or delete the file.
+  This also affects recovery of interrupted original writes, so document and
+  test the tradeoff before changing adoption.
+- Do not add a queue or automatic retry. Do not add a summary screen unless
+  the log is inadequate and the maintainer approves one. If the operation
+  cannot record or report a conflict, do not silently claim success.
+- If the chosen preservation or logging mechanism changes stored data or the
+  originals layout, apply the migration and upgrade rules below. A log is
+  not durable protection against later deletion: it is subject to retention.
+
+**Acceptance tests:** through a real reconciliation entry point, create a
+renamed optimized image and a different file at the new original's
+destination. Assert both copies' bytes, the reported/logged conflict and
+the image state. Repeat reconciliation and reuse the old filename; neither
+may delete or adopt the preserved original for the wrong image. Exercise
+an actual move failure, a successful rename, and the interrupted-write
+adoption case. Keep shared-attachment behavior intact.
+
+**Depends on:** approval of the log-only/manual-recovery tradeoff.
+
+## Step 2: Guard WebP ownership and report failed deletion
+
+**Goal:** an unknown or externally replaced sidecar is never knowingly
+overwritten or deleted, and a failed deletion is not reported as success.
+Keep ownership checks and the failure result together so that an intermediate
+commit does not refuse a deletion but then discard its only record.
+
+- Put the file-safety rule in
+  [FilePolicy](../../../includes/Media/FilePolicy.php) and the corresponding
+  writes and deletions in [FileStore](../../../includes/Media/FileStore.php).
+  Check path safety, recorded identity and the on-disk checksum before
+  destructive operations. Cover both writing and deletion, including
+  rejected worker results and rename cleanup. A missing record or checksum
+  is not proof of ownership.
+- Treat a changed recorded sidecar as a conflict, not as a file the plugin
+  can safely delete. Do not silently adopt a file solely because it occupies
+  the expected name. Preserve shared-attachment handover.
+- For a known file that cannot be deleted while its attachment exists,
+  preserve its ownership information for a **user-initiated** retry and
+  mark it non-deliverable. Update every reader, including
+  [Delivery](../../../includes/Front/Delivery.php),
+  [Versions](../../../includes/Media/Versions.php) and the media panel, so
+  the retained cleanup record is not mistaken for a usable WebP. A
+  conflicting file whose checksum changed is not safe to delete on retry
+  unless ownership is established again.
+- Propagate deleted, failed and conflicting outcomes to the relevant
+  operation and [StorageController](../../../includes/Rest/StorageController.php).
+  Make the Tools page report partial failure and accurate remaining usage,
+  rather than a success count for attempted deletions. Announce results and
+  errors once, following the existing accessibility conventions.
+- Invalidate the affected page/version caches when a version becomes
+  non-deliverable, even if its file remains. A previously cached or directly
+  requested URL can still serve the file; do not promise otherwise.
+- On attachment deletion, preserve the existing shared-file handover. If
+  cleanup fails after WordPress removes the attachment, log it where
+  possible; do not introduce a durable site-wide retry ledger in this plan.
+  Never delete an unreferenced original. Be explicit that old logs can be
+  pruned and an orphaned WebP may need manual cleanup.
+- Review check-then-write races: the attachment lock does not bind other
+  plugins or the filesystem. Do not present a pre-write checksum check as
+  an atomic ownership guarantee. If a safe no-overwrite operation cannot be
+  implemented on supported filesystems, stop and discuss the limitation.
+
+**Acceptance tests:** start with known disk bytes and records and invoke real
+worker and deletion entry points. Cover unrecorded sidecars, a recorded
+sidecar replaced with different bytes, a matching owned version, a failed or
+skipped worker version, and a `wp_delete_file` veto. Assert file bytes,
+records, delivery, cache notification, response and usage. Remove the veto
+and show that a user-initiated repeat deletes only the still-matching owned
+file. Exercise partial site-wide deletion, attachment deletion and shared
+handover. The shared-file test must prove version paths were not sent for
+deletion, not merely prevent every deletion with a broad filter.
+
+**Depends on:** approval of the ownership and cleanup tradeoffs. If Step 1
+changes how reconciliation moves versions, complete Step 1 first.
+
+## Step 3: Decide and test the WordPress rewrite boundary
+
+**Goal:** a rewritten WordPress size must not use an older original or
+sidecar, and a lock timeout must not run destructive cleanup against
+concurrent plugin work without an agreed safety rule.
+
+- Trace [StaleGuard](../../../includes/Originals/StaleGuard.php), job
+  creation, source reads, restore and front-end delivery. The WordPress
+  callback happens after the size write; waiting for the plugin lock cannot
+  undo that write.
+- Before coding, propose the smallest reliable way to make the affected
+  file ineligible for stale-original use and stale-version delivery until
+  it can be reconciled under the attachment lock. Include what happens if
+  that invalidation cannot be persisted, and obtain approval. Do not replace
+  the current fallback with a silent no-op, or add a background queue by
+  default.
+- Keep the queue's fresh lease check, file changes and result recording in
+  the existing attachment lock. Do not introduce nested locks casually.
+  State clearly what remains possible when another plugin writes after a
+  check; no plugin-only lock can prevent it.
+- If the chosen approach hashes files or changes other performance-sensitive
+  work, measure the relevant operation before and after. Do not add hashing
+  on every page view without a measured and approved tradeoff.
+
+**Acceptance tests:** use a second database connection to hold the actual
+attachment lock while WordPress rewrites a size. Verify the timeout path
+does not delete an original or sidecar being used by the locked operation,
+does not lose an unrelated record, and does not let the plugin use the old
+original or advertise the old version after it detects the rewrite. Then
+release the lock and verify the agreed cleanup/reconciliation behavior.
+Also cover normal regeneration, upload metadata filtering, restore, and a
+worker result racing cancellation or lease replacement.
+
+**Depends on:** approval of the specific invalidation design. Coordinate
+with Step 2's non-deliverable version state rather than inventing a second
+one.
+
+## Compatibility, validation and workflow
+
+- Keep changes to rules and file writes in `FilePolicy` and `FileStore`;
+  use existing helpers and preserve PHP 8.0 and WordPress 6.6 support.
+- Any change to stored options, meta, table rows or JSON gets a numbered,
+  resumable, idempotent step in
+  [Migrations.php](../../../includes/Install/Migrations.php), with migration
+  tests. Readers use only the current shape. Do not assume a new optional
+  field is exempt.
+- Any change to REST request/response shapes or other data read by an open
+  page requires a `Plugin::REST_PROTOCOL` bump. Update directly related
+  documentation and [hooks.md](../../../docs/hooks.md) if hook behavior
+  changes.
+- Any change to `_open_optimizer`, `_open_optimizer_originals`, the originals
+  suffix or originals layout requires a real 0.9.9 zip upgrade and byte-for-
+  byte restore test on a disposable compat site. The existing
+  [upgrade.spec.mjs](../../../tests/e2e/upgrade.spec.mjs) documents the
+  `OO_UPGRADE_FROM` invocation. Never reset a site containing the
+  maintainer's data.
+- Use focused PHP tests plus relevant JavaScript and end-to-end tests for
+  each step. Run destructive site-wide behavior only on a disposable compat
+  site; development-site stubs test the UI, not server deletion. Ask whether
+  the development site is free before WordPress or end-to-end tests there.
+- Run the full `bin/check` before each code commit, and do not edit files
+  while its end-to-end tests run. Commit one approved step at a time, push it,
+  and use `bin/check --mark` only after a passing full run. Record results
+  and deviations below.
+
+## Outside this plan
+
+The unchecked metadata-write failure identified in
+[findings.md](findings.md) needs its own decision and focused fault tests.
+Do check and report writes introduced or changed by the approved steps; do
+not claim those checks fix all interrupted-write recovery. Broader lifecycle
+redesign, deletion of unknown files, a new automatic recovery service and
+general test cleanup are also out of scope.
+
+## Outcome
+
+Not started. This plan awaits approval and the decisions identified above.
