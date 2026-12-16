@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -431,6 +432,28 @@ final class OriginalStore {
 		State::save_originals( $attachment_id, $manifest );
 		self::add_usage( $manifest[ $key ]['bytes'] );
 		return true;
+	}
+
+	/**
+	 * Checks and reconciles before restoring. The caller holds the attachment lock.
+	 *
+	 * @param int  $attachment_id   Attachment ID.
+	 * @param bool $check_busy      Check for an active job; false during uninstall.
+	 * @param bool $require_original Report an error if no current file has an original.
+	 * @return array{restored: string[], failed: string[], skipped: string[]}|WP_Error
+	 */
+	public static function restore_locked( int $attachment_id, bool $check_busy, bool $require_original ) {
+		if ( $check_busy ) {
+			$busy = FilePolicy::restore_error( $attachment_id );
+			if ( $busy ) {
+				return $busy;
+			}
+		}
+		Reconciler::reconcile( $attachment_id );
+		if ( $require_original && ! array_filter( FileSet::with_backups( $attachment_id ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
+			return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
+		}
+		return self::restore( $attachment_id );
 	}
 
 	/**

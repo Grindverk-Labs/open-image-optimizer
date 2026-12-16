@@ -1,13 +1,13 @@
 # Investigation: should an image manage its own files and records?
 
-Initially reviewed on `1e9abe1`; subsequently evaluated with a
-behavior-preserving restore pilot on this branch. This is not an
-implementation plan or approval to change behavior.
+Initially reviewed on `1e9abe1`; subsequently evaluated with two
+behavior-preserving restore implementations on this branch. This is not
+an implementation plan or approval to change behavior.
 
 ## Recommendation
 
-**An attachment-level operation boundary is promising, but the restore pilot
-alone does not justify a new object model for the entire plugin.** An image operation should own the
+**Prefer the simpler shared restore operation for this experiment, rather
+than the lock-scoped image object.** An image operation should own the
 coordination of its file changes and the records that describe those changes.
 The benefit is that callers ask for a complete operation instead of knowing
 which combination of `FileSet`, `State`, `OriginalStore`, `Versions` and
@@ -18,12 +18,14 @@ identified by attachment ID is reasonable; a service accepting that ID could
 provide the same guarantee. Neither is useful if it only forwards to all the
 same public methods and leaves callers responsible for coordinating them.
 
-The **restore** pilot removes repeated coordination from the single-image
-and site-wide paths, but adds a lock-scoped object while leaving file and
-record work in `OriginalStore`. The worker-result assessment below exposes
-more difficult coordination that the pilot has not solved. Decide whether
-the modest restore simplification is worth retaining before extending it.
-Keep urgent data-loss fixes independently actionable while this is considered.
+Both **restore** implementations remove repeated coordination from the
+single-image and site-wide paths. The simpler version does so without a
+new object or lifetime machinery, while preserving the same lock coverage.
+Neither establishes a boundary for all image writes or fixes the original
+findings. The worker-result assessment below exposes more difficult
+coordination that neither version has solved. Do not extend the design
+without addressing those tradeoffs. Keep urgent data-loss fixes independently
+actionable while this is considered.
 
 ## Why the current boundary is hard to reason about
 
@@ -216,42 +218,75 @@ whether the boundary also reduces coordination between the queue, original
 and sidecar changes. Do not assume the restore pilot proves that every file
 action belongs in the same class.
 
-## Pilot result
+## Object pilot result
 
-[ManagedImage](../../../includes/Media/ManagedImage.php) now provides a
-lock-scoped image and shares the busy check and reconciliation before
-restore. The media endpoint and batch no longer each assemble those steps.
-The endpoint still builds its response under the same lock. The batch keeps
-its existing selection and counts; uninstall still skips the busy check.
+The object pilot (commit `2ead970`) provided a lock-scoped `ManagedImage`
+and shared the busy check and reconciliation before restore. The media
+endpoint and batch no longer each assembled those steps. The endpoint still
+built its response under the same lock. The batch kept its existing
+selection and counts; uninstall still skipped the busy check.
 
 This meets the narrow success criterion, but is a **qualified result**:
 
-- The new object is more than a forwarding method: it owns the common
-  ordering and prevents use of its methods after its lock scope. Both
-  callers still explicitly enter that scope, and there are separate restore
-  methods to preserve their different behavior.
-- `OriginalStore::restore()` still does the file and record work, remains
-  callable directly, and is not made safe by the object's lifetime guard.
-  The new object is therefore not an enforced boundary for all image writes.
-  The public batch method also exposes the existing internal busy-check
-  bypass; it is not exposed as a REST parameter.
-- The experiment adds a class and lock-lifetime machinery to remove a small
-  amount of duplicated orchestration. It has not removed `OriginalStore` or
-  resolved the ownership, failure or recovery problems in the original
-  findings. A simpler shared restore operation in the existing code may
-  achieve the same local benefit with less machinery; that alternative has
-  not been implemented or measured.
+- The object was more than a forwarding method: it owned the common
+  ordering and prevented use of its methods after its lock scope. Both
+  callers explicitly entered that scope, with separate restore methods
+  to preserve their different behavior.
+- `OriginalStore::restore()` still did the file and record work, remained
+  callable directly, and was not made safe by the object's lifetime guard.
+  The object therefore was not an enforced boundary for all image writes.
+  Its public batch method also exposed the existing internal busy-check
+  bypass; it was not exposed as a REST parameter.
+- The experiment added a class and lock-lifetime machinery to remove a small
+  amount of duplicated orchestration. It did not remove `OriginalStore` or
+  resolve the ownership, failure or recovery problems in the original
+  findings.
 
 The existing PHP suites exercised single and batch restore, byte identity,
 WordPress edits, changed files, versions, lock contention, busy images and
-uninstall. Added tests check that a retained object cannot be used after
-the lock is released and that batch restore counts an image as unchanged when
+uninstall. The pilot added tests that a retained object could not be used after
+the lock was released and that batch restore counts an image as unchanged when
 reconciliation removes its last original. The latter preserves the existing
 difference from the media endpoint's no-originals error.
 The full `bin/check` passed: PHPUnit 447 tests in each mode (3 skipped in
 single-site), PHPCS, PHPStan, outbound, Vitest (283 passed, 8 skipped),
 ESLint, Stylelint, build and Playwright (140 passed, 12 skipped). These are
 regression results, not proof of atomicity or exclusive file ownership.
+
+## Simpler shared-restore comparison
+
+The current branch replaces the pilot object with
+[OriginalStore::restore_locked](../../../includes/Originals/OriginalStore.php).
+Each caller uses the existing `Lock::with()` and invokes that shared method
+inside the lock. The shared method checks for an active job when required,
+reconciles, optionally checks for an original and performs the existing
+restore. The media endpoint builds its panel response in the same locked
+scope. Batch still counts an image as unchanged when reconciliation removes
+its last original; uninstall still bypasses the busy check.
+
+| | Lock-scoped object | Shared restore method |
+|---|---|---|
+| Common coordination | In `ManagedImage`; both callers enter its lock scope. | In `OriginalStore`; both callers enter `Lock::with()`. |
+| Lock safety | Object methods reject use after the scope, but the underlying restore is still callable directly. | `restore_locked()` relies on its documented caller-held lock; the underlying restore is still callable directly. |
+| Different paths | Separate object methods for media and batch, including the uninstall busy-check flag. | Two boolean arguments express the busy check and no-originals error; callers must pass the right combination. |
+| Amount of source change | Against the original baseline: 119 added and 24 removed lines in production PHP, including a new class. | Against the same baseline: 27 added and 20 removed lines in production PHP, with no new class. |
+
+Line counts do not prove a design is better, but here the object adds a
+lifetime protocol without preventing direct calls to the underlying write.
+The shared method is more direct for this operation. Its tradeoff is that
+the lock requirement and boolean arguments are conventions, not enforced by
+the API. Neither version proves exclusive file ownership or makes disk and
+database updates atomic. If a later operation needs a stronger boundary, it
+must actually close the lower-level write paths and demonstrate a benefit
+across operations, not just wrap them.
+
+The comparison retains the batch last-original regression test. It replaces
+the object-lifetime test with a behavior test using a second database
+connection: the attachment lock remains held after the restore while the
+media panel response is built. The full `bin/check` passed: PHPUnit 447 tests
+in each mode (3 skipped in single-site), PHPCS, PHPStan, outbound, Vitest
+(283 passed, 8 skipped), ESLint, Stylelint, build and Playwright (140 passed,
+12 skipped).
 
 ### Second operation: worker result
 
@@ -268,7 +303,7 @@ An image operation could combine the file and sidecar steps, but it would
 need the fresh lease check and the result recording to remain in the same
 lock scope. Moving only those calls behind `ManagedImage` could merely shift
 the existing orchestration or couple the image to queue-specific outcomes.
-The current pilot does not establish that this would remove enough
+Neither restore implementation establishes that this would remove enough
 coordination to justify the extra API. Do not extend it to worker results
 without demonstrating that tradeoff and preserving the lease and cancellation
 tests.
@@ -305,9 +340,9 @@ object.
 
 ## Decisions before implementation
 
-1. Is the restore pilot preferable to a simpler shared restore operation in
-   the existing code? The object removes duplicated coordination but adds
-   lock-scope machinery and does not enforce all file writes.
+1. Should the simpler shared restore operation be retained, given that its
+   lock requirement and operation flags remain conventions rather than an
+   enforced API?
 2. Should an original that cannot follow a rename always be retained and
    recoverable, and how should a conflict be shown?
 3. What evidence is sufficient to overwrite or delete a WebP sidecar that

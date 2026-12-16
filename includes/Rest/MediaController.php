@@ -12,7 +12,6 @@ use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\ManagedImage;
 use OpenOptimizer\Media\PanelStatus;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Plugin;
@@ -431,10 +430,10 @@ final class MediaController {
 	public function restore( WP_REST_Request $request ) {
 		$id = (int) $request['id'];
 		// Held throughout, so no job can start or replace a file meanwhile.
-		return ManagedImage::with_lock(
+		return Lock::with(
 			$id,
-			static function ( ManagedImage $image ) use ( $id ) {
-				$result = $image->restore();
+			static function () use ( $id ) {
+				$result = OriginalStore::restore_locked( $id, true, true );
 				if ( is_wp_error( $result ) ) {
 					return $result;
 				}

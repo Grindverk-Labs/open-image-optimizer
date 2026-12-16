@@ -493,6 +493,41 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'author', 'POST', "/media/$id/restore" )->get_status() );
 	}
 
+	public function test_restore_holds_the_attachment_lock_while_building_the_panel(): void {
+		global $wpdb;
+		$id = $this->upload_as( 'author' );
+		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );
+
+		$other          = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$expected_owner = $wpdb->get_var( 'SELECT CONNECTION_ID()' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Named locks are per connection, not cacheable data.
+		$restored       = false;
+		$panel_owner    = null;
+		$on_restored    = static function ( int $restored_id ) use ( $id, &$restored ): void {
+			if ( $restored_id === $id ) {
+				$restored = true;
+			}
+		};
+		$on_metadata    = static function ( $metadata, int $attachment_id ) use ( $id, $other, &$restored, &$panel_owner ) {
+			if ( $attachment_id === $id && $restored && null === $panel_owner ) {
+				$panel_owner = $other->get_var( $other->prepare( 'SELECT IS_USED_LOCK(%s)', Lock::name( $id ) ) );
+			}
+			return $metadata;
+		};
+		add_action( 'open_optimizer_restored', $on_restored );
+		add_filter( 'wp_get_attachment_metadata', $on_metadata, 10, 2 );
+		try {
+			$response = $this->as( 'author', 'POST', "/media/$id/restore" );
+		} finally {
+			remove_action( 'open_optimizer_restored', $on_restored );
+			remove_filter( 'wp_get_attachment_metadata', $on_metadata, 10 );
+			$other->close();
+		}
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNotNull( $panel_owner, 'The panel is read after the restore while the lock is held.' );
+		$this->assertSame( $expected_owner, $panel_owner );
+	}
+
 	public function test_purge_all_waits_for_running_jobs(): void {
 		$id = $this->upload_as( 'author' );
 		$this->run_job( 'author', $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data() );

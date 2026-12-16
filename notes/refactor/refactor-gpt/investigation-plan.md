@@ -50,9 +50,10 @@ results before proposing a broader implementation.
 
 ## Outcome
 
-Completed the source investigation and a restore pilot. The recommendation,
-alternatives, scenario analysis, pilot results and a second-operation
-assessment are in [image-boundary-investigation.md](image-boundary-investigation.md).
-The pilot changes plugin code but is intended to preserve stored data and
-observable behavior. It is an experiment on this branch, not approval to
-extend the design. The behavior decisions it exposes remain open.
+Completed the source investigation, a lock-scoped object pilot and a simpler
+shared-restore comparison. The recommendation, alternatives, scenario
+analysis, comparison and a second-operation assessment are in
+[image-boundary-investigation.md](image-boundary-investigation.md).
+The code on this branch is an experiment intended to preserve stored data and
+observable behavior, not approval to extend the design. The behavior
+decisions it exposes remain open.

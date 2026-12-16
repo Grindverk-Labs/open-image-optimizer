@@ -7,8 +7,8 @@
 
 namespace OpenOptimizer\Originals;
 
-use OpenOptimizer\Media\ManagedImage;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\Lock;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -80,9 +80,9 @@ final class RestoreAll {
 			if ( ! self::restorable( $id ) ) {
 				continue;
 			}
-			$result = ManagedImage::with_lock(
+			$result = Lock::with(
 				$id,
-				static fn( ManagedImage $image ) => $image->restore_for_batch( $check_busy )
+				static fn() => OriginalStore::restore_locked( $id, $check_busy, false )
 			);
 			if ( is_wp_error( $result ) || $result['failed'] ) {
 				++$out['failed'];
