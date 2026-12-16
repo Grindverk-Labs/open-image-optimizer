@@ -8,11 +8,11 @@
 namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Originals\OriginalStore;
-use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\ManagedImage;
 use OpenOptimizer\Media\PanelStatus;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Plugin;
@@ -431,18 +431,13 @@ final class MediaController {
 	public function restore( WP_REST_Request $request ) {
 		$id = (int) $request['id'];
 		// Held throughout, so no job can start or replace a file meanwhile.
-		return Lock::with(
+		return ManagedImage::with_lock(
 			$id,
-			static function () use ( $id ) {
-				$busy = FilePolicy::restore_error( $id );
-				if ( $busy ) {
-					return $busy;
+			static function ( ManagedImage $image ) use ( $id ) {
+				$result = $image->restore();
+				if ( is_wp_error( $result ) ) {
+					return $result;
 				}
-				Reconciler::reconcile( $id );
-				if ( ! array_filter( FileSet::with_backups( $id ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
-					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
-				}
-				$result = OriginalStore::restore( $id );
 				return new WP_REST_Response( $result + array( 'media' => PanelStatus::for_attachment( $id ) ) );
 			}
 		);

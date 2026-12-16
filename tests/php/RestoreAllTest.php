@@ -9,6 +9,7 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\ManagedImage;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
@@ -123,6 +124,15 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $batch['failed'] );
 		$this->assertSame( array( $id ), $batch['failed_ids'] );
 		$this->assertTrue( RestoreAll::restorable( $id ), 'Still to do.' );
+	}
+
+	public function test_an_image_cannot_be_restored_after_its_lock_is_released(): void {
+		list( $id ) = $this->replaced_image();
+		$image      = ManagedImage::with_lock( $id, static fn( ManagedImage $locked ): ManagedImage => $locked );
+		$this->assertInstanceOf( ManagedImage::class, $image );
+
+		$this->expectException( \LogicException::class );
+		$image->restore();
 	}
 
 	public function test_batch_skips_busy_image_and_restores_idle_image_while_running_transient_is_set(): void {

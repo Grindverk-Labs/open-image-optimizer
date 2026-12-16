@@ -1,12 +1,13 @@
 # Investigation: should an image manage its own files and records?
 
-Reviewed 2026-12-16 on `1e9abe1`. This is a design investigation, not an
+Initially reviewed on `1e9abe1`; subsequently evaluated with a
+behavior-preserving restore pilot on this branch. This is not an
 implementation plan or approval to change behavior.
 
 ## Recommendation
 
-**Yes, try an attachment-level operation boundary, but do not build a new
-object model for the entire plugin first.** An image operation should own the
+**An attachment-level operation boundary is promising, but the restore pilot
+alone does not justify a new object model for the entire plugin.** An image operation should own the
 coordination of its file changes and the records that describe those changes.
 The benefit is that callers ask for a complete operation instead of knowing
 which combination of `FileSet`, `State`, `OriginalStore`, `Versions` and
@@ -17,10 +18,12 @@ identified by attachment ID is reasonable; a service accepting that ID could
 provide the same guarantee. Neither is useful if it only forwards to all the
 same public methods and leaves callers responsible for coordinating them.
 
-Try this on **restore**, where both single-image and site-wide paths already
-repeat the same coordination. Then evaluate it against a second operation
-before deciding whether to extend it to optimization and deletion. Keep
-urgent data-loss fixes independently actionable while this is considered.
+The **restore** pilot removes repeated coordination from the single-image
+and site-wide paths, but adds a lock-scoped object while leaving file and
+record work in `OriginalStore`. The worker-result assessment below exposes
+more difficult coordination that the pilot has not solved. Decide whether
+the modest restore simplification is worth retaining before extending it.
+Keep urgent data-loss fixes independently actionable while this is considered.
 
 ## Why the current boundary is hard to reason about
 
@@ -44,10 +47,10 @@ some records; [OriginalStore](../../../includes/Originals/OriginalStore.php#L31)
 [Reconciler](../../../includes/Originals/Reconciler.php#L22) coordinate
 different parts of a change.
 
-For example, the single-image restore endpoint takes the attachment lock,
-checks whether a job is active, reconciles, checks for originals and calls
+Before the pilot, the single-image restore endpoint took the attachment lock,
+checked whether a job was active, reconciled, checked for originals and called
 restore ([MediaController.php](../../../includes/Rest/MediaController.php#L431)).
-The site-wide restore takes a lock, checks for a job, reconciles and calls the
+The site-wide restore took a lock, checked for a job, reconciled and called the
 same restore separately
 ([RestoreAll.php](../../../includes/Originals/RestoreAll.php#L64)).
 `OriginalStore::restore()` then writes files, updates sizes, removes
@@ -213,6 +216,63 @@ whether the boundary also reduces coordination between the queue, original
 and sidecar changes. Do not assume the restore pilot proves that every file
 action belongs in the same class.
 
+## Pilot result
+
+[ManagedImage](../../../includes/Media/ManagedImage.php) now provides a
+lock-scoped image and shares the busy check and reconciliation before
+restore. The media endpoint and batch no longer each assemble those steps.
+The endpoint still builds its response under the same lock. The batch keeps
+its existing selection and counts; uninstall still skips the busy check.
+
+This meets the narrow success criterion, but is a **qualified result**:
+
+- The new object is more than a forwarding method: it owns the common
+  ordering and prevents use of its methods after its lock scope. Both
+  callers still explicitly enter that scope, and there are separate restore
+  methods to preserve their different behavior.
+- `OriginalStore::restore()` still does the file and record work, remains
+  callable directly, and is not made safe by the object's lifetime guard.
+  The new object is therefore not an enforced boundary for all image writes.
+  The public batch method also exposes the existing internal busy-check
+  bypass; it is not exposed as a REST parameter.
+- The experiment adds a class and lock-lifetime machinery to remove a small
+  amount of duplicated orchestration. It has not removed `OriginalStore` or
+  resolved the ownership, failure or recovery problems in the original
+  findings. A simpler shared restore operation in the existing code may
+  achieve the same local benefit with less machinery; that alternative has
+  not been implemented or measured.
+
+The existing PHP suites exercised single and batch restore, byte identity,
+WordPress edits, changed files, versions, lock contention, busy images and
+uninstall. Added tests check that a retained object cannot be used after
+the lock is released and that batch restore counts an image as unchanged when
+reconciliation removes its last original. The latter preserves the existing
+difference from the media endpoint's no-originals error.
+The full `bin/check` passed: PHPUnit 447 tests in each mode (3 skipped in
+single-site), PHPCS, PHPStan, outbound, Vitest (283 passed, 8 skipped),
+ESLint, Stylelint, build and Playwright (140 passed, 12 skipped). These are
+regression results, not proof of atomicity or exclusive file ownership.
+
+### Second operation: worker result
+
+This is a source assessment, not a second implementation. In
+[JobService::record](../../../includes/Queue/JobService.php#L508), the
+queue takes the attachment lock, re-reads the job and lease, and retains that
+lock while recording the result. Inside that scope
+[Replacer::accept](../../../includes/Media/Replacer.php#L31) validates and
+replaces the file, including its original and record, before
+[Versions::settle](../../../includes/Media/Versions.php#L155) acts on its
+sidecars. The queue also decides retries and records job outcomes.
+
+An image operation could combine the file and sidecar steps, but it would
+need the fresh lease check and the result recording to remain in the same
+lock scope. Moving only those calls behind `ManagedImage` could merely shift
+the existing orchestration or couple the image to queue-specific outcomes.
+The current pilot does not establish that this would remove enough
+coordination to justify the extra API. Do not extend it to worker results
+without demonstrating that tradeoff and preserving the lease and cancellation
+tests.
+
 ## Tests for a pilot and subsequent decisions
 
 Test through real operation entry points against disposable fixtures, not a
@@ -245,9 +305,9 @@ object.
 
 ## Decisions before implementation
 
-1. Is a small restore pilot preferable to strengthening the existing
-   functions without introducing an image object? The pilot should be judged
-   by removed coordination, not class count.
+1. Is the restore pilot preferable to a simpler shared restore operation in
+   the existing code? The object removes duplicated coordination but adds
+   lock-scope machinery and does not enforce all file writes.
 2. Should an original that cannot follow a rename always be retained and
    recoverable, and how should a conflict be shown?
 3. What evidence is sufficient to overwrite or delete a WebP sidecar that
@@ -264,8 +324,9 @@ supposedly mechanical refactor.
 ## Evidence and limits
 
 Traced the plugin's REST, upload, bulk, worker-result, restore, deletion,
-WordPress-edit and uninstall paths; compared the current locks, records and
-focused tests. This was source investigation, not an implementation or a
-complete concurrency audit. The isolated sidecar probe in
-[findings.md](findings.md) is the only runtime experiment relevant here.
-No WordPress tests or development-site operations were run.
+WordPress-edit and uninstall paths; compared the locks, records and tests.
+The initial investigation included the isolated sidecar probe in
+[findings.md](findings.md). The maintainer approved the pilot and the tests
+above, including the full check on the development site. The worker-result
+assessment remains a source analysis, not an implementation or a complete
+concurrency audit.

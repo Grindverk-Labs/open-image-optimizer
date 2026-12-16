@@ -12,6 +12,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use WP_REST_Request;
@@ -226,6 +227,23 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$response = rest_do_request( new WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" ) );
 
 		$this->assertSame( 'open_optimizer_no_originals', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), State::originals( $id, true ) );
+	}
+
+	public function test_batch_counts_an_image_as_unchanged_when_reconciliation_removes_its_last_original(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize( $id );
+		$key = $this->drop_size( $id );
+		foreach ( array_keys( FileSet::size_names( $id ) ) as $current ) {
+			OriginalStore::forget_file( $id, (string) $current );
+		}
+		$this->assertSame( array( $key ), array_keys( State::originals( $id ) ) );
+		$this->assertTrue( RestoreAll::restorable( $id ) );
+
+		$batch = RestoreAll::batch( 0 );
+
+		$this->assertSame( 1, $batch['unchanged'] );
+		$this->assertSame( 0, $batch['failed'] );
 		$this->assertSame( array(), State::originals( $id, true ) );
 	}
 

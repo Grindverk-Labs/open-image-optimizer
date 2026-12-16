@@ -6,9 +6,9 @@ Would one attachment-level object or service make the relationship between
 WordPress image files, plugin originals, WebP versions and their records
 simpler and safer than the current arrangement?
 
-This is an investigation, not approval to refactor. Do not change plugin
-code, stored data or user-visible behavior. Record findings and decisions for
-the maintainer before proposing implementation steps.
+The initial source investigation was not approval to refactor. The maintainer
+subsequently approved code for a behavior-preserving evaluation. Record the
+results before proposing a broader implementation.
 
 ## Approach
 
@@ -50,8 +50,9 @@ the maintainer before proposing implementation steps.
 
 ## Outcome
 
-Completed the source investigation. The recommendation, alternatives,
-scenario analysis and restore-pilot evaluation are in
-[image-boundary-investigation.md](image-boundary-investigation.md).
-No plugin code, stored data or user-visible behavior was changed. A pilot and
-the behavior decisions it exposes still need the maintainer's approval.
+Completed the source investigation and a restore pilot. The recommendation,
+alternatives, scenario analysis, pilot results and a second-operation
+assessment are in [image-boundary-investigation.md](image-boundary-investigation.md).
+The pilot changes plugin code but is intended to preserve stored data and
+observable behavior. It is an experiment on this branch, not approval to
+extend the design. The behavior decisions it exposes remain open.
