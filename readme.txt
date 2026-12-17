@@ -61,6 +61,8 @@ Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers th
 
 The plugin leaves a WebP file alone if it does not match the version it recorded. If a version cannot be removed, Tools reports what remains and the plugin stops offering it when it can save that change. Check the files before trying Delete WebP versions again; a changed file can only be deleted if it matches the record again. A direct URL or an old cached page may still serve a file left on disk.
 
+Publishing WebP versions requires the uploads filesystem to allow hard links. If it does not, creating or moving a version fails; optimization in the original format can still work.
+
 = Where are the WebP versions not used? =
 
 WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.

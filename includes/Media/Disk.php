@@ -27,10 +27,36 @@ final class Disk {
 	 * @param bool        $exclusive Only create a new destination; never replace one.
 	 */
 	public static function replace( string $source, string $dest, ?string $sha1 = null, bool $exclusive = false ): bool {
+		return self::write( $source, $dest, $sha1, $exclusive ? 'create' : 'replace' );
+	}
+
+	/**
+	 * Publishes a complete file without replacing an existing destination.
+	 *
+	 * @param string $source Source path.
+	 * @param string $dest   Destination path.
+	 * @param string $sha1   Expected SHA-1 of the copy.
+	 */
+	public static function publish( string $source, string $dest, string $sha1 ): bool {
+		return self::write( $source, $dest, $sha1, 'publish' );
+	}
+
+	/**
+	 * Copies and publishes according to the requested mode.
+	 *
+	 * @param string      $source Source path.
+	 * @param string      $dest   Destination path.
+	 * @param string|null $sha1   Expected SHA-1 of the copy.
+	 * @param string      $mode   replace, create, or publish.
+	 */
+	private static function write( string $source, string $dest, ?string $sha1, string $mode ): bool {
 		if ( is_link( $dest ) || is_link( $source ) || ! is_file( $source ) ) {
 			return false;
 		}
-		$tmp = $exclusive ? $dest : $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
+		if ( 'publish' === $mode && ! function_exists( 'link' ) ) {
+			return false;
+		}
+		$tmp = 'create' === $mode ? $dest : $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
 		$in  = @fopen( $source, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 		if ( false === $in ) {
 			return false;
@@ -45,28 +71,48 @@ final class Disk {
 		$closed = fclose( $out );
 		fclose( $in );
 		if ( false === $copied || ! $closed ) {
-			if ( ! $exclusive ) {
-				wp_delete_file( $tmp );
+			if ( 'create' !== $mode ) {
+				self::remove_temporary( $tmp, 'publish' === $mode );
 			}
 			return false;
 		}
 		if ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) {
-			if ( ! $exclusive ) {
-				wp_delete_file( $tmp );
+			if ( 'create' !== $mode ) {
+				self::remove_temporary( $tmp, 'publish' === $mode );
 			}
 			return false;
 		}
-		if ( ! $exclusive && file_exists( $dest ) ) {
+		if ( 'replace' === $mode && file_exists( $dest ) ) {
 			chmod( $tmp, fileperms( $dest ) & 0777 );
 		} else {
 			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
 		}
-		if ( ! $exclusive && ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
-			wp_delete_file( $tmp );
+		if ( 'publish' === $mode ) {
+			$published = @link( $tmp, $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+			self::remove_temporary( $tmp, true );
+			if ( ! $published ) {
+				return false;
+			}
+		} elseif ( 'replace' === $mode && ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+			self::remove_temporary( $tmp, false );
 			return false;
 		}
 		clearstatcache( true, $dest );
 		return true;
+	}
+
+	/**
+	 * Removes a temporary file created by this operation.
+	 *
+	 * @param string $path   Temporary path created by this operation.
+	 * @param bool   $report Report a temporary file left by publication.
+	 */
+	private static function remove_temporary( string $path, bool $report ): void {
+		wp_delete_file( $path );
+		clearstatcache( true, $path );
+		if ( $report && ( file_exists( $path ) || is_link( $path ) ) ) {
+			error_log( 'Open Image Optimizer could not remove a temporary version file: ' . $path ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A failed cleanup must not go unnoticed.
+		}
 	}
 
 	/**

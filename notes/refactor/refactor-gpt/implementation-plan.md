@@ -256,6 +256,18 @@ general test cleanup are also out of scope.
 
 ## Outcome
 
+PR review follow-up: WebP copies are now verified at a temporary path and
+published without overwriting an occupied destination. Publication requires
+hard-link support; when it is unavailable the write fails, and an earlier
+WebP may already have been removed. Original copies still use exclusive
+creation without hard links. If a source replacement fails after invalidation,
+only unchanged, verified versions without a pending rewrite are made
+deliverable again. The failed source write is still reported. Other processes
+can change files after these checks.
+
+The full check passed after these fixes: both PHPUnit modes (486 tests each),
+PHP and JavaScript checks, build, and Chromium (143 passed, 13 skipped).
+
 Step 3 is implemented. A separate marker prevents an observed rewritten size
 from using its old original or WebP while reconciliation waits for the lock.
 The marker is removed only after the old state is safely reconciled; a newer

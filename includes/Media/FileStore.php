@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Media;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\StaleGuard;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -37,12 +38,15 @@ final class FileStore {
 		if ( ! FilePolicy::inside_uploads( $dest ) ) {
 			return false;
 		}
-		$changed = self::invalidate_versions( $attachment_id, (string) $file['key'] );
+		$key      = (string) $file['key'];
+		$versions = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		$changed  = self::invalidate_versions( $attachment_id, $key );
 		if ( false === $changed ) {
 			return false;
 		}
 		$invalidated = $changed;
 		if ( ! Disk::replace( $upload, $dest, $sha1 ) ) {
+			self::restore_invalidated_versions( $attachment_id, $file, $versions, $changed );
 			return false;
 		}
 		Disk::update_filesizes( $attachment_id, array( (string) $file['key'] ) );
@@ -89,7 +93,7 @@ final class FileStore {
 				return 'write-failed';
 			}
 		}
-		if ( ! Disk::replace( $upload, $dest, $sha1, true ) ) {
+		if ( ! Disk::publish( $upload, $dest, $sha1 ) ) {
 			return 'write-failed';
 		}
 		if ( ! State::record_version( $attachment_id, $key, $format, $record ) ) {
@@ -112,6 +116,40 @@ final class FileStore {
 			Disk::purge_cache( $attachment_id, array_map( static fn( string $name ): string => $key . '.' . $name, $changed ) );
 		}
 		return $changed;
+	}
+
+	/**
+	 * Restores only the versions invalidated by a failed source write.
+	 *
+	 * @param int                                 $attachment_id Attachment ID.
+	 * @param array<string, mixed>                $file          Source file as checked by the job.
+	 * @param array<string, array<string, mixed>> $versions      Records before invalidation.
+	 * @param string[]                            $changed       Formats invalidated by the write.
+	 */
+	private static function restore_invalidated_versions( int $attachment_id, array $file, array $versions, array $changed ): void {
+		$key  = (string) $file['key'];
+		$path = (string) $file['path'];
+		$hash = (string) ( $file['fingerprint'] ?? '' );
+		if ( ! $changed || '' === $hash || isset( StaleGuard::marked( $attachment_id )[ $key ] ) || is_link( $path ) || ! is_file( $path ) || sha1_file( $path ) !== $hash ) {
+			return;
+		}
+		foreach ( $changed as $format ) {
+			$record  = $versions[ $format ] ?? null;
+			$current = State::get( $attachment_id )['versions'][ $key ][ $format ] ?? null;
+			if ( ! is_array( $record ) || ! isset( Versions::FORMATS[ $format ] ) || ( $record['source_sha1'] ?? null ) !== $hash ) {
+				continue;
+			}
+			$expected                = $record;
+			$expected['deliverable'] = false;
+			if ( $current !== $expected || 'owned' !== FilePolicy::version_file( Versions::path( $path, $format ), $record ) || isset( StaleGuard::marked( $attachment_id )[ $key ] ) ) {
+				continue;
+			}
+			if ( ! State::record_version( $attachment_id, $key, $format, $record ) ) {
+				error_log( 'Open Image Optimizer could not restore version delivery after a failed source write for attachment ' . $attachment_id . ': ' . $key . '.' . $format ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- The job reports the failed write; record this additional failure.
+				continue;
+			}
+			Disk::purge_cache( $attachment_id, array( $key . '.' . $format ) );
+		}
 	}
 
 	/**
@@ -203,7 +241,7 @@ final class FileStore {
 				|| 'owned' !== FilePolicy::version_file( $source, $record )
 				|| 'missing' !== FilePolicy::version_file( $target, null )
 				|| isset( State::get( $attachment_id )['versions'][ $to ][ $format ] )
-				|| ! Disk::replace( $source, $target, (string) $record['sha1'], true )
+				|| ! Disk::publish( $source, $target, (string) $record['sha1'] )
 			) {
 				$failed[] = $label;
 				continue;
