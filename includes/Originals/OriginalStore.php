@@ -402,8 +402,12 @@ final class OriginalStore {
 			if ( ! FileStore::delete_original_file( $key ) ) {
 				return false;
 			}
-			self::add_usage( - (int) $manifest[ $key ]['bytes'] );
+			$bytes = (int) $manifest[ $key ]['bytes'];
 			unset( $manifest[ $key ] );
+			if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+				return false;
+			}
+			self::add_usage( -$bytes );
 		}
 		if ( isset( $manifest[ $key ] ) ) {
 			// Only an intact original lets the original be replaced.
@@ -412,16 +416,12 @@ final class OriginalStore {
 		if ( ! self::ensure_dir() || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
-		if ( is_file( $target ) ) {
-			// An original without a manifest entry (the request died before saving
-			// it). Adopt it: if the original was replaced since, it is the only
-			// original left, so it must not be overwritten.
-			$sha1 = (string) sha1_file( $target );
-		} else {
-			$sha1 = (string) sha1_file( $file['path'] );
-			if ( ! FileStore::write_original( $file['path'], $target, $sha1 ) ) {
-				return false;
-			}
+		if ( file_exists( $target ) ) {
+			return false;
+		}
+		$sha1 = (string) sha1_file( $file['path'] );
+		if ( ! FileStore::write_original( $file['path'], $target, $sha1 ) ) {
+			return false;
 		}
 		$manifest[ $key ] = array(
 			'file'    => $key,
@@ -429,7 +429,9 @@ final class OriginalStore {
 			'sha1'    => $sha1,
 			'created' => time(),
 		);
-		State::save_originals( $attachment_id, $manifest );
+		if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+			return false;
+		}
 		self::add_usage( $manifest[ $key ]['bytes'] );
 		return true;
 	}
@@ -449,7 +451,10 @@ final class OriginalStore {
 				return $busy;
 			}
 		}
-		Reconciler::reconcile( $attachment_id );
+		$error = Reconciler::reconcile( $attachment_id );
+		if ( $error ) {
+			return $error;
+		}
 		if ( $require_original && ! array_filter( FileSet::with_backups( $attachment_id ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
 			return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 		}
@@ -573,6 +578,27 @@ final class OriginalStore {
 		}
 		$had_file = State::forget_file_records( $attachment_id, $key );
 		return $has_versions || $had_original || $had_file;
+	}
+
+	/**
+	 * Removes an original's manifest entry without deleting its file.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @return bool Whether the entry was removed.
+	 */
+	public static function unreference( int $attachment_id, string $key ): bool {
+		$manifest = State::originals( $attachment_id, true );
+		if ( ! isset( $manifest[ $key ] ) ) {
+			return false;
+		}
+		$bytes = (int) $manifest[ $key ]['bytes'];
+		unset( $manifest[ $key ] );
+		if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+			return false;
+		}
+		self::add_usage( -$bytes );
+		return true;
 	}
 
 	/**

@@ -95,6 +95,25 @@ test( 'optimized and animated uploads are logged with their files', async ( {
 	).toHaveAttribute( 'href', new RegExp( `attachment=${ photo }$` ) );
 } );
 
+test( 'a rename conflict shows its recovery details without job settings', async ( {
+	page,
+} ) => {
+	const image = importAs( ADMIN(), 'gen/animated.webp' );
+	wp(
+		'eval',
+		`OpenOptimizer\\Log\\Logger::log_original_rename_failure( ${ image }, '2025/01/old.jpg', '2025/01/new.jpg' );`
+	);
+
+	await page.goto( `${ LOGS }&attachment=${ image }` );
+	const row = records( page ).locator( 'tbody > tr' ).first();
+	await expect( row ).toContainText( 'Failed' );
+	await expect( row.locator( 'td' ).nth( 5 ) ).toBeEmpty();
+	await row.getByRole( 'button', { name: 'Show 1 file' } ).click();
+	await expect( page.getByRole( 'table', { name: 'Files' } ) ).toContainText(
+		'The original could not be moved from 2025/01/old.jpg to 2025/01/new.jpg. Check the originals folder.'
+	);
+} );
+
 test( 'an author sees only their records, filters and pages them', async ( {
 	browser,
 } ) => {

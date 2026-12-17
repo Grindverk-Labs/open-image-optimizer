@@ -1,8 +1,8 @@
 # Plan: safer image file operations
 
-Status: proposed, for maintainer approval. This plan implements the decisions
-discussed in [image-boundary-investigation.md](image-boundary-investigation.md);
-it is not approval to begin changing plugin behavior.
+Status: approved; implementation in progress. This plan implements the decisions
+discussed in [image-boundary-investigation.md](image-boundary-investigation.md).
+Step 3 still requires approval of its specific invalidation design.
 
 ## Aim
 
@@ -27,12 +27,12 @@ The discussion established:
   Preserve the bytes and log the conflict; a summary is optional.
 - Prefer the simpler shared restore operation to the object pilot.
 
-The following are **proposals**, not decisions to silently implement:
+The approved tradeoffs are:
 
 1. **Rename conflict:** preserve the old original for manual recovery and
    log its old and new names, rather than maintaining an automatic Restore
    association. This means the normal Restore action may not reach that
-   copy, and logs can be pruned. Confirm that tradeoff.
+   copy, and logs can be pruned.
 2. **Version ownership:** permit overwrite or deletion of an existing
    version only when a plugin record and matching checksum support it.
    Otherwise leave it alone, do not advertise it and report a conflict.
@@ -45,9 +45,8 @@ The following are **proposals**, not decisions to silently implement:
    fallback only after agreeing on a way to avoid using stale data while
    cleanup is deferred. Do not silently skip cleanup and trust old records.
 
-Approve these tradeoffs before their steps. In particular, do not claim that
-logging alone makes a retained original restorable or that an attachment
-lock prevents another plugin from writing.
+In particular, logging alone does not make a retained original restorable,
+and an attachment lock does not prevent another plugin from writing.
 
 ## Step 1: Preserve originals when a rename fails
 
@@ -220,4 +219,42 @@ general test cleanup are also out of scope.
 
 ## Outcome
 
-Not started. This plan awaits approval and the decisions identified above.
+Step 1 is implemented. New copies are created exclusively rather than
+overwriting an existing path; moving an original copies it to an exclusively
+created destination before removing its old path. An interrupted or failed
+copy can leave an incomplete, unreferenced file that blocks later creation and
+requires manual inspection. This avoids depending on hard links and does not
+make filesystem and manifest writes atomic. A failed manifest write is
+reported and the copy is left on disk. The existing unlocked WordPress rewrite
+fallback can also leave an unreferenced copy that is no longer adopted; its
+replacement is the separate Step 3 decision.
+
+The 0.9.9 upgrade-and-restore test passed on a disposable WordPress 6.6 site.
+The first full check passed PHP, JavaScript, the build and Chromium; Firefox
+and WebKit were missing and were installed for a repeat. On the repeat, PHP,
+JavaScript and the build passed. Four Firefox tests crashed during axe
+analysis, and the run ended during WebKit with a Node `ECONNRESET` before a
+final Playwright summary. The new log test was reached in all three browsers
+without a reported failure. All four Firefox crashes also reproduced against
+the unchanged `59f8a7a` baseline on the disposable site. A subsequent
+standard full check passed, including Chromium (141 passed, 12 skipped).
+The new rename-conflict log test also passed separately in Firefox and WebKit
+on the disposable site. The cross-browser check remains incomplete; the
+connection reset remains unexplained.
+
+Firefox 159's content process segfaults during the failing scans. On a
+selected-images Bulk form, the `aria-allowed-attr` rule alone reproduces the
+crash; disabling only that rule does not prevent it. The same form copied into
+a static page scans successfully. All four failures also reproduced against
+unmodified `main` (`1e9abe1`), before this investigation's code changes.
+These observations do not explain why earlier agents' Firefox runs passed.
+
+Separately, a local test reproduced an unhandled `EPIPE` in the test proxy:
+a rejected CONNECT request can reset before its socket has an error handler.
+This confirms a proxy bug, but does not prove it caused the earlier
+`ECONNRESET`.
+
+The installed npm packages match the lockfile, but are not all current:
+Playwright is 1.65.2 (latest 1.66.0); axe-playwright and axe-core are
+current at 4.14.1. The project selects Node 24 LTS; its latest 24.24.0
+runtime was installed after the check. No npm dependencies were updated.

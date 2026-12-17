@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Each change checks that its paths are inside the right folder (FilePolicy),
- * writes atomically (Disk), and then updates what depends on the file: the
+ * writes through Disk, and then updates what depends on the file: the
  * plugin's records (State), WordPress's file sizes and the cache purge hook.
  */
 final class FileStore {
@@ -127,7 +127,7 @@ final class FileStore {
 	}
 
 	/**
-	 * Copies an attachment file into the originals store atomically.
+	 * Exclusively creates a copy of an attachment file in the originals store.
 	 *
 	 * @param string $source Source path inside uploads.
 	 * @param string $target Destination path inside the originals folder.
@@ -137,7 +137,7 @@ final class FileStore {
 		if ( ! FilePolicy::inside_originals( $target, false ) ) {
 			return false;
 		}
-		return Disk::replace( $source, $target, $sha1 );
+		return Disk::replace( $source, $target, $sha1, true );
 	}
 
 	/**
@@ -159,8 +159,9 @@ final class FileStore {
 	 *
 	 * @param string $from Old file key.
 	 * @param string $to   New file key.
+	 * @param string $sha1 Expected SHA-1 of the original.
 	 */
-	public static function move_original_file( string $from, string $to ): bool {
+	public static function move_original_file( string $from, string $to, string $sha1 ): bool {
 		if ( ! FilePolicy::is_safe_original_key( $from ) || ! FilePolicy::is_safe_original_key( $to ) ) {
 			return false;
 		}
@@ -169,7 +170,10 @@ final class FileStore {
 		if ( file_exists( $target ) || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
-		return @rename( $source, $target ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled by caller.
+		if ( ! Disk::replace( $source, $target, $sha1, true ) ) {
+			return false;
+		}
+		return self::delete_original_file( $from );
 	}
 
 	/**

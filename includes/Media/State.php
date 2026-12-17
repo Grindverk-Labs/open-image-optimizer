@@ -176,13 +176,15 @@ final class State {
 	 *
 	 * @param int                                 $attachment_id Attachment ID.
 	 * @param array<string, array<string, mixed>> $manifest      Manifest entries keyed by file key.
+	 * @return bool Whether the requested manifest is stored.
 	 */
-	public static function save_originals( int $attachment_id, array $manifest ): void {
+	public static function save_originals( int $attachment_id, array $manifest ): bool {
 		if ( $manifest ) {
 			update_post_meta( $attachment_id, self::ORIGINALS_META, $manifest );
 		} else {
 			delete_post_meta( $attachment_id, self::ORIGINALS_META );
 		}
+		return self::originals( $attachment_id, true ) === $manifest;
 	}
 
 	/**

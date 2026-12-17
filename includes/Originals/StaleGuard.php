@@ -90,9 +90,8 @@ final class StaleGuard {
 	/**
 	 * Forgets the optimization of a file WordPress just wrote, under the
 	 * attachment's lock so a result saved meanwhile isn't lost. If the lock
-	 * times out it is forgotten anyway: keeping the original of an older file
-	 * is worse than losing another file's manifest entry, whose original is
-	 * adopted again on its next optimization.
+	 * times out it is forgotten anyway. An unrelated record can be lost, and
+	 * its unreferenced original is not adopted again.
 	 *
 	 * @param mixed $filename Path of the new size file.
 	 * @return mixed

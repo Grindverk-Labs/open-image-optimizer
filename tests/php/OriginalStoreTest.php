@@ -272,16 +272,63 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		return $names;
 	}
 
-	public function test_an_unrecorded_copy_file_is_adopted_not_overwritten(): void {
+	public function test_an_unrecorded_copy_is_neither_adopted_nor_overwritten(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$file   = $this->first_file( $id );
 		$target = OriginalStore::path( $file['key'] );
 		wp_mkdir_p( dirname( $target ) );
 		file_put_contents( $target, 'earlier copy' );
 
-		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
 		$this->assertSame( 'earlier copy', file_get_contents( $target ) );
-		$this->assertSame( sha1( 'earlier copy' ), State::originals( $id )[ $file['key'] ]['sha1'] );
+		$this->assertSame( array(), State::originals( $id ) );
+	}
+
+	public function test_a_failed_manifest_write_does_not_allow_replacement_or_adoption(): void {
+		$id       = $this->upload( 'photo.jpg' );
+		$file     = $this->first_file( $id );
+		$source   = sha1_file( $file['path'] );
+		$original = OriginalStore::path( $file['key'] );
+		$block    = static function ( $result, $object_id, $key ) use ( $id ) {
+			return $id === $object_id && State::ORIGINALS_META === $key ? false : $result;
+		};
+		add_filter( 'update_post_metadata', $block, 10, 3 );
+		try {
+			$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $block, 10 );
+		}
+
+		$this->assertSame( $source, sha1_file( $original ) );
+		$this->assertSame( $source, sha1_file( $file['path'] ) );
+		$this->assertSame( array(), State::originals( $id, true ) );
+		$this->assertSame( 0, OriginalStore::usage() );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		$this->assertSame( $source, sha1_file( $original ) );
+	}
+
+	public function test_a_failed_write_after_a_stale_copy_is_removed_never_deletes_the_new_copy(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$manifest = State::originals( $id, true );
+
+		$manifest[ $file['key'] ]['stale'] = true;
+		$this->assertTrue( State::save_originals( $id, $manifest ) );
+		$block = static function ( $result, $object_id, $key ) use ( $id ) {
+			return $id === $object_id && State::ORIGINALS_META === $key ? false : $result;
+		};
+		add_filter( 'update_post_metadata', $block, 10, 3 );
+		try {
+			$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $block, 10 );
+		}
+
+		$this->assertSame( array(), State::originals( $id, true ) );
+		$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $file['key'] ) ) );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $file['key'] ) ) );
 	}
 
 	public function test_restore_leaves_files_changed_since_optimization(): void {

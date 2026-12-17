@@ -17,19 +17,20 @@ defined( 'ABSPATH' ) || exit;
 final class Disk {
 
 	/**
-	 * Copies `$source` over `$dest` atomically: a temp file in the target
-	 * directory, checked against `$sha1`, given the target's permissions,
-	 * then renamed over it. Readers never see a partial file.
+	 * Replaces `$dest` atomically, or exclusively creates a new file.
+	 * An incomplete new file is left unreferenced rather than risking deletion
+	 * of a file another process may have put at the same path.
 	 *
-	 * @param string      $source Source path.
-	 * @param string      $dest   Destination path.
-	 * @param string|null $sha1   Expected SHA-1 of the copy.
+	 * @param string      $source    Source path.
+	 * @param string      $dest      Destination path.
+	 * @param string|null $sha1      Expected SHA-1 of the copy.
+	 * @param bool        $exclusive Only create a new destination; never replace one.
 	 */
-	public static function replace( string $source, string $dest, ?string $sha1 = null ): bool {
+	public static function replace( string $source, string $dest, ?string $sha1 = null, bool $exclusive = false ): bool {
 		if ( is_link( $dest ) || is_link( $source ) || ! is_file( $source ) ) {
 			return false;
 		}
-		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
+		$tmp = $exclusive ? $dest : $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
 		$in  = @fopen( $source, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 		if ( false === $in ) {
 			return false;
@@ -44,19 +45,23 @@ final class Disk {
 		$closed = fclose( $out );
 		fclose( $in );
 		if ( false === $copied || ! $closed ) {
-			wp_delete_file( $tmp );
+			if ( ! $exclusive ) {
+				wp_delete_file( $tmp );
+			}
 			return false;
 		}
 		if ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) {
-			wp_delete_file( $tmp );
+			if ( ! $exclusive ) {
+				wp_delete_file( $tmp );
+			}
 			return false;
 		}
-		if ( file_exists( $dest ) ) {
+		if ( ! $exclusive && file_exists( $dest ) ) {
 			chmod( $tmp, fileperms( $dest ) & 0777 );
 		} else {
 			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
 		}
-		if ( ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		if ( ! $exclusive && ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 			wp_delete_file( $tmp );
 			return false;
 		}

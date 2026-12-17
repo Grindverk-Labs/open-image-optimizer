@@ -190,14 +190,14 @@ final class LogsController {
 			'sourceBytes'    => $row['source_bytes'],
 			'optimizedBytes' => $row['optimized_bytes'],
 			'elapsedMs'      => $row['elapsed_ms'],
-			'settings'       => array(
+			'settings'       => is_array( $row['settings'] ) ? array(
 				'jpeg'     => (int) ( $settings['quality']['jpeg'] ?? 0 ),
 				'webp'     => (int) ( $settings['quality']['webp'] ?? 0 ),
 				'pngLossy' => ! empty( $settings['pngLossy'] ),
 				'metadata' => (string) ( $settings['metadata']['mode'] ?? '' ),
 				// The version formats the job asked for.
 				'versions' => array_values( array_filter( is_array( $settings['targets'] ?? null ) ? $settings['targets'] : array(), 'is_string' ) ),
-			),
+			) : null,
 			'files'          => $files,
 		);
 	}

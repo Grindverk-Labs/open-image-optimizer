@@ -7,11 +7,13 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -38,15 +40,16 @@ final class Reconciler {
 	 * (FileSet::backups()), and is deleted with the attachment.
 	 *
 	 * @param int $attachment_id Attachment ID.
+	 * @return WP_Error|null An error if reconciliation could not be recorded.
 	 */
-	public static function reconcile( int $attachment_id ): void {
+	public static function reconcile( int $attachment_id ): ?WP_Error {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
 		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['versions'] ) );
 		$old      = array_diff( $known, $current );
 		if ( ! $old ) {
-			return;
+			return null;
 		}
 		// Where a renamed file can have gone: current files nothing is recorded for. Hashed on demand.
 		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
@@ -62,13 +65,18 @@ final class Reconciler {
 			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
 			if ( null !== $to ) {
 				unset( $unclaimed[ $to ] );
-				self::move( $attachment_id, $key, $to );
+				$error = self::move( $attachment_id, $key, $to );
+				if ( $error ) {
+					OriginalStore::remove_empty_parents( $gone );
+					return $error;
+				}
 			} else {
 				OriginalStore::forget_file( $attachment_id, $key );
 			}
 			$gone[] = $key;
 		}
 		OriginalStore::remove_empty_parents( $gone );
+		return null;
 	}
 
 	/**
@@ -112,28 +120,40 @@ final class Reconciler {
 	 * Moves a file's record, original and versions in other formats to
 	 * the name it was renamed to.
 	 *
-	 * The record always moves, so the renamed file is never optimized a
-	 * second time. An original that can't move (something already holds its new
-	 * place) is dropped: the file is then optimized with no original, as
-	 * with originals turned off, and isn't optimized again.
+	 * A copy that cannot move is left on disk for manual recovery.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
+	 * @return WP_Error|null An error if the conflict or manifest could not be saved.
 	 */
-	private static function move( int $attachment_id, string $from, string $to ): void {
+	private static function move( int $attachment_id, string $from, string $to ): ?WP_Error {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
-		if ( $entry && empty( $entry['stale'] ) && FileStore::move_original_file( $from, $to ) ) {
-			unset( $manifest[ $from ] );
-			$manifest[ $to ] = array( 'file' => $to ) + $entry;
-			State::save_originals( $attachment_id, $manifest );
+		if ( $entry && empty( $entry['stale'] ) ) {
+			if ( FileStore::move_original_file( $from, $to, (string) $entry['sha1'] ) ) {
+				unset( $manifest[ $from ] );
+				$manifest[ $to ] = array( 'file' => $to ) + $entry;
+				if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+					return self::error();
+				}
+			} elseif ( ! Logger::log_original_rename_failure( $attachment_id, $from, $to ) || ! OriginalStore::unreference( $attachment_id, $from ) ) {
+				return self::error();
+			}
 		}
 		// Its record, and the record of versions it didn't keep (same file, same
 		// fingerprint), follow the new name.
 		State::move_file_records( $attachment_id, $from, $to );
 		Versions::move( $attachment_id, $from, $to );
-		// An original left under the old name (stale, or unable to move) goes.
+		// A stale original left under the old name goes.
 		OriginalStore::forget_file( $attachment_id, $from );
+		return null;
+	}
+
+	/**
+	 * Reports a failure to record reconciliation.
+	 */
+	private static function error(): WP_Error {
+		return new WP_Error( 'open_optimizer_reconcile_failed', __( 'The image could not be reconciled. Check the originals folder and try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 	}
 }

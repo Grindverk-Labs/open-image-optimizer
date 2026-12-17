@@ -80,6 +80,47 @@ final class Logger {
 	}
 
 	/**
+	 * Logs an original that could not follow its renamed file.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $from          Original's old uploads-relative key.
+	 * @param string $to            Renamed file's uploads-relative key.
+	 * @return bool Whether the record was saved.
+	 */
+	public static function log_original_rename_failure( int $attachment_id, string $from, string $to ): bool {
+		global $wpdb;
+		$files = wp_json_encode(
+			array(
+				array(
+					'key'    => $from,
+					'status' => 'failed',
+					'reason' => 'original-failed',
+					'detail' => sprintf(
+						/* translators: 1: old file name, 2: new file name, relative to uploads. */
+						__( 'The original could not be moved from %1$s to %2$s. Check the originals folder.', 'open-optimizer' ),
+						$from,
+						$to
+					),
+				),
+			)
+		);
+		if ( false === $files ) {
+			return false;
+		}
+		return 1 === $wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'attachment_id' => $attachment_id,
+				'user_id'       => 0,
+				'outcome'       => 'failed',
+				'reason'        => 'original-failed',
+				'files'         => $files,
+			)
+		);
+	}
+
+	/**
 	 * Fetches log rows for an attachment, newest first.
 	 *
 	 * @param int $attachment_id Attachment ID.

@@ -83,6 +83,22 @@ class LogsControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $this->as( 'administrator', 'GET', array( 'user' => $this->users['author'] ) )->get_data()['total'] );
 	}
 
+	public function test_rename_failure_is_visible_to_admins_without_job_settings(): void {
+		$id  = $this->upload( 'photo.jpg' );
+		$old = '2025/01/old.jpg';
+		$new = '2025/01/new.jpg';
+		$this->assertTrue( Logger::log_original_rename_failure( $id, $old, $new ) );
+
+		$this->assertSame( 0, $this->as( 'author', 'GET' )->get_data()['total'] );
+		$row = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0];
+		$this->assertSame( 'failed', $row['outcome'] );
+		$this->assertSame( 'original-failed', $row['reason'] );
+		$this->assertNull( $row['settings'] );
+		$this->assertSame( $old, $row['files'][0]['key'] );
+		$this->assertStringContainsString( $old, $row['files'][0]['detail'] );
+		$this->assertStringContainsString( $new, $row['files'][0]['detail'] );
+	}
+
 	public function test_a_record_describes_the_image_user_settings_and_files(): void {
 		$id  = $this->logged( 'administrator' );
 		$row = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0];

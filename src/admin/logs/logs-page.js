@@ -493,10 +493,13 @@ function Saved( { before, after } ) {
 }
 
 /**
- * @param {Object} props
- * @param {Object} props.settings { jpeg, webp, pngLossy, metadata }.
+ * @param {Object}  props
+ * @param {?Object} props.settings { jpeg, webp, pngLossy, metadata }.
  */
 function SettingsCell( { settings } ) {
+	if ( ! settings ) {
+		return null;
+	}
 	const parts = [];
 	if ( settings.jpeg ) {
 		parts.push(

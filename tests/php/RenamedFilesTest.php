@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
@@ -309,7 +310,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $before[ $old ], FileSet::file( $id, $new )['fingerprint'] );
 	}
 
-	public function test_a_copy_that_cannot_move_leaves_the_file_optimized_without_one(): void {
+	public function test_a_conflicting_copy_is_preserved_and_reported_without_adoption(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
@@ -322,11 +323,150 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
 		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
 		$this->assertArrayNotHasKey( $old, State::originals( $id, true ) );
-		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertSame( 'in the way', file_get_contents( OriginalStore::path( $new ) ) );
 		$this->assertArrayNotHasKey( $new, State::originals( $id, true ), 'The file in the way is not adopted.' );
 		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
 		$this->assertIsArray( $job );
 		$this->assertNotContains( $new, array_column( $job['items'], 'fileKey' ), 'Not optimized a second time.' );
 		$this->assertNotSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+		$log = Logger::for_attachment( $id )[0];
+		$this->assertSame( 'original-failed', $log['reason'] );
+		$this->assertStringContainsString( $old, $log['files'][0]['detail'] );
+		$this->assertStringContainsString( $new, $log['files'][0]['detail'] );
+		$this->assertStringNotContainsString( OriginalStore::dir(), $log['files'][0]['detail'] );
+
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$other = $this->upload( 'photo.jpg' );
+		$file  = $this->first_file( $other );
+		$this->assertSame( $old, $file['key'], 'The old filename is reused.' );
+		$other_job = JobService::start( $other, get_current_user_id() );
+		$this->assertIsArray( $other_job );
+		$items = array_values( array_filter( $other_job['items'], static fn( array $item ): bool => $item['fileKey'] === $old ) );
+		$this->assertCount( 1, $items );
+		$item = (array) JobRepository::item( $items[0]['id'] );
+		$this->assertIsArray( JobService::claim_item( $item ) );
+		$item   = (array) JobRepository::item( $items[0]['id'] );
+		$result = JobService::record( $item, array( 'outcome' => 'optimized' ), $this->recompressed( $file['path'] ) );
+		$this->assertSame( 'failed', $result['status'] );
+		$this->assertSame( 'original-failed', $result['reason'] );
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+		$this->assertArrayNotHasKey( $old, State::originals( $other, true ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertSame( 'in the way', file_get_contents( OriginalStore::path( $new ) ) );
+	}
+
+	public function test_a_copy_that_cannot_be_moved_is_preserved_and_logged(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		$dir    = dirname( OriginalStore::path( $new ) );
+		chmod( $dir, 0555 );
+		try {
+			$job = JobService::start( $id, get_current_user_id() );
+		} finally {
+			chmod( $dir, 0755 );
+		}
+
+		$this->assertIsArray( $job );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $new ) );
+		$this->assertSame( 'original-failed', Logger::for_attachment( $id )[0]['reason'] );
+	}
+
+	public function test_a_vetoed_source_deletion_preserves_both_copies(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		$path   = OriginalStore::path( $old );
+		$veto   = static fn( string $file ): string => $file === $path ? '' : $file;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$job = JobService::start( $id, get_current_user_id() );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+		}
+
+		$this->assertIsArray( $job );
+		$this->assertSame( $before[ $old ], sha1_file( $path ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $new ) ) );
+		$this->assertArrayNotHasKey( $old, State::originals( $id, true ) );
+		$this->assertSame( 'original-failed', Logger::for_attachment( $id )[0]['reason'] );
+	}
+
+	public function test_a_failed_manifest_write_after_a_move_is_reported_without_losing_the_copy(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		$block  = static function ( $result, $object_id, $key, $value ) use ( $id, $new ) {
+			return $id === $object_id && State::ORIGINALS_META === $key && isset( $value[ $new ] ) ? false : $result;
+		};
+		add_filter( 'update_post_metadata', $block, 10, 4 );
+		try {
+			$result = JobService::start( $id, get_current_user_id() );
+		} finally {
+			remove_filter( 'update_post_metadata', $block, 10 );
+		}
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'open_optimizer_reconcile_failed', $result->get_error_code() );
+		$this->assertArrayHasKey( $old, State::originals( $id, true ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $new ) ) );
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $new ) ) );
+		$this->assertSame( 'original-failed', Logger::for_attachment( $id )[0]['reason'] );
+	}
+
+	public function test_a_failed_manifest_write_after_a_conflict_keeps_the_old_entry(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		file_put_contents( OriginalStore::path( $new ), 'in the way' );
+		$block = static function ( $result, $object_id, $key ) use ( $id ) {
+			return $id === $object_id && State::ORIGINALS_META === $key ? false : $result;
+		};
+		add_filter( 'update_post_metadata', $block, 10, 3 );
+		add_filter( 'delete_post_metadata', $block, 10, 3 );
+		try {
+			$result = JobService::start( $id, get_current_user_id() );
+		} finally {
+			remove_filter( 'update_post_metadata', $block, 10 );
+			remove_filter( 'delete_post_metadata', $block, 10 );
+		}
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'open_optimizer_reconcile_failed', $result->get_error_code() );
+		$this->assertArrayHasKey( $old, State::originals( $id, true ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertSame( 'in the way', file_get_contents( OriginalStore::path( $new ) ) );
+		$this->assertSame( 'original-failed', Logger::for_attachment( $id )[0]['reason'] );
+	}
+
+	public function test_a_failed_conflict_log_stops_reconciliation(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		file_put_contents( OriginalStore::path( $new ), 'in the way' );
+		$table = JobRepository::table( 'oo_log' );
+		$block = static function ( $query ) use ( $table ) {
+			return str_starts_with( $query, "INSERT INTO `$table`" ) ? 'SELECT 1 WHERE 0' : $query;
+		};
+		add_filter( 'query', $block );
+		try {
+			$result = JobService::start( $id, get_current_user_id() );
+		} finally {
+			remove_filter( 'query', $block );
+		}
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'open_optimizer_reconcile_failed', $result->get_error_code() );
+		$this->assertArrayHasKey( $old, State::originals( $id, true ) );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertSame( 'in the way', file_get_contents( OriginalStore::path( $new ) ) );
 	}
 }

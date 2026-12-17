@@ -221,7 +221,10 @@ final class JobService {
 		}
 
 		// Records and versions under names another plugin renamed or deleted.
-		Reconciler::reconcile( $attachment_id );
+		$error = Reconciler::reconcile( $attachment_id );
+		if ( $error ) {
+			return $error;
+		}
 
 		$options = self::worker_options( $png_lossy );
 		$all     = FileSet::for_attachment( $attachment_id );

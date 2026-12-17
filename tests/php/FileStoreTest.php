@@ -96,8 +96,32 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertFalse( FileStore::write_original( $file['path'], ABSPATH . 'escape.jpg', $file['fingerprint'] ) );
 		$this->assertFalse( FileStore::restore_original( ABSPATH . 'wp-config.php', $file['path'], 'bad' ) );
 		$this->assertFalse( FileStore::restore_original( OriginalStore::path( $file['key'] ), ABSPATH . 'escape.jpg', 'bad' ) );
-		$this->assertFalse( FileStore::move_original_file( '../escape.jpg', $file['key'] ) );
+		$this->assertFalse( FileStore::move_original_file( '../escape.jpg', $file['key'], $file['fingerprint'] ) );
 		$this->assertFalse( FileStore::delete_original_file( '../escape.jpg' ) );
 		$this->assertFalse( FileStore::delete_original_file( '' ) );
+	}
+
+	public function test_creating_an_original_never_overwrites_an_existing_file(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$target = OriginalStore::path( $file['key'] );
+		wp_mkdir_p( dirname( $target ) );
+		file_put_contents( $target, 'existing original' );
+
+		$this->assertFalse( FileStore::write_original( $file['path'], $target, $file['fingerprint'] ) );
+		$this->assertSame( 'existing original', file_get_contents( $target ) );
+	}
+
+	public function test_a_copy_that_fails_verification_is_left_unreferenced(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$target = OriginalStore::path( $file['key'] );
+		wp_mkdir_p( dirname( $target ) );
+
+		$this->assertFalse( FileStore::write_original( $file['path'], $target, str_repeat( '0', 40 ) ) );
+		$this->assertSame( $file['fingerprint'], sha1_file( $target ) );
+		$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		$this->assertSame( $file['fingerprint'], sha1_file( $target ) );
+		$this->assertSame( array(), State::originals( $id, true ) );
 	}
 }
