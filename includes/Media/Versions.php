@@ -9,6 +9,7 @@ namespace OpenOptimizer\Media;
 
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\Lock;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 
@@ -354,10 +355,11 @@ final class Versions {
 		$error = self::each_with_versions(
 			static function ( int $id, array $versions ) use ( &$usage ) {
 				$has_file = false;
+				$marked   = StaleGuard::marked( $id );
 				foreach ( $versions as $key => $formats ) {
 					$source = FileSet::path_for( (string) $key );
 					foreach ( (array) $formats as $format => $record ) {
-						$deliverable = true === ( $record['deliverable'] ?? null );
+						$deliverable = ! isset( $marked[ $key ] ) && true === ( $record['deliverable'] ?? null );
 						$path        = null === $source ? null : self::path( $source, (string) $format );
 						if ( null !== $path ) {
 							clearstatcache( true, $path );

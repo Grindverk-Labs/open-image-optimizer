@@ -52,6 +52,7 @@ final class Migrations {
 		11 => array( self::class, 'versions' ),
 		12 => array( self::class, 'hash_per_format' ),
 		13 => array( self::class, 'version_delivery' ),
+		14 => array( self::class, 'rewrite_markers' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -89,6 +90,16 @@ final class Migrations {
 	 * started before the pause may have finished during it.
 	 */
 	private const CATCH_UP_MARGIN = 3600;
+
+	/**
+	 * Step 14 introduces separate rewrite markers. Older sites have none.
+	 *
+	 * @param mixed $cursor Unused.
+	 * @return true
+	 */
+	public static function rewrite_markers( $cursor ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Migration callbacks receive a cursor.
+		return true;
+	}
 
 	/**
 	 * Hooks the cron events, their scheduling, the REST gate and the notice.

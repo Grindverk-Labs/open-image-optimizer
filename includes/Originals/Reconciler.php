@@ -70,8 +70,9 @@ final class Reconciler {
 					OriginalStore::remove_empty_parents( $gone );
 					return $error;
 				}
-			} else {
-				OriginalStore::forget_file( $attachment_id, $key );
+			} elseif ( ! OriginalStore::forget_file( $attachment_id, $key ) ) {
+					OriginalStore::remove_empty_parents( $gone );
+					return self::error();
 			}
 			$gone[] = $key;
 		}
@@ -156,7 +157,9 @@ final class Reconciler {
 			return new WP_Error( 'open_optimizer_version_move_failed', __( 'A WebP version could not follow the renamed file. Check the optimization log.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
 		// A stale original left under the old name goes.
-		OriginalStore::forget_file( $attachment_id, $from );
+		if ( ! OriginalStore::forget_file( $attachment_id, $from ) ) {
+			return self::error();
+		}
 		return null;
 	}
 

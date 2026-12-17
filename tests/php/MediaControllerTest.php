@@ -9,6 +9,7 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
@@ -161,6 +162,115 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertFalse( $data['canManage'] );
 		$this->assertNull( $data['activeJob'] );
 		$this->assertStringNotContainsString( wp_get_upload_dir()['basedir'], (string) wp_json_encode( $data ), 'No server paths.' );
+	}
+
+	public function test_a_rewrite_blocks_source_and_preview_and_skips_an_old_worker_result(): void {
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $this->leased( 'author', $job['items'][0] );
+		$key  = $item['fileKey'];
+		$file = FileSet::file( $id, $key );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$upload  = $this->optimized_upload( $file['path'] );
+		$before  = sha1_file( $file['path'] );
+		$version = $file['path'] . '.webp';
+		file_put_contents( $version, 'old webp' );
+		State::record_version(
+			$id,
+			$key,
+			'webp',
+			array(
+				'bytes' => filesize( $version ),
+				'sha1'  => sha1_file( $version ),
+			)
+		);
+		add_post_meta(
+			$id,
+			StaleGuard::META,
+			array(
+				'key'   => $key,
+				'token' => 'rewrite',
+			)
+		);
+
+		$source = $this->as( 'author', 'GET', "/items/{$item['id']}/source", array( 'leaseToken' => $item['leaseToken'] ) );
+		$this->assertSame( 404, $source->get_status() );
+		$this->assertSame( 'stale', $source->get_data()['data']['reason'] );
+		$this->assertSame(
+			404,
+			$this->as(
+				'author',
+				'GET',
+				"/media/$id/file",
+				array(
+					'key'      => $key,
+					'original' => true,
+				)
+			)->get_status()
+		);
+		$this->assertSame(
+			404,
+			$this->as(
+				'author',
+				'GET',
+				"/media/$id/file",
+				array(
+					'key'    => $key,
+					'format' => 'webp',
+				)
+			)->get_status()
+		);
+
+		$result = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode( array( 'outcome' => 'optimized' ) ),
+			),
+			$upload
+		);
+		$this->assertSame( 200, $result->get_status() );
+		$this->assertSame( 'skipped', $result->get_data()['item']['status'] );
+		$this->assertSame( 'stale', $result->get_data()['item']['reason'] );
+		$this->assertSame( $before, sha1_file( $file['path'] ) );
+		$this->assertSame( array(), StaleGuard::marked( $id ) );
+	}
+
+	public function test_a_cancelled_worker_cannot_reconcile_a_pending_rewrite(): void {
+		$id   = $this->upload_as( 'author' );
+		$job  = $this->as( 'author', 'POST', "/media/$id/jobs" )->get_data();
+		$item = $this->leased( 'author', $job['items'][0] );
+		$key  = $item['fileKey'];
+		$this->assertTrue( OriginalStore::keep( $id, FileSet::file( $id, $key ) ) );
+		add_post_meta(
+			$id,
+			StaleGuard::META,
+			array(
+				'key'   => $key,
+				'token' => 'rewrite',
+			)
+		);
+		$this->assertSame( 200, $this->as( 'author', 'POST', "/jobs/{$job['id']}/cancel" )->get_status() );
+
+		$result = $this->as(
+			'author',
+			'POST',
+			"/items/{$item['id']}/result",
+			array(
+				'leaseToken' => $item['leaseToken'],
+				'report'     => wp_json_encode(
+					array(
+						'outcome' => 'skipped',
+						'reason'  => 'stale',
+					)
+				),
+			)
+		);
+		$this->assertSame( 409, $result->get_status() );
+		$this->assertArrayHasKey( $key, StaleGuard::marked( $id ) );
+		$this->assertFileExists( OriginalStore::path( $key ) );
 	}
 
 	public function test_full_optimize_restore_purge_cycle(): void {

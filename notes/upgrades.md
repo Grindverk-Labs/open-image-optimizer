@@ -1,5 +1,10 @@
 # Upgrades with breaking changes
 
+## Schema 14: rewrite markers
+
+Rewrites observed after this update use separate attachment meta rows to mark
+files awaiting reconciliation. Existing sites have no markers to migrate.
+
 ## Schema 13: WebP cleanup state
 
 Each recorded version gains `deliverable`. Step 13 sets it to true when the

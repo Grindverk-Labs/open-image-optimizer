@@ -74,6 +74,7 @@ final class OriginalStore {
 		self::$deleting[] = $attachment_id;
 		$heir             = SharedFiles::heir( $attachment_id, self::$deleting );
 		if ( $heir ) {
+			StaleGuard::hand_over( $attachment_id, $heir );
 			State::hand_over( $attachment_id, $heir );
 			return;
 		}
@@ -455,6 +456,9 @@ final class OriginalStore {
 				return $busy;
 			}
 		}
+		if ( ! StaleGuard::reconcile( $attachment_id ) ) {
+			return new WP_Error( 'open_optimizer_reconcile_failed', __( 'The rewritten image could not be reconciled. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
 		$error = Reconciler::reconcile( $attachment_id );
 		if ( $error ) {
 			return $error;
@@ -583,7 +587,7 @@ final class OriginalStore {
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
-	 * @return bool Whether there was anything to forget.
+	 * @return bool Whether old records are absent or safely non-deliverable.
 	 */
 	public static function forget_file( int $attachment_id, string $key ): bool {
 		$records      = State::get( $attachment_id )['versions'][ $key ] ?? array();
@@ -598,16 +602,27 @@ final class OriginalStore {
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
 		if ( $had_original ) {
+			$freed = 0;
 			if ( FileStore::delete_original_file( $key ) ) {
-				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
+				$freed = (int) $manifest[ $key ]['bytes'];
 				unset( $manifest[ $key ] );
 			} else {
 				$manifest[ $key ]['stale'] = true;
 			}
-			State::save_originals( $attachment_id, $manifest );
+			if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+				return false;
+			}
+			self::add_usage( -$freed );
 		}
-		$had_file = State::forget_file_records( $attachment_id, $key );
-		return $has_versions || $had_original || $had_file;
+		if ( ! State::forget_file_records( $attachment_id, $key ) ) {
+			return false;
+		}
+		foreach ( State::get( $attachment_id )['versions'][ $key ] ?? array() as $record ) {
+			if ( true === ( $record['deliverable'] ?? null ) ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

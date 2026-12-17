@@ -7,6 +7,8 @@
 
 namespace OpenOptimizer\Media;
 
+use OpenOptimizer\Originals\StaleGuard;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -36,11 +38,12 @@ final class FileSet {
 	public static function for_attachment( int $attachment_id, bool $fingerprints = true ): array {
 		$state     = State::get( $attachment_id );
 		$originals = State::originals( $attachment_id );
+		$marked    = StaleGuard::marked( $attachment_id );
 		$files     = array();
 		foreach ( self::paths( $attachment_id ) as $key => list( $names, $path ) ) {
-			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, $fingerprints, $state['versions'][ $key ] ?? array() );
+			$files[ $key ]               = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, isset( $marked[ $key ] ) ? null : ( $originals[ $key ] ?? null ), $fingerprints, $state['versions'][ $key ] ?? array() );
 			$files[ $key ]['size_names'] = $names;
-			$files[ $key ]['versions']   = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
+			$files[ $key ]['versions']   = isset( $marked[ $key ] ) ? array() : Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}
@@ -60,9 +63,10 @@ final class FileSet {
 		}
 		list( $names, $path ) = $paths[ $key ];
 		$state                = State::get( $attachment_id );
-		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, State::originals( $attachment_id )[ $key ] ?? null, $fingerprint, $state['versions'][ $key ] ?? array() );
+		$marked               = isset( StaleGuard::marked( $attachment_id )[ $key ] );
+		$file                 = self::describe( $key, $names[0], $path, $state['files'][ $key ] ?? null, $marked ? null : ( State::originals( $attachment_id )[ $key ] ?? null ), $fingerprint, $state['versions'][ $key ] ?? array() );
 		$file['size_names']   = $names;
-		$file['versions']     = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
+		$file['versions']     = $marked ? array() : Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		return $file;
 	}
 
@@ -85,6 +89,7 @@ final class FileSet {
 		$current   = self::paths( $attachment_id );
 		$state     = State::get( $attachment_id );
 		$originals = State::originals( $attachment_id );
+		$marked    = StaleGuard::marked( $attachment_id );
 		$files     = array();
 		foreach ( $backups as $name => $backup ) {
 			if ( ! is_array( $backup ) || empty( $backup['file'] ) ) {
@@ -99,8 +104,8 @@ final class FileSet {
 				$files[ $key ]['size_names'][] = (string) $name;
 				continue;
 			}
-			$files[ $key ]             = self::describe( $key, (string) $name, $path, $state['files'][ $key ] ?? null, $originals[ $key ] ?? null, false, $state['versions'][ $key ] ?? array() );
-			$files[ $key ]['versions'] = Versions::existing( $state['versions'][ $key ] ?? array(), $path );
+			$files[ $key ]             = self::describe( $key, (string) $name, $path, $state['files'][ $key ] ?? null, isset( $marked[ $key ] ) ? null : ( $originals[ $key ] ?? null ), false, $state['versions'][ $key ] ?? array() );
+			$files[ $key ]['versions'] = isset( $marked[ $key ] ) ? array() : Versions::existing( $state['versions'][ $key ] ?? array(), $path );
 		}
 		return $files;
 	}

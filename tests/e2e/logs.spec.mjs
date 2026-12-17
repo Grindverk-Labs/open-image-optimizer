@@ -114,6 +114,24 @@ test( 'a rename conflict shows its recovery details without job settings', async
 	);
 } );
 
+test( 'a rewrite marker failure explains the risk in the log', async ( {
+	page,
+} ) => {
+	const image = importAs( ADMIN(), 'gen/animated.webp' );
+	wp(
+		'eval',
+		`OpenOptimizer\\Log\\Logger::log_rewrite_failure( ${ image }, '2025/01/size.jpg', true );`
+	);
+
+	await page.goto( `${ LOGS }&attachment=${ image }` );
+	const row = records( page ).locator( 'tbody > tr' ).first();
+	await expect( row ).toContainText( 'a rewritten size could not be marked' );
+	await row.getByRole( 'button', { name: 'Show 1 file' } ).click();
+	await expect( page.getByRole( 'table', { name: 'Files' } ) ).toContainText(
+		'The rewritten size could not be marked. Its old original or WebP may still be used.'
+	);
+} );
+
 test( 'an author sees only their records, filters and pages them', async ( {
 	browser,
 } ) => {

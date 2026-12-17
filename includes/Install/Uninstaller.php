@@ -15,6 +15,7 @@ use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -127,7 +128,34 @@ final class Uninstaller {
 			// A record says which file the plugin wrote: without it, an original
 			// left behind could never be put back.
 			self::remove_records( array_merge( $left, $version_failed ) );
+			self::remove_rewrite_markers();
 		}
+	}
+
+	/**
+	 * Removes markers only where no original or optimization record remains.
+	 */
+	private static function remove_rewrite_markers(): void {
+		global $wpdb;
+		$after = 0;
+		do {
+			$ids = array_map(
+				'intval',
+				$wpdb->get_col(
+					$wpdb->prepare(
+						"SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND post_id > %d ORDER BY post_id LIMIT 500",
+						StaleGuard::META,
+						$after
+					)
+				)
+			);
+			foreach ( $ids as $id ) {
+				$after = $id;
+				if ( ! get_post_meta( $id, State::META, true ) && ! State::originals( $id, true ) ) {
+					delete_post_meta( $id, StaleGuard::META );
+				}
+			}
+		} while ( $ids );
 	}
 
 	/**

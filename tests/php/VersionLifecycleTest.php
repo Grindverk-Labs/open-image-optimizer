@@ -19,6 +19,7 @@ use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
 
@@ -241,6 +242,38 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( $key . '.webp', $log[0]['files'][0]['key'] );
 	}
 
+	public function test_a_shared_attachment_inherits_pending_rewrite_markers(): void {
+		$original = $this->upload( 'photo.jpg' );
+		$other    = wp_insert_attachment(
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			),
+			(string) get_attached_file( $original )
+		);
+		wp_update_attachment_metadata( $other, wp_get_attachment_metadata( $original ) );
+		$key = (string) FileSet::key_for( (string) get_attached_file( $original ) );
+		$this->with_versions( $original, array( $key ) );
+		add_post_meta(
+			$original,
+			StaleGuard::META,
+			array(
+				'key'   => $key,
+				'token' => 'rewrite',
+			)
+		);
+		add_filter( 'wp_delete_file', '__return_empty_string' );
+		try {
+			wp_delete_attachment( $original, true );
+		} finally {
+			remove_filter( 'wp_delete_file', '__return_empty_string' );
+		}
+
+		$this->assertArrayHasKey( $key, StaleGuard::marked( $other ) );
+		$this->assertArrayHasKey( $key, State::get( $other )['versions'] );
+		$this->assertSame( array(), FileSet::file( $other, $key, false )['versions'] );
+	}
+
 	public function test_rename_does_not_overwrite_an_unknown_destination(): void {
 		$id   = $this->upload( 'photo.jpg' );
 		$from = (string) FileSet::key_for( (string) get_attached_file( $id ) );
@@ -278,6 +311,129 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		foreach ( $versions as $path ) {
 			$this->assertFileExists( $path, 'Files WordPress left alone keep their versions.' );
 		}
+	}
+
+	public function test_a_rewritten_size_stays_marked_while_its_attachment_is_locked(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$meta                  = wp_get_attachment_metadata( $id );
+		$name                  = (string) array_key_first( $meta['sizes'] );
+		$key                   = (string) FileSet::key_for( dirname( (string) get_attached_file( $id ) ) . '/' . $meta['sizes'][ $name ]['file'] );
+		$original              = OriginalStore::path( $key );
+		$old_original          = file_get_contents( $original );
+		$old_version           = file_get_contents( $versions[ $key ] );
+		$other_key             = (string) array_key_first( array_diff_key( $versions, array( $key => true ) ) );
+		$other_record          = State::get( $id )['files'][ $other_key ];
+		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', (string) get_attached_file( $id ) );
+		unset( $meta['sizes'][ $name ] );
+		wp_update_attachment_metadata( $id, $meta );
+		$other = new \wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$this->assertSame( '1', $other->get_var( $other->prepare( 'SELECT GET_LOCK(%s, 0)', Lock::name( $id ) ) ) );
+		add_filter( 'open_optimizer_lock_timeout', '__return_zero' );
+		$this->purged = array();
+
+		try {
+			StaleGuard::clear( null );
+			wp_update_image_subsizes( $id );
+
+			$this->assertArrayHasKey( $key, StaleGuard::marked( $id ) );
+			$this->assertSame( $old_original, file_get_contents( $original ) );
+			$this->assertSame( $old_version, file_get_contents( $versions[ $key ] ) );
+			$this->assertSame( $other_record, State::get( $id )['files'][ $other_key ] );
+			$this->assertNull( FileSet::file( $id, $key, false )['original'] );
+			$this->assertSame( array(), FileSet::file( $id, $key, false )['versions'] );
+			$this->assertSame( 1, Versions::usage()['pending'] );
+			$this->assertContains( $this->url( $versions[ $key ] ), $this->purged );
+			$this->assertSame( 'rewrite-pending', Logger::for_attachment( $id )[0]['reason'] );
+		} finally {
+			remove_filter( 'open_optimizer_lock_timeout', '__return_zero' );
+			$other->query( $other->prepare( 'SELECT RELEASE_LOCK(%s)', Lock::name( $id ) ) );
+			$other->close();
+		}
+
+		$this->assertTrue( Lock::with( $id, static fn(): bool => StaleGuard::reconcile( $id ) ) );
+		$this->assertSame( array(), StaleGuard::marked( $id ) );
+		$this->assertFileDoesNotExist( $original );
+		$this->assertFileDoesNotExist( $versions[ $key ] );
+		$this->assertSame( $other_record, State::get( $id )['files'][ $other_key ] );
+	}
+
+	public function test_a_newer_rewrite_marker_is_not_cleared_by_an_older_reconciliation(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$key    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$first  = array(
+			'key'   => $key,
+			'token' => 'first',
+		);
+		$second = array(
+			'key'   => $key,
+			'token' => 'second',
+		);
+		add_post_meta( $id, StaleGuard::META, $first );
+		$insert   = static function ( $check, $object_id, $meta_key ) use ( $id, $second, &$inserted ) {
+			if ( ! $inserted && $object_id === $id && StaleGuard::META === $meta_key ) {
+				$inserted = true;
+				add_post_meta( $id, StaleGuard::META, $second );
+			}
+			return $check;
+		};
+		$inserted = false;
+		add_filter( 'delete_post_metadata', $insert, 10, 3 );
+		try {
+			$this->assertFalse( Lock::with( $id, static fn(): bool => StaleGuard::reconcile( $id ) ) );
+		} finally {
+			remove_filter( 'delete_post_metadata', $insert );
+		}
+		$this->assertSame( array( $second ), get_post_meta( $id, StaleGuard::META, false ) );
+		$this->assertTrue( Lock::with( $id, static fn(): bool => StaleGuard::reconcile( $id ) ) );
+	}
+
+	public function test_a_marker_save_failure_is_logged_without_deleting_old_files(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$key                   = (string) array_key_first( $versions );
+		$original              = OriginalStore::path( $key );
+		$original_bytes        = file_get_contents( $original );
+		$version_bytes         = file_get_contents( $versions[ $key ] );
+		$fail                  = static fn( $check, $object_id, $meta_key ) => $object_id === $id && StaleGuard::META === $meta_key ? false : $check;
+		add_filter( 'add_post_metadata', $fail, 10, 3 );
+		try {
+			StaleGuard::during( $id, static fn() => StaleGuard::on_size_written( FileSet::path_for( $key ) ) );
+		} finally {
+			remove_filter( 'add_post_metadata', $fail );
+		}
+		$this->assertSame( array(), StaleGuard::marked( $id ) );
+		$this->assertSame( $original_bytes, file_get_contents( $original ) );
+		$this->assertSame( $version_bytes, file_get_contents( $versions[ $key ] ) );
+		$log = Logger::for_attachment( $id )[0];
+		$this->assertSame( 'rewrite-unmarked', $log['reason'] );
+		$this->assertSame( $key, $log['files'][0]['key'] );
+	}
+
+	public function test_a_failed_reconciliation_keeps_its_marker(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$key                   = (string) array_key_first( $versions );
+		$usage                 = OriginalStore::usage();
+		$bytes                 = State::originals( $id )[ $key ]['bytes'];
+		add_post_meta(
+			$id,
+			StaleGuard::META,
+			array(
+				'key'   => $key,
+				'token' => 'rewrite',
+			)
+		);
+		$fail = static fn( $check, $object_id, $meta_key ) => $object_id === $id && State::ORIGINALS_META === $meta_key ? false : $check;
+		add_filter( 'update_post_metadata', $fail, 10, 3 );
+		try {
+			$this->assertFalse( Lock::with( $id, static fn(): bool => StaleGuard::reconcile( $id ) ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $fail );
+		}
+		$this->assertArrayHasKey( $key, StaleGuard::marked( $id ) );
+		$this->assertNull( FileSet::file( $id, $key, false )['original'] );
+		$this->assertSame( $usage, OriginalStore::usage() );
+		$this->assertTrue( Lock::with( $id, static fn(): bool => StaleGuard::reconcile( $id ) ) );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertSame( $usage - $bytes, OriginalStore::usage() );
 	}
 
 	public function test_a_file_rewritten_behind_our_back_loses_its_version_when_a_job_starts(): void {
@@ -360,7 +516,7 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertSame( array(), State::get( $id )['versions'] );
-		$this->assertFalse( OriginalStore::forget_file( $id, $key ), 'Nothing left to forget.' );
+		$this->assertTrue( OriginalStore::forget_file( $id, $key ), 'Nothing left to forget.' );
 	}
 
 	/**

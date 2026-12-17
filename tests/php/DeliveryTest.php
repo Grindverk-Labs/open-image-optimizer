@@ -11,6 +11,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
@@ -173,6 +174,23 @@ class DeliveryTest extends WP_UnitTestCase {
 		$this->assertFalse( State::get( $this->id )['versions'][ $key ]['webp']['deliverable'] );
 		$this->assertArrayNotHasKey( 'webp', FileSet::file( $this->id, $key )['versions'] );
 		$this->assertStringNotContainsString( '.webp', wp_get_attachment_image( $this->id, 'full' ) );
+	}
+
+	public function test_a_marked_size_is_not_sent_as_webp(): void {
+		$this->with_versions( array( 'full' ) );
+		$key = (string) FileSet::key_for( (string) get_attached_file( $this->id ) );
+		$this->assertStringContainsString( '.webp', wp_get_attachment_image( $this->id, 'full' ) );
+		add_post_meta(
+			$this->id,
+			StaleGuard::META,
+			array(
+				'key'   => $key,
+				'token' => 'rewrite',
+			)
+		);
+
+		$this->assertStringNotContainsString( '.webp', wp_get_attachment_image( $this->id, 'full' ) );
+		$this->assertTrue( State::get( $this->id )['versions'][ $key ]['webp']['deliverable'] );
 	}
 
 	public function test_an_image_without_versions_is_left_alone(): void {

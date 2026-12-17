@@ -249,7 +249,7 @@ final class State {
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
-	 * @return bool Whether an optimization record existed for the file.
+	 * @return bool Whether the records are gone.
 	 */
 	public static function forget_file_records( int $attachment_id, string $key ): bool {
 		$state      = self::get( $attachment_id );
@@ -259,7 +259,8 @@ final class State {
 			unset( $state['files'][ $key ], $state['declined'][ $key ] );
 			update_post_meta( $attachment_id, self::META, $state );
 		}
-		return $had_file;
+		$state = self::get( $attachment_id );
+		return ! isset( $state['files'][ $key ] ) && ! isset( $state['declined'][ $key ] );
 	}
 
 	/**

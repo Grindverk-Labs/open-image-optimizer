@@ -156,6 +156,45 @@ final class Logger {
 	}
 
 	/**
+	 * Logs a size rewrite that could not be marked or reconciled.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           Uploads-relative file key.
+	 * @param bool   $unmarked      The rewrite marker could not be saved.
+	 * @return bool Whether the record was saved.
+	 */
+	public static function log_rewrite_failure( int $attachment_id, string $key, bool $unmarked ): bool {
+		global $wpdb;
+		$reason = $unmarked ? 'rewrite-unmarked' : 'rewrite-pending';
+		$files  = wp_json_encode(
+			array(
+				array(
+					'key'    => $key,
+					'status' => 'failed',
+					'reason' => $reason,
+					'detail' => $unmarked
+						? __( 'The rewritten size could not be marked. Its old original or WebP may still be used.', 'open-optimizer' )
+						: __( 'The rewritten size will be reconciled when the image is next processed.', 'open-optimizer' ),
+				),
+			)
+		);
+		if ( false === $files ) {
+			return false;
+		}
+		return 1 === $wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'attachment_id' => $attachment_id,
+				'user_id'       => 0,
+				'outcome'       => 'failed',
+				'reason'        => $reason,
+				'files'         => $files,
+			)
+		);
+	}
+
+	/**
 	 * Fetches log rows for an attachment, newest first.
 	 *
 	 * @param int $attachment_id Attachment ID.

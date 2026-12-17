@@ -36,7 +36,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_item_failed` | same | An item failed after its retry. |
 | `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
 | `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored`, `failed` and `skipped` file keys, and `version_failed` and `version_conflicts` version keys left for cleanup. |
-| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | After files changed at the same URLs (optimize or restore), or WebP versions were written, deleted or made non-deliverable. It can fire more than once for an attachment. Purge page caches and CDNs here; also purge pages that name WebP versions. The plugin itself passes the URLs to Super Page Cache (`swcfpc_purge_cache`, never with an empty list, which would purge the whole site); remove `OpenOptimizer\Media\Caches::super_page_cache` from this action to stop it. |
+| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | After files changed at the same URLs (optimize or restore), WebP versions were written, deleted or made non-deliverable, or WordPress rewrote a size with a recorded rewrite marker. It can fire more than once for an attachment. Purge page caches and CDNs here; also purge pages that name WebP versions. The plugin itself passes the URLs to Super Page Cache (`swcfpc_purge_cache`, never with an empty list, which would purge the whole site); remove `OpenOptimizer\Media\Caches::super_page_cache` from this action to stop it. |
 | `open_optimizer_logs_pruned` | `int $deleted` | Log records were removed, by the daily retention run or by "Delete all log records". |
 
 File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.
@@ -44,8 +44,10 @@ File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-
 ## Regenerated files
 
 When WordPress writes a size file over one the plugin optimized (a bulk run generating missing sizes, WP-CLI
-`media regenerate`, another plugin), that file's original is deleted and its optimization record dropped, since
-neither matches the new file. The next optimization starts from the new file.
+`media regenerate`, another plugin), the file is marked before its attachment lock is acquired. The old original
+and WebP are not used while it is marked. Under the lock, the old records are reconciled; if the lock is busy, the
+marker remains until a later plugin operation. If the marker cannot be saved, the failure is logged and the old
+records may still be used. The next optimization starts from the new file.
 
 Sizes rebuilt from an image that is already optimized are made from optimized bytes, and so are the originals kept
 of them: Restore brings back the original attached file and `original_image`, but not those sizes' originals.

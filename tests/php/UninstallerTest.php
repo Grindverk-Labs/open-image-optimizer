@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
@@ -133,6 +134,37 @@ class UninstallerTest extends WP_UnitTestCase {
 		$this->assertNotSame( array(), State::originals( $id ) );
 		$this->assertNotSame( array(), State::get( $id )['files'] );
 		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
+	}
+
+	public function test_removing_records_keeps_markers_only_where_originals_remain(): void {
+		list( $kept ) = $this->optimized_image();
+		$removed      = $this->upload( 'photo.jpg' );
+		$kept_key     = (string) FileSet::key_for( (string) get_attached_file( $kept ) );
+		$removed_key  = (string) FileSet::key_for( (string) get_attached_file( $removed ) );
+		State::record_file( $removed, $removed_key, array( 'optimized_sha1' => 'test' ) );
+		add_post_meta(
+			$kept,
+			StaleGuard::META,
+			array(
+				'key'   => $kept_key,
+				'token' => 'kept',
+			)
+		);
+		add_post_meta(
+			$removed,
+			StaleGuard::META,
+			array(
+				'key'   => $removed_key,
+				'token' => 'removed',
+			)
+		);
+		$this->choose( array( 'records' ) );
+
+		Uninstaller::site();
+
+		$this->assertArrayHasKey( $kept_key, StaleGuard::marked( $kept ) );
+		$this->assertSame( array(), StaleGuard::marked( $removed ) );
+		$this->assertNotEmpty( State::originals( $kept ) );
 	}
 
 	public function test_each_choice_removes_only_its_data(): void {

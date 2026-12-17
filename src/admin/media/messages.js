@@ -136,6 +136,14 @@ export function reasonText( reason, sizeNames = [] ) {
 			'the WebP could not be removed',
 			'open-optimizer'
 		),
+		'rewrite-pending': __(
+			'a rewritten size needs reconciliation',
+			'open-optimizer'
+		),
+		'rewrite-unmarked': __(
+			'a rewritten size could not be marked',
+			'open-optimizer'
+		),
 		vetoed: __( 'blocked by a site customization', 'open-optimizer' ),
 		'browser-unsupported': __(
 			'this browser cannot run the optimizer',

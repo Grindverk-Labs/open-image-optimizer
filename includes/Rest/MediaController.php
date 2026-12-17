@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Rest;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
@@ -241,6 +242,9 @@ final class MediaController {
 	 * @return FileResponse|WP_Error
 	 */
 	public function get_file( WP_REST_Request $request ) {
+		if ( ( $request['original'] || $request['format'] ) && isset( StaleGuard::marked( (int) $request['id'] )[ (string) $request['key'] ] ) ) {
+			return new WP_Error( 'open_optimizer_missing', __( 'This file has changed. Try optimizing the image again.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
 		$file        = FileSet::file( (int) $request['id'], (string) $request['key'], false );
 		$path        = null;
 		$is_original = false;
@@ -276,6 +280,16 @@ final class MediaController {
 		$item = JobRepository::item( (int) $request['id'] );
 		if ( ! $item ) {
 			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+		}
+		if ( isset( StaleGuard::marked( (int) $item['attachment_id'] )[ $item['file_key'] ] ) ) {
+			return new WP_Error(
+				'open_optimizer_ineligible',
+				__( 'This file has changed. Try optimizing the image again.', 'open-optimizer' ),
+				array(
+					'status' => 404,
+					'reason' => 'stale',
+				)
+			);
 		}
 		$file = FileSet::file( $item['attachment_id'], (string) $item['file_key'], false );
 		if ( ! $file || ! is_file( $file['path'] ) ) {

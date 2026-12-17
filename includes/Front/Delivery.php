@@ -11,6 +11,7 @@ use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\StaleGuard;
 use WP_HTML_Tag_Processor;
 
 defined( 'ABSPATH' ) || exit;
@@ -233,9 +234,10 @@ document.addEventListener( "error", function ( event ) {
 		$uploads        = wp_get_upload_dir()['baseurl'];
 		$attachment_url = (string) wp_get_attachment_url( $attachment_id );
 		$folder         = '' === $attachment_url ? '' : dirname( (string) preg_replace( '/[?#].*/', '', $attachment_url ) );
+		$marked         = StaleGuard::marked( $attachment_id );
 		foreach ( State::get( $attachment_id )['versions'] as $key => $formats ) {
 			$path = FileSet::path_for( (string) $key );
-			if ( null !== $path && isset( $formats['webp'] ) && Versions::is_current( $formats['webp'], $path, 'webp' ) ) {
+			if ( ! isset( $marked[ $key ] ) && null !== $path && isset( $formats['webp'] ) && Versions::is_current( $formats['webp'], $path, 'webp' ) ) {
 				$upload_addr = self::address( $uploads . '/' . $key );
 				if ( '' !== $upload_addr ) {
 					$addresses[ $upload_addr ] = true;

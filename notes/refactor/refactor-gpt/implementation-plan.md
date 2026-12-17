@@ -1,8 +1,7 @@
 # Plan: safer image file operations
 
-Status: approved; implementation in progress. This plan implements the decisions
+Status: approved and implemented. This plan implements the decisions
 discussed in [image-boundary-investigation.md](image-boundary-investigation.md).
-Step 3 still requires approval of its specific invalidation design.
 
 ## Aim
 
@@ -178,7 +177,45 @@ worker result racing cancellation or lease replacement.
 
 **Depends on:** approval of the specific invalidation design. Coordinate
 with Step 2's non-deliverable version state rather than inventing a second
-one.
+one. The marker design below was approved.
+
+### Rewrite marker design
+
+The maintainer accepted logging, rather than a fail-closed guarantee, if the
+marker cannot be saved. Avoid checksumming images on page views.
+
+- When WordPress reports a size write, immediately add a separate marker for
+  that file before waiting for the attachment lock. Keep markers outside the
+  serialized image state so a concurrent state update cannot overwrite one.
+  Each write gets its own marker: cleanup removes only the markers it observed,
+  never a newer concurrent write.
+- While marked, do not serve the old WebP or use the old original for a
+  preview, optimization, or restore. Recheck before accepting worker results
+  under the attachment lock. Invalidate affected caches when marking.
+- With the lock, reconcile the marked file's old original, version and
+  records. Clear the observed   marker only after the remaining state is safe
+  and saved. If the lock or a required save fails, leave it marked. A later
+  job start, restore, or worker result for the marked file can reconcile it
+  under the lock; do not schedule a background retry. Keep failed WebP cleanup
+  non-deliverable using Step 2's existing state.
+- If adding the marker fails, log the attachment and relative file key. If
+  the plugin log also fails, use the existing server-log fallback. WordPress
+  has already written the size: an old record may still be used. This is the
+  accepted failure tradeoff, not a fail-closed guarantee.
+- Account for markers when shared-file ownership is handed over, attachments
+  are deleted and plugin data is uninstalled. Add the numbered migration and
+  tests required for the new stored data.
+
+The marker protects only writes the callback observes. It cannot cover a
+write before the callback runs, an external write that bypasses it, or a
+third party changing a file after a check. It also cannot recall cached pages
+or direct URLs. The separate Step 2 case where an externally replaced WebP
+cannot be marked non-deliverable remains unresolved.
+
+Test a real second-connection lock timeout, including unrelated records,
+original and WebP reads, concurrent newer markers, failed marker and state
+saves, cache notification, successful later reconciliation, shared handover,
+normal size generation, restore, and a cancelled or replaced worker lease.
 
 ## Compatibility, validation and workflow
 
@@ -218,6 +255,24 @@ redesign, deletion of unknown files, a new automatic recovery service and
 general test cleanup are also out of scope.
 
 ## Outcome
+
+Step 3 is implemented. A separate marker prevents an observed rewritten size
+from using its old original or WebP while reconciliation waits for the lock.
+The marker is removed only after the old state is safely reconciled; a newer
+marker is not cleared with it. A failed marker write is logged but can leave
+old data usable, as accepted above. The separate external-WebP metadata failure
+remains unresolved.
+
+The full check passed: both PHPUnit modes (480 tests each), PHP and JavaScript
+checks, build, and Chromium (136 passed, 20 skipped). The rewrite-failure log
+test also passed in Chromium, Firefox and WebKit. The 0.9.9 upgrade and
+byte-for-byte restore passed on the disposable WordPress 6.6 site.
+
+A local in-process benchmark used one image, warm caches and the median of
+three samples. One thousand delivery calls took 61.1 ms before and 63.8 ms
+after. Three hundred simulated size callbacks took 28.4 ms before and
+192.6 ms after, about 0.55 ms extra per callback. This excludes real resizing
+and does not measure a remote database or filesystem.
 
 For Step 2, the maintainer chose to defer one fail-closed case to the Step 3
 design: if another process replaces a recorded WebP and the plugin cannot

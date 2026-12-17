@@ -15,6 +15,7 @@ use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -972,5 +973,23 @@ class MigrationsTest extends WP_UnitTestCase {
 		Migrations::run();
 		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 		$this->assertTrue( State::get( $id )['versions']['a.jpg']['webp']['deliverable'] );
+	}
+
+	public function test_step_14_keeps_existing_state_and_any_pending_marker(): void {
+		$id     = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		$state  = array( 'files' => array( 'a.jpg' => array( 'optimized_sha1' => 'old' ) ) );
+		$marker = array(
+			'key'   => 'a.jpg',
+			'token' => 'pending',
+		);
+		update_post_meta( $id, State::META, $state );
+		add_post_meta( $id, StaleGuard::META, $marker );
+		$this->stored( 13 );
+
+		Migrations::run();
+
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertSame( $state, get_post_meta( $id, State::META, true ) );
+		$this->assertSame( array( $marker ), get_post_meta( $id, StaleGuard::META, false ) );
 	}
 }

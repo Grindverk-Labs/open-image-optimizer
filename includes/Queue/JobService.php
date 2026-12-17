@@ -17,6 +17,7 @@ use OpenOptimizer\Media\Replacer;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 
@@ -220,6 +221,9 @@ final class JobService {
 			);
 		}
 
+		if ( ! StaleGuard::reconcile( $attachment_id ) ) {
+			return new WP_Error( 'open_optimizer_reconcile_failed', __( 'The rewritten image could not be reconciled. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
 		// Records and versions under names another plugin renamed or deleted.
 		$error = Reconciler::reconcile( $attachment_id );
 		if ( $error ) {
@@ -232,7 +236,9 @@ final class JobService {
 		// old original would put the old picture back.
 		$changed = array_keys( array_filter( $all, static fn( $f ): bool => $f['changed'] ) );
 		foreach ( $changed as $key ) {
-			OriginalStore::forget_file( $attachment_id, (string) $key );
+			if ( ! OriginalStore::forget_file( $attachment_id, (string) $key ) ) {
+				return new WP_Error( 'open_optimizer_reconcile_failed', __( 'The rewritten image could not be reconciled. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+			}
 		}
 		if ( $changed ) {
 			$all = FileSet::for_attachment( $attachment_id );
@@ -521,6 +527,17 @@ final class JobService {
 				// Taken over or reclaimed since the request was authorized.
 				if ( ! hash_equals( (string) $fresh['lease_token'], (string) $item['lease_token'] ) ) {
 					return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
+				}
+				if ( isset( StaleGuard::marked( (int) $fresh['attachment_id'] )[ $fresh['file_key'] ] ) ) {
+					if ( ! StaleGuard::reconcile( (int) $fresh['attachment_id'] ) ) {
+						return new WP_Error( 'open_optimizer_reconcile_failed', __( 'The rewritten image could not be reconciled. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+					}
+					$report   = array(
+						'outcome' => 'skipped',
+						'reason'  => 'stale',
+					);
+					$upload   = null;
+					$versions = array();
 				}
 				return self::record_locked( $fresh, $job, $report, $upload, $versions );
 			}
