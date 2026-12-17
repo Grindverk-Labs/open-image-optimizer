@@ -806,7 +806,15 @@ class VersionsTest extends WP_UnitTestCase {
 		foreach ( FileSet::for_attachment( $id, false ) as $key => $file ) {
 			$path = Versions::path( $file['path'], 'webp' );
 			file_put_contents( $path, str_repeat( 'w', 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
-			State::record_version( $id, (string) $key, 'webp', array( 'bytes' => 100 ) );
+			State::record_version(
+				$id,
+				(string) $key,
+				'webp',
+				array(
+					'bytes' => 100,
+					'sha1'  => sha1_file( $path ),
+				)
+			);
 			$paths[] = $path;
 		}
 		return $paths;
@@ -833,9 +841,10 @@ class VersionsTest extends WP_UnitTestCase {
 		$usage = $this->rest( 'administrator', 'GET', '/versions' )->get_data();
 		$this->assertSame(
 			array(
-				'bytes'  => 100 * count( $paths ),
-				'files'  => count( $paths ),
-				'images' => 2,
+				'bytes'   => 100 * count( $paths ),
+				'files'   => count( $paths ),
+				'images'  => 2,
+				'pending' => 0,
 			),
 			$usage
 		);
@@ -851,10 +860,14 @@ class VersionsTest extends WP_UnitTestCase {
 		$deleted = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
 		$this->assertSame(
 			array(
-				'deleted' => 2,
-				'bytes'   => 0,
-				'files'   => 0,
-				'images'  => 0,
+				'deleted'    => 2,
+				'failed'     => 0,
+				'conflicts'  => 0,
+				'failed_ids' => array(),
+				'bytes'      => 0,
+				'files'      => 0,
+				'images'     => 0,
+				'pending'    => 0,
 			),
 			$deleted
 		);
@@ -864,6 +877,124 @@ class VersionsTest extends WP_UnitTestCase {
 		$this->assertSame( array(), State::get( $first )['versions'] );
 		// The files themselves stay.
 		$this->assertFileExists( (string) get_attached_file( $first ) );
+	}
+
+	public function test_a_worker_does_not_replace_an_unrecorded_version(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$upload       = $this->encoded( $path, 'image/webp', 20 );
+		file_put_contents( $path . '.webp', 'not ours' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+
+		$result = $this->record( $item, null, $upload );
+
+		$this->assertSame( 'version-conflict', $result['versions']['webp']['reason'] );
+		$this->assertSame( 'not ours', file_get_contents( $path . '.webp' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$this->assertArrayNotHasKey( $item['file_key'], State::get( $id )['versions'] );
+	}
+
+	public function test_a_rejected_worker_version_does_not_delete_an_unknown_file(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		file_put_contents( $path . '.webp', 'not ours' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+
+		$result = $this->record(
+			$item,
+			null,
+			null,
+			array(
+				'outcome' => 'skipped',
+				'reason'  => 'not-smaller',
+			)
+		);
+
+		$this->assertSame( 'version-conflict', $result['versions']['webp']['reason'] );
+		$this->assertSame( 'not ours', file_get_contents( $path . '.webp' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$this->assertArrayNotHasKey( $item['file_key'], State::get( $id )['versions'] );
+	}
+
+	public function test_a_worker_reports_an_externally_replaced_recorded_version(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		JobService::cancel( $item['job_id'] );
+		list( $item ) = $this->lease( $id );
+		$upload       = $this->encoded( $path, 'image/webp', 20 );
+		file_put_contents( $path . '.webp', 'changed elsewhere' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+
+		$result = $this->record( $item, null, $upload );
+
+		$this->assertSame( 'version-conflict', $result['versions']['webp']['reason'] );
+		$this->assertSame( 'changed elsewhere', file_get_contents( $path . '.webp' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$this->assertFalse( State::get( $id )['versions'][ $item['file_key'] ]['webp']['deliverable'] );
+	}
+
+	public function test_a_rejected_worker_version_reports_a_vetoed_deletion(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		JobService::cancel( $item['job_id'] );
+		list( $item ) = $this->lease( $id );
+		$before       = sha1_file( $path . '.webp' );
+		$veto         = static fn( $candidate ) => $candidate === $path . '.webp' ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$result = $this->record(
+				$item,
+				null,
+				null,
+				array(
+					'outcome' => 'skipped',
+					'reason'  => 'not-smaller',
+				)
+			);
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+		}
+
+		$this->assertSame( 'version-delete-failed', $result['versions']['webp']['reason'] );
+		$this->assertSame( $before, sha1_file( $path . '.webp' ) );
+		$this->assertFalse( State::get( $id )['versions'][ $item['file_key'] ]['webp']['deliverable'] );
+	}
+
+	public function test_partial_deletion_keeps_conflicts_and_retries_only_after_a_user_action(): void {
+		$first  = $this->upload( 'photo.jpg' );
+		$second = $this->upload( 'graphic-alpha.png' );
+		$third  = $this->upload( 'photo.jpg' );
+		$this->planted_versions( $first );
+		$stuck   = $this->planted_versions( $second )[0];
+		$changed = $this->planted_versions( $third )[0];
+		file_put_contents( $changed, 'changed elsewhere' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$veto = static fn( $path ) => $path === $stuck ? '' : $path;
+		add_filter( 'wp_delete_file', $veto );
+
+		$result = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
+		remove_filter( 'wp_delete_file', $veto );
+
+		$this->assertSame( 1, $result['deleted'] );
+		$this->assertSame( 2, $result['failed'] );
+		$this->assertSame( 1, $result['conflicts'] );
+		$this->assertSame( 2, $result['files'] );
+		$this->assertSame( 100 + strlen( 'changed elsewhere' ), $result['bytes'] );
+		$this->assertSame( 2, $result['pending'] );
+		$this->assertSame( 'changed elsewhere', file_get_contents( $changed ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$this->assertFileExists( $stuck );
+
+		// Reconciliation does not retry the retained cleanup automatically.
+		$key = (string) FileSet::key_for( substr( $stuck, 0, -5 ) );
+		OriginalStore::forget_file( $second, $key );
+		$this->assertFileExists( $stuck );
+		$this->assertFalse( State::get( $second )['versions'][ $key ]['webp']['deliverable'] );
+
+		$retry = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
+		$this->assertSame( 1, $retry['deleted'] );
+		$this->assertSame( 1, $retry['conflicts'] );
+		$this->assertFileDoesNotExist( $stuck );
+		$this->assertSame( 'changed elsewhere', file_get_contents( $changed ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		$this->assertSame( strlen( 'changed elsewhere' ), $retry['bytes'] );
 	}
 
 	public function test_no_versions_while_modern_image_formats_is_active(): void {

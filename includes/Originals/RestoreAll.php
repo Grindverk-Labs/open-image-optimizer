@@ -56,7 +56,7 @@ final class RestoreAll {
 	 * @param bool $check_busy Whether to fail attachments with an active job row.
 	 *                         False during uninstall, when the plugin is
 	 *                         deactivated and no runner can execute queued jobs.
-	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]}
+	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[], version_failed: int}
 	 *         Where to carry on, whether that was the last, and images:
 	 *         restored, restored in part (other files changed since they
 	 *         were optimized), left as they were (every file changed), and
@@ -66,13 +66,14 @@ final class RestoreAll {
 	 */
 	public static function batch( int $after, int $limit = self::BATCH, bool $check_busy = true ): array {
 		$out = array(
-			'after'      => $after,
-			'done'       => false,
-			'restored'   => 0,
-			'partly'     => 0,
-			'unchanged'  => 0,
-			'failed'     => 0,
-			'failed_ids' => array(),
+			'after'          => $after,
+			'done'           => false,
+			'restored'       => 0,
+			'partly'         => 0,
+			'unchanged'      => 0,
+			'failed'         => 0,
+			'failed_ids'     => array(),
+			'version_failed' => 0,
 		);
 		$ids = self::ids_after( $after, $limit );
 		foreach ( $ids as $id ) {
@@ -84,6 +85,9 @@ final class RestoreAll {
 				$id,
 				static fn() => OriginalStore::restore_locked( $id, $check_busy, false )
 			);
+			if ( ! is_wp_error( $result ) && ( $result['version_failed'] || $result['version_conflicts'] ) ) {
+				++$out['version_failed'];
+			}
 			if ( is_wp_error( $result ) || $result['failed'] ) {
 				++$out['failed'];
 				$out['failed_ids'][] = $id;
@@ -102,15 +106,16 @@ final class RestoreAll {
 	/**
 	 * Restores every image.
 	 *
-	 * @return array{restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]} Images, and the IDs of those that failed.
+	 * @return array{restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[], version_failed: int} Images and failures.
 	 */
 	public static function all(): array {
 		$totals = array(
-			'restored'   => 0,
-			'partly'     => 0,
-			'unchanged'  => 0,
-			'failed'     => 0,
-			'failed_ids' => array(),
+			'restored'       => 0,
+			'partly'         => 0,
+			'unchanged'      => 0,
+			'failed'         => 0,
+			'failed_ids'     => array(),
+			'version_failed' => 0,
 		);
 		$after  = 0;
 		do {
@@ -118,7 +123,7 @@ final class RestoreAll {
 			// leftover queued or paused rows in oo_jobs, so skip the active-job check.
 			$batch                = self::batch( $after, 100, false );
 			$totals['failed_ids'] = array_merge( $totals['failed_ids'], $batch['failed_ids'] );
-			foreach ( array( 'restored', 'partly', 'unchanged', 'failed' ) as $name ) {
+			foreach ( array( 'restored', 'partly', 'unchanged', 'failed', 'version_failed' ) as $name ) {
 				$totals[ $name ] += $batch[ $name ];
 			}
 			$after = $batch['after'];

@@ -605,7 +605,8 @@ final class JobService {
 		}
 		$result = array_merge( $result, $outcome );
 		// Settled after the file; a rejected version leaves the file's outcome alone.
-		$result['versions'] = Versions::settle( $item, Versions::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $versions, $job['options'] );
+		$result['versions'] = Versions::settle( $item, Versions::targets_for( $job['options'], (int) $item['attachment_id'], (string) $item['file_key'] ), $result, $versions, $job['options'], $outcome['invalidated_versions'] ?? array() );
+		unset( $result['invalidated_versions'] );
 		if ( ! $result['versions'] ) {
 			unset( $result['versions'] );
 		} elseif ( $versions_only && $file && ! $file['original'] ) {

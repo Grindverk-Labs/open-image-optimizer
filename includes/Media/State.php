@@ -15,8 +15,9 @@ defined( 'ABSPATH' ) || exit;
  * `_open_optimizer`: `{ files: { key: { optimized_at, source_bytes,
  * optimized_bytes, optimized_sha1, settings_hash, encoding? } }, versions: { key:
  * { format: { created, bytes, sha1, source_sha1, source_bytes, settings_hash,
- * lossy?, quality? } } }, last_job_id }`. A version's `source_sha1` and
+ * deliverable, lossy?, quality? } } }, last_job_id }`. A version's `source_sha1` and
  * `source_bytes` are the checksum and size of the file it was made from.
+ * A non-deliverable version retains its identity for a user-initiated cleanup.
  * `settings_hash` covers the settings that can change that file or version
  * (JobService::settings_hash()); bulk runs do it again when they differ.
  * `encoding` is `{ mime, lossy, quality }`: the format written and whether
@@ -82,12 +83,21 @@ final class State {
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
 	 * @param string               $format        Version format.
-	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality?, created? } (created defaults to now).
+	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality?, created?, deliverable? }.
+	 * @return bool Whether the record was saved.
 	 */
-	public static function record_version( int $attachment_id, string $key, string $format, array $record ): void {
+	public static function record_version( int $attachment_id, string $key, string $format, array $record ): bool {
 		$state                                = self::get( $attachment_id );
-		$state['versions'][ $key ][ $format ] = $record + array( 'created' => time() );
+		$deliverable                          = is_string( $record['sha1'] ?? null ) && '' !== $record['sha1'];
+		$state['versions'][ $key ][ $format ] = $record + array(
+			'created'     => time(),
+			'deliverable' => $deliverable,
+		);
+		if ( ! $deliverable ) {
+			$state['versions'][ $key ][ $format ]['deliverable'] = false;
+		}
 		update_post_meta( $attachment_id, self::META, $state );
+		return ( self::get( $attachment_id )['versions'][ $key ][ $format ] ?? null ) === $state['versions'][ $key ][ $format ];
 	}
 
 	/**
@@ -96,11 +106,12 @@ final class State {
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all.
+	 * @return bool Whether the requested records are gone.
 	 */
-	public static function forget_versions( int $attachment_id, string $key, ?string $format = null ): void {
+	public static function forget_versions( int $attachment_id, string $key, ?string $format = null ): bool {
 		$state = self::get( $attachment_id );
 		if ( ! isset( $state['versions'][ $key ] ) || ( null !== $format && ! isset( $state['versions'][ $key ][ $format ] ) ) ) {
-			return;
+			return true;
 		}
 		if ( null === $format ) {
 			unset( $state['versions'][ $key ] );
@@ -111,6 +122,32 @@ final class State {
 			}
 		}
 		update_post_meta( $attachment_id, self::META, $state );
+		$versions = self::get( $attachment_id )['versions'];
+		return null === $format ? ! isset( $versions[ $key ] ) : ! isset( $versions[ $key ][ $format ] );
+	}
+
+	/**
+	 * Makes currently deliverable versions unavailable before their source changes.
+	 *
+	 * @param int           $attachment_id Attachment ID.
+	 * @param string        $key           File key.
+	 * @param string[]|null $formats       Formats to invalidate, or all.
+	 * @return string[]|false Formats invalidated, or false if they could not be saved.
+	 */
+	public static function invalidate_versions( int $attachment_id, string $key, ?array $formats = null ) {
+		$state   = self::get( $attachment_id );
+		$changed = array();
+		foreach ( $state['versions'][ $key ] ?? array() as $format => $record ) {
+			if ( ( null === $formats || in_array( (string) $format, $formats, true ) ) && true === ( $record['deliverable'] ?? null ) ) {
+				$state['versions'][ $key ][ $format ]['deliverable'] = false;
+				$changed[] = (string) $format;
+			}
+		}
+		if ( ! $changed ) {
+			return array();
+		}
+		update_post_meta( $attachment_id, self::META, $state );
+		return self::get( $attachment_id )['versions'] === $state['versions'] ? $changed : false;
 	}
 
 	/**

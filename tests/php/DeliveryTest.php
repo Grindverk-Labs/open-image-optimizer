@@ -65,8 +65,17 @@ class DeliveryTest extends WP_UnitTestCase {
 			if ( null !== $names && ! array_intersect( $names, $file['size_names'] ) ) {
 				continue;
 			}
-			file_put_contents( Versions::path( $file['path'], 'webp' ), 'webp' );
-			State::record_version( $this->id, (string) $key, 'webp', array( 'bytes' => 4 ) );
+			$path = Versions::path( $file['path'], 'webp' );
+			file_put_contents( $path, 'webp' );
+			State::record_version(
+				$this->id,
+				(string) $key,
+				'webp',
+				array(
+					'bytes' => 4,
+					'sha1'  => sha1_file( $path ),
+				)
+			);
 			$urls[] = $base . '/' . $key;
 		}
 		return $urls;
@@ -145,6 +154,25 @@ class DeliveryTest extends WP_UnitTestCase {
 		$img = $this->tags( apply_filters( 'the_content', $this->block() ), 'img' )[0];
 		$this->assertSame( $large, $img['src'] );
 		$this->assertStringContainsString( wp_get_attachment_image_url( $this->id, 'medium' ) . '.webp 300w', (string) $img['srcset'] );
+	}
+
+	public function test_a_version_that_cannot_be_deleted_is_no_longer_sent(): void {
+		$this->with_versions( array( 'full' ) );
+		$file = (string) get_attached_file( $this->id );
+		$key  = (string) FileSet::key_for( $file );
+		$path = $file . '.webp';
+		$veto = static fn( $candidate ) => $candidate === $path ? '' : $candidate;
+		$this->assertStringContainsString( (string) wp_get_attachment_image_url( $this->id, 'full' ) . '.webp', wp_get_attachment_image( $this->id, 'full' ) );
+		add_filter( 'wp_delete_file', $veto );
+
+		$result = Versions::delete( $this->id, $key, 'webp' );
+
+		remove_filter( 'wp_delete_file', $veto );
+		$this->assertSame( array( $key . '.webp' ), $result['failed'] );
+		$this->assertFileExists( $path );
+		$this->assertFalse( State::get( $this->id )['versions'][ $key ]['webp']['deliverable'] );
+		$this->assertArrayNotHasKey( 'webp', FileSet::file( $this->id, $key )['versions'] );
+		$this->assertStringNotContainsString( '.webp', wp_get_attachment_image( $this->id, 'full' ) );
 	}
 
 	public function test_an_image_without_versions_is_left_alone(): void {
@@ -260,6 +288,7 @@ class DeliveryTest extends WP_UnitTestCase {
 			'webp',
 			array(
 				'bytes'        => 4,
+				'sha1'         => sha1_file( $file . '.webp' ),
 				'source_bytes' => filesize( $file ),
 			)
 		);

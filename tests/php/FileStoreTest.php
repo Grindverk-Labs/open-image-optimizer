@@ -64,7 +64,8 @@ class FileStoreTest extends WP_UnitTestCase {
 		$dest = Versions::path( $file['path'], 'webp' );
 		$sha1 = (string) sha1_file( $upload );
 
-		$this->assertTrue(
+		$this->assertSame(
+			'done',
 			FileStore::write_version(
 				$id,
 				$file['key'],
@@ -84,9 +85,40 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'webp', State::get( $id )['versions'][ $file['key'] ] );
 
 		$deleted = FileStore::delete_version_files( $id, $file['key'], 'webp', false );
-		$this->assertSame( array( $file['key'] . '.webp' ), $deleted );
+		$this->assertSame( array( $file['key'] . '.webp' ), $deleted['deleted'] );
+		$this->assertSame( array(), $deleted['failed'] );
+		$this->assertSame( array(), $deleted['conflicts'] );
 		$this->assertFileDoesNotExist( $dest );
 		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['versions'] );
+	}
+
+	public function test_a_source_is_not_replaced_if_version_invalidation_cannot_be_saved(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'smaller.jpg' );
+		$webp   = Versions::path( $file['path'], 'webp' );
+		file_put_contents( $upload, 'replacement' );
+		file_put_contents( $webp, 'version' );
+		State::record_version(
+			$id,
+			$file['key'],
+			'webp',
+			array(
+				'bytes' => 7,
+				'sha1'  => sha1_file( $webp ),
+			)
+		);
+		$before = sha1_file( $file['path'] );
+		$deny   = static fn( $check, $object_id, $meta_key ) => State::META === $meta_key ? false : $check;
+		add_filter( 'update_post_metadata', $deny, 10, 3 );
+
+		$written = FileStore::replace_optimized( $id, $file, $upload, (string) sha1_file( $upload ), array() );
+
+		remove_filter( 'update_post_metadata', $deny, 10 );
+		$this->assertFalse( $written );
+		$this->assertSame( $before, sha1_file( $file['path'] ) );
+		$this->assertSame( 'version', file_get_contents( $webp ) );
+		$this->assertTrue( State::get( $id )['versions'][ $file['key'] ]['webp']['deliverable'] );
 	}
 
 	public function test_original_file_operations_reject_unsafe_keys_and_paths(): void {

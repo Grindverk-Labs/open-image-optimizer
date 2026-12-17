@@ -25,6 +25,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 	const [ confirming, setConfirming ] = useState( false );
 	const [ deleting, setDeleting ] = useState( false );
 	const [ deleted, setDeleted ] = useState( false );
+	const [ summary, setSummary ] = useState( null );
 	const [ error, setError ] = useState( null );
 	const focus = useConfirmFocus( confirming );
 	const question = useId();
@@ -40,6 +41,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 		setDeleting( true );
 		onBusy( true );
 		setError( null );
+		setSummary( null );
 		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
 		try {
 			const result = await apiFetch( {
@@ -49,7 +51,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 			setUsage( result );
 			setConfirming( false );
 			setDeleted( true );
-			speak(
+			const messages = [
 				sprintf(
 					/* translators: %d: number of images. */
 					_n(
@@ -59,8 +61,33 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 						'open-optimizer'
 					),
 					result.deleted
-				)
-			);
+				),
+			];
+			if ( result.failed ) {
+				messages.push(
+					sprintf(
+						/* translators: %d: number of images. */
+						_n(
+							'WebP versions of %d image could not all be deleted.',
+							'WebP versions of %d images could not all be deleted.',
+							result.failed,
+							'open-optimizer'
+						),
+						result.failed
+					)
+				);
+			}
+			if ( result.conflicts ) {
+				messages.push(
+					__(
+						'Some files differ from the recorded versions. Check them before trying again.',
+						'open-optimizer'
+					)
+				);
+			}
+			const message = messages.join( ' ' );
+			setSummary( message );
+			speak( message );
 		} catch ( e ) {
 			// The notice is announced.
 			setError( e.message );
@@ -87,15 +114,16 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 					formatBytes( usage.bytes )
 				) }
 			</p>
+			{ summary && <p>{ summary }</p> }
 			{ error && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }
 				</Notice>
 			) }
-			{ ( usage.files > 0 || deleted ) && (
+			{ ( usage.files > 0 || usage.pending > 0 || deleted ) && (
 				<CacheWarning id={ warning } />
 			) }
-			{ usage.files > 0 && ! confirming && (
+			{ ( usage.files > 0 || usage.pending > 0 ) && ! confirming && (
 				<Button
 					ref={ focus.trigger }
 					variant="secondary"

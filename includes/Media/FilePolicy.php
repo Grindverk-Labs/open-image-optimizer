@@ -163,6 +163,27 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Whether a version is missing, matches its record, or cannot be claimed.
+	 *
+	 * @param string                   $path   Version path.
+	 * @param array<string,mixed>|null $record Recorded identity, if any.
+	 * @return string missing, owned, or conflict.
+	 */
+	public static function version_file( string $path, ?array $record ): string {
+		if ( ! self::inside_uploads( $path ) || is_link( $path ) ) {
+			return 'conflict';
+		}
+		clearstatcache( true, $path );
+		if ( ! file_exists( $path ) ) {
+			return 'missing';
+		}
+		if ( ! is_file( $path ) || ! is_string( $record['sha1'] ?? null ) || '' === $record['sha1'] ) {
+			return 'conflict';
+		}
+		return sha1_file( $path ) === $record['sha1'] ? 'owned' : 'conflict';
+	}
+
+	/**
 	 * Validates an uploaded optimized file or format version against the file it
 	 * replaces or stands in for: exact expected MIME, identical dimensions,
 	 * not animated, and strictly smaller than `$max_bytes`.

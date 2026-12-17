@@ -45,7 +45,13 @@ export default function RestoreOriginals( {
 
 	const run = async () => {
 		const total = restorable;
-		const totals = { restored: 0, partly: 0, unchanged: 0, failed: 0 };
+		const totals = {
+			restored: 0,
+			partly: 0,
+			unchanged: 0,
+			failed: 0,
+			version_failed: 0,
+		};
 		setResult( null );
 		setError( null );
 		setProgress( { done: 0, total } );
@@ -68,7 +74,10 @@ export default function RestoreOriginals( {
 				setProgress( {
 					done: Math.min(
 						total,
-						Object.values( totals ).reduce( ( a, b ) => a + b )
+						totals.restored +
+							totals.partly +
+							totals.unchanged +
+							totals.failed
 					),
 					total,
 				} );

@@ -8,7 +8,9 @@
 namespace OpenOptimizer\Media;
 
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Queue\Lock;
 use OpenOptimizer\Settings\Settings;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -111,7 +113,7 @@ final class Versions {
 	public static function existing( array $records, string $path ): array {
 		$versions = array();
 		foreach ( $records as $format => $record ) {
-			if ( isset( self::FORMATS[ $format ] ) && is_file( self::path( $path, $format ) ) ) {
+			if ( true === ( $record['deliverable'] ?? null ) && isset( self::FORMATS[ $format ] ) && is_file( self::path( $path, $format ) ) ) {
 				$versions[ $format ] = $record;
 			}
 		}
@@ -128,7 +130,7 @@ final class Versions {
 	 * @param string               $format Version format.
 	 */
 	public static function is_current( array $record, string $path, string $format ): bool {
-		if ( ! is_file( self::path( $path, $format ) ) ) {
+		if ( true !== ( $record['deliverable'] ?? null ) || ! is_file( self::path( $path, $format ) ) ) {
 			return false;
 		}
 		return ! isset( $record['source_bytes'] ) || ! is_file( $path ) || filesize( $path ) === $record['source_bytes'];
@@ -152,24 +154,28 @@ final class Versions {
 	 * @param array<string, mixed>  $result   The file's result: status, reason, versions (cleaned reports).
 	 * @param array<string, string> $uploads  Uploaded versions: format => path.
 	 * @param array<string, mixed>  $options  The job's options.
+	 * @param string[]              $invalidated Formats invalidated by this source replacement.
 	 * @return array<string, array<string, mixed>> Format => version result.
 	 */
-	public static function settle( array $item, array $targets, array $result, array $uploads, array $options ): array {
+	public static function settle( array $item, array $targets, array $result, array $uploads, array $options, array $invalidated = array() ): array {
 		$attachment_id = (int) $item['attachment_id'];
 		$key           = (string) $item['file_key'];
 		$replaced      = 'done' === $result['status'];
 		$served        = $replaced || ( 'skipped' === $result['status'] && in_array( $result['reason'], array( 'not-smaller', 'versions-only' ), true ) );
 		$targets       = $served ? $targets : array();
+		$settled       = array();
 		if ( $replaced || ( 'skipped' === $result['status'] && 'stale' === $result['reason'] ) ) {
 			foreach ( array_diff( array_keys( self::FORMATS ), $targets ) as $format ) {
-				self::delete( $attachment_id, $key, $format );
+				$removed = self::delete( $attachment_id, $key, $format, true, $invalidated );
+				if ( $removed['conflicts'] || $removed['failed'] ) {
+					$settled[ $format ] = FilePolicy::outcome( 'failed', $removed['conflicts'] ? 'version-conflict' : 'version-delete-failed' );
+				}
 			}
 		}
 		if ( ! $targets ) {
-			return array();
+			return $settled;
 		}
 		$reports = (array) ( $result['versions'] ?? array() );
-		$settled = array();
 		$skip    = self::skip_reason( $attachment_id );
 		$mime    = (string) ( FileSet::file( $attachment_id, $key, false )['mime'] ?? '' );
 		foreach ( $targets as $format ) {
@@ -188,11 +194,14 @@ final class Versions {
 				$outcome = FilePolicy::outcome( 'failed', 'missing-file' );
 			} else {
 				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
-				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $hash, $report['encoding'] ?? null, $fingerprint );
+				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $hash, $report['encoding'] ?? null, $fingerprint, in_array( $format, $invalidated, true ) );
 			}
-			if ( 'done' !== $outcome['status'] ) {
+			if ( 'done' !== $outcome['status'] && ! in_array( $outcome['reason'] ?? '', array( 'version-conflict', 'version-cleanup', 'write-failed' ), true ) ) {
 				// The job purges the version URLs when it finishes.
-				self::delete( $attachment_id, $key, $format, false );
+				$removed = self::delete( $attachment_id, $key, $format, false, $invalidated );
+				if ( $removed['conflicts'] || $removed['failed'] ) {
+					$outcome = FilePolicy::outcome( 'failed', $removed['conflicts'] ? 'version-conflict' : 'version-delete-failed' );
+				}
 			}
 			if ( 'done' === $outcome['status'] ) {
 				State::forget_declined( $attachment_id, $key, $format );
@@ -226,9 +235,10 @@ final class Versions {
 	 * @param array<string, mixed>|null $encoding      How the browser encoded it ({ mime, lossy, quality }).
 	 * @param string|null               $fingerprint   The file's checksum when the job leased it, for a file
 	 *                                                 left as it was; null when this run just wrote it.
+	 * @param bool                      $retry         This run invalidated the previous version.
 	 * @return array{status: string, reason?: string, bytes?: int}
 	 */
-	public static function accept( int $attachment_id, string $key, string $format, string $upload, string $settings_hash, ?array $encoding = null, ?string $fingerprint = null ): array {
+	public static function accept( int $attachment_id, string $key, string $format, string $upload, string $settings_hash, ?array $encoding = null, ?string $fingerprint = null, bool $retry = false ): array {
 		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key ) : null;
 		if ( ! $file || ! is_file( $file['path'] ) ) {
 			return FilePolicy::outcome( 'failed', 'missing' );
@@ -269,8 +279,13 @@ final class Versions {
 				'quality' => $encoding['quality'],
 			);
 		}
-		if ( ! FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $sha1, $record ) ) {
-			return FilePolicy::outcome( 'failed', 'write-failed' );
+		$written = FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $sha1, $record, $retry );
+		if ( 'done' !== $written ) {
+			$reasons = array(
+				'conflict'         => 'version-conflict',
+				'cleanup-required' => 'version-cleanup',
+			);
+			return FilePolicy::outcome( 'failed', $reasons[ $written ] ?? 'write-failed' );
 		}
 		return array(
 			'status'     => 'done',
@@ -281,82 +296,129 @@ final class Versions {
 	}
 
 	/**
-	 * Deletes a file's version in one format, or in every format, and its
-	 * record. The record goes even if the file can't be deleted: a version of
-	 * a file that changed must never be served.
+	 * Deletes a file's versions only when their recorded identities match.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all.
 	 * @param bool        $purge         Fire the cache purge for the deleted versions (false when the caller purges).
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @param string[]    $retry         Stale formats this action may retry.
+	 * @return array{deleted: string[], failed: string[], conflicts: string[]} Version keys by outcome.
 	 */
-	public static function delete( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
-		return FileStore::delete_version_files( $attachment_id, $key, $format, $purge );
+	public static function delete( int $attachment_id, string $key, ?string $format = null, bool $purge = true, array $retry = array() ): array {
+		return FileStore::delete_version_files( $attachment_id, $key, $format, $purge, $retry );
 	}
 
 	/**
 	 * Deletes every recorded version of an attachment's files, except those of
 	 * the files listed.
 	 *
-	 * @param int      $attachment_id Attachment ID.
-	 * @param string[] $except        File keys whose versions stay.
-	 * @param bool     $purge         Fire the cache purge (false when the caller purges).
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @param int                    $attachment_id Attachment ID.
+	 * @param string[]               $except        File keys whose versions stay.
+	 * @param bool                   $purge         Fire the cache purge (false when the caller purges).
+	 * @param array<string,string[]> $retry Stale formats this action may retry, by key.
+	 * @return array{deleted: string[], failed: string[], conflicts: string[]} Version keys by outcome.
 	 */
-	public static function delete_all( int $attachment_id, array $except = array(), bool $purge = true ): array {
-		$deleted = array();
+	public static function delete_all( int $attachment_id, array $except = array(), bool $purge = true, array $retry = array() ): array {
+		$result = array(
+			'deleted'   => array(),
+			'failed'    => array(),
+			'conflicts' => array(),
+		);
 		foreach ( array_keys( State::get( $attachment_id )['versions'] ) as $key ) {
 			if ( ! in_array( (string) $key, $except, true ) ) {
-				$deleted = array_merge( $deleted, self::delete( $attachment_id, (string) $key, null, false ) );
+				$part = self::delete( $attachment_id, (string) $key, null, false, $retry[ $key ] ?? array() );
+				foreach ( array_keys( $result ) as $name ) {
+					$result[ $name ] = array_merge( $result[ $name ], $part[ $name ] );
+				}
 			}
 		}
 		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
+			Disk::purge_cache( $attachment_id, $result['deleted'] );
 		}
-		return $deleted;
+		return $result;
 	}
 
 	/**
-	 * Space the recorded versions use, from their records.
+	 * Space occupied at recorded version paths, including cleanup records.
 	 *
-	 * @return array{bytes: int, files: int, images: int}
+	 * @return array{bytes: int, files: int, images: int, pending: int}|WP_Error
 	 */
-	public static function usage(): array {
+	public static function usage() {
 		$usage = array(
-			'bytes'  => 0,
-			'files'  => 0,
-			'images' => 0,
+			'bytes'   => 0,
+			'files'   => 0,
+			'images'  => 0,
+			'pending' => 0,
 		);
-		self::each_with_versions(
-			static function ( int $id, array $versions ) use ( &$usage ): void {
-				++$usage['images'];
-				foreach ( $versions as $formats ) {
-					foreach ( (array) $formats as $record ) {
+		$error = self::each_with_versions(
+			static function ( int $id, array $versions ) use ( &$usage ) {
+				$has_file = false;
+				foreach ( $versions as $key => $formats ) {
+					$source = FileSet::path_for( (string) $key );
+					foreach ( (array) $formats as $format => $record ) {
+						$deliverable = true === ( $record['deliverable'] ?? null );
+						$path        = null === $source ? null : self::path( $source, (string) $format );
+						if ( null !== $path ) {
+							clearstatcache( true, $path );
+						}
+						if ( null === $path || ! FilePolicy::inside_uploads( $path ) || is_link( $path ) || ! is_file( $path ) ) {
+							++$usage['pending'];
+							continue;
+						}
+						if ( ! $deliverable ) {
+							++$usage['pending'];
+						}
+						$bytes = filesize( $path );
+						if ( false === $bytes ) {
+							return new WP_Error( 'open_optimizer_version_usage', __( 'The WebP storage could not be measured.', 'open-optimizer' ), array( 'status' => 500 ) );
+						}
+						$has_file = true;
 						++$usage['files'];
-						$usage['bytes'] += (int) ( $record['bytes'] ?? 0 );
+						$usage['bytes'] += $bytes;
 					}
 				}
+				$usage['images'] += $has_file ? 1 : 0;
+				return null;
 			}
 		);
-		return $usage;
+		return $error ?? $usage;
 	}
 
 	/**
 	 * Deletes every image's versions and their records.
 	 *
 	 * @param bool $purge Fire the cache purge for each image.
-	 * @return int Images whose versions were deleted.
+	 * @return array{deleted: int, failed: int, conflicts: int, failed_ids: int[]}|WP_Error Image counts and failed IDs.
 	 */
-	public static function delete_everywhere( bool $purge = true ): int {
-		$images = 0;
-		self::each_with_versions(
-			static function ( int $id ) use ( &$images, $purge ): void {
-				self::delete_all( $id, array(), $purge );
-				++$images;
+	public static function delete_everywhere( bool $purge = true ) {
+		$counts = array(
+			'deleted'    => 0,
+			'failed'     => 0,
+			'conflicts'  => 0,
+			'failed_ids' => array(),
+		);
+		$error  = self::each_with_versions(
+			static function ( int $id, array $versions ) use ( &$counts, $purge ): void {
+				$retry  = array_fill_keys( array_keys( $versions ), array_keys( self::FORMATS ) );
+				$result = Lock::with( $id, static fn() => self::delete_all( $id, array(), $purge, $retry ) );
+				if ( is_wp_error( $result ) ) {
+					++$counts['failed'];
+					$counts['failed_ids'][] = $id;
+					return;
+				}
+				if ( $result['failed'] || $result['conflicts'] ) {
+					++$counts['failed'];
+					$counts['failed_ids'][] = $id;
+				} elseif ( $result['deleted'] ) {
+					++$counts['deleted'];
+				}
+				if ( $result['conflicts'] ) {
+					++$counts['conflicts'];
+				}
 			}
 		);
-		return $images;
+		return $error ?? $counts;
 	}
 
 	/**
@@ -364,8 +426,9 @@ final class Versions {
 	 * page at a time.
 	 *
 	 * @param callable $callback Called with the attachment ID (int) and its version records by file key (array).
+	 * @return WP_Error|null A read or callback failure.
 	 */
-	private static function each_with_versions( callable $callback ): void {
+	private static function each_with_versions( callable $callback ): ?WP_Error {
 		global $wpdb;
 		$after = 0;
 		do {
@@ -379,28 +442,35 @@ final class Versions {
 					'%' . $wpdb->esc_like( 's:8:"versions";a:0:{}' ) . '%'
 				)
 			);
+			if ( $wpdb->last_error ) {
+				return new WP_Error( 'open_optimizer_versions_read', __( 'The WebP records could not be read.', 'open-optimizer' ), array( 'status' => 500 ) );
+			}
 			$full = 200 === count( $rows );
 			foreach ( $rows as $row ) {
 				$after    = (int) $row->post_id;
 				$state    = maybe_unserialize( $row->meta_value );
 				$versions = is_array( $state ) && is_array( $state['versions'] ?? null ) ? $state['versions'] : array();
 				if ( $versions ) {
-					$callback( $after, $versions );
+					$result = $callback( $after, $versions );
+					if ( is_wp_error( $result ) ) {
+						return $result;
+					}
 				}
 			}
 		} while ( $full );
+		return null;
 	}
 
 	/**
 	 * Moves a file's versions and their records to the name the file was
-	 * renamed to. A version that can't move (something holds its new place)
-	 * is deleted.
+	 * renamed to. An unmoved version is retained for cleanup.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
+	 * @return string[] Version keys that could not be moved or removed.
 	 */
-	public static function move( int $attachment_id, string $from, string $to ): void {
-		FileStore::move_version_files( $attachment_id, $from, $to );
+	public static function move( int $attachment_id, string $from, string $to ): array {
+		return FileStore::move_version_files( $attachment_id, $from, $to );
 	}
 }

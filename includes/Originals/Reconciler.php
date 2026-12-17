@@ -96,8 +96,12 @@ final class Reconciler {
 		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
 		if ( ! $sha1 ) {
 			// A file kept as it was is known by the versions made from it.
-			$sources = array_filter( array_column( (array) ( $state['versions'][ $key ] ?? array() ), 'source_sha1' ) );
-			$sha1    = $sources ? (string) reset( $sources ) : null;
+			$versions = array_filter(
+				(array) ( $state['versions'][ $key ] ?? array() ),
+				static fn( $record ): bool => true === ( $record['deliverable'] ?? null )
+			);
+			$sources  = array_filter( array_column( $versions, 'source_sha1' ) );
+			$sha1     = $sources ? (string) reset( $sources ) : null;
 		}
 		if ( ! $sha1 ) {
 			return null;
@@ -144,7 +148,13 @@ final class Reconciler {
 		// Its record, and the record of versions it didn't keep (same file, same
 		// fingerprint), follow the new name.
 		State::move_file_records( $attachment_id, $from, $to );
-		Versions::move( $attachment_id, $from, $to );
+		$failed = Versions::move( $attachment_id, $from, $to );
+		if ( $failed ) {
+			if ( ! Logger::log_version_cleanup_failure( $attachment_id, $failed ) ) {
+				error_log( 'Open Image Optimizer could not log WebP rename failures for attachment ' . $attachment_id . ': ' . implode( ', ', $failed ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Last resort when the plugin log cannot be written.
+			}
+			return new WP_Error( 'open_optimizer_version_move_failed', __( 'A WebP version could not follow the renamed file. Check the optimization log.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
 		// A stale original left under the old name goes.
 		OriginalStore::forget_file( $attachment_id, $from );
 		return null;

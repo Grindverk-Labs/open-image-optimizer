@@ -124,6 +124,18 @@ export function reasonText( reason, sizeNames = [] ) {
 			'open-optimizer'
 		),
 		'write-failed': __( 'the file could not be written', 'open-optimizer' ),
+		'version-conflict': __(
+			'the WebP file is not the one the optimizer recorded',
+			'open-optimizer'
+		),
+		'version-cleanup': __(
+			'the previous WebP needs to be removed from the Tools page',
+			'open-optimizer'
+		),
+		'version-delete-failed': __(
+			'the WebP could not be removed',
+			'open-optimizer'
+		),
 		vetoed: __( 'blocked by a site customization', 'open-optimizer' ),
 		'browser-unsupported': __(
 			'this browser cannot run the optimizer',

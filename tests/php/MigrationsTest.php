@@ -749,7 +749,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 4, $this->migrate_from( 10 ), 'One batch per request, through every phase.' );
 		$this->migrate_from( 10 );
 
-		$this->assertSame( array( 'full' => array( 'webp' => $webp ) ), State::get( $id )['versions'] );
+		$this->assertSame( array( 'full' => array( 'webp' => $webp + array( 'deliverable' => true ) ) ), State::get( $id )['versions'] );
 		$this->assertArrayNotHasKey( 'copies', get_post_meta( $id, State::META, true ) );
 		$this->assertSame( array( 'versions' => array() ), get_post_meta( $empty, State::META, true ) );
 		$this->assertArrayNotHasKey( 'versions', get_post_meta( $plain, State::META, true ), 'A state without copies is left as it was.' );
@@ -892,6 +892,8 @@ class MigrationsTest extends WP_UnitTestCase {
 
 		$this->assertSame( JobService::settings_hash( $made, 'image/jpeg', 'webp' ), $state['versions']['a.jpg']['webp']['settings_hash'] );
 		$this->assertSame( JobService::settings_hash( $made, 'image/png', 'webp' ), $state['versions']['lossless.png']['webp']['settings_hash'] );
+		$before['versions']['b.jpg']['webp']['deliverable']      = false;
+		$before['versions']['limits.jpg']['webp']['deliverable'] = false;
 		$this->assertSame( $before['versions']['b.jpg'], $state['versions']['b.jpg'], 'Made at another quality.' );
 		$this->assertSame( $before['versions']['limits.jpg'], $state['versions']['limits.jpg'] );
 		$this->assertSame( JobService::settings_hash( $lossy, 'image/png', 'webp' ), $state['declined']['lossy.png']['webp']['settings_hash'] );
@@ -923,5 +925,52 @@ class MigrationsTest extends WP_UnitTestCase {
 			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $query );
 			$this->assertNotSame( $before, State::get( $id ), $query );
 		}
+	}
+
+	public function test_step_13_marks_old_versions_deliverable_and_preserves_a_finished_entry(): void {
+		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'versions' => array(
+					'old.jpg'     => array( 'webp' => array( 'sha1' => 'old' ) ),
+					'stale.jpg'   => array(
+						'webp' => array(
+							'sha1'        => 'stale',
+							'deliverable' => false,
+						),
+					),
+					'unknown.jpg' => array( 'webp' => array( 'bytes' => 5 ) ),
+				),
+			)
+		);
+		$this->stored( 12 );
+		Migrations::run();
+		$versions = State::get( $id )['versions'];
+		$this->assertTrue( $versions['old.jpg']['webp']['deliverable'] );
+		$this->assertFalse( $versions['stale.jpg']['webp']['deliverable'] );
+		$this->assertFalse( $versions['unknown.jpg']['webp']['deliverable'] );
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+
+		$this->stored( 12 );
+		Migrations::run();
+		$this->assertSame( $versions, State::get( $id )['versions'] );
+	}
+
+	public function test_step_13_retries_a_failed_metadata_write(): void {
+		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta( $id, State::META, array( 'versions' => array( 'a.jpg' => array( 'webp' => array( 'sha1' => 'old' ) ) ) ) );
+		$this->stored( 12 );
+		$deny = static fn( $check, $object_id, $meta_key ) => State::META === $meta_key ? false : $check;
+		add_filter( 'update_post_metadata', $deny, 10, 3 );
+		Migrations::run();
+		remove_filter( 'update_post_metadata', $deny, 10 );
+		$this->assertSame( 12, Migrations::stored() );
+		$this->assertArrayNotHasKey( 'deliverable', State::get( $id )['versions']['a.jpg']['webp'] );
+
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertTrue( State::get( $id )['versions']['a.jpg']['webp']['deliverable'] );
 	}
 }

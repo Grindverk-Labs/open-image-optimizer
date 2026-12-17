@@ -1,5 +1,15 @@
 # Upgrades with breaking changes
 
+## Schema 13: WebP cleanup state
+
+Each recorded version gains `deliverable`. Step 13 sets it to true when the
+old record has a checksum and false otherwise, leaving an already-set value
+alone. Non-deliverable records retain their identity for a user-initiated
+cleanup, but are not used in the media panel or front-end delivery. The step
+is batched, resumable and idempotent. REST protocol 6 covers the new deletion
+and restore results. A real 0.9.9 upgrade and byte-for-byte restore passed on
+the disposable WordPress 6.6 site.
+
 How the plugin changes what it has stored without losing anything, starting with the two renames approved on
 2026-12-12: WebP "copies" become "versions", and the metadata mode `whitelist` becomes `keep-list`. Status: plan,
 for approval. Nothing here is implemented yet.

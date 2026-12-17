@@ -118,9 +118,12 @@ final class StorageController {
 
 	/**
 	 * GET /versions: the space the versions in other formats use.
+	 *
+	 * @return WP_REST_Response|WP_Error
 	 */
-	public function versions_usage(): WP_REST_Response {
-		return new WP_REST_Response( Versions::usage() );
+	public function versions_usage() {
+		$usage = Versions::usage();
+		return is_wp_error( $usage ) ? $usage : new WP_REST_Response( $usage );
 	}
 
 	/**
@@ -136,7 +139,11 @@ final class StorageController {
 			return $error;
 		}
 		$deleted = Versions::delete_everywhere();
-		return new WP_REST_Response( array( 'deleted' => $deleted ) + Versions::usage() );
+		if ( is_wp_error( $deleted ) ) {
+			return $deleted;
+		}
+		$usage = Versions::usage();
+		return is_wp_error( $usage ) ? $usage : new WP_REST_Response( $deleted + $usage );
 	}
 
 	/**

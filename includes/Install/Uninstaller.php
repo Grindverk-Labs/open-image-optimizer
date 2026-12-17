@@ -95,10 +95,17 @@ final class Uninstaller {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
+		$version_failed = array();
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
 			// Cached pages name the versions; a browser doesn't fall back from a missing one.
 			Caches::register();
-			Versions::delete_everywhere();
+			$cleanup        = Versions::delete_everywhere();
+			$version_failed = is_wp_error( $cleanup ) ? null : $cleanup['failed_ids'];
+			if ( null === $version_failed ) {
+				error_log( 'Open Image Optimizer could not read WebP records during uninstall; attachment records were kept.' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- The plugin log may already have been deleted.
+			} elseif ( $version_failed ) {
+				error_log( 'Open Image Optimizer could not remove WebP versions for attachments: ' . implode( ', ', $version_failed ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- The plugin log may already have been deleted.
+			}
 		}
 
 		$left = array();
@@ -116,10 +123,10 @@ final class Uninstaller {
 		if ( ! empty( $remove['queue'] ) && ! empty( $remove['logs'] ) ) {
 			delete_option( Installer::SCHEMA_OPTION );
 		}
-		if ( ! empty( $remove['records'] ) ) {
+		if ( ! empty( $remove['records'] ) && null !== $version_failed ) {
 			// A record says which file the plugin wrote: without it, an original
 			// left behind could never be put back.
-			self::remove_records( $left );
+			self::remove_records( array_merge( $left, $version_failed ) );
 		}
 	}
 

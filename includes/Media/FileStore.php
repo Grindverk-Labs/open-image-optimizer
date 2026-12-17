@@ -29,11 +29,20 @@ final class FileStore {
 	 * @param string               $upload        Path of the validated optimized file.
 	 * @param string               $sha1          SHA-1 of the uploaded file.
 	 * @param array<string, mixed> $record        Optimization record for State::record_file().
+	 * @param string[]|null        $invalidated  Receives the formats invalidated by this write.
 	 * @return bool True when replaced and recorded.
 	 */
-	public static function replace_optimized( int $attachment_id, array $file, string $upload, string $sha1, array $record ): bool {
+	public static function replace_optimized( int $attachment_id, array $file, string $upload, string $sha1, array $record, ?array &$invalidated = null ): bool {
 		$dest = (string) $file['path'];
-		if ( ! FilePolicy::inside_uploads( $dest ) || ! Disk::replace( $upload, $dest, $sha1 ) ) {
+		if ( ! FilePolicy::inside_uploads( $dest ) ) {
+			return false;
+		}
+		$changed = self::invalidate_versions( $attachment_id, (string) $file['key'] );
+		if ( false === $changed ) {
+			return false;
+		}
+		$invalidated = $changed;
+		if ( ! Disk::replace( $upload, $dest, $sha1 ) ) {
 			return false;
 		}
 		Disk::update_filesizes( $attachment_id, array( (string) $file['key'] ) );
@@ -52,78 +61,162 @@ final class FileStore {
 	 * @param string               $dest          Destination version path.
 	 * @param string               $sha1          SHA-1 of the uploaded version.
 	 * @param array<string, mixed> $record        Version record for State::record_version().
-	 * @return bool True when written and recorded.
+	 * @param bool                 $retry         This operation just invalidated the previous version.
+	 * @return string done, conflict, cleanup-required, or write-failed.
 	 */
-	public static function write_version( int $attachment_id, string $key, string $format, string $upload, string $dest, string $sha1, array $record ): bool {
-		if ( ! FilePolicy::inside_uploads( $dest ) || ! Disk::replace( $upload, $dest, $sha1 ) ) {
-			return false;
+	public static function write_version( int $attachment_id, string $key, string $format, string $upload, string $dest, string $sha1, array $record, bool $retry = false ): string {
+		$source = FileSet::path_for( $key );
+		if ( ! isset( Versions::FORMATS[ $format ] ) || null === $source || Versions::path( $source, $format ) !== $dest ) {
+			return 'conflict';
 		}
-		State::record_version( $attachment_id, $key, $format, $record );
-		return true;
+		$existing = State::get( $attachment_id )['versions'][ $key ][ $format ] ?? null;
+		$status   = FilePolicy::version_file( $dest, $existing );
+		if ( 'conflict' === $status ) {
+			if ( $existing && false === self::invalidate_versions( $attachment_id, $key, array( $format ) ) ) {
+				return 'write-failed';
+			}
+			return 'conflict';
+		}
+		if ( $existing ) {
+			if ( true !== ( $existing['deliverable'] ?? null ) && ! $retry ) {
+				return 'cleanup-required';
+			}
+			$removed = self::delete_version_files( $attachment_id, $key, $format, true, $retry ? array( $format ) : array() );
+			if ( $removed['conflicts'] ) {
+				return 'conflict';
+			}
+			if ( $removed['failed'] ) {
+				return 'write-failed';
+			}
+		}
+		if ( ! Disk::replace( $upload, $dest, $sha1, true ) ) {
+			return 'write-failed';
+		}
+		if ( ! State::record_version( $attachment_id, $key, $format, $record ) ) {
+			return 'write-failed';
+		}
+		return 'done';
 	}
 
 	/**
-	 * Deletes a file's version in one format, or in every format, and removes its
-	 * State record. The record is always removed even if the file on disk
-	 * could not be deleted, so stale versions are never served.
+	 * Marks versions non-deliverable and purges their URLs before a source changes.
+	 *
+	 * @param int           $attachment_id Attachment ID.
+	 * @param string        $key           File key.
+	 * @param string[]|null $formats       Formats, or null for all.
+	 * @return string[]|false Newly invalidated formats, or false on a metadata failure.
+	 */
+	public static function invalidate_versions( int $attachment_id, string $key, ?array $formats = null ) {
+		$changed = State::invalidate_versions( $attachment_id, $key, $formats );
+		if ( false !== $changed ) {
+			Disk::purge_cache( $attachment_id, array_map( static fn( string $name ): string => $key . '.' . $name, $changed ) );
+		}
+		return $changed;
+	}
+
+	/**
+	 * Deletes only versions whose recorded checksum matches the file on disk.
+	 * Failed or conflicting records stay non-deliverable for a later user action.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all formats.
 	 * @param bool        $purge         Fire cache purge for deleted versions.
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @param string[]    $retry         Stale formats this action may retry.
+	 * @return array{deleted: string[], failed: string[], conflicts: string[]} Version keys by outcome.
 	 */
-	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
+	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true, array $retry = array() ): array {
 		$path    = FileSet::path_for( $key );
-		$deleted = array();
-		foreach ( null === $format ? array_keys( Versions::FORMATS ) : array( $format ) as $name ) {
-			$version = null === $path ? null : Versions::path( $path, $name );
-			if ( $version && is_file( $version ) && FilePolicy::inside_uploads( $version ) ) {
-				wp_delete_file( $version );
-				if ( ! file_exists( $version ) ) {
-					$deleted[] = $key . '.' . $name;
+		$names   = null === $format ? array_keys( Versions::FORMATS ) : array( $format );
+		$records = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		$result  = array(
+			'deleted'   => array(),
+			'failed'    => array(),
+			'conflicts' => array(),
+		);
+		$changed = self::invalidate_versions( $attachment_id, $key, $names );
+		if ( false === $changed ) {
+			foreach ( $names as $name ) {
+				if ( isset( $records[ $name ] ) ) {
+					$result['failed'][] = $key . '.' . $name;
 				}
 			}
+			return $result;
 		}
-		State::forget_versions( $attachment_id, $key, $format );
+		foreach ( $names as $name ) {
+			$version = null === $path ? null : Versions::path( $path, $name );
+			$record  = $records[ $name ] ?? null;
+			$label   = $key . '.' . $name;
+			if ( $record && ! in_array( $name, $changed, true ) && ! in_array( $name, $retry, true ) ) {
+				$result['failed'][] = $label;
+				continue;
+			}
+			$status = null === $version || ! isset( Versions::FORMATS[ $name ] ) ? 'conflict' : FilePolicy::version_file( $version, $record );
+			if ( 'conflict' === $status ) {
+				$result['conflicts'][] = $label;
+				continue;
+			}
+			if ( 'owned' === $status ) {
+				wp_delete_file( $version );
+				clearstatcache( true, $version );
+				if ( file_exists( $version ) || is_link( $version ) ) {
+					$result['failed'][] = $label;
+					continue;
+				}
+				$result['deleted'][] = $label;
+			}
+			if ( $record && ! State::forget_versions( $attachment_id, $key, $name ) ) {
+				$result['failed'][] = $label;
+			}
+		}
 		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
+			Disk::purge_cache( $attachment_id, $result['deleted'] );
 		}
-		return $deleted;
+		return $result;
 	}
 
 	/**
-	 * Moves a file's format versions and their State records to a renamed file
-	 * key. Any version that cannot move is deleted.
+	 * Moves a file's recorded versions without replacing an occupied destination.
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
+	 * @return string[] Version keys that could not be moved or removed.
 	 */
-	public static function move_version_files( int $attachment_id, string $from, string $to ): void {
+	public static function move_version_files( int $attachment_id, string $from, string $to ): array {
 		$records = State::get( $attachment_id )['versions'][ $from ] ?? array();
 		$old     = FileSet::path_for( $from );
 		$new     = FileSet::path_for( $to );
+		$failed  = array();
 		foreach ( $records as $format => $record ) {
 			$format = (string) $format;
-			if ( ! isset( Versions::FORMATS[ $format ] ) || null === $old || null === $new ) {
+			$label  = $from . '.' . $format;
+			if ( ! isset( Versions::FORMATS[ $format ] ) || null === $old || null === $new || true !== ( $record['deliverable'] ?? null ) ) {
+				$failed[] = $label;
 				continue;
 			}
 			$source = Versions::path( $old, $format );
 			$target = Versions::path( $new, $format );
+			$marked = self::invalidate_versions( $attachment_id, $from, array( $format ) );
 			if (
-				is_file( $source )
-				&& ! file_exists( $target )
-				&& FilePolicy::inside_uploads( $source )
-				&& FilePolicy::inside_uploads( $target )
-				&& @rename( $source, $target ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled by delete_version_files() below.
+				false === $marked
+				|| 'owned' !== FilePolicy::version_file( $source, $record )
+				|| 'missing' !== FilePolicy::version_file( $target, null )
+				|| isset( State::get( $attachment_id )['versions'][ $to ][ $format ] )
+				|| ! Disk::replace( $source, $target, (string) $record['sha1'], true )
 			) {
-				State::forget_versions( $attachment_id, $from, $format );
-				State::record_version( $attachment_id, $to, $format, $record );
+				$failed[] = $label;
+				continue;
 			}
+			if ( ! State::record_version( $attachment_id, $to, $format, $record ) ) {
+				$failed[] = $label;
+				continue;
+			}
+			$removed = self::delete_version_files( $attachment_id, $from, $format, true, array( $format ) );
+			$failed  = array_merge( $failed, $removed['failed'], $removed['conflicts'] );
+			Disk::purge_cache( $attachment_id, array( $to . '.' . $format ) );
 		}
-		// Whatever couldn't move goes.
-		self::delete_version_files( $attachment_id, $from );
+		return $failed;
 	}
 
 	/**

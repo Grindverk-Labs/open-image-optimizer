@@ -325,8 +325,9 @@ export default function OptimizationPanel( {
 					)
 				);
 			}
+			const errors = [];
 			if ( result.failed.length ) {
-				setError(
+				errors.push(
 					sprintf(
 						/* translators: %d: number of sizes of the image. */
 						_n(
@@ -338,6 +339,20 @@ export default function OptimizationPanel( {
 						result.failed.length
 					)
 				);
+			}
+			if (
+				result.version_failed.length ||
+				result.version_conflicts.length
+			) {
+				errors.push(
+					__(
+						'Some WebP versions could not be removed. Check the files before trying Delete WebP versions on the Tools page.',
+						'open-optimizer'
+					)
+				);
+			}
+			if ( errors.length ) {
+				setError( errors.join( ' ' ) );
 			} else if ( result.restored.length ) {
 				speak( __( 'Original images restored.', 'open-optimizer' ) );
 			}

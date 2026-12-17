@@ -881,7 +881,15 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$outside = $this->temp_path( 'secret.txt' );
 		file_put_contents( $outside, 'secret' );
 		$version_link = $file['path'] . '.webp';
-		State::record_version( $id, $key, 'webp', array( 'bytes' => 6 ) );
+		State::record_version(
+			$id,
+			$key,
+			'webp',
+			array(
+				'bytes' => 6,
+				'sha1'  => sha1_file( $outside ),
+			)
+		);
 		$this->assertTrue( symlink( $outside, $version_link ) );
 		try {
 			$this->assertSame(

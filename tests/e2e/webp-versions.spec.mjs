@@ -4,7 +4,7 @@
  */
 import { expect, test } from './test.mjs';
 
-import { guardSiteWide } from './disposable.mjs';
+import { disposableSite, guardSiteWide } from './disposable.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
 import {
 	cleanUpAfterAll,
@@ -144,10 +144,15 @@ test( 'the settings turn versions off and delete them', async ( { page } ) => {
 	// real on a throwaway one.
 	const guard = await guardSiteWide( page, '/open-optimizer/v1/versions', {
 		deleted: 1,
+		failed: 0,
+		conflicts: 0,
+		failed_ids: [],
 		bytes: 0,
 		files: 0,
 		images: 0,
+		pending: 0,
 	} );
+
 	// Images the deletion reaches: every one with versions, or the stub's one.
 	const images = guard.real
 		? wpJson(
@@ -228,4 +233,131 @@ test( 'the settings turn versions off and delete them', async ( { page } ) => {
 	expect( versionsOf( id ).some( ( file ) => file.onDisk ) ).toBe(
 		! guard.real
 	);
+} );
+
+test( 'a real partial deletion preserves a changed version', async ( {
+	page,
+} ) => {
+	test.skip(
+		! disposableSite(),
+		'This deletes versions on the disposable site.'
+	);
+	wp(
+		'eval',
+		"OpenOptimizer\\Settings\\Settings::update( array( 'automatic' => false ) );"
+	);
+	const attachment = await uploadClassic( page, 'photo.jpg' );
+	const planted = wpJson( `
+		$files = array_slice( OpenOptimizer\\Media\\FileSet::for_attachment( ${ attachment }, false ), 0, 2, true );
+		$paths = array();
+		foreach ( $files as $key => $file ) {
+			$path = $file['path'] . '.webp';
+			file_put_contents( $path, 'owned version' );
+			OpenOptimizer\\Media\\State::record_version( ${ attachment }, $key, 'webp', array( 'bytes' => filesize( $path ), 'sha1' => sha1_file( $path ) ) );
+			$paths[] = $path;
+		}
+		file_put_contents( $paths[0], str_repeat( 'x', 2048 ) );
+		echo wp_json_encode( $paths );
+	` );
+	expect( planted ).toHaveLength( 2 );
+	try {
+		const guard = await guardSiteWide(
+			page,
+			'/open-optimizer/v1/versions',
+			{}
+		);
+		expect( guard.real ).toBe( true );
+		await recordSpeech( page );
+		await page.goto( TOOLS );
+		const tools = page.locator( '.components-card' ).filter( {
+			has: page.getByRole( 'heading', { name: 'WebP versions' } ),
+		} );
+		await tools
+			.getByRole( 'button', { name: 'Delete WebP versions…' } )
+			.click();
+		await tools
+			.getByRole( 'button', {
+				name: 'Delete WebP versions',
+				exact: true,
+			} )
+			.click();
+		const message =
+			'Deleted the WebP versions of 0 images. WebP versions of 1 image could not all be deleted. Some files differ from the recorded versions. Check them before trying again.';
+		await expect(
+			tools.getByText( message, { exact: true } )
+		).toBeVisible();
+		await expect(
+			tools.getByText( /^WebP versions currently use 2/ )
+		).toBeVisible();
+		expect( await spoken( page ) ).toEqual( [
+			'Deleting the WebP versions.',
+			message,
+		] );
+		const after = wpJson( `
+			$records = OpenOptimizer\\Media\\State::get( ${ attachment } )['versions'];
+			echo wp_json_encode( array(
+				'changed' => file_get_contents( ${ JSON.stringify( planted[ 0 ] ) } ),
+				'other_exists' => file_exists( ${ JSON.stringify( planted[ 1 ] ) } ),
+				'records' => $records,
+			) );
+		` );
+		expect( after.changed ).toBe( 'x'.repeat( 2048 ) );
+		expect( after.other_exists ).toBe( false );
+		expect( Object.values( after.records )[ 0 ].webp.deliverable ).toBe(
+			false
+		);
+	} finally {
+		wp( 'eval', `wp_delete_file( ${ JSON.stringify( planted[ 0 ] ) } );` );
+	}
+} );
+
+test( 'partial deletion reports the remaining usage and conflict once', async ( {
+	page,
+} ) => {
+	await page.route(
+		( url ) =>
+			decodeURIComponent( url.toString() ).includes(
+				'/open-optimizer/v1/versions'
+			),
+		( route ) =>
+			route.fulfill( {
+				json:
+					route.request().method() === 'GET'
+						? { bytes: 4096, files: 3, images: 3, pending: 0 }
+						: {
+								deleted: 1,
+								failed: 2,
+								conflicts: 1,
+								failed_ids: [ 2, 3 ],
+								bytes: 2048,
+								files: 2,
+								images: 2,
+								pending: 2,
+							},
+			} )
+	);
+	await recordSpeech( page );
+	await page.goto( TOOLS );
+	const tools = page.locator( '.components-card' ).filter( {
+		has: page.getByRole( 'heading', { name: 'WebP versions' } ),
+	} );
+	await tools
+		.getByRole( 'button', { name: 'Delete WebP versions…' } )
+		.click();
+	await tools
+		.getByRole( 'button', { name: 'Delete WebP versions', exact: true } )
+		.click();
+	const message =
+		'Deleted the WebP versions of 1 image. WebP versions of 2 images could not all be deleted. Some files differ from the recorded versions. Check them before trying again.';
+	await expect( tools.getByText( message, { exact: true } ) ).toBeVisible();
+	await expect(
+		tools.getByText( /^WebP versions currently use 2/ )
+	).toBeVisible();
+	await expect(
+		tools.getByRole( 'button', { name: 'Delete WebP versions…' } )
+	).toBeVisible();
+	expect( await spoken( page ) ).toEqual( [
+		'Deleting the WebP versions.',
+		message,
+	] );
 } );

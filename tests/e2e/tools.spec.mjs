@@ -62,6 +62,7 @@ test( 'puts the original images back now, with progress', async ( {
 						partly: 0,
 						unchanged: 0,
 						failed: 0,
+						version_failed: 0,
 					},
 				} );
 			}
@@ -74,6 +75,7 @@ test( 'puts the original images back now, with progress', async ( {
 					partly: 0,
 					unchanged: 0,
 					failed: 0,
+					version_failed: 0,
 				},
 			} );
 		}
@@ -144,6 +146,7 @@ test( 'an image put back in part is still to do', async ( { page } ) => {
 					partly: 1,
 					unchanged: 0,
 					failed: 0,
+					version_failed: 0,
 					failed_ids: [],
 				},
 			} )

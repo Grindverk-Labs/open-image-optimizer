@@ -121,6 +121,41 @@ final class Logger {
 	}
 
 	/**
+	 * Logs versions left behind when an attachment is deleted or reconciled.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $keys          Uploads-relative version paths.
+	 * @return bool Whether the record was saved.
+	 */
+	public static function log_version_cleanup_failure( int $attachment_id, array $keys ): bool {
+		global $wpdb;
+		$files = array_map(
+			static fn( string $key ): array => array(
+				'key'    => $key,
+				'status' => 'failed',
+				'reason' => 'version-delete-failed',
+				'detail' => __( 'The WebP could not be removed or moved. Check the file in the uploads folder.', 'open-optimizer' ),
+			),
+			$keys
+		);
+		$json  = wp_json_encode( $files );
+		if ( false === $json ) {
+			return false;
+		}
+		return 1 === $wpdb->insert(
+			JobRepository::table( 'oo_log' ),
+			array(
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'attachment_id' => $attachment_id,
+				'user_id'       => 0,
+				'outcome'       => 'failed',
+				'reason'        => 'version-delete-failed',
+				'files'         => $json,
+			)
+		);
+	}
+
+	/**
 	 * Fetches log rows for an attachment, newest first.
 	 *
 	 * @param int $attachment_id Attachment ID.

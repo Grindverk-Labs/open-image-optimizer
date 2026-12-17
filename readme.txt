@@ -59,6 +59,8 @@ New uploads get their WebP versions when they are optimized. For images optimize
 
 Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on still name them, and without JavaScript a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
+The plugin leaves a WebP file alone if it does not match the version it recorded. If a version cannot be removed, Tools reports what remains and the plugin stops offering it when it can save that change. Check the files before trying Delete WebP versions again; a changed file can only be deleted if it matches the record again. A direct URL or an old cached page may still serve a file left on disk.
+
 = Where are the WebP versions not used? =
 
 WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
@@ -115,7 +117,7 @@ By default nothing is removed: the settings, the log, queue history, each image'
 * **Leave no trace**: the original images are put back, then everything the plugin added is removed.
 * **Custom**: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals (which are then deleted); and any of the settings, the log, the queue history and the per-image records are removed.
 
-The card says what deleting the plugin would do, and how much space the originals use. WebP versions are deleted unless both the original images and the per-image records stay, since only the plugin serves them.
+The card says what deleting the plugin would do, and how much space the originals use. WebP versions are deleted unless both the original images and the per-image records stay, since only the plugin serves them. Files that cannot safely be removed and their records are kept.
 
 The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" in Tools › Image Optimizer before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 

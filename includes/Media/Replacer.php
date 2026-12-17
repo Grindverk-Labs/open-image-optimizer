@@ -29,7 +29,7 @@ final class Replacer {
 	 * @param array<string, mixed> $options       Worker options used.
 	 * @param array<string, mixed> $encoding      How the browser encoded it ({ mime, lossy, quality }), if it said.
 	 * @param bool                 $may_grow      Whether other settings may make an optimized file bigger: in runs a user started.
-	 * @return array{status: string, reason?: string, source_bytes?: int, optimized_bytes?: int} Item outcome.
+	 * @return array{status: string, reason?: string, source_bytes?: int, optimized_bytes?: int, invalidated_versions?: string[]} Item outcome.
 	 */
 	public static function accept( array $item, string $upload, array $options, ?array $encoding = null, bool $may_grow = false ): array {
 		$attachment_id = (int) $item['attachment_id'];
@@ -92,7 +92,8 @@ final class Replacer {
 		if ( $encoding && $encoding['mime'] === $mime ) {
 			$record['encoding'] = $encoding;
 		}
-		if ( ! FileStore::replace_optimized( $attachment_id, $file, $upload, $sha1, $record ) ) {
+		$invalidated = array();
+		if ( ! FileStore::replace_optimized( $attachment_id, $file, $upload, $sha1, $record, $invalidated ) ) {
 			return FilePolicy::outcome( 'failed', 'write-failed' );
 		}
 
@@ -105,7 +106,10 @@ final class Replacer {
 		 */
 		do_action( 'open_optimizer_file_replaced', $attachment_id, $file, $result );
 
-		return array( 'status' => 'done' ) + $result;
+		return array(
+			'status'               => 'done',
+			'invalidated_versions' => $invalidated,
+		) + $result;
 	}
 
 	/**

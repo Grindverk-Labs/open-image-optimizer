@@ -219,6 +219,27 @@ general test cleanup are also out of scope.
 
 ## Outcome
 
+For Step 2, the maintainer chose to defer one fail-closed case to the Step 3
+design: if another process replaces a recorded WebP and the plugin cannot
+persist its non-deliverable state, the old record may still advertise that
+file. Plugin-controlled source replacements are stopped before the source is
+changed if invalidation cannot be saved. Checksum checks and a plugin lock
+cannot prevent another process from changing a file after a check.
+
+Step 2 is implemented. An owned version needs a record and matching checksum;
+unknown and changed files are preserved. Failed cleanup remains recorded and
+non-deliverable while the attachment exists, for a user-initiated retry.
+Attachment deletion logs cleanup failures instead. A failed exclusive copy can
+leave an unreferenced file requiring manual inspection. Direct URLs and cached
+pages may still serve a retained file.
+
+The final full check passed: both PHPUnit modes (470 tests each), PHP and
+JavaScript checks, build, and Chromium (135 passed, 20 skipped). The focused
+partial-deletion tests also passed in Chromium, Firefox and WebKit on the
+disposable site. The 0.9.9 upgrade and byte-for-byte restore passed on
+WordPress 6.6 with the final code. The full cross-browser limitation described
+below still applies.
+
 Step 1 is implemented. New copies are created exclusively rather than
 overwriting an existing path; moving an original copies it to an exclusively
 created destination before removing its old path. An interrupted or failed

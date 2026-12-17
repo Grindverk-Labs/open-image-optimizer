@@ -51,6 +51,7 @@ final class Migrations {
 		10 => array( self::class, 'bulk_run_columns' ),
 		11 => array( self::class, 'versions' ),
 		12 => array( self::class, 'hash_per_format' ),
+		13 => array( self::class, 'version_delivery' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -830,6 +831,40 @@ final class Migrations {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Adds the delivery state to existing version records.
+	 *
+	 * @param mixed $cursor Last post meta ID processed.
+	 * @return int|true The last processed ID, or true when finished.
+	 */
+	public static function version_delivery( $cursor ) {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_id > %d ORDER BY meta_id LIMIT %d", State::META, (int) $cursor, self::BATCH ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::check_read();
+		if ( ! $rows ) {
+			return true;
+		}
+		foreach ( $rows as $row ) {
+			$state   = maybe_unserialize( $row->meta_value );
+			$changed = false;
+			if ( ! is_array( $state ) || ! is_array( $state['versions'] ?? null ) ) {
+				continue;
+			}
+			foreach ( $state['versions'] as $key => $formats ) {
+				foreach ( (array) $formats as $format => $record ) {
+					if ( is_array( $record ) && ! array_key_exists( 'deliverable', $record ) ) {
+						$state['versions'][ $key ][ $format ]['deliverable'] = is_string( $record['sha1'] ?? null ) && '' !== $record['sha1'];
+						$changed = true;
+					}
+				}
+			}
+			if ( $changed ) {
+				self::check_write( update_post_meta( (int) $row->post_id, State::META, $state ) );
+			}
+		}
+		return (int) end( $rows )->meta_id;
 	}
 
 	/**

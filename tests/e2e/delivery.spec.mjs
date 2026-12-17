@@ -38,7 +38,7 @@ test.beforeAll( () => {
 		`foreach ( OpenOptimizer\\Media\\FileSet::for_attachment( ${ image }, false ) as $key => $f ) {
 			$editor = wp_get_image_editor( $f['path'] );
 			$saved  = $editor->save( $f['path'] . '.webp', 'image/webp' );
-			OpenOptimizer\\Media\\State::record_version( ${ image }, $key, 'webp', array( 'bytes' => filesize( $saved['path'] ) ) );
+			OpenOptimizer\\Media\\State::record_version( ${ image }, $key, 'webp', array( 'bytes' => filesize( $saved['path'] ), 'sha1' => sha1_file( $saved['path'] ) ) );
 		}`
 	);
 	const block = `<!-- wp:image {"id":${ image },"sizeSlug":"large","linkDestination":"none","lightbox":{"enabled":true}} -->

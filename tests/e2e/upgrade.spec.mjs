@@ -153,13 +153,16 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 
 	// Restoring and the originals manifest are unchanged by the update, and
 	// the WebP versions' records carry over (named `copies` before schema 11),
-	// each with the hash of its settings (schema 12), checked below.
+	// each with the hash of its settings (schema 12) and delivery state
+	// (schema 13), checked below.
 	const after = wpJson( RECORDS( ids ) );
 	const versionsOf = ( state ) => state.versions ?? state.copies ?? {};
-	const withoutHash = ( versions ) =>
+	const withoutAddedFields = ( versions ) =>
 		JSON.parse(
 			JSON.stringify( versions, ( key, value ) =>
-				'settings_hash' === key ? undefined : value
+				[ 'settings_hash', 'deliverable' ].includes( key )
+					? undefined
+					: value
 			)
 		);
 	expect(
@@ -173,9 +176,16 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		expect( Object.keys( after[ id ].state.files ) ).toEqual(
 			Object.keys( before[ id ].state.files )
 		);
-		expect( withoutHash( after[ id ].state.versions ?? {} ) ).toEqual(
-			versionsOf( before[ id ].state )
-		);
+		expect(
+			withoutAddedFields( after[ id ].state.versions ?? {} )
+		).toEqual( versionsOf( before[ id ].state ) );
+		for ( const formats of Object.values(
+			after[ id ].state.versions ?? {}
+		) ) {
+			for ( const version of Object.values( formats ) ) {
+				expect( version.deliverable ).toBe( Boolean( version.sha1 ) );
+			}
+		}
 		expect( after[ id ].state ).not.toHaveProperty( 'copies' );
 	}
 

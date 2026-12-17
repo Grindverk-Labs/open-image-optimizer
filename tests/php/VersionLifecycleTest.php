@@ -9,6 +9,7 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\SharedFiles;
@@ -164,6 +165,23 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( array(), State::get( $id )['versions'] );
 	}
 
+	public function test_restore_reports_a_version_that_cannot_be_removed(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$key                   = (string) array_key_first( $versions );
+		$stuck                 = $versions[ $key ];
+		$veto                  = static fn( $path ) => $path === $stuck ? '' : $path;
+		add_filter( 'wp_delete_file', $veto );
+
+		$result = OriginalStore::restore( $id );
+
+		remove_filter( 'wp_delete_file', $veto );
+		$this->assertContains( $key, $result['restored'] );
+		$this->assertSame( array( $key . '.webp' ), $result['version_failed'] );
+		$this->assertFalse( State::get( $id )['versions'][ $key ]['webp']['deliverable'] );
+		$this->assertContains( $this->url( $stuck ), $this->purged );
+		$this->assertFileExists( $stuck );
+	}
+
 	public function test_deleting_the_attachment_deletes_its_versions(): void {
 		$id       = $this->upload( 'photo.jpg' );
 		$versions = $this->with_versions( $id );
@@ -190,15 +208,55 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$versions = $this->with_versions( $original );
 		$records  = State::get( $original )['versions'];
 
-		// Deleted as Polylang does: the files another attachment uses stay.
-		add_filter( 'wp_delete_file', '__return_empty_string' );
+		// Deleted as Polylang does: source files stay, but a mistaken version deletion would proceed.
+		$attempted = array();
+		$filter    = static function ( $path ) use ( &$attempted, $versions ) {
+			$attempted[] = $path;
+			return in_array( $path, $versions, true ) ? $path : '';
+		};
+		add_filter( 'wp_delete_file', $filter );
 		wp_delete_attachment( $original, true );
-		remove_filter( 'wp_delete_file', '__return_empty_string' );
+		remove_filter( 'wp_delete_file', $filter );
 
 		$this->assertSame( $records, State::get( $other )['versions'] );
 		foreach ( $versions as $path ) {
+			$this->assertNotContains( $path, $attempted );
 			$this->assertFileExists( $path );
 		}
+	}
+
+	public function test_attachment_deletion_logs_a_version_that_cannot_be_removed(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$key  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$path = $this->with_versions( $id, array( $key ) )[ $key ];
+		$veto = static fn( $file ) => $file === $path ? '' : $file;
+		add_filter( 'wp_delete_file', $veto );
+
+		wp_delete_attachment( $id, true );
+
+		remove_filter( 'wp_delete_file', $veto );
+		$this->assertFileExists( $path );
+		$log = Logger::for_attachment( $id );
+		$this->assertSame( 'version-delete-failed', $log[0]['reason'] );
+		$this->assertSame( $key . '.webp', $log[0]['files'][0]['key'] );
+	}
+
+	public function test_rename_does_not_overwrite_an_unknown_destination(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$from = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$old  = (string) FileSet::path_for( $from );
+		$this->with_versions( $id, array( $from ) );
+		$new = dirname( $old ) . '/renamed-' . wp_basename( $old );
+		rename( $old, $new );
+		update_attached_file( $id, $new );
+		file_put_contents( $new . '.webp', 'not ours' );
+
+		$result = Reconciler::reconcile( $id );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'not ours', file_get_contents( $new . '.webp' ) );
+		$this->assertSame( 'webp version of ' . $from, file_get_contents( $old . '.webp' ) );
+		$this->assertFalse( State::get( $id )['versions'][ $from ]['webp']['deliverable'] );
 	}
 
 	public function test_a_size_wordpress_makes_again_loses_its_version(): void {
@@ -339,5 +397,33 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 			$this->assertSame( $kept, (bool) State::get( $id )['versions'], $label );
 			Installer::install();
 		}
+	}
+
+	public function test_uninstall_keeps_the_record_of_a_version_it_cannot_delete(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$key  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$path = $this->with_versions( $id, array( $key ) )[ $key ];
+		$veto = static fn( $file ) => $file === $path ? '' : $file;
+		Settings::update(
+			array(
+				'uninstall' => array(
+					'images'  => 'keep',
+					'records' => true,
+				),
+			)
+		);
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			Uninstaller::site();
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+		}
+
+		$this->assertFileExists( $path );
+		$this->assertFalse( State::get( $id )['versions'][ $key ]['webp']['deliverable'] );
+		Installer::install();
+		$result = Versions::delete_everywhere();
+		$this->assertSame( 0, $result['failed'] );
+		$this->assertFileDoesNotExist( $path );
 	}
 }

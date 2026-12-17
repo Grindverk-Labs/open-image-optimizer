@@ -6,10 +6,16 @@ import { _n, sprintf } from '@wordpress/i18n';
 /**
  * The end of a run, in words.
  *
- * @param {{restored: number, partly: number, unchanged: number, failed: number}} result Images.
+ * @param {{restored: number, partly: number, unchanged: number, failed: number, version_failed: number}} result Images.
  * @return {string} Sentences.
  */
-export default function resultText( { restored, partly, unchanged, failed } ) {
+export default function resultText( {
+	restored,
+	partly,
+	unchanged,
+	failed,
+	version_failed: versionFailed,
+} ) {
 	const parts = [
 		sprintf(
 			/* translators: %d: number of images. */
@@ -61,6 +67,20 @@ export default function resultText( { restored, partly, unchanged, failed } ) {
 					'open-optimizer'
 				),
 				failed
+			)
+		);
+	}
+	if ( versionFailed ) {
+		parts.push(
+			sprintf(
+				/* translators: %d: number of images. */
+				_n(
+					'%d image has WebP versions that could not be removed. Check the files before trying Delete WebP versions.',
+					'%d images have WebP versions that could not be removed. Check the files before trying Delete WebP versions.',
+					versionFailed,
+					'open-optimizer'
+				),
+				versionFailed
 			)
 		);
 	}

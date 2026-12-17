@@ -82,11 +82,12 @@ class RestoreAllTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				'restored'   => 0,
-				'partly'     => 0,
-				'unchanged'  => 1,
-				'failed'     => 0,
-				'failed_ids' => array(),
+				'restored'       => 0,
+				'partly'         => 0,
+				'unchanged'      => 1,
+				'failed'         => 0,
+				'failed_ids'     => array(),
+				'version_failed' => 0,
 			),
 			RestoreAll::all()
 		);

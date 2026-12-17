@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FilePolicy;
@@ -78,7 +79,10 @@ final class OriginalStore {
 		}
 		self::purge( $attachment_id );
 		// WordPress deletes the files it knows; their versions are ours.
-		Versions::delete_all( $attachment_id );
+		$versions = State::get( $attachment_id )['versions'];
+		$retry    = array_fill_keys( array_keys( $versions ), array_keys( Versions::FORMATS ) );
+		$cleanup  = Versions::delete_all( $attachment_id, array(), true, $retry );
+		self::log_version_failures( $attachment_id, array_merge( $cleanup['failed'], $cleanup['conflicts'] ) );
 	}
 
 	/**
@@ -442,7 +446,7 @@ final class OriginalStore {
 	 * @param int  $attachment_id   Attachment ID.
 	 * @param bool $check_busy      Check for an active job; false during uninstall.
 	 * @param bool $require_original Report an error if no current file has an original.
-	 * @return array{restored: string[], failed: string[], skipped: string[]}|WP_Error
+	 * @return array{restored: string[], failed: string[], skipped: string[], version_failed: string[], version_conflicts: string[]}|WP_Error
 	 */
 	public static function restore_locked( int $attachment_id, bool $check_busy, bool $require_original ) {
 		if ( $check_busy ) {
@@ -477,15 +481,18 @@ final class OriginalStore {
 	 * references.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
+	 * @return array{restored: string[], failed: string[], skipped: string[], version_failed: string[], version_conflicts: string[]} File and version keys.
 	 */
 	public static function restore( int $attachment_id ): array {
-		$result = array(
-			'restored' => array(),
-			'failed'   => array(),
-			'skipped'  => array(),
+		$result      = array(
+			'restored'          => array(),
+			'failed'            => array(),
+			'skipped'           => array(),
+			'version_failed'    => array(),
+			'version_conflicts' => array(),
 		);
-		$state  = State::get( $attachment_id );
+		$state       = State::get( $attachment_id );
+		$invalidated = array();
 		foreach ( FileSet::with_backups( $attachment_id ) as $key => $file ) {
 			if ( ! $file['original'] ) {
 				continue;
@@ -499,8 +506,24 @@ final class OriginalStore {
 				$result['skipped'][] = $key;
 				continue;
 			}
-			$ok                                      = FileStore::restore_original( self::path( $key ), (string) $file['path'], (string) $file['original']['sha1'] );
+			$original = self::path( $key );
+			if ( ! FilePolicy::inside_originals( $original, false ) || is_link( $original ) || ! is_file( $original ) || ! is_readable( $original ) ) {
+				$result['failed'][] = $key;
+				continue;
+			}
+			$marked = FileStore::invalidate_versions( $attachment_id, $key );
+			if ( false === $marked ) {
+				$result['failed'][] = $key;
+				continue;
+			}
+			$invalidated[ $key ]                     = $marked;
+			$ok                                      = FileStore::restore_original( $original, (string) $file['path'], (string) $file['original']['sha1'] );
 			$result[ $ok ? 'restored' : 'failed' ][] = $key;
+			if ( ! $ok ) {
+				foreach ( $marked as $format ) {
+					$result['version_failed'][] = $key . '.' . $format;
+				}
+			}
 		}
 		if ( $result['restored'] ) {
 			Disk::update_filesizes( $attachment_id, $result['restored'] );
@@ -508,14 +531,16 @@ final class OriginalStore {
 		}
 		// Versions in other formats go with the optimization, except those of
 		// a file still optimized because it couldn't be put back.
-		$versions = Versions::delete_all( $attachment_id, $result['failed'], false );
-		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $versions ) );
+		$versions                    = Versions::delete_all( $attachment_id, $result['failed'], false, $invalidated );
+		$result['version_failed']    = array_merge( $result['version_failed'], $versions['failed'] );
+		$result['version_conflicts'] = $versions['conflicts'];
+		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $versions['deleted'] ) );
 
 		/**
 		 * Fires after an attachment's originals were restored.
 		 *
 		 * @param int                                             $attachment_id Attachment ID.
-		 * @param array{restored: string[], failed: string[], skipped: string[]} $result File keys.
+		 * @param array{restored: string[], failed: string[], skipped: string[], version_failed: string[], version_conflicts: string[]} $result File and version keys.
 		 */
 		do_action( 'open_optimizer_restored', $attachment_id, $result );
 		return $result;
@@ -561,9 +586,14 @@ final class OriginalStore {
 	 * @return bool Whether there was anything to forget.
 	 */
 	public static function forget_file( int $attachment_id, string $key ): bool {
-		$has_versions = isset( State::get( $attachment_id )['versions'][ $key ] );
+		$records      = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		$has_versions = (bool) $records;
 		if ( $has_versions ) {
-			Versions::delete( $attachment_id, $key );
+			$cleanup = Versions::delete( $attachment_id, $key );
+			$fresh   = array_filter( $records, static fn( $record ): bool => true === ( $record['deliverable'] ?? null ) );
+			if ( $fresh ) {
+				self::log_version_failures( $attachment_id, array_merge( $cleanup['failed'], $cleanup['conflicts'] ) );
+			}
 		}
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
@@ -578,6 +608,18 @@ final class OriginalStore {
 		}
 		$had_file = State::forget_file_records( $attachment_id, $key );
 		return $has_versions || $had_original || $had_file;
+	}
+
+	/**
+	 * Reports cleanup failures even when the attachment is about to be deleted.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $keys          Uploads-relative version paths.
+	 */
+	private static function log_version_failures( int $attachment_id, array $keys ): void {
+		if ( $keys && ! Logger::log_version_cleanup_failure( $attachment_id, $keys ) ) {
+			error_log( 'Open Image Optimizer could not log WebP cleanup failures for attachment ' . $attachment_id . ': ' . implode( ', ', $keys ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Last resort when the plugin log cannot be written.
+		}
 	}
 
 	/**
