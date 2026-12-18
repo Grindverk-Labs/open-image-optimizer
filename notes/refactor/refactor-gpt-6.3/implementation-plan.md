@@ -1,0 +1,142 @@
+# Media operations: proposed implementation plan
+
+Start from `main`, not the investigation branch. See
+[recommendations](recommendations.md) for the intended behavior and
+[findings](findings.md) for the current call sites. No code changes yet.
+
+Each numbered step is one reviewable commit, including its tests. Keep
+behavior changes separate from extractions. Don't require all steps to
+land together.
+
+## 1. Make backup removal consistent
+
+In `OriginalStore`, replace the repeated delete/manifest/accounting logic
+in `keep`, `purge` and `forget_file` with one internal operation on a
+listed entry. Keep batched manifest saves for purge. Distinguish failure
+to purge from failure to discard an obsolete copy. Save the changed
+manifest before crediting freed space; don't assume a void meta write
+persisted. Verify the intended value when a write reports no change.
+
+Extend `OriginalStoreTest` rather than adding a store mock. Veto deletion
+of just the fixture through the WordPress filter, removed in `finally`.
+Check the actual bytes, normal and stale-inclusive manifest reads, usage
+and a second attempt. Include stale removal followed by a failed keep:
+the next attempt must not deduct those bytes again. Preserve adoption of
+an unlisted copy. Report persistence failures rather than claiming success.
+
+**Done when:** each reason for removal has one tested outcome and only
+one place decides when to subtract bytes. No new stored fields.
+
+## 2. Separate a rename from a rewrite
+
+Change `Reconciler` before moving the broad `forget_file` operation.
+Resolve unambiguous matches before moving anything. Check both directions
+of uniqueness, backup integrity and destination availability. On conflict
+return an actionable error without dropping the old records. Propagate it
+through job preparation, panel restore and `RestoreAll` (including failed
+IDs for uninstall). Do not call old-key cleanup after a failed move.
+Keep a recoverable association if a disk move succeeds but saving meta
+fails; test that interruption before accepting the change.
+
+`RenamedFilesTest.php:294` currently **expects** loss of the copy on a
+failed move. Replace that expectation explicitly, not as incidental test
+cleanup. Assert both files' contents, retained tracking and a successful
+restore after clearing the collision. Add an ambiguous equal-bytes case.
+Keep the tests for deleted sizes, existing pre-edit files and successful
+renames. No new broad directory scan.
+
+**Done when:** no unresolved rename falls through to destructive cleanup
+or lets a job re-optimize the unresolved file. A genuine rewrite still
+invalidates the old optimization.
+
+## 3. Limit WebP changes to files we can identify
+
+This can be developed independently of steps 1 and 2. In `FilePolicy`
+and `FileStore`, apply the same absent/matching/unverified decision to
+publish, delete and move. Keep the rule local to WebP, not shared with
+original adoption. Use a complete temporary file and a no-overwrite
+publication primitive for a free destination; if unsupported, fail
+without overwriting. Verify the existing destination again at mutation
+time. Document limits of coordination with external writers.
+
+Exercise `Versions::settle` through a job: no WebP requested, rejected
+candidate, accepted candidate, and an externally changed neighbor of the
+same length. Use distinct bytes and check disk, records and rendered HTML.
+Test a destination appearing during publication at the lower level.
+Keep a successful replacement case so refusing all writes cannot pass.
+
+**Done when:** unrelated bytes survive every path, including move fallback.
+Neither the job nor Tools counts a conflict as a successful deletion.
+
+## 4. Separate stopping delivery from removing bytes
+
+Depends on step 3. **Decision (2026-12-17): report failed WebP deletion
+and require manual cleanup.** If a verified WebP remains after deletion,
+stop serving it, remove its version record and identify the remaining
+file by its uploads-relative path in the failure report. Don't count it
+as deleted. No automatic retry, cleanup queue or new persistent state.
+This applies only to WebP versions, never to saved originals.
+
+Have `Versions` distinguish removed, absent, conflict and failed outcomes.
+Stop offering invalid versions and notify caches even on failed removal.
+Preserve job-level batching where it already owns notifications. Check
+the initiating action's result, not just a helper's return: one failed
+WebP must not erase a successful JPEG result. Audit Tools counts,
+uninstall and restore separately. Where a user can act, show what was
+left rather than reporting all files deleted.
+
+Test a scoped deletion veto in `VersionLifecycleTest`, rendered output in
+`DeliveryTest`, and the actual Tools result. Verify that a second cleanup
+leaves the now-unclaimed bytes alone, publication refuses to overwrite
+them, and generation can resume after manual removal. A REST shape change requires a protocol
+bump and matching client changes. A stored shape change requires a numbered
+migration and upgrade tests. Keep any such change visible in review.
+
+**Done when:** a remaining file, the HTML, the cache notice and the user
+report all agree, even though "not served" need not mean "deleted".
+
+## 5. Make the two cross-file operations explicit
+
+After the deletion and rename rules are settled, replace `forget_file`
+with an explicitly named invalidation operation near `Reconciler`. Route
+known rewrites from `StaleGuard` and `JobService` through it. Do not change
+lock timeout policy in a code move. Remove redundant forwarding methods
+only where their replacement leaves one clear owner.
+
+Share the locked restore work between `MediaController` and `RestoreAll`.
+Preserve the panel's no-originals error, batch selection/counting,
+uninstall's inactive-job exception and hook timing. Keep the lock through
+the panel status read. Reuse one post-reconciliation file set. Do not
+force all three callers through an HTTP-shaped result.
+
+Use `MediaControllerTest`, `RestoreAllTest` and `VersionLifecycleTest` to
+compare the same mixed outcome: restored, modified and failed keys. Check
+the actual restored bytes, WordPress lengths (including edit backups),
+retained originals, surviving versions and one cache notification. Keep
+the owner-deletion handover case in `SharedFilesTest`. If the extraction
+only moves conditionals into flags or duplicates the loop, leave it out.
+
+**Done when:** the common path reads in operation order and the screens
+only differ where their contracts differ. No storage or protocol changes
+in this step.
+
+## Review and stopping rules
+
+- Start with steps 1 and 2 as the originals work. Review 3 and 4 as
+  WebP work. Reassess step 5 against the resulting code, not a target
+  class count. Stop if the remaining complexity describes real differences.
+- Change tests alongside the rule they protect. For example, rename
+  `FileStoreTest.php:32` to describe final bytes, length and state unless
+  it actually observes publication. A failed-copy test proves preservation
+  on failure, not concurrent visibility. Don't delete a test just because
+  it uses synthetic bytes below the image-validation boundary.
+- During implementation use `bin/check php` for PHP changes and the
+  relevant JS and browser checks for UI changes. Run the full project
+  check before each commit. Use disposable sites for real site-wide
+  deletion, failed-restore uninstall and reinstall. Exercise the 0.9.9
+  upgrade and restore path for changes affecting restore data. Verify
+  shared-file behavior with the existing simulated integration and label
+  it as such, not as a live Polylang test.
+- No queue redesign, new file inventory, automated orphan cleanup or
+  general compatibility pass. Record any approved deviation and the
+  observed test results here when implementation starts.
