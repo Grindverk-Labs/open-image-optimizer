@@ -305,6 +305,54 @@ class VersionsTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_a_failed_registration_withdraws_the_old_version_and_cleans_up_the_new_bytes(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		$path         = (string) get_attached_file( $id );
+		list( $item ) = $this->lease( $id );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		JobService::cancel( $item['job_id'] );
+		$this->assertFileExists( $path . '.webp' );
+
+		list( $item ) = $this->lease( $id );
+		$key          = $item['file_key'];
+		$upload       = $this->encoded( $path, 'image/webp', 30 );
+		$sha1         = sha1_file( $upload );
+		$veto         = static fn( $check, $object_id, $meta, $value ) => $id === $object_id && State::META === $meta && ( $value['versions'][ $key ]['webp']['sha1'] ?? null ) === $sha1 ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			$result = $this->record( $item, null, $upload );
+			$this->assertSame( 'version-record-failed', $result['versions']['webp']['reason'] );
+			$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+			$this->assertFileDoesNotExist( $path . '.webp' );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+	}
+
+	public function test_a_failed_first_registration_reports_bytes_that_cannot_be_cleaned_up(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$key          = $item['file_key'];
+		$path         = (string) FileSet::path_for( $key );
+		$dest         = $path . '.webp';
+		$upload       = $this->encoded( $path, 'image/webp', 20 );
+		$veto         = static fn( $check, $object_id, $meta, $value ) => $id === $object_id && State::META === $meta && isset( $value['versions'][ $key ] ) ? false : $check;
+		$block        = static fn( $candidate ) => $candidate === $dest ? '' : $candidate;
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		add_filter( 'wp_delete_file', $block );
+		try {
+			$result = $this->record( $item, null, $upload );
+			$this->assertSame( 'version-delete-failed', $result['versions']['webp']['reason'] );
+			$this->assertSame( $key . '.webp', $result['versions']['webp']['detail'] );
+			$this->assertFileEquals( $upload, $dest );
+			$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+			remove_filter( 'wp_delete_file', $block );
+			wp_delete_file( $dest );
+		}
+	}
+
 	public function test_a_version_the_worker_did_not_make_removes_the_earlier_one(): void {
 		$id           = $this->upload( 'photo.jpg' );
 		list( $item ) = $this->lease( $id );

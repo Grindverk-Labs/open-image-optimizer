@@ -211,7 +211,7 @@ export function versionReasonText( reason ) {
 			'open-optimizer'
 		),
 		'version-record-failed': __(
-			'the WebP record could not be removed. Check the database',
+			'the WebP record could not be updated. Check the database',
 			'open-optimizer'
 		),
 		'outside-uploads': __(

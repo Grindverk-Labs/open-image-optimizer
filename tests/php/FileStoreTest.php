@@ -64,14 +64,14 @@ class FileStoreTest extends WP_UnitTestCase {
 		$dest = Versions::path( $file['path'], 'webp' );
 		$sha1 = (string) sha1_file( $upload );
 
-		$this->assertTrue(
+		$this->assertSame(
+			'written',
 			FileStore::write_version(
 				$id,
 				$file['key'],
 				'webp',
 				$upload,
 				$dest,
-				$sha1,
 				array(
 					'bytes'        => strlen( 'webp-bytes' ),
 					'sha1'         => $sha1,
@@ -102,7 +102,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		};
 		add_filter( 'random_password', $occupy );
 		try {
-			$this->assertFalse( FileStore::write_version( $id, $file['key'], 'webp', $upload, $dest, sha1( 'candidate' ), array() ) );
+			$this->assertSame( 'conflict', FileStore::write_version( $id, $file['key'], 'webp', $upload, $dest, array( 'sha1' => sha1( 'candidate' ) ) ) );
 			$this->assertSame( 'neighbor', file_get_contents( $dest ) );
 			$this->assertSame( array(), State::get( $id )['versions'] );
 			$this->assertSame( array(), glob( $dest . '.oo-*.tmp' ) );

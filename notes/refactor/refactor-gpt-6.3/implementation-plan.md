@@ -95,6 +95,28 @@ migration and upgrade tests. Keep any such change visible in review.
 **Done when:** a remaining file, the HTML, the cache notice and the user
 report all agree, even though "not served" need not mean "deleted".
 
+## Before step 5: protect the primary image on a failed record write
+
+Separate fix, not part of the WebP change. Reproduced during #133 review
+in PHPUnit: keep one original, veto `_open_optimizer` updates for that
+attachment, then call `FileStore::replace_optimized`. It returned success
+with new bytes and no file record. Lift the veto and uninstall with
+`images=restore`: the new bytes remain and the only saved copy is gone.
+`RestoreAll::restorable` skipped the attachment, so it was not on the
+list excluded from the subsequent purge.
+
+1. Turn that probe into a regression test. Also exercise a second
+   optimization with an existing record and a file changed by another
+   writer. Check the actual bytes and ability to restore, not just status.
+2. Make success require a persisted matching record. Preserve the prior
+   live bytes and record on a failed write. Do not use the WebP discard
+   policy: the previous live file need not equal the saved original.
+3. Protect sites already in this state. Before restore-on-uninstall
+   purges a saved copy, distinguish a live file already back to its
+   original bytes from a missing or unverifiable optimization record.
+   Preserve ambiguous copies without overwriting the live file. Test
+   both the single-file and mixed-size cases and the 0.9.9 upgrade.
+
 ## 5. Make the two cross-file operations explicit
 
 After the deletion and rename rules are settled, replace `forget_file`
@@ -171,3 +193,8 @@ in this step.
    and regeneration. The browser test used a stubbed failure to check the
    visible and spoken warning. Full checks passed on disposable WordPress
    (461 PHP tests per mode, 283 JavaScript passes, 134 Chromium passes).
+   Review found that a failed withdrawal still deleted the file. It now
+   stops before deletion. Replacements withdraw the old record first;
+   publication and rename both verify and remove unregistered output on
+   a failed save. The obsolete WebP name is still retired. Restore keeps
+   the original-file hook separate from the caller's cleanup report.

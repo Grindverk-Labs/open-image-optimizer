@@ -285,6 +285,33 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_a_failed_rename_registration_removes_the_new_webp_and_retires_the_old_name(): void {
+		$id       = $this->upload( 'photo.jpg' );
+		$from     = $this->first_file( $id )['key'];
+		$versions = $this->with_versions( $id, array( $from ) );
+		$to       = $from . '-renamed.jpg';
+		$target   = FileSet::path_for( $to ) . '.webp';
+		$copied   = false;
+		$veto     = static function ( $check, $object_id, $meta, $value ) use ( $id, $to, $target, &$copied ) {
+			if ( $id === $object_id && State::META === $meta && isset( $value['versions'][ $to ] ) ) {
+				$copied = file_get_contents( $target );
+				return false;
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			Versions::move( $id, $from, $to );
+			$this->assertSame( 'webp version of ' . $from, $copied );
+			$this->assertFileDoesNotExist( $target );
+			$this->assertFileDoesNotExist( $versions[ $from ] );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+			wp_delete_file( $target );
+		}
+	}
+
 	public function test_a_renamed_file_takes_its_version_along(): void {
 		list( $id, $versions ) = $this->optimized_image();
 		$from                  = (string) array_key_first( $versions );

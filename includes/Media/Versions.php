@@ -197,7 +197,7 @@ final class Versions {
 				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
 				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $hash, $report['encoding'] ?? null, $fingerprint );
 			}
-			if ( 'done' !== $outcome['status'] ) {
+			if ( 'done' !== $outcome['status'] && 'version-record-failed' !== ( $outcome['reason'] ?? '' ) ) {
 				// The job purges the version URLs when it finishes.
 				$removed = self::delete( $attachment_id, $key, $format, false );
 				$outcome = self::cleanup_failure( $removed ) ?? $outcome;
@@ -277,12 +277,10 @@ final class Versions {
 				'quality' => $encoding['quality'],
 			);
 		}
-		if ( ! FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $sha1, $record ) ) {
-			$previous = State::get( $attachment_id )['versions'][ $key ][ $format ]['sha1'] ?? '';
-			if ( 'conflict' === FilePolicy::version_status( $dest, $previous ) ) {
-				return FilePolicy::outcome( 'failed', 'version-conflict' ) + array( 'detail' => $key . '.' . $format );
-			}
-			return FilePolicy::outcome( 'failed', 'write-failed' );
+		$status = FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $record );
+		if ( 'written' !== $status ) {
+			$reason = 'write-failed' === $status ? $status : 'version-' . $status;
+			return FilePolicy::outcome( 'failed', $reason ) + array( 'detail' => $key . '.' . $format );
 		}
 		return array(
 			'status'     => 'done',
