@@ -201,6 +201,36 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_restore_reports_leftover_webp_separately_from_the_originals_hook(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$key                   = array_key_first( $versions );
+		$path                  = $versions[ $key ];
+		$hook                  = null;
+		add_action(
+			'open_optimizer_restored',
+			static function ( $attachment_id, $result ) use ( &$hook ) {
+				$hook = $result;
+			},
+			10,
+			2
+		);
+		$veto = static fn( $candidate ) => $candidate === $path ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$result = OriginalStore::restore( $id );
+			$this->assertContains( $key, $result['restored'] );
+			$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
+			$this->assertFileExists( $path );
+			$this->assertSame( array( $key . '.webp' => 'delete-failed' ), $result['problems'] );
+			unset( $result['problems'] );
+			$this->assertSame( $result, $hook );
+			$this->assertContains( $this->url( $path ), $this->purged );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+			wp_delete_file( $path );
+		}
+	}
+
 	public function test_a_size_wordpress_makes_again_loses_its_version(): void {
 		$id       = $this->upload( 'photo.jpg' );
 		$meta     = wp_get_attachment_metadata( $id );

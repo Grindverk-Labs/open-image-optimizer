@@ -83,6 +83,10 @@ final class FileStore {
 			if ( ! isset( Versions::FORMATS[ $name ] ) || ( null !== $format && $name !== $format ) ) {
 				continue;
 			}
+			if ( ! $saved ) {
+				$outcomes[ $key . '.' . $name ] = 'record-failed';
+				continue;
+			}
 			$version = null === $path ? null : Versions::path( $path, $name );
 			$status  = null === $version ? 'conflict' : FilePolicy::version_status( $version, $record['sha1'] ?? '' );
 			if ( null !== $version && 'owned' === $status ) {
@@ -90,7 +94,7 @@ final class FileStore {
 				clearstatcache( true, $version );
 				$status = file_exists( $version ) || is_link( $version ) ? 'delete-failed' : 'deleted';
 			}
-			$outcomes[ $key . '.' . $name ] = $saved ? $status : 'record-failed';
+			$outcomes[ $key . '.' . $name ] = $status;
 		}
 		if ( $purge ) {
 			Disk::purge_cache( $attachment_id, array_keys( $outcomes ) );
