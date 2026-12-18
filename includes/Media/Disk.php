@@ -19,13 +19,19 @@ final class Disk {
 	/**
 	 * Copies `$source` over `$dest` atomically: a temp file in the target
 	 * directory, checked against `$sha1`, given the target's permissions,
-	 * then renamed over it. Readers never see a partial file.
+	 * then published. For a version, recheck ownership after copying
+	 * and never rename over a path that was free when the copy began.
 	 *
-	 * @param string      $source Source path.
-	 * @param string      $dest   Destination path.
-	 * @param string|null $sha1   Expected SHA-1 of the copy.
+	 * @param string      $source       Source path.
+	 * @param string      $dest         Destination path.
+	 * @param string|null $sha1         Expected SHA-1 of the copy.
+	 * @param string|null $version_sha1 Existing version checksum, empty for an unclaimed version, null for other files.
 	 */
-	public static function replace( string $source, string $dest, ?string $sha1 = null ): bool {
+	public static function replace( string $source, string $dest, ?string $sha1 = null, ?string $version_sha1 = null ): bool {
+		$status = null === $version_sha1 ? null : FilePolicy::version_status( $dest, $version_sha1 );
+		if ( 'conflict' === $status ) {
+			return false;
+		}
 		if ( is_link( $dest ) || is_link( $source ) || ! is_file( $source ) ) {
 			return false;
 		}
@@ -51,10 +57,21 @@ final class Disk {
 			wp_delete_file( $tmp );
 			return false;
 		}
+		if ( null !== $version_sha1 && FilePolicy::version_status( $dest, $version_sha1 ) !== $status ) {
+			wp_delete_file( $tmp );
+			return false;
+		}
 		if ( file_exists( $dest ) ) {
 			chmod( $tmp, fileperms( $dest ) & 0777 );
 		} else {
 			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
+		}
+		if ( 'absent' === $status ) {
+			// link publishes the complete file only if the name is still free.
+			$created = function_exists( 'link' ) && @link( $tmp, $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Reported to caller.
+			wp_delete_file( $tmp );
+			clearstatcache( true, $dest );
+			return $created;
 		}
 		if ( ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 			wp_delete_file( $tmp );

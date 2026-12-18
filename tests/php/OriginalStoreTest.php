@@ -110,7 +110,15 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			file_put_contents( $file['path'], 'optimized ' . $key );
 			State::record_file( $id, $key, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
 			file_put_contents( Versions::path( $file['path'], 'webp' ), 'webp' );
-			State::record_version( $id, $key, 'webp', array( 'bytes' => 4 ) );
+			State::record_version(
+				$id,
+				$key,
+				'webp',
+				array(
+					'bytes' => 4,
+					'sha1'  => sha1( 'webp' ),
+				)
+			);
 		}
 
 		$edited = $this->edit_in_wordpress( $id );

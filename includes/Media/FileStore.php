@@ -55,11 +55,13 @@ final class FileStore {
 	 * @return bool True when written and recorded.
 	 */
 	public static function write_version( int $attachment_id, string $key, string $format, string $upload, string $dest, string $sha1, array $record ): bool {
-		if ( ! FilePolicy::inside_uploads( $dest ) || ! Disk::replace( $upload, $dest, $sha1 ) ) {
+		$path = FileSet::path_for( $key );
+		if ( null === $path || ! isset( Versions::FORMATS[ $format ] ) || Versions::path( $path, $format ) !== $dest ) {
 			return false;
 		}
-		State::record_version( $attachment_id, $key, $format, $record );
-		return true;
+		$previous = State::get( $attachment_id )['versions'][ $key ][ $format ]['sha1'] ?? '';
+		return Disk::replace( $upload, $dest, $sha1, $previous )
+			&& State::record_version( $attachment_id, $key, $format, $record );
 	}
 
 	/**
@@ -75,11 +77,16 @@ final class FileStore {
 	 */
 	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
 		$path    = FileSet::path_for( $key );
+		$records = State::get( $attachment_id )['versions'][ $key ] ?? array();
 		$deleted = array();
-		foreach ( null === $format ? array_keys( Versions::FORMATS ) : array( $format ) as $name ) {
-			$version = null === $path ? null : Versions::path( $path, $name );
-			if ( $version && is_file( $version ) && FilePolicy::inside_uploads( $version ) ) {
+		foreach ( $records as $name => $record ) {
+			if ( null === $path || ! isset( Versions::FORMATS[ $name ] ) || ( null !== $format && $name !== $format ) ) {
+				continue;
+			}
+			$version = Versions::path( $path, $name );
+			if ( 'owned' === FilePolicy::version_status( $version, $record['sha1'] ?? '' ) ) {
 				wp_delete_file( $version );
+				clearstatcache( true, $version );
 				if ( ! file_exists( $version ) ) {
 					$deleted[] = $key . '.' . $name;
 				}
@@ -111,18 +118,12 @@ final class FileStore {
 			}
 			$source = Versions::path( $old, $format );
 			$target = Versions::path( $new, $format );
-			if (
-				is_file( $source )
-				&& ! file_exists( $target )
-				&& FilePolicy::inside_uploads( $source )
-				&& FilePolicy::inside_uploads( $target )
-				&& @rename( $source, $target ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled by delete_version_files() below.
-			) {
-				State::forget_versions( $attachment_id, $from, $format );
+			if ( 'owned' === FilePolicy::version_status( $source, $record['sha1'] ?? '' )
+				&& Disk::replace( $source, $target, $record['sha1'], '' ) ) {
 				State::record_version( $attachment_id, $to, $format, $record );
 			}
 		}
-		// Whatever couldn't move goes.
+		// Retire the old name, including when the destination was occupied.
 		self::delete_version_files( $attachment_id, $from );
 	}
 

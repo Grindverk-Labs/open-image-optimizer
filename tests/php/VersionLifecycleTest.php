@@ -235,6 +235,26 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertCount( count( $versions ) - 1, State::get( $id )['versions'] );
 	}
 
+	public function test_rename_preserves_a_replaced_source_and_an_occupied_target(): void {
+		$id    = $this->upload( 'photo.jpg' );
+		$from  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$old   = $this->with_versions( $id, array( $from ) )[ $from ];
+		$to    = $from . '-renamed.jpg';
+		$new   = (string) FileSet::path_for( $to ) . '.webp';
+		$other = str_repeat( 'x', (int) filesize( $old ) );
+		file_put_contents( $old, $other );
+		file_put_contents( $new, 'occupied' );
+		try {
+			Versions::move( $id, $from, $to );
+			$this->assertStringEqualsFile( $old, $other );
+			$this->assertStringEqualsFile( $new, 'occupied' );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $old );
+			wp_delete_file( $new );
+		}
+	}
+
 	public function test_a_renamed_file_takes_its_version_along(): void {
 		list( $id, $versions ) = $this->optimized_image();
 		$from                  = (string) array_key_first( $versions );

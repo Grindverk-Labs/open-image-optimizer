@@ -155,3 +155,10 @@ in this step.
    Both PHP suites passed (450 tests each, 3 single-site skips), as did
    the full check on disposable WordPress (133 browser passes, 19 skips).
    The failure tests veto writes, not a process kill between writes.
+3. Checked recorded WebP checksums at the write boundary. New names
+   require hard links; hosts without them fail closed. Owned replacements
+   recheck after staging, but cannot lock out unrelated external writers
+   between the final check and rename or delete. The first browser run
+   found six test versions without recorded checksums. Corrected the
+   delivery fixture, not the ownership rule. Full checks passed on the
+   disposable site (458 PHP tests per mode, 133 browser passes).

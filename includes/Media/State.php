@@ -84,10 +84,10 @@ final class State {
 	 * @param string               $format        Version format.
 	 * @param array<string, mixed> $record        { bytes, sha1, lossy?, quality?, created? } (created defaults to now).
 	 */
-	public static function record_version( int $attachment_id, string $key, string $format, array $record ): void {
+	public static function record_version( int $attachment_id, string $key, string $format, array $record ): bool {
 		$state                                = self::get( $attachment_id );
 		$state['versions'][ $key ][ $format ] = $record + array( 'created' => time() );
-		update_post_meta( $attachment_id, self::META, $state );
+		return update_post_meta( $attachment_id, self::META, $state ) || self::get( $attachment_id ) === $state;
 	}
 
 	/**

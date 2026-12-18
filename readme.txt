@@ -65,6 +65,8 @@ WebP versions are sent with images in post content, featured images, galleries a
 
 = Why does a file have no WebP version? =
 
+The optimizer leaves an existing WebP file alone unless its contents match the version it recorded. Creating a new WebP version requires hard links in the uploads folder so a file that appears during the write is never overwritten. The JPEG or PNG can still be optimized if the server doesn't support this.
+
 The WebP version is kept only if it is smaller than the file. Ultra HDR photos (with an HDR gain map, from recent phones) get none, so they keep their HDR; so do files still stored rotated with a rotation tag, images over 16,383 pixels wide or high (the most WebP allows), and the full-size upload WordPress keeps beside a scaled image, which it never shows. WebP files need no WebP version. The Optimization panel and the log give the reason for each file.
 
 = Where can I see what was optimized? =

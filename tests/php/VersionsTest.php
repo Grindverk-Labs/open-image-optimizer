@@ -251,6 +251,60 @@ class VersionsTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_an_unrecorded_neighbor_survives_publication_rejection_and_optimization_without_webp(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$dest = $path . '.webp';
+		file_put_contents( $dest, 'another optimizer' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		try {
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertSame( 'failed', $result['versions']['webp']['status'] );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			JobService::cancel( $item['job_id'] );
+
+			list( $item ) = $this->lease( $id );
+			$this->record( $item, null, null );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			JobService::cancel( $item['job_id'] );
+
+			Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null );
+			$this->assertSame( 'done', $result['status'] );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $dest );
+		}
+	}
+
+	public function test_a_version_can_be_replaced_only_while_its_bytes_match(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$dest = $path . '.webp';
+		foreach ( array( 20, 30 ) as $quality ) {
+			list( $item ) = $this->lease( $id );
+			$upload       = $this->encoded( $path, 'image/webp', $quality );
+			$result       = $this->record( $item, null, $upload );
+			$this->assertSame( 'done', $result['versions']['webp']['status'] );
+			$this->assertFileEquals( $upload, $dest );
+			JobService::cancel( $item['job_id'] );
+		}
+
+		$foreign = str_repeat( 'x', (int) filesize( $dest ) );
+		file_put_contents( $dest, $foreign ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		try {
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertSame( 'failed', $result['versions']['webp']['status'] );
+			$this->assertStringEqualsFile( $dest, $foreign );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $dest );
+		}
+	}
+
 	public function test_a_version_the_worker_did_not_make_removes_the_earlier_one(): void {
 		$id           = $this->upload( 'photo.jpg' );
 		list( $item ) = $this->lease( $id );
@@ -806,7 +860,15 @@ class VersionsTest extends WP_UnitTestCase {
 		foreach ( FileSet::for_attachment( $id, false ) as $key => $file ) {
 			$path = Versions::path( $file['path'], 'webp' );
 			file_put_contents( $path, str_repeat( 'w', 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
-			State::record_version( $id, (string) $key, 'webp', array( 'bytes' => 100 ) );
+			State::record_version(
+				$id,
+				(string) $key,
+				'webp',
+				array(
+					'bytes' => 100,
+					'sha1'  => sha1_file( $path ),
+				)
+			);
 			$paths[] = $path;
 		}
 		return $paths;
