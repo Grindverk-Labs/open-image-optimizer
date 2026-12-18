@@ -229,7 +229,7 @@ final class State {
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
 	 */
-	public static function move_file_records( int $attachment_id, string $from, string $to ): void {
+	public static function move_file_records( int $attachment_id, string $from, string $to ): bool {
 		$state = self::get( $attachment_id );
 		$moved = false;
 		foreach ( array( 'files', 'declined' ) as $part ) {
@@ -239,9 +239,7 @@ final class State {
 				$moved = true;
 			}
 		}
-		if ( $moved ) {
-			update_post_meta( $attachment_id, self::META, $state );
-		}
+		return ! $moved || update_post_meta( $attachment_id, self::META, $state ) || self::get( $attachment_id ) === $state;
 	}
 
 	/**

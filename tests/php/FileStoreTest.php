@@ -96,7 +96,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertFalse( FileStore::write_original( $file['path'], ABSPATH . 'escape.jpg', $file['fingerprint'] ) );
 		$this->assertFalse( FileStore::restore_original( ABSPATH . 'wp-config.php', $file['path'], 'bad' ) );
 		$this->assertFalse( FileStore::restore_original( OriginalStore::path( $file['key'] ), ABSPATH . 'escape.jpg', 'bad' ) );
-		$this->assertFalse( FileStore::move_original_file( '../escape.jpg', $file['key'] ) );
+		$this->assertFalse( FileStore::move_original_file( '../escape.jpg', $file['key'], $file['fingerprint'] ) );
 		$this->assertFalse( FileStore::delete_original_file( '../escape.jpg' ) );
 		$this->assertFalse( FileStore::delete_original_file( '' ) );
 	}

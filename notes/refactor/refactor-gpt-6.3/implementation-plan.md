@@ -148,3 +148,10 @@ in this step.
    manifest update can stop a job or restore. Full checks passed on a
    disposable current WordPress site (133 browser tests passed, 19 skipped).
    The dev site's newer schema pauses this branch, so it was not downgraded.
+2. Required unique matches in both directions and verified the original
+   before moving it. A failed metadata save attempts to move the copy back.
+   Bulk now skips a conflict with a named reason instead of leaving it
+   waiting indefinitely; the new browser-facing reason bumps the protocol.
+   Both PHP suites passed (450 tests each, 3 single-site skips), as did
+   the full check on disposable WordPress (133 browser passes, 19 skips).
+   The failure tests veto writes, not a process kill between writes.
