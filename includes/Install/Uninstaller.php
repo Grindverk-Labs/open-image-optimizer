@@ -98,7 +98,7 @@ final class Uninstaller {
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
 			// Cached pages name the versions; a browser doesn't fall back from a missing one.
 			Caches::register();
-			Versions::delete_everywhere();
+			Versions::report_problems( Versions::delete_everywhere()['problems'] );
 		}
 
 		$left = array();

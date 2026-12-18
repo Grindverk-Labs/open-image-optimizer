@@ -162,3 +162,12 @@ in this step.
    found six test versions without recorded checksums. Corrected the
    delivery fixture, not the ownership rule. Full checks passed on the
    disposable site (458 PHP tests per mode, 133 browser passes).
+4. Withdraw delivery records before deleting verified WebPs. If deletion
+   fails, notify caches and report the remaining path for manual cleanup.
+   If withdrawing the record fails, leave the bytes alone. Background
+   operations without a result screen report problems in the PHP error log.
+   No retry state was added. The new responses bump the REST protocol to 6.
+   PHP tests blocked real deletions and checked delivery, cache notification
+   and regeneration. The browser test used a stubbed failure to check the
+   visible and spoken warning. Full checks passed on disposable WordPress
+   (461 PHP tests per mode, 283 JavaScript passes, 134 Chromium passes).

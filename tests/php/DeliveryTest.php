@@ -112,6 +112,35 @@ class DeliveryTest extends WP_UnitTestCase {
 		return array_map( static fn( string $c ): string => (string) strtok( trim( $c ), ' ' ), explode( ',', $srcset ) );
 	}
 
+	public function test_a_blocked_webp_deletion_still_stops_delivery_and_purges_the_url(): void {
+		$file = $this->first_file( $this->id );
+		$dest = $file['path'] . '.webp';
+		$url  = wp_get_attachment_url( $this->id ) . '.webp';
+		file_put_contents( $dest, 'webp' );
+		State::record_version( $this->id, $file['key'], 'webp', array( 'sha1' => sha1( 'webp' ) ) );
+		$purged = array();
+		add_action(
+			'open_optimizer_purge_cache',
+			static function ( $id, $urls ) use ( &$purged ) {
+				$purged[] = $urls;
+			},
+			10,
+			2
+		);
+		$veto = static fn( $candidate ) => $candidate === $dest ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$this->assertStringContainsString( $url, apply_filters( 'the_content', $this->block( 'full' ) ) );
+			Versions::delete_all( $this->id );
+			$this->assertStringEqualsFile( $dest, 'webp' );
+			$this->assertStringNotContainsString( $url, apply_filters( 'the_content', $this->block( 'full' ) ) );
+			$this->assertSame( array( array( $url ) ), $purged );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+			wp_delete_file( $dest );
+		}
+	}
+
 	public function test_a_content_image_points_to_the_versions(): void {
 		$plain = $this->tags( apply_filters( 'the_content', $this->block() ), 'img' )[0];
 		$with  = $this->with_versions( array( 'full', 'large' ) );

@@ -65,38 +65,37 @@ final class FileStore {
 	}
 
 	/**
-	 * Deletes a file's version in one format, or in every format, and removes its
-	 * State record. The record is always removed even if the file on disk
-	 * could not be deleted, so stale versions are never served.
+	 * Stop delivery before deleting verified bytes. Keep the snapshot of
+	 * the old records only for this attempt, never for automatic retries.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all formats.
 	 * @param bool        $purge         Fire cache purge for deleted versions.
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @return array<string, string> Version key => deleted, absent, conflict, delete-failed or record-failed.
 	 */
 	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
-		$path    = FileSet::path_for( $key );
-		$records = State::get( $attachment_id )['versions'][ $key ] ?? array();
-		$deleted = array();
+		$path     = FileSet::path_for( $key );
+		$records  = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		$outcomes = array();
+		$saved    = State::forget_versions( $attachment_id, $key, $format );
 		foreach ( $records as $name => $record ) {
-			if ( null === $path || ! isset( Versions::FORMATS[ $name ] ) || ( null !== $format && $name !== $format ) ) {
+			if ( ! isset( Versions::FORMATS[ $name ] ) || ( null !== $format && $name !== $format ) ) {
 				continue;
 			}
-			$version = Versions::path( $path, $name );
-			if ( 'owned' === FilePolicy::version_status( $version, $record['sha1'] ?? '' ) ) {
+			$version = null === $path ? null : Versions::path( $path, $name );
+			$status  = null === $version ? 'conflict' : FilePolicy::version_status( $version, $record['sha1'] ?? '' );
+			if ( null !== $version && 'owned' === $status ) {
 				wp_delete_file( $version );
 				clearstatcache( true, $version );
-				if ( ! file_exists( $version ) ) {
-					$deleted[] = $key . '.' . $name;
-				}
+				$status = file_exists( $version ) || is_link( $version ) ? 'delete-failed' : 'deleted';
 			}
+			$outcomes[ $key . '.' . $name ] = $saved ? $status : 'record-failed';
 		}
-		State::forget_versions( $attachment_id, $key, $format );
 		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
+			Disk::purge_cache( $attachment_id, array_keys( $outcomes ) );
 		}
-		return $deleted;
+		return $outcomes;
 	}
 
 	/**
@@ -119,12 +118,13 @@ final class FileStore {
 			$source = Versions::path( $old, $format );
 			$target = Versions::path( $new, $format );
 			if ( 'owned' === FilePolicy::version_status( $source, $record['sha1'] ?? '' )
-				&& Disk::replace( $source, $target, $record['sha1'], '' ) ) {
-				State::record_version( $attachment_id, $to, $format, $record );
+				&& Disk::replace( $source, $target, $record['sha1'], '' )
+				&& ! State::record_version( $attachment_id, $to, $format, $record ) ) {
+				Versions::report_problems( array( $to . '.' . $format => 'record-failed' ) );
 			}
 		}
 		// Retire the old name, including when the destination was occupied.
-		self::delete_version_files( $attachment_id, $from );
+		Versions::report_problems( self::delete_version_files( $attachment_id, $from ) );
 	}
 
 	/**

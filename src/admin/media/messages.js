@@ -202,6 +202,18 @@ export function versionReasonText( reason ) {
 			'no WebP version was received',
 			'open-optimizer'
 		),
+		'version-conflict': __(
+			'an existing WebP file could not be verified and was left alone',
+			'open-optimizer'
+		),
+		'version-delete-failed': __(
+			'the WebP file could not be deleted. Remove it manually from uploads',
+			'open-optimizer'
+		),
+		'version-record-failed': __(
+			'the WebP record could not be removed. Check the database',
+			'open-optimizer'
+		),
 		'outside-uploads': __(
 			'the WebP version would be outside the uploads folder',
 			'open-optimizer'
@@ -212,6 +224,19 @@ export function versionReasonText( reason ) {
 		),
 	};
 	return texts[ reason ] || reasonText( reason );
+}
+
+/**
+ * @param {Object} problems Cleanup results keyed by uploads-relative path.
+ * @return {string} WebP problems to show with the action's result.
+ */
+export function cleanupText( problems = {} ) {
+	return Object.entries( problems )
+		.map(
+			( [ path, status ] ) =>
+				`${ path }: ${ versionReasonText( `version-${ status }` ) }`
+		)
+		.join( '; ' );
 }
 
 /**

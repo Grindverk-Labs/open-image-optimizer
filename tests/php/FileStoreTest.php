@@ -84,7 +84,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'webp', State::get( $id )['versions'][ $file['key'] ] );
 
 		$deleted = FileStore::delete_version_files( $id, $file['key'], 'webp', false );
-		$this->assertSame( array( $file['key'] . '.webp' ), $deleted );
+		$this->assertSame( array( $file['key'] . '.webp' => 'deleted' ), $deleted );
 		$this->assertFileDoesNotExist( $dest );
 		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['versions'] );
 	}

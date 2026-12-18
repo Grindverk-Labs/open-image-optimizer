@@ -97,10 +97,10 @@ final class State {
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all.
 	 */
-	public static function forget_versions( int $attachment_id, string $key, ?string $format = null ): void {
+	public static function forget_versions( int $attachment_id, string $key, ?string $format = null ): bool {
 		$state = self::get( $attachment_id );
 		if ( ! isset( $state['versions'][ $key ] ) || ( null !== $format && ! isset( $state['versions'][ $key ][ $format ] ) ) ) {
-			return;
+			return true;
 		}
 		if ( null === $format ) {
 			unset( $state['versions'][ $key ] );
@@ -110,7 +110,7 @@ final class State {
 				unset( $state['versions'][ $key ] );
 			}
 		}
-		update_post_meta( $attachment_id, self::META, $state );
+		return update_post_meta( $attachment_id, self::META, $state ) || self::get( $attachment_id ) === $state;
 	}
 
 	/**

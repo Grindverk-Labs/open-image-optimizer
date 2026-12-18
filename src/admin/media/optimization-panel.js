@@ -31,7 +31,7 @@ import { announcedHere } from '../runner/run-summary';
 import { ActiveJobControls, JobProgress } from './active-job';
 import CompareModal from './compare/compare-modal';
 import FileList from './file-list';
-import { hasLossyPng, summaryText } from './messages';
+import { cleanupText, hasLossyPng, summaryText } from './messages';
 import { watchJob } from './queue-watch';
 import usePreviewCompare from './use-preview-compare';
 
@@ -311,6 +311,7 @@ export default function OptimizationPanel( {
 			setStatus( result.media );
 			setLastRun( {} );
 			setChanged( result.restored.length > 0 );
+			const cleanup = cleanupText( result.problems );
 			if ( result.skipped.length ) {
 				setWarning(
 					sprintf(
@@ -323,6 +324,11 @@ export default function OptimizationPanel( {
 						),
 						result.skipped.length
 					)
+				);
+			}
+			if ( cleanup ) {
+				setWarning( ( message ) =>
+					[ message, cleanup ].filter( Boolean ).join( ' ' )
 				);
 			}
 			if ( result.failed.length ) {
@@ -338,7 +344,7 @@ export default function OptimizationPanel( {
 						result.failed.length
 					)
 				);
-			} else if ( result.restored.length ) {
+			} else if ( result.restored.length && ! cleanup ) {
 				speak( __( 'Original images restored.', 'open-optimizer' ) );
 			}
 		} );
