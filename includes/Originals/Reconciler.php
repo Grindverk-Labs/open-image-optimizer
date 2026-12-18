@@ -28,7 +28,8 @@ final class Reconciler {
 	 * attachment's files, after another plugin renamed or deleted them.
 	 *
 	 * A name whose file is gone moves to the current file that holds the
-	 * bytes last known under it, when nothing is recorded for that file yet:
+	 * bytes last known under it, when nothing is recorded for that file yet
+	 * or only the original moved before a record save failed:
 	 * the file was renamed, so its record, original and versions follow it. It isn't
 	 * optimized a second time, and Restore still brings back the true
 	 * original. Otherwise the name is forgotten (record, original and versions).
@@ -66,15 +67,38 @@ final class Reconciler {
 
 		// Resolve both sides before changing any records. Two sizes can have
 		// identical bytes but different originals.
+		// A failed rollback can leave the original at its new name and
+		// the optimization at its old one. Verify both before any cleanup.
+		$unpaired   = array_intersect_key( $gone, array_diff_key( $state['files'], $manifest ) );
+		$copies     = $unpaired ? array_diff_key( $manifest, $state['files'] ) : array();
+		$unclaimed  = array_diff( $current, $known );
+		$copy_only  = array_intersect( $current, array_keys( $copies ) );
 		$candidates = array();
-		foreach ( array_diff( $current, $known ) as $candidate ) {
+		foreach ( array_merge( $unclaimed, $copy_only ) as $candidate ) {
 			$path = FileSet::path_for( $candidate );
 			if ( null === $path || ! is_file( $path ) ) {
+				if ( isset( $copies[ $candidate ] ) ) {
+					return self::conflict( $candidate );
+				}
 				continue;
 			}
 			$hash = sha1_file( $path );
 			if ( false === $hash ) {
 				return self::conflict( $candidate );
+			}
+			if ( isset( $copies[ $candidate ] ) ) {
+				$entry = $copies[ $candidate ];
+				if ( $hash === $entry['sha1'] ) {
+					continue; // A restored file, not a pending move.
+				}
+				if ( ! empty( $entry['stale'] ) || ! in_array( $hash, $unpaired, true )
+					|| ! FilePolicy::is_safe_original_key( $candidate ) ) {
+					return self::conflict( $candidate );
+				}
+				$copy = OriginalStore::path( $candidate );
+				if ( is_link( $copy ) || ! is_file( $copy ) || sha1_file( $copy ) !== $entry['sha1'] ) {
+					return self::conflict( $candidate );
+				}
 			}
 			$candidates[ $hash ][] = $candidate;
 		}
