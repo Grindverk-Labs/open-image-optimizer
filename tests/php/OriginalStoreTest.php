@@ -362,21 +362,74 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$id   = $this->upload( 'photo.jpg' );
 		$file = $this->first_file( $id );
 		OriginalStore::keep( $id, $file );
-		$dir   = dirname( OriginalStore::path( $file['key'] ) );
+		$path  = OriginalStore::path( $file['key'] );
 		$usage = OriginalStore::usage();
-		chmod( $dir, 0555 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Simulates a file that can't be deleted.
+		$veto  = static fn( $candidate ) => $path === $candidate ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
 		try {
 			$result = OriginalStore::purge( $id );
 			$this->assertSame( array( $file['key'] ), $result['kept'] );
 			$this->assertSame( 0, $result['freed'] );
 			$this->assertArrayHasKey( $file['key'], State::originals( $id ) );
+			$this->assertFileEquals( $file['path'], $path );
 			$this->assertSame( $usage, OriginalStore::usage() );
 
 			$this->assertSame( 1, OriginalStore::purge_all(), 'Each attachment is visited once.' );
 			$this->assertSame( $usage, OriginalStore::usage(), 'Usage is recalculated from what remains.' );
 		} finally {
-			chmod( $dir, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Restore permissions.
+			remove_filter( 'wp_delete_file', $veto );
 		}
+		$this->assertSame( array(), OriginalStore::purge( $id )['kept'] );
+		$this->assertFileDoesNotExist( $path );
+	}
+
+	public function test_failed_manifest_removal_does_not_credit_space_twice(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$usage = OriginalStore::usage();
+		$veto  = static fn( $check, $post_id, $key ) => $id === $post_id && State::ORIGINALS_META === $key ? false : $check;
+		add_filter( 'delete_post_metadata', $veto, 10, 3 );
+		try {
+			$result = OriginalStore::purge( $id );
+			$this->assertSame( 0, $result['freed'] );
+			$this->assertSame( array( $file['key'] ), $result['kept'] );
+			$this->assertFileDoesNotExist( OriginalStore::path( $file['key'] ) );
+			$this->assertSame( $usage, OriginalStore::usage() );
+		} finally {
+			remove_filter( 'delete_post_metadata', $veto );
+		}
+		$this->assertSame( $file['bytes'], OriginalStore::purge( $id )['freed'] );
+		$this->assertSame( $usage - $file['bytes'], OriginalStore::usage() );
+	}
+
+	public function test_stale_removal_survives_a_failed_replacement_copy(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$key  = $file['key'];
+		$path = OriginalStore::path( $key );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$usage = OriginalStore::usage();
+		$veto  = static fn( $candidate ) => $path === $candidate ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
+			$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+			$this->assertTrue( State::originals( $id, true )[ $key ]['stale'] );
+			$this->assertFalse( OriginalStore::keep( $id, $file ) );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+		}
+
+		// Disk refuses a symlink source after the stale copy has gone.
+		$link = $this->temp_path( 'source.jpg' );
+		$this->assertTrue( symlink( $file['path'], $link ) );
+		$this->assertFalse( OriginalStore::keep( $id, array( 'path' => $link ) + $file ) );
+		$this->assertFileDoesNotExist( $path );
+		$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
+		$this->assertSame( $usage - $file['bytes'], OriginalStore::usage() );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$this->assertSame( $usage, OriginalStore::usage() );
 	}
 
 	public function test_remove_empty_parents_refuses_traversal_keys(): void {

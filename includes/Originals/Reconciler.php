@@ -12,6 +12,7 @@ use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -39,14 +40,14 @@ final class Reconciler {
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function reconcile( int $attachment_id ): void {
+	public static function reconcile( int $attachment_id ): ?WP_Error {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
 		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['versions'] ) );
 		$old      = array_diff( $known, $current );
 		if ( ! $old ) {
-			return;
+			return null;
 		}
 		// Where a renamed file can have gone: current files nothing is recorded for. Hashed on demand.
 		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
@@ -62,13 +63,20 @@ final class Reconciler {
 			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
 			if ( null !== $to ) {
 				unset( $unclaimed[ $to ] );
-				self::move( $attachment_id, $key, $to );
+				$error = self::move( $attachment_id, $key, $to );
+				if ( $error ) {
+					return $error;
+				}
 			} else {
-				OriginalStore::forget_file( $attachment_id, $key );
+				$forgot = OriginalStore::forget_file( $attachment_id, $key );
+				if ( is_wp_error( $forgot ) ) {
+					return $forgot;
+				}
 			}
 			$gone[] = $key;
 		}
 		OriginalStore::remove_empty_parents( $gone );
+		return null;
 	}
 
 	/**
@@ -121,7 +129,7 @@ final class Reconciler {
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
 	 */
-	private static function move( int $attachment_id, string $from, string $to ): void {
+	private static function move( int $attachment_id, string $from, string $to ): ?WP_Error {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
 		if ( $entry && empty( $entry['stale'] ) && FileStore::move_original_file( $from, $to ) ) {
@@ -134,6 +142,7 @@ final class Reconciler {
 		State::move_file_records( $attachment_id, $from, $to );
 		Versions::move( $attachment_id, $from, $to );
 		// An original left under the old name (stale, or unable to move) goes.
-		OriginalStore::forget_file( $attachment_id, $from );
+		$forgot = OriginalStore::forget_file( $attachment_id, $from );
+		return is_wp_error( $forgot ) ? $forgot : null;
 	}
 }

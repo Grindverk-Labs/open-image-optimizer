@@ -221,7 +221,10 @@ final class JobService {
 		}
 
 		// Records and versions under names another plugin renamed or deleted.
-		Reconciler::reconcile( $attachment_id );
+		$error = Reconciler::reconcile( $attachment_id );
+		if ( $error ) {
+			return $error;
+		}
 
 		$options = self::worker_options( $png_lossy );
 		$all     = FileSet::for_attachment( $attachment_id );
@@ -229,7 +232,10 @@ final class JobService {
 		// old original would put the old picture back.
 		$changed = array_keys( array_filter( $all, static fn( $f ): bool => $f['changed'] ) );
 		foreach ( $changed as $key ) {
-			OriginalStore::forget_file( $attachment_id, (string) $key );
+			$forgot = OriginalStore::forget_file( $attachment_id, (string) $key );
+			if ( is_wp_error( $forgot ) ) {
+				return $forgot;
+			}
 		}
 		if ( $changed ) {
 			$all = FileSet::for_attachment( $attachment_id );

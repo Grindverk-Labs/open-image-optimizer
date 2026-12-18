@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -398,11 +399,9 @@ final class OriginalStore {
 		}
 		if ( ! empty( $manifest[ $key ]['stale'] ) ) {
 			// The original of an earlier version of the file: it must go first.
-			if ( ! FileStore::delete_original_file( $key ) ) {
+			if ( null === self::remove_listed( $attachment_id, $manifest, $key ) || isset( $manifest[ $key ] ) ) {
 				return false;
 			}
-			self::add_usage( - (int) $manifest[ $key ]['bytes'] );
-			unset( $manifest[ $key ] );
 		}
 		if ( isset( $manifest[ $key ] ) ) {
 			// Only an intact original lets the original be replaced.
@@ -428,7 +427,9 @@ final class OriginalStore {
 			'sha1'    => $sha1,
 			'created' => time(),
 		);
-		State::save_originals( $attachment_id, $manifest );
+		if ( ! State::save_originals( $attachment_id, $manifest ) ) {
+			return false;
+		}
 		self::add_usage( $manifest[ $key ]['bytes'] );
 		return true;
 	}
@@ -504,19 +505,41 @@ final class OriginalStore {
 	 */
 	public static function purge( int $attachment_id ): array {
 		$manifest = State::originals( $attachment_id, true );
-		$freed    = 0;
-		foreach ( $manifest as $key => $entry ) {
-			if ( FileStore::delete_original_file( (string) $key ) ) {
-				$freed += (int) $entry['bytes'];
-				unset( $manifest[ $key ] );
-			}
-		}
-		State::save_originals( $attachment_id, $manifest );
-		self::add_usage( -$freed );
+		$freed    = self::remove_listed( $attachment_id, $manifest );
 		return array(
-			'freed' => $freed,
+			'freed' => $freed ?? 0,
 			'kept'  => array_map( 'strval', array_keys( $manifest ) ),
 		);
+	}
+
+	/**
+	 * Purges all listed copies or discards one obsolete copy. Only an
+	 * obsolete copy that remains on disk must be hidden from restore.
+	 *
+	 * @param int                                 $attachment_id Attachment ID.
+	 * @param array<string, array<string, mixed>> $manifest      Updated only after saving.
+	 * @param string|null                         $obsolete      Rewritten file key, or null for a purge.
+	 * @return int|null Bytes removed from the manifest, or null on a failed save.
+	 */
+	private static function remove_listed( int $attachment_id, array &$manifest, ?string $obsolete = null ): ?int {
+		$remaining = $manifest;
+		$freed     = 0;
+		foreach ( null === $obsolete ? array_keys( $manifest ) : array( $obsolete ) as $key ) {
+			if ( FileStore::delete_original_file( (string) $key ) ) {
+				$freed += (int) $manifest[ $key ]['bytes'];
+				unset( $remaining[ $key ] );
+			} elseif ( null !== $obsolete ) {
+				$remaining[ $key ]['stale'] = true;
+			}
+		}
+		if ( $remaining !== $manifest ) {
+			if ( ! State::save_originals( $attachment_id, $remaining ) ) {
+				return null;
+			}
+			$manifest = $remaining;
+			self::add_usage( -$freed );
+		}
+		return $freed;
 	}
 
 	/**
@@ -530,23 +553,17 @@ final class OriginalStore {
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
-	 * @return bool Whether there was anything to forget.
+	 * @return bool|WP_Error Whether there was anything to forget, or a manifest error.
 	 */
-	public static function forget_file( int $attachment_id, string $key ): bool {
+	public static function forget_file( int $attachment_id, string $key ) {
 		$has_versions = isset( State::get( $attachment_id )['versions'][ $key ] );
 		if ( $has_versions ) {
 			Versions::delete( $attachment_id, $key );
 		}
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
-		if ( $had_original ) {
-			if ( FileStore::delete_original_file( $key ) ) {
-				self::add_usage( - (int) $manifest[ $key ]['bytes'] );
-				unset( $manifest[ $key ] );
-			} else {
-				$manifest[ $key ]['stale'] = true;
-			}
-			State::save_originals( $attachment_id, $manifest );
+		if ( $had_original && null === self::remove_listed( $attachment_id, $manifest, $key ) ) {
+			return new WP_Error( 'open_optimizer_db_error', __( 'Could not update the list of originals. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
 		$had_file = State::forget_file_records( $attachment_id, $key );
 		return $has_versions || $had_original || $had_file;

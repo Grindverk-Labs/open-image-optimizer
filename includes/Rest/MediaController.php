@@ -438,7 +438,10 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				Reconciler::reconcile( $id );
+				$error = Reconciler::reconcile( $id );
+				if ( $error ) {
+					return $error;
+				}
 				if ( ! array_filter( FileSet::with_backups( $id ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}

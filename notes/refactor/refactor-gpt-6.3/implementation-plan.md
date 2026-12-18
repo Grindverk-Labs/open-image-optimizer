@@ -140,3 +140,11 @@ in this step.
 - No queue redesign, new file inventory, automated orphan cleanup or
   general compatibility pass. Record any approved deviation and the
   observed test results here when implementation starts.
+
+## Outcome
+
+1. Consolidated listed-copy removal and checked manifest saves. Moved
+   reconciliation error propagation forward from step 2 so a failed
+   manifest update can stop a job or restore. Full checks passed on a
+   disposable current WordPress site (133 browser tests passed, 19 skipped).
+   The dev site's newer schema pauses this branch, so it was not downgraded.

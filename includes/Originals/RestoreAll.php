@@ -90,8 +90,8 @@ final class RestoreAll {
 							return $busy;
 						}
 					}
-					Reconciler::reconcile( $id );
-					return OriginalStore::restore( $id );
+					$error = Reconciler::reconcile( $id );
+					return $error ?? OriginalStore::restore( $id );
 				}
 			);
 			if ( is_wp_error( $result ) || $result['failed'] ) {
