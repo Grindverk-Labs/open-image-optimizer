@@ -7,13 +7,18 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
+use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 use WP_UnitTestCase;
 
@@ -291,7 +296,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( $before[ $old ], FileSet::file( $id, $new )['fingerprint'] );
 	}
 
-	public function test_a_copy_that_cannot_move_leaves_the_file_optimized_without_one(): void {
+	public function test_a_rename_conflict_protects_both_copies_until_resolved(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
@@ -300,15 +305,153 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		file_put_contents( OriginalStore::path( $new ), 'in the way' );
 
 		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertWPError( $job );
+		$this->assertSame( 'open_optimizer_rename_conflict', $job->get_error_code() );
+		$request = new WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" );
+		$this->assertSame( 409, rest_do_request( $request )->get_status() );
+		$this->assertContains( $id, RestoreAll::all()['failed_ids'] );
+		$this->assertSame( $record, State::get( $id )['files'][ $old ] );
+		$this->assertSame( $before[ $old ], State::originals( $id )[ $old ]['sha1'] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertSame( 'in the way', file_get_contents( OriginalStore::path( $new ) ) );
+		$this->assertSame( $record['optimized_sha1'], sha1_file( (string) FileSet::path_for( $new ) ) );
 
-		$this->assertSame( $record, State::get( $id )['files'][ $new ], 'It is known as optimized.' );
-		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
-		$this->assertArrayNotHasKey( $old, State::originals( $id, true ) );
-		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
-		$this->assertArrayNotHasKey( $new, State::originals( $id, true ), 'The file in the way is not adopted.' );
-		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
-		$this->assertIsArray( $job );
-		$this->assertNotContains( $new, array_column( $job['items'], 'fileKey' ), 'Not optimized a second time.' );
-		$this->assertNotSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+		wp_delete_file( OriginalStore::path( $new ) );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+	}
+
+	public function test_bulk_skips_an_ambiguous_rename_without_guessing(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		$meta   = wp_get_attachment_metadata( $id );
+		$size   = reset( $meta['sizes'] );
+		$path   = (string) FileSet::path_for( $new );
+		$this->assertTrue( copy( $path, dirname( $path ) . '/' . $size['file'] ) );
+
+		$run = BulkService::start( get_current_user_id(), 'selected', array( $id ), array() );
+		$this->assertIsArray( $run );
+		BulkService::advance( get_current_user_id() );
+		$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+		$this->assertSame( 'done', BulkRepository::run( $run['id'] )['status'] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $new ) );
+		$this->assertArrayHasKey( $old, State::get( $id )['files'] );
+	}
+
+	/**
+	 * @dataProvider failed_save_keys
+	 * @param string $meta_key Post meta whose write fails.
+	 */
+	public function test_a_failed_record_move_can_be_retried( string $meta_key ): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$new    = $this->rename( $id );
+		$veto   = static fn( $check, $post_id, $key ) => $id === $post_id && $meta_key === $key ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		try {
+			$this->assertWPError( Reconciler::reconcile( $id ) );
+			$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+			$this->assertArrayHasKey( $old, State::originals( $id ) );
+			$this->assertArrayHasKey( $old, State::get( $id )['files'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$this->assertContains( $new, OriginalStore::restore( $id )['restored'] );
+		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+	}
+
+	/**
+	 * @return array<string, string[]>
+	 */
+	public static function failed_save_keys(): array {
+		return array(
+			'manifest' => array( State::ORIGINALS_META ),
+			'records'  => array( State::META ),
+		);
+	}
+
+	/**
+	 * Leave only the manifest and copy at the new name, with no other
+	 * optimized sizes to qualify the attachment for a site-wide restore.
+	 *
+	 * @return array{int, string, string, string}
+	 */
+	private function interrupted_rename(): array {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$old  = $file['key'];
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		copy( $this->recompressed( $file['path'] ), $file['path'] );
+		State::record_file( $id, $old, array( 'optimized_sha1' => sha1_file( $file['path'] ) ) );
+		$new    = $this->rename( $id );
+		$writes = array();
+		$veto   = static function ( $check, $post_id, $key ) use ( $id, &$writes ) {
+			if ( $id === $post_id && in_array( $key, array( State::META, State::ORIGINALS_META ), true ) ) {
+				$writes[] = $key;
+				if ( count( $writes ) > 1 ) {
+					return false;
+				}
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		try {
+			$this->assertWPError( Reconciler::reconcile( $id ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+		$this->assertSame( array( State::ORIGINALS_META, State::META, State::ORIGINALS_META ), $writes );
+		$this->assertSame( array( $old ), array_keys( State::get( $id )['files'] ) );
+		$this->assertSame( array( $new ), array_keys( State::originals( $id ) ) );
+		return array( $id, $old, $new, $file['fingerprint'] );
+	}
+
+	public function test_job_retry_rejoins_the_original_after_failed_rollback(): void {
+		list( $id, $old, $new, $sha1 ) = $this->interrupted_rename();
+		$record                        = State::get( $id )['files'][ $old ];
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$this->assertSame( array( $new => $record ), State::get( $id )['files'] );
+		$this->assertSame( $sha1, sha1_file( OriginalStore::path( $new ) ) );
+	}
+
+	public function test_uninstall_restores_the_only_original_after_failed_rollback(): void {
+		list( $id, , $new, $sha1 ) = $this->interrupted_rename();
+		$this->uninstall_with_restore();
+		$this->assertSame( $sha1, sha1_file( (string) FileSet::path_for( $new ) ) );
+		$this->assertSame( array(), State::originals( $id ) );
+	}
+
+	private function uninstall_with_restore(): void {
+		$choices = array(
+			'images'  => 'restore',
+			'records' => true,
+		);
+		Settings::update( array( 'uninstall' => $choices ) );
+		Uninstaller::site();
+	}
+
+	public function test_unverified_split_keeps_the_original_on_retry_and_uninstall(): void {
+		list( $id, $old, $new, $sha1 ) = $this->interrupted_rename();
+		$path                          = (string) FileSet::path_for( $new );
+		file_put_contents( $path, 'another edit' );
+		$this->assertWPError( JobService::start( $id, get_current_user_id() ) );
+		$this->uninstall_with_restore();
+		$this->assertSame( 'another edit', file_get_contents( $path ) );
+		$this->assertSame( $sha1, sha1_file( OriginalStore::path( $new ) ) );
+		$this->assertArrayHasKey( $new, State::originals( $id ) );
+		$this->assertArrayHasKey( $old, State::get( $id )['files'] );
+	}
+
+	public function test_split_with_changed_backup_does_not_claim_the_new_name(): void {
+		list( $id, $old, $new ) = $this->interrupted_rename();
+		file_put_contents( OriginalStore::path( $new ), 'different backup' );
+		$this->assertWPError( JobService::start( $id, get_current_user_id() ) );
+		$this->assertArrayHasKey( $old, State::get( $id )['files'] );
+		$this->assertSame( 'different backup', file_get_contents( OriginalStore::path( $new ) ) );
 	}
 }

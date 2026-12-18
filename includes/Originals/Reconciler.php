@@ -12,6 +12,7 @@ use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -27,7 +28,8 @@ final class Reconciler {
 	 * attachment's files, after another plugin renamed or deleted them.
 	 *
 	 * A name whose file is gone moves to the current file that holds the
-	 * bytes last known under it, when nothing is recorded for that file yet:
+	 * bytes last known under it, when nothing is recorded for that file yet
+	 * or only the original moved before a record save failed:
 	 * the file was renamed, so its record, original and versions follow it. It isn't
 	 * optimized a second time, and Restore still brings back the true
 	 * original. Otherwise the name is forgotten (record, original and versions).
@@ -39,51 +41,108 @@ final class Reconciler {
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
-	public static function reconcile( int $attachment_id ): void {
+	public static function reconcile( int $attachment_id ): ?WP_Error {
 		$state    = State::get( $attachment_id );
 		$manifest = State::originals( $attachment_id, true );
 		$current  = array_map( 'strval', array_keys( FileSet::size_names( $attachment_id ) ) );
 		$known    = array_map( 'strval', array_keys( $state['files'] + $manifest + $state['versions'] ) );
 		$old      = array_diff( $known, $current );
 		if ( ! $old ) {
-			return;
+			return null;
 		}
-		// Where a renamed file can have gone: current files nothing is recorded for. Hashed on demand.
-		$unclaimed = array_fill_keys( array_diff( $current, $known ), null );
-		$gone      = array();
+		$gone = array();
 		foreach ( $old as $key ) {
 			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
 				continue; // Not a name this plugin wrote; its original's path could leave the folder.
 			}
 			$path = FileSet::path_for( $key );
-			if ( null !== $path && file_exists( $path ) ) {
+			if ( null === $path || file_exists( $path ) ) {
 				continue;
 			}
-			$to = self::renamed_to( $key, $state, $manifest, $unclaimed );
-			if ( null !== $to ) {
-				unset( $unclaimed[ $to ] );
-				self::move( $attachment_id, $key, $to );
-			} else {
-				OriginalStore::forget_file( $attachment_id, $key );
-			}
-			$gone[] = $key;
+			$gone[ $key ] = self::last_hash( $key, $state, $manifest );
 		}
-		OriginalStore::remove_empty_parents( $gone );
+		if ( ! $gone ) {
+			return null;
+		}
+
+		// Resolve both sides before changing any records. Two sizes can have
+		// identical bytes but different originals.
+		// A failed rollback can leave the original at its new name and
+		// the optimization at its old one. Verify both before any cleanup.
+		$unpaired   = array_intersect_key( $gone, array_diff_key( $state['files'], $manifest ) );
+		$copies     = $unpaired ? array_diff_key( $manifest, $state['files'] ) : array();
+		$unclaimed  = array_diff( $current, $known );
+		$copy_only  = array_intersect( $current, array_keys( $copies ) );
+		$candidates = array();
+		foreach ( array_merge( $unclaimed, $copy_only ) as $candidate ) {
+			$path = FileSet::path_for( $candidate );
+			if ( null === $path || ! is_file( $path ) ) {
+				if ( isset( $copies[ $candidate ] ) ) {
+					return self::conflict( $candidate );
+				}
+				continue;
+			}
+			$hash = sha1_file( $path );
+			if ( false === $hash ) {
+				return self::conflict( $candidate );
+			}
+			if ( isset( $copies[ $candidate ] ) ) {
+				$entry = $copies[ $candidate ];
+				if ( $hash === $entry['sha1'] ) {
+					continue; // A restored file, not a pending move.
+				}
+				if ( ! empty( $entry['stale'] ) || ! in_array( $hash, $unpaired, true )
+					|| ! FilePolicy::is_safe_original_key( $candidate ) ) {
+					return self::conflict( $candidate );
+				}
+				$copy = OriginalStore::path( $candidate );
+				if ( is_link( $copy ) || ! is_file( $copy ) || sha1_file( $copy ) !== $entry['sha1'] ) {
+					return self::conflict( $candidate );
+				}
+			}
+			$candidates[ $hash ][] = $candidate;
+		}
+		$counts = array_count_values( array_filter( $gone ) );
+		$moves  = array();
+		foreach ( $gone as $key => $hash ) {
+			if ( ! $hash || empty( $candidates[ $hash ] ) ) {
+				continue;
+			}
+			if ( 1 !== $counts[ $hash ] || 1 !== count( $candidates[ $hash ] ) ) {
+				return self::conflict( (string) $key );
+			}
+			$moves[ $key ] = $candidates[ $hash ][0];
+		}
+		foreach ( array_keys( $gone ) as $key ) {
+			$key = (string) $key;
+			$to  = $moves[ $key ] ?? null;
+			if ( null !== $to ) {
+				$error = self::move( $attachment_id, $key, $to );
+				if ( $error ) {
+					return $error;
+				}
+			} else {
+				$forgot = OriginalStore::forget_file( $attachment_id, $key );
+				if ( is_wp_error( $forgot ) ) {
+					return $forgot;
+				}
+			}
+		}
+		OriginalStore::remove_empty_parents( array_map( 'strval', array_keys( $gone ) ) );
+		return null;
 	}
 
 	/**
-	 * The current file a gone name was renamed to: one nothing is recorded
-	 * for that holds the bytes last known under the old name (what this
+	 * The bytes last known under the old name (what this
 	 * plugin wrote, the original after a restore, or the file a version in
 	 * another format was made from).
 	 *
 	 * @param string                              $key       Old file key.
 	 * @param array<string, mixed>                $state     Optimization state.
 	 * @param array<string, array<string, mixed>> $manifest  Originals, with stale ones.
-	 * @param array<string, string|null>          $unclaimed Candidate key => SHA-1, null until hashed.
-	 * @return string|null Its key, or null.
+	 * @return string|null SHA-1, or null.
 	 */
-	private static function renamed_to( string $key, array $state, array $manifest, array &$unclaimed ): ?string {
+	private static function last_hash( string $key, array $state, array $manifest ): ?string {
 		$entry = $manifest[ $key ] ?? null;
 		$sha1  = $state['files'][ $key ]['optimized_sha1'] ?? ( $entry && empty( $entry['stale'] ) ? $entry['sha1'] : null );
 		if ( ! $sha1 ) {
@@ -91,49 +150,71 @@ final class Reconciler {
 			$sources = array_filter( array_column( (array) ( $state['versions'][ $key ] ?? array() ), 'source_sha1' ) );
 			$sha1    = $sources ? (string) reset( $sources ) : null;
 		}
-		if ( ! $sha1 ) {
-			return null;
-		}
-		foreach ( $unclaimed as $candidate => $hash ) {
-			$candidate = (string) $candidate;
-			if ( null === $hash ) {
-				$path                    = FileSet::path_for( $candidate );
-				$hash                    = null !== $path && is_file( $path ) ? (string) sha1_file( $path ) : '';
-				$unclaimed[ $candidate ] = $hash;
-			}
-			if ( $hash === $sha1 ) {
-				return $candidate;
-			}
-		}
-		return null;
+		return $sha1;
+	}
+
+	/**
+	 * Stops work rather than guessing which copy to move.
+	 *
+	 * @param string $key File whose rename needs attention.
+	 */
+	private static function conflict( string $key ): WP_Error {
+		return new WP_Error(
+			'open_optimizer_rename_conflict',
+			sprintf(
+				/* translators: %s: image file name relative to uploads. */
+				__( 'Could not safely match the renamed image %s to its original. Check the file names and saved copies, then try again.', 'open-optimizer' ),
+				$key
+			),
+			array( 'status' => 409 )
+		);
 	}
 
 	/**
 	 * Moves a file's record, original and versions in other formats to
 	 * the name it was renamed to.
 	 *
-	 * The record always moves, so the renamed file is never optimized a
-	 * second time. An original that can't move (something already holds its new
-	 * place) is dropped: the file is then optimized with no original, as
-	 * with originals turned off, and isn't optimized again.
-	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
 	 */
-	private static function move( int $attachment_id, string $from, string $to ): void {
+	private static function move( int $attachment_id, string $from, string $to ): ?WP_Error {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
-		if ( $entry && empty( $entry['stale'] ) && FileStore::move_original_file( $from, $to ) ) {
-			unset( $manifest[ $from ] );
-			$manifest[ $to ] = array( 'file' => $to ) + $entry;
-			State::save_originals( $attachment_id, $manifest );
+		if ( $entry ) {
+			if ( ! empty( $entry['stale'] ) || ! FileStore::move_original_file( $from, $to, $entry['sha1'] ) ) {
+				return self::conflict( $from );
+			}
+			$updated = $manifest;
+			unset( $updated[ $from ] );
+			$updated[ $to ] = array( 'file' => $to ) + $entry;
+			if ( ! State::save_originals( $attachment_id, $updated ) ) {
+				return self::undo_move( $from, $to, $entry['sha1'] );
+			}
 		}
 		// Its record, and the record of versions it didn't keep (same file, same
 		// fingerprint), follow the new name.
-		State::move_file_records( $attachment_id, $from, $to );
-		Versions::move( $attachment_id, $from, $to );
-		// An original left under the old name (stale, or unable to move) goes.
-		OriginalStore::forget_file( $attachment_id, $from );
+		if ( ! State::move_file_records( $attachment_id, $from, $to ) ) {
+			if ( $entry && State::save_originals( $attachment_id, $manifest ) ) {
+				return self::undo_move( $from, $to, $entry['sha1'] );
+			}
+			return self::conflict( $from );
+		}
+		if ( isset( State::get( $attachment_id )['versions'][ $from ] ) ) {
+			Versions::move( $attachment_id, $from, $to );
+		}
+		return null;
+	}
+
+	/**
+	 * Restores the old association after a failed save. If the rollback
+	 * itself fails, point to where the copy was moved, not its former name.
+	 *
+	 * @param string $from Old file key.
+	 * @param string $to   New file key.
+	 * @param string $sha1 Original checksum.
+	 */
+	private static function undo_move( string $from, string $to, string $sha1 ): WP_Error {
+		return self::conflict( FileStore::move_original_file( $to, $from, $sha1 ) ? $from : $to );
 	}
 }

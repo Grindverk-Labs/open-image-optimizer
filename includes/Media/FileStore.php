@@ -159,14 +159,16 @@ final class FileStore {
 	 *
 	 * @param string $from Old file key.
 	 * @param string $to   New file key.
+	 * @param string $sha1 Expected original checksum.
 	 */
-	public static function move_original_file( string $from, string $to ): bool {
+	public static function move_original_file( string $from, string $to, string $sha1 ): bool {
 		if ( ! FilePolicy::is_safe_original_key( $from ) || ! FilePolicy::is_safe_original_key( $to ) ) {
 			return false;
 		}
 		$source = OriginalStore::path( $from );
 		$target = OriginalStore::path( $to );
-		if ( file_exists( $target ) || ! wp_mkdir_p( dirname( $target ) ) ) {
+		if ( is_link( $source ) || ! is_file( $source ) || sha1_file( $source ) !== $sha1
+			|| is_link( $target ) || file_exists( $target ) || ! wp_mkdir_p( dirname( $target ) ) ) {
 			return false;
 		}
 		return @rename( $source, $target ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled by caller.

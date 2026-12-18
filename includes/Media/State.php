@@ -177,12 +177,11 @@ final class State {
 	 * @param int                                 $attachment_id Attachment ID.
 	 * @param array<string, array<string, mixed>> $manifest      Manifest entries keyed by file key.
 	 */
-	public static function save_originals( int $attachment_id, array $manifest ): void {
-		if ( $manifest ) {
-			update_post_meta( $attachment_id, self::ORIGINALS_META, $manifest );
-		} else {
-			delete_post_meta( $attachment_id, self::ORIGINALS_META );
-		}
+	public static function save_originals( int $attachment_id, array $manifest ): bool {
+		$saved = $manifest
+			? update_post_meta( $attachment_id, self::ORIGINALS_META, $manifest )
+			: delete_post_meta( $attachment_id, self::ORIGINALS_META );
+		return $saved || self::originals( $attachment_id, true ) === $manifest;
 	}
 
 	/**
@@ -230,7 +229,7 @@ final class State {
 	 * @param string $from          Old file key.
 	 * @param string $to            New file key.
 	 */
-	public static function move_file_records( int $attachment_id, string $from, string $to ): void {
+	public static function move_file_records( int $attachment_id, string $from, string $to ): bool {
 		$state = self::get( $attachment_id );
 		$moved = false;
 		foreach ( array( 'files', 'declined' ) as $part ) {
@@ -240,9 +239,7 @@ final class State {
 				$moved = true;
 			}
 		}
-		if ( $moved ) {
-			update_post_meta( $attachment_id, self::META, $state );
-		}
+		return ! $moved || update_post_meta( $attachment_id, self::META, $state ) || self::get( $attachment_id ) === $state;
 	}
 
 	/**

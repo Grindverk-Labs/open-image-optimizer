@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Originals;
 
 use OpenOptimizer\Media\FilePolicy;
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\Lock;
 
@@ -90,8 +91,8 @@ final class RestoreAll {
 							return $busy;
 						}
 					}
-					Reconciler::reconcile( $id );
-					return OriginalStore::restore( $id );
+					$error = Reconciler::reconcile( $id );
+					return $error ?? OriginalStore::restore( $id );
 				}
 			);
 			if ( is_wp_error( $result ) || $result['failed'] ) {
@@ -137,13 +138,18 @@ final class RestoreAll {
 	}
 
 	/**
-	 * Whether an image has a file that is recorded as optimized and has its
-	 * original.
+	 * Include interrupted renames: the original and the optimization
+	 * record may no longer have the same name. Reconcile under the lock.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function restorable( int $attachment_id ): bool {
-		return (bool) array_intersect_key( State::get( $attachment_id )['files'], State::originals( $attachment_id ) );
+		$files     = State::get( $attachment_id )['files'];
+		$originals = State::originals( $attachment_id );
+		if ( ! $files || ! $originals ) {
+			return false;
+		}
+		return array_intersect_key( $files, $originals ) || array_diff_key( $files, FileSet::size_names( $attachment_id ) );
 	}
 
 	/**

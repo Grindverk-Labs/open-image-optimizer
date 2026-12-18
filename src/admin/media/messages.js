@@ -148,6 +148,10 @@ export function reasonText( reason, sizeNames = [] ) {
 			'open-optimizer'
 		),
 		'nothing-to-do': __( 'nothing left to optimize', 'open-optimizer' ),
+		'rename-conflict': __(
+			'a renamed file could not be matched safely to its original',
+			'open-optimizer'
+		),
 		shared: __(
 			'its files are shared with another image, which optimizes them',
 			'open-optimizer'

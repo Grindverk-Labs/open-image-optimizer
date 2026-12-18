@@ -33,10 +33,11 @@ final class BulkService {
 
 	/** Error codes from JobService::start that settle an image => its reason. */
 	private const SKIP_REASONS = array(
-		'open_optimizer_busy'          => 'busy',
-		'open_optimizer_nothing_to_do' => 'nothing-to-do',
-		'open_optimizer_unsupported'   => 'unsupported-format',
-		'open_optimizer_shared'        => 'shared',
+		'open_optimizer_busy'            => 'busy',
+		'open_optimizer_nothing_to_do'   => 'nothing-to-do',
+		'open_optimizer_unsupported'     => 'unsupported-format',
+		'open_optimizer_shared'          => 'shared',
+		'open_optimizer_rename_conflict' => 'rename-conflict',
 	);
 
 	/**

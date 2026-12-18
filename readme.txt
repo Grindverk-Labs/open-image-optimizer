@@ -151,6 +151,8 @@ Modern Image Formats saves new uploads as AVIF where the server supports it, and
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and so are the originals kept of them. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
 
+If another tool renames an image, the optimizer matches the new file to the old one by its contents. If more than one file matches or another copy occupies the new original's location, optimization and restore stop for that image. Check the names and saved copies before trying again. You can undo the rename and restore the image under its previous name.
+
 == Bundled software and licenses ==
 
 The plugin's own code is GPLv2 or later. It bundles these compiled WebAssembly codecs, unmodified from their npm packages:
