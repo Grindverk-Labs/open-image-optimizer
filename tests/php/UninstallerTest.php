@@ -244,6 +244,41 @@ class UninstallerTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_matching_bytes_at_a_former_name_do_not_prove_the_image_was_restored(): void {
+		list( $id, $originals ) = $this->replaced_image();
+		$old                    = get_attached_file( $id );
+		$key                    = FileSet::key_for( $old );
+		$copy                   = OriginalStore::path( $key );
+		$new                    = $old . '-renamed.jpg';
+		rename( $old, $new );
+		update_attached_file( $id, $new );
+		copy( $copy, $old );
+		$this->choose( self::DATA, 'restore' );
+
+		Uninstaller::site();
+
+		$this->assertStringEqualsFile( $new, 'optimized ' . $key );
+		$this->assertSame( $originals[ $key ], sha1_file( $old ) );
+		$this->assertFileEquals( $old, $copy );
+		$this->assertArrayHasKey( $key, State::originals( $id ) );
+		$this->assertArrayHasKey( $key, State::get( $id )['files'] );
+	}
+
+	public function test_uninstall_recognizes_restored_wordpress_edit_backups(): void {
+		list( $id, $originals ) = $this->replaced_image();
+		$edited                 = $this->edit_in_wordpress( $id );
+		$this->choose( self::DATA, 'restore' );
+
+		Uninstaller::site();
+
+		$this->assertStringEqualsFile( $edited, 'edited full' );
+		foreach ( $originals as $key => $hash ) {
+			$this->assertSame( $hash, sha1_file( FileSet::path_for( $key ) ) );
+		}
+		$this->assertFalse( metadata_exists( 'post', $id, State::ORIGINALS_META ) );
+		$this->assertFalse( get_option( OriginalStore::SUFFIX_OPTION ) );
+	}
+
 	public function test_putting_the_originals_back_comes_before_removing_them(): void {
 		list( $id, $original ) = $this->replaced_image();
 		$purged                = array();

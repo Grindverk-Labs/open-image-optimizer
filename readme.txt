@@ -121,7 +121,7 @@ By default nothing is removed: the settings, the log, queue history, each image'
 
 The card says what deleting the plugin would do, and how much space the originals use. WebP versions are deleted unless both the original images and the per-image records stay, since only the plugin serves them.
 
-When you choose to put the originals back, the plugin keeps an image's saved copies if it cannot verify that all its usable originals are back in place. This includes missing optimization records and later edits. It does not overwrite an unrecognized edit.
+When you choose to put the originals back, the plugin keeps an image's saved copies unless every usable original matches a current file of that image or a file WordPress kept from before an edit. Matching bytes at a former filename alone are not enough. The plugin does not overwrite an unrecognized edit.
 
 The per-image records tell a reinstalled plugin which images are already optimized, so it doesn't compress them again, and let it put their originals back: keep them if you may reinstall. Putting the original images back skips images optimized while originals were off and files changed by another tool since they were optimized. An image that can't be put back (for example, a file that can't be written) keeps its original and its record, even with Leave no trace, so a reinstall can still put it back. On a large library, use "Put the original images back now" in Tools › Image Optimizer before deleting the plugin, so deleting doesn't run out of time. Removing the settings also removes each user's browser report for Site Health. Unless they are put back, optimized images stay in the Media Library as they are. Deactivating the plugin never removes anything.
 

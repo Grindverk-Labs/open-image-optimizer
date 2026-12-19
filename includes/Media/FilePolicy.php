@@ -260,14 +260,14 @@ final class FilePolicy {
 
 	/**
 	 * Restore-on-uninstall may purge only after every usable original is
-	 * back on disk, including copies without an optimization record.
+	 * back in the attachment's restore set. A former name may have been reused.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function originals_in_place( int $attachment_id ): bool {
+		$files = FileSet::with_backups( $attachment_id );
 		foreach ( State::originals( $attachment_id ) as $key => $original ) {
-			$path = FileSet::path_for( (string) $key );
-			if ( null === $path || ! self::matches_upload( $path, $original['sha1'] ) ) {
+			if ( ! isset( $files[ $key ] ) || ! self::matches_upload( $files[ $key ]['path'], $original['sha1'] ) ) {
 				return false;
 			}
 		}
