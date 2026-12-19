@@ -59,11 +59,15 @@ New uploads get their WebP versions when they are optimized. For images optimize
 
 Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on still name them, and without JavaScript a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
+If deletion fails, the optimizer stops offering that WebP version and reports its path relative to uploads. Remove the leftover file manually after checking that it is yours. The optimizer won't retry deletion or overwrite it on the next run. A file that doesn't match the recorded version is left alone: it may belong to another tool. Cleanup problems during uninstall or WordPress background operations go to the PHP error log.
+
 = Where are the WebP versions not used? =
 
 WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
 
 = Why does a file have no WebP version? =
+
+The optimizer leaves an existing WebP file alone unless its contents match the version it recorded. Creating a new WebP version requires hard links in the uploads folder so a file that appears during the write is never overwritten. The JPEG or PNG can still be optimized if the server doesn't support this.
 
 The WebP version is kept only if it is smaller than the file. Ultra HDR photos (with an HDR gain map, from recent phones) get none, so they keep their HDR; so do files still stored rotated with a rotation tag, images over 16,383 pixels wide or high (the most WebP allows), and the full-size upload WordPress keeps beside a scaled image, which it never shows. WebP files need no WebP version. The Optimization panel and the log give the reason for each file.
 

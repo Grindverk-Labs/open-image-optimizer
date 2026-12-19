@@ -78,7 +78,7 @@ final class OriginalStore {
 		}
 		self::purge( $attachment_id );
 		// WordPress deletes the files it knows; their versions are ours.
-		Versions::delete_all( $attachment_id );
+		Versions::report_problems( Versions::delete_all( $attachment_id ) );
 	}
 
 	/**
@@ -450,7 +450,7 @@ final class OriginalStore {
 	 * references.
 	 *
 	 * @param int $attachment_id Attachment ID.
-	 * @return array{restored: string[], failed: string[], skipped: string[]} File keys.
+	 * @return array{restored: string[], failed: string[], skipped: string[], problems?: array<string, string>} File keys and WebP cleanup issues.
 	 */
 	public static function restore( int $attachment_id ): array {
 		$result = array(
@@ -482,7 +482,7 @@ final class OriginalStore {
 		// Versions in other formats go with the optimization, except those of
 		// a file still optimized because it couldn't be put back.
 		$versions = Versions::delete_all( $attachment_id, $result['failed'], false );
-		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], $versions ) );
+		Disk::purge_cache( $attachment_id, array_merge( $result['restored'], array_keys( $versions ) ) );
 
 		/**
 		 * Fires after an attachment's originals were restored.
@@ -491,6 +491,10 @@ final class OriginalStore {
 		 * @param array{restored: string[], failed: string[], skipped: string[]} $result File keys.
 		 */
 		do_action( 'open_optimizer_restored', $attachment_id, $result );
+		$problems = Versions::problems( $versions );
+		if ( $problems ) {
+			$result['problems'] = $problems;
+		}
 		return $result;
 	}
 
@@ -558,7 +562,7 @@ final class OriginalStore {
 	public static function forget_file( int $attachment_id, string $key ) {
 		$has_versions = isset( State::get( $attachment_id )['versions'][ $key ] );
 		if ( $has_versions ) {
-			Versions::delete( $attachment_id, $key );
+			Versions::report_problems( Versions::delete( $attachment_id, $key ) );
 		}
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );

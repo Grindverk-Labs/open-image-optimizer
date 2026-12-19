@@ -49,6 +49,25 @@ final class FilePolicy {
 	public const RESTORE_MODIFIED         = 'modified';
 
 	/**
+	 * A version name is predictable. Only its own recorded checksum
+	 * identifies a file we can replace, move or delete.
+	 *
+	 * @param string $path Version path.
+	 * @param string $sha1 Recorded version checksum, empty if unclaimed.
+	 * @return 'absent'|'owned'|'conflict'
+	 */
+	public static function version_status( string $path, string $sha1 ): string {
+		clearstatcache( true, $path );
+		if ( is_link( $path ) || ! self::inside_uploads( $path ) ) {
+			return 'conflict';
+		}
+		if ( ! file_exists( $path ) ) {
+			return 'absent';
+		}
+		return '' !== $sha1 && is_file( $path ) && is_readable( $path ) && sha1_file( $path ) === $sha1 ? 'owned' : 'conflict';
+	}
+
+	/**
 	 * Resolves symlinks and `..` / `.` segments in a path, even when the leaf
 	 * file or intermediate folders do not exist yet (resolving the nearest
 	 * existing ancestor via realpath()). Returns '' when any missing segment

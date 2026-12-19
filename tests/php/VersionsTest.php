@@ -251,6 +251,108 @@ class VersionsTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_an_unrecorded_neighbor_survives_publication_rejection_and_optimization_without_webp(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$dest = $path . '.webp';
+		file_put_contents( $dest, 'another optimizer' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		try {
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertSame( 'failed', $result['versions']['webp']['status'] );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			JobService::cancel( $item['job_id'] );
+
+			list( $item ) = $this->lease( $id );
+			$this->record( $item, null, null );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			JobService::cancel( $item['job_id'] );
+
+			Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null );
+			$this->assertSame( 'done', $result['status'] );
+			$this->assertStringEqualsFile( $dest, 'another optimizer' );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $dest );
+		}
+	}
+
+	public function test_a_version_can_be_replaced_only_while_its_bytes_match(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$dest = $path . '.webp';
+		foreach ( array( 20, 30 ) as $quality ) {
+			list( $item ) = $this->lease( $id );
+			$upload       = $this->encoded( $path, 'image/webp', $quality );
+			$result       = $this->record( $item, null, $upload );
+			$this->assertSame( 'done', $result['versions']['webp']['status'] );
+			$this->assertFileEquals( $upload, $dest );
+			JobService::cancel( $item['job_id'] );
+		}
+
+		$foreign = str_repeat( 'x', (int) filesize( $dest ) );
+		file_put_contents( $dest, $foreign ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
+		try {
+			list( $item ) = $this->lease( $id );
+			$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+			$this->assertSame( 'failed', $result['versions']['webp']['status'] );
+			$this->assertStringEqualsFile( $dest, $foreign );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $dest );
+		}
+	}
+
+	public function test_a_failed_registration_withdraws_the_old_version_and_cleans_up_the_new_bytes(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		$path         = (string) get_attached_file( $id );
+		list( $item ) = $this->lease( $id );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		JobService::cancel( $item['job_id'] );
+		$this->assertFileExists( $path . '.webp' );
+
+		list( $item ) = $this->lease( $id );
+		$key          = $item['file_key'];
+		$upload       = $this->encoded( $path, 'image/webp', 30 );
+		$sha1         = sha1_file( $upload );
+		$veto         = static fn( $check, $object_id, $meta, $value ) => $id === $object_id && State::META === $meta && ( $value['versions'][ $key ]['webp']['sha1'] ?? null ) === $sha1 ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			$result = $this->record( $item, null, $upload );
+			$this->assertSame( 'version-record-failed', $result['versions']['webp']['reason'] );
+			$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+			$this->assertFileDoesNotExist( $path . '.webp' );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+	}
+
+	public function test_a_failed_first_registration_reports_bytes_that_cannot_be_cleaned_up(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$key          = $item['file_key'];
+		$path         = (string) FileSet::path_for( $key );
+		$dest         = $path . '.webp';
+		$upload       = $this->encoded( $path, 'image/webp', 20 );
+		$veto         = static fn( $check, $object_id, $meta, $value ) => $id === $object_id && State::META === $meta && isset( $value['versions'][ $key ] ) ? false : $check;
+		$block        = static fn( $candidate ) => $candidate === $dest ? '' : $candidate;
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		add_filter( 'wp_delete_file', $block );
+		try {
+			$result = $this->record( $item, null, $upload );
+			$this->assertSame( 'version-delete-failed', $result['versions']['webp']['reason'] );
+			$this->assertSame( $key . '.webp', $result['versions']['webp']['detail'] );
+			$this->assertFileEquals( $upload, $dest );
+			$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+			remove_filter( 'wp_delete_file', $block );
+			wp_delete_file( $dest );
+		}
+	}
+
 	public function test_a_version_the_worker_did_not_make_removes_the_earlier_one(): void {
 		$id           = $this->upload( 'photo.jpg' );
 		list( $item ) = $this->lease( $id );
@@ -806,7 +908,15 @@ class VersionsTest extends WP_UnitTestCase {
 		foreach ( FileSet::for_attachment( $id, false ) as $key => $file ) {
 			$path = Versions::path( $file['path'], 'webp' );
 			file_put_contents( $path, str_repeat( 'w', 100 ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test fixture.
-			State::record_version( $id, (string) $key, 'webp', array( 'bytes' => 100 ) );
+			State::record_version(
+				$id,
+				(string) $key,
+				'webp',
+				array(
+					'bytes' => 100,
+					'sha1'  => sha1_file( $path ),
+				)
+			);
 			$paths[] = $path;
 		}
 		return $paths;
@@ -822,6 +932,63 @@ class VersionsTest extends WP_UnitTestCase {
 	private function rest( string $role, string $method, string $route ): \WP_REST_Response {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 		return rest_get_server()->dispatch( new WP_REST_Request( $method, '/open-optimizer/v1' . $route ) );
+	}
+
+	public function test_a_blocked_deletion_is_reported_once_and_requires_manual_cleanup(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$key          = $item['file_key'];
+		$path         = (string) FileSet::path_for( $key );
+		$dest         = $path . '.webp';
+		$upload       = $this->encoded( $path, 'image/webp', 20 );
+		$this->record( $item, null, $upload );
+		JobService::cancel( $item['job_id'] );
+		$veto = static fn( $candidate ) => $candidate === $dest ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$result = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
+			$this->assertSame( 0, $result['deleted'] );
+			$this->assertSame( 0, $result['files'] );
+			$this->assertSame( array( $key . '.webp' => 'delete-failed' ), $result['problems'] );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+		}
+		$again = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
+		$this->assertSame( array(), $again['problems'] );
+		$this->assertFileEquals( $upload, $dest );
+		list( $item ) = $this->lease( $id );
+		$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 30 ) );
+		$this->assertSame( 'version-conflict', $result['versions']['webp']['reason'] );
+		$this->assertFileEquals( $upload, $dest );
+		JobService::cancel( $item['job_id'] );
+
+		wp_delete_file( $dest );
+		list( $item ) = $this->lease( $id );
+		$result       = $this->record( $item, null, $this->encoded( $path, 'image/webp', 30 ) );
+		$this->assertSame( 'done', $result['versions']['webp']['status'] );
+	}
+
+	public function test_a_blocked_cleanup_does_not_fail_a_successful_jpeg(): void {
+		$id           = $this->upload( 'photo.jpg' );
+		list( $item ) = $this->lease( $id );
+		$path         = (string) FileSet::path_for( $item['file_key'] );
+		$this->record( $item, null, $this->encoded( $path, 'image/webp', 20 ) );
+		JobService::cancel( $item['job_id'] );
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		list( $item ) = $this->lease( $id );
+		$veto         = static fn( $candidate ) => $candidate === $path . '.webp' ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$result = $this->record( $item, $this->encoded( $path, 'image/jpeg', 70 ), null );
+			$this->assertSame( 'done', $result['status'] );
+			$this->assertSame( 'version-delete-failed', $result['versions']['webp']['reason'] );
+			$this->assertSame( $item['file_key'] . '.webp', $result['versions']['webp']['detail'] );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+			$this->assertFileExists( $path . '.webp' );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+			wp_delete_file( $path . '.webp' );
+		}
 	}
 
 	public function test_the_settings_count_and_delete_every_version(): void {
@@ -851,10 +1018,11 @@ class VersionsTest extends WP_UnitTestCase {
 		$deleted = $this->rest( 'administrator', 'DELETE', '/versions' )->get_data();
 		$this->assertSame(
 			array(
-				'deleted' => 2,
-				'bytes'   => 0,
-				'files'   => 0,
-				'images'  => 0,
+				'deleted'  => 2,
+				'problems' => array(),
+				'bytes'    => 0,
+				'files'    => 0,
+				'images'   => 0,
 			),
 			$deleted
 		);

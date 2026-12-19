@@ -10,6 +10,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { API_BASE } from '../../runner/api';
 import useConfirmFocus from '../common/confirm-focus';
 import { formatBytes } from '../common/format';
+import { cleanupText } from '../media/messages';
 import CacheWarning from './cache-warning';
 
 const VERSIONS = `${ API_BASE }/versions`;
@@ -49,6 +50,11 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 			setUsage( result );
 			setConfirming( false );
 			setDeleted( true );
+			const problems = cleanupText( result.problems );
+			if ( problems ) {
+				setError( problems );
+				return;
+			}
 			speak(
 				sprintf(
 					/* translators: %d: number of images. */

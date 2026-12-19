@@ -50,46 +50,88 @@ final class FileStore {
 	 * @param string               $format        Version format (e.g. `webp`).
 	 * @param string               $upload        Path of the uploaded version.
 	 * @param string               $dest          Destination version path.
-	 * @param string               $sha1          SHA-1 of the uploaded version.
 	 * @param array<string, mixed> $record        Version record for State::record_version().
-	 * @return bool True when written and recorded.
+	 * @return string Written, or the reason publication failed.
 	 */
-	public static function write_version( int $attachment_id, string $key, string $format, string $upload, string $dest, string $sha1, array $record ): bool {
-		if ( ! FilePolicy::inside_uploads( $dest ) || ! Disk::replace( $upload, $dest, $sha1 ) ) {
-			return false;
+	public static function write_version( int $attachment_id, string $key, string $format, string $upload, string $dest, array $record ): string {
+		$path = FileSet::path_for( $key );
+		if ( null === $path || ! isset( Versions::FORMATS[ $format ] ) || Versions::path( $path, $format ) !== $dest ) {
+			return 'write-failed';
 		}
-		State::record_version( $attachment_id, $key, $format, $record );
-		return true;
+		$previous = State::get( $attachment_id )['versions'][ $key ][ $format ]['sha1'] ?? '';
+		if ( ! State::forget_versions( $attachment_id, $key, $format ) ) {
+			return 'record-failed';
+		}
+		if ( ! Disk::replace( $upload, $dest, $record['sha1'], $previous ) ) {
+			// This run rejected the old version. It must no longer be served.
+			$status = self::remove_version( $dest, $previous );
+			return in_array( $status, array( 'deleted', 'absent' ), true ) ? 'write-failed' : $status;
+		}
+		return self::register_version( $attachment_id, $key, $format, $dest, $record );
 	}
 
 	/**
-	 * Deletes a file's version in one format, or in every format, and removes its
-	 * State record. The record is always removed even if the file on disk
-	 * could not be deleted, so stale versions are never served.
+	 * A new WebP without a record would block future generation.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param string               $key           Source key.
+	 * @param string               $format        Version format.
+	 * @param string               $dest          Published path.
+	 * @param array<string, mixed> $record        Record for the bytes just published.
+	 */
+	private static function register_version( int $attachment_id, string $key, string $format, string $dest, array $record ): string {
+		if ( State::record_version( $attachment_id, $key, $format, $record ) ) {
+			return 'written';
+		}
+		$status = self::remove_version( $dest, $record['sha1'] );
+		return in_array( $status, array( 'deleted', 'absent' ), true ) ? 'record-failed' : $status;
+	}
+
+	/**
+	 * Delete only bytes that still match the checksum we held.
+	 *
+	 * @param string $path WebP path no longer offered for delivery.
+	 * @param string $sha1 Checksum from the withdrawn record or the just-published file.
+	 */
+	private static function remove_version( string $path, string $sha1 ): string {
+		$status = FilePolicy::version_status( $path, $sha1 );
+		if ( 'owned' !== $status ) {
+			return $status;
+		}
+		wp_delete_file( $path );
+		clearstatcache( true, $path );
+		return file_exists( $path ) || is_link( $path ) ? 'delete-failed' : 'deleted';
+	}
+
+	/**
+	 * Stop delivery before deleting verified bytes. Keep the snapshot of
+	 * the old records only for this attempt, never for automatic retries.
 	 *
 	 * @param int         $attachment_id Attachment ID.
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all formats.
 	 * @param bool        $purge         Fire cache purge for deleted versions.
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @return array<string, string> Version key => deleted, absent, conflict, delete-failed or record-failed.
 	 */
 	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
-		$path    = FileSet::path_for( $key );
-		$deleted = array();
-		foreach ( null === $format ? array_keys( Versions::FORMATS ) : array( $format ) as $name ) {
-			$version = null === $path ? null : Versions::path( $path, $name );
-			if ( $version && is_file( $version ) && FilePolicy::inside_uploads( $version ) ) {
-				wp_delete_file( $version );
-				if ( ! file_exists( $version ) ) {
-					$deleted[] = $key . '.' . $name;
-				}
+		$path     = FileSet::path_for( $key );
+		$records  = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		$outcomes = array();
+		$saved    = State::forget_versions( $attachment_id, $key, $format );
+		foreach ( $records as $name => $record ) {
+			if ( ! isset( Versions::FORMATS[ $name ] ) || ( null !== $format && $name !== $format ) ) {
+				continue;
 			}
+			if ( ! $saved ) {
+				$outcomes[ $key . '.' . $name ] = 'record-failed';
+				continue;
+			}
+			$outcomes[ $key . '.' . $name ] = null === $path ? 'conflict' : self::remove_version( Versions::path( $path, $name ), $record['sha1'] ?? '' );
 		}
-		State::forget_versions( $attachment_id, $key, $format );
 		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
+			Disk::purge_cache( $attachment_id, array_keys( $outcomes ) );
 		}
-		return $deleted;
+		return $outcomes;
 	}
 
 	/**
@@ -111,19 +153,17 @@ final class FileStore {
 			}
 			$source = Versions::path( $old, $format );
 			$target = Versions::path( $new, $format );
-			if (
-				is_file( $source )
-				&& ! file_exists( $target )
-				&& FilePolicy::inside_uploads( $source )
-				&& FilePolicy::inside_uploads( $target )
-				&& @rename( $source, $target ) // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is handled by delete_version_files() below.
-			) {
-				State::forget_versions( $attachment_id, $from, $format );
-				State::record_version( $attachment_id, $to, $format, $record );
+			if ( 'owned' === FilePolicy::version_status( $source, $record['sha1'] ?? '' )
+				&& ! isset( State::get( $attachment_id )['versions'][ $to ][ $format ] )
+				&& Disk::replace( $source, $target, $record['sha1'], '' ) ) {
+				$status = self::register_version( $attachment_id, $to, $format, $target, $record );
+				if ( 'written' !== $status ) {
+					Versions::report_problems( array( $to . '.' . $format => $status ) );
+				}
 			}
 		}
-		// Whatever couldn't move goes.
-		self::delete_version_files( $attachment_id, $from );
+		// Retire the old name, including when the destination was occupied.
+		Versions::report_problems( self::delete_version_files( $attachment_id, $from ) );
 	}
 
 	/**

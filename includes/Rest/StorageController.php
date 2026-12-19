@@ -135,8 +135,8 @@ final class StorageController {
 		if ( $error ) {
 			return $error;
 		}
-		$deleted = Versions::delete_everywhere();
-		return new WP_REST_Response( array( 'deleted' => $deleted ) + Versions::usage() );
+		$result = Versions::delete_everywhere();
+		return new WP_REST_Response( $result + Versions::usage() );
 	}
 
 	/**

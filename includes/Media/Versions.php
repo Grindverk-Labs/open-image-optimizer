@@ -160,16 +160,23 @@ final class Versions {
 		$replaced      = 'done' === $result['status'];
 		$served        = $replaced || ( 'skipped' === $result['status'] && in_array( $result['reason'], array( 'not-smaller', 'versions-only' ), true ) );
 		$targets       = $served ? $targets : array();
+		$settled       = array();
 		if ( $replaced || ( 'skipped' === $result['status'] && 'stale' === $result['reason'] ) ) {
 			foreach ( array_diff( array_keys( self::FORMATS ), $targets ) as $format ) {
-				self::delete( $attachment_id, $key, $format );
+				$removed = self::delete( $attachment_id, $key, $format, false );
+				$failure = self::cleanup_failure( $removed );
+				if ( $failure ) {
+					$settled[ $format ] = $failure;
+				} else {
+					// Only formats in the result are purged at job completion.
+					Disk::purge_cache( $attachment_id, array_keys( $removed ) );
+				}
 			}
 		}
 		if ( ! $targets ) {
-			return array();
+			return $settled;
 		}
 		$reports = (array) ( $result['versions'] ?? array() );
-		$settled = array();
 		$skip    = self::skip_reason( $attachment_id );
 		$mime    = (string) ( FileSet::file( $attachment_id, $key, false )['mime'] ?? '' );
 		foreach ( $targets as $format ) {
@@ -190,9 +197,10 @@ final class Versions {
 				$fingerprint = $replaced ? null : (string) $item['fingerprint'];
 				$outcome     = self::accept( $attachment_id, $key, $format, $uploads[ $format ], $hash, $report['encoding'] ?? null, $fingerprint );
 			}
-			if ( 'done' !== $outcome['status'] ) {
+			if ( 'done' !== $outcome['status'] && 'version-record-failed' !== ( $outcome['reason'] ?? '' ) ) {
 				// The job purges the version URLs when it finishes.
-				self::delete( $attachment_id, $key, $format, false );
+				$removed = self::delete( $attachment_id, $key, $format, false );
+				$outcome = self::cleanup_failure( $removed ) ?? $outcome;
 			}
 			if ( 'done' === $outcome['status'] ) {
 				State::forget_declined( $attachment_id, $key, $format );
@@ -226,7 +234,7 @@ final class Versions {
 	 * @param array<string, mixed>|null $encoding      How the browser encoded it ({ mime, lossy, quality }).
 	 * @param string|null               $fingerprint   The file's checksum when the job leased it, for a file
 	 *                                                 left as it was; null when this run just wrote it.
-	 * @return array{status: string, reason?: string, bytes?: int}
+	 * @return array{status: string, reason?: string, bytes?: int, detail?: string}
 	 */
 	public static function accept( int $attachment_id, string $key, string $format, string $upload, string $settings_hash, ?array $encoding = null, ?string $fingerprint = null ): array {
 		$file = isset( self::FORMATS[ $format ] ) ? FileSet::file( $attachment_id, $key ) : null;
@@ -269,8 +277,10 @@ final class Versions {
 				'quality' => $encoding['quality'],
 			);
 		}
-		if ( ! FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $sha1, $record ) ) {
-			return FilePolicy::outcome( 'failed', 'write-failed' );
+		$status = FileStore::write_version( $attachment_id, $key, $format, $upload, $dest, $record );
+		if ( 'written' !== $status ) {
+			$reason = 'write-failed' === $status ? $status : 'version-' . $status;
+			return FilePolicy::outcome( 'failed', $reason ) + array( 'detail' => $key . '.' . $format );
 		}
 		return array(
 			'status'     => 'done',
@@ -278,6 +288,23 @@ final class Versions {
 			// The file it stands in for, as served now.
 			'file_bytes' => (int) $file['bytes'],
 		);
+	}
+
+	/**
+	 * Reports a single format's cleanup failure with its uploads-relative name.
+	 *
+	 * @param array<string, string> $outcomes Retirement results.
+	 * @return array{status: string, reason: string, detail: string}|null
+	 */
+	private static function cleanup_failure( array $outcomes ): ?array {
+		foreach ( self::problems( $outcomes ) as $path => $status ) {
+			return array(
+				'status' => 'failed',
+				'reason' => 'version-' . $status,
+				'detail' => $path,
+			);
+		}
+		return null;
 	}
 
 	/**
@@ -289,7 +316,7 @@ final class Versions {
 	 * @param string      $key           File key.
 	 * @param string|null $format        Version format, or null for all.
 	 * @param bool        $purge         Fire the cache purge for the deleted versions (false when the caller purges).
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @return array<string, string> Version key => retirement result.
 	 */
 	public static function delete( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
 		return FileStore::delete_version_files( $attachment_id, $key, $format, $purge );
@@ -302,19 +329,19 @@ final class Versions {
 	 * @param int      $attachment_id Attachment ID.
 	 * @param string[] $except        File keys whose versions stay.
 	 * @param bool     $purge         Fire the cache purge (false when the caller purges).
-	 * @return string[] Keys of the versions deleted from disk.
+	 * @return array<string, string> Version key => retirement result.
 	 */
 	public static function delete_all( int $attachment_id, array $except = array(), bool $purge = true ): array {
-		$deleted = array();
+		$outcomes = array();
 		foreach ( array_keys( State::get( $attachment_id )['versions'] ) as $key ) {
 			if ( ! in_array( (string) $key, $except, true ) ) {
-				$deleted = array_merge( $deleted, self::delete( $attachment_id, (string) $key, null, false ) );
+				$outcomes += self::delete( $attachment_id, (string) $key, null, false );
 			}
 		}
 		if ( $purge ) {
-			Disk::purge_cache( $attachment_id, $deleted );
+			Disk::purge_cache( $attachment_id, array_keys( $outcomes ) );
 		}
-		return $deleted;
+		return $outcomes;
 	}
 
 	/**
@@ -346,17 +373,46 @@ final class Versions {
 	 * Deletes every image's versions and their records.
 	 *
 	 * @param bool $purge Fire the cache purge for each image.
-	 * @return int Images whose versions were deleted.
+	 * @return array{deleted: int, problems: array<string, string>} Fully deleted images and outstanding problems.
 	 */
-	public static function delete_everywhere( bool $purge = true ): int {
-		$images = 0;
+	public static function delete_everywhere( bool $purge = true ): array {
+		$images   = 0;
+		$problems = array();
 		self::each_with_versions(
-			static function ( int $id ) use ( &$images, $purge ): void {
-				self::delete_all( $id, array(), $purge );
-				++$images;
+			static function ( int $id ) use ( &$images, &$problems, $purge ): void {
+				$outcomes  = self::delete_all( $id, array(), $purge );
+				$issues    = self::problems( $outcomes );
+				$problems += $issues;
+				if ( ! $issues && in_array( 'deleted', $outcomes, true ) ) {
+					++$images;
+				}
 			}
 		);
-		return $images;
+		return array(
+			'deleted'  => $images,
+			'problems' => $problems,
+		);
+	}
+
+	/**
+	 * Files that need attention after retirement.
+	 *
+	 * @param array<string, string> $outcomes Version key => retirement result.
+	 * @return array<string, string> Problems by uploads-relative path.
+	 */
+	public static function problems( array $outcomes ): array {
+		return array_diff( $outcomes, array( 'deleted', 'absent' ) );
+	}
+
+	/**
+	 * WordPress hooks and uninstall have no result screen.
+	 *
+	 * @param array<string, string> $outcomes Version key => retirement result.
+	 */
+	public static function report_problems( array $outcomes ): void {
+		foreach ( self::problems( $outcomes ) as $path => $status ) {
+			error_log( 'Open Image Optimizer: WebP cleanup needs attention (' . $status . '): ' . sanitize_text_field( $path ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Uninstall can remove the plugin log.
+		}
 	}
 
 	/**

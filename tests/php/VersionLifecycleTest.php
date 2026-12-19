@@ -201,6 +201,36 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_restore_reports_leftover_webp_separately_from_the_originals_hook(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$key                   = array_key_first( $versions );
+		$path                  = $versions[ $key ];
+		$hook                  = null;
+		add_action(
+			'open_optimizer_restored',
+			static function ( $attachment_id, $result ) use ( &$hook ) {
+				$hook = $result;
+			},
+			10,
+			2
+		);
+		$veto = static fn( $candidate ) => $candidate === $path ? '' : $candidate;
+		add_filter( 'wp_delete_file', $veto );
+		try {
+			$result = OriginalStore::restore( $id );
+			$this->assertContains( $key, $result['restored'] );
+			$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
+			$this->assertFileExists( $path );
+			$this->assertSame( array( $key . '.webp' => 'delete-failed' ), $result['problems'] );
+			unset( $result['problems'] );
+			$this->assertSame( $result, $hook );
+			$this->assertContains( $this->url( $path ), $this->purged );
+		} finally {
+			remove_filter( 'wp_delete_file', $veto );
+			wp_delete_file( $path );
+		}
+	}
+
 	public function test_a_size_wordpress_makes_again_loses_its_version(): void {
 		$id       = $this->upload( 'photo.jpg' );
 		$meta     = wp_get_attachment_metadata( $id );
@@ -233,6 +263,53 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
 		$this->assertCount( count( $versions ) - 1, State::get( $id )['versions'] );
+	}
+
+	public function test_rename_preserves_a_replaced_source_and_an_occupied_target(): void {
+		$id    = $this->upload( 'photo.jpg' );
+		$from  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$old   = $this->with_versions( $id, array( $from ) )[ $from ];
+		$to    = $from . '-renamed.jpg';
+		$new   = (string) FileSet::path_for( $to ) . '.webp';
+		$other = str_repeat( 'x', (int) filesize( $old ) );
+		file_put_contents( $old, $other );
+		file_put_contents( $new, 'occupied' );
+		try {
+			Versions::move( $id, $from, $to );
+			$this->assertStringEqualsFile( $old, $other );
+			$this->assertStringEqualsFile( $new, 'occupied' );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			wp_delete_file( $old );
+			wp_delete_file( $new );
+		}
+	}
+
+	public function test_a_failed_rename_registration_removes_the_new_webp_and_retires_the_old_name(): void {
+		$id       = $this->upload( 'photo.jpg' );
+		$from     = $this->first_file( $id )['key'];
+		$versions = $this->with_versions( $id, array( $from ) );
+		$to       = $from . '-renamed.jpg';
+		$target   = FileSet::path_for( $to ) . '.webp';
+		$copied   = false;
+		$veto     = static function ( $check, $object_id, $meta, $value ) use ( $id, $to, $target, &$copied ) {
+			if ( $id === $object_id && State::META === $meta && isset( $value['versions'][ $to ] ) ) {
+				$copied = file_get_contents( $target );
+				return false;
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			Versions::move( $id, $from, $to );
+			$this->assertSame( 'webp version of ' . $from, $copied );
+			$this->assertFileDoesNotExist( $target );
+			$this->assertFileDoesNotExist( $versions[ $from ] );
+			$this->assertSame( array(), State::get( $id )['versions'] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+			wp_delete_file( $target );
+		}
 	}
 
 	public function test_a_renamed_file_takes_its_version_along(): void {

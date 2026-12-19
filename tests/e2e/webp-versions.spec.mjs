@@ -139,11 +139,49 @@ test( 'the panel and the log show each version, or why there is none', async ( {
 	).toHaveCount( skipped );
 } );
 
+test( 'a failed WebP deletion reports the leftover path instead of success', async ( {
+	page,
+} ) => {
+	const path = '/open-optimizer/v1/versions';
+	const answer = {
+		deleted: 0,
+		problems: { '2026/12/photo.jpg.webp': 'delete-failed' },
+		bytes: 0,
+		files: 0,
+		images: 0,
+	};
+	await guardSiteWide( page, path, answer );
+	// Stub even on disposable sites: a real deletion would affect the next test.
+	await page.route(
+		( url ) => decodeURIComponent( url.toString() ).includes( path ),
+		( route ) =>
+			route.request().method() === 'GET'
+				? route.continue()
+				: route.fulfill( { json: answer } )
+	);
+	await recordSpeech( page );
+	await page.goto( TOOLS );
+	await page.getByRole( 'button', { name: 'Delete WebP versions…' } ).click();
+	const before = ( await spoken( page ) ).length;
+	await page
+		.getByRole( 'button', { name: 'Delete WebP versions', exact: true } )
+		.click();
+	const message =
+		'2026/12/photo.jpg.webp: the WebP file could not be deleted. Remove it manually from uploads';
+	await expect(
+		page.locator( '#open-optimizer-tools' ).getByText( message )
+	).toBeVisible();
+	await expect
+		.poll( async () => ( await spoken( page ) ).slice( before ) )
+		.toEqual( [ 'Deleting the WebP versions.', message ] );
+} );
+
 test( 'the settings turn versions off and delete them', async ( { page } ) => {
 	// Deleting reaches every image on the site: stubbed on the dev site,
 	// real on a throwaway one.
 	const guard = await guardSiteWide( page, '/open-optimizer/v1/versions', {
 		deleted: 1,
+		problems: {},
 		bytes: 0,
 		files: 0,
 		images: 0,

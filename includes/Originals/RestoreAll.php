@@ -10,6 +10,7 @@ namespace OpenOptimizer\Originals;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Queue\Lock;
 
 defined( 'ABSPATH' ) || exit;
@@ -58,7 +59,7 @@ final class RestoreAll {
 	 * @param bool $check_busy Whether to fail attachments with an active job row.
 	 *                         False during uninstall, when the plugin is
 	 *                         deactivated and no runner can execute queued jobs.
-	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[]}
+	 * @return array{after: int, done: bool, restored: int, partly: int, unchanged: int, failed: int, failed_ids: int[], problems?: array<string, string>}
 	 *         Where to carry on, whether that was the last, and images:
 	 *         restored, restored in part (other files changed since they
 	 *         were optimized), left as they were (every file changed), and
@@ -95,6 +96,9 @@ final class RestoreAll {
 					return $error ?? OriginalStore::restore( $id );
 				}
 			);
+			if ( ! is_wp_error( $result ) && ! empty( $result['problems'] ) ) {
+				$out['problems'] = ( $out['problems'] ?? array() ) + $result['problems'];
+			}
 			if ( is_wp_error( $result ) || $result['failed'] ) {
 				++$out['failed'];
 				$out['failed_ids'][] = $id;
@@ -127,7 +131,8 @@ final class RestoreAll {
 		do {
 			// Called during uninstall while deactivated: no runner can execute
 			// leftover queued or paused rows in oo_jobs, so skip the active-job check.
-			$batch                = self::batch( $after, 100, false );
+			$batch = self::batch( $after, 100, false );
+			Versions::report_problems( $batch['problems'] ?? array() );
 			$totals['failed_ids'] = array_merge( $totals['failed_ids'], $batch['failed_ids'] );
 			foreach ( array( 'restored', 'partly', 'unchanged', 'failed' ) as $name ) {
 				$totals[ $name ] += $batch[ $name ];

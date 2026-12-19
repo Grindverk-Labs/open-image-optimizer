@@ -13,6 +13,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { API_BASE } from '../../runner/api';
 import { refocusIfLost } from '../common/confirm-focus';
 import { FOCUSABLE_WHEN_DISABLED } from '../common/focusable';
+import { cleanupText } from '../media/messages';
 import CacheWarning from './cache-warning';
 import resultText from './restore-result';
 
@@ -46,6 +47,7 @@ export default function RestoreOriginals( {
 	const run = async () => {
 		const total = restorable;
 		const totals = { restored: 0, partly: 0, unchanged: 0, failed: 0 };
+		const problems = {};
 		setResult( null );
 		setError( null );
 		setProgress( { done: 0, total } );
@@ -63,6 +65,7 @@ export default function RestoreOriginals( {
 				Object.keys( totals ).forEach( ( name ) => {
 					totals[ name ] += batch[ name ];
 				} );
+				Object.assign( problems, batch.problems );
 				after = batch.after;
 				done = batch.done;
 				setProgress( {
@@ -74,12 +77,17 @@ export default function RestoreOriginals( {
 				} );
 			}
 			setResult( totals );
-			speak( resultText( totals ) );
+			const warning = cleanupText( problems );
+			if ( warning ) {
+				setError( `${ resultText( totals ) } ${ warning }` );
+			} else {
+				speak( resultText( totals ) );
+			}
 			// Still optimized, as the server counts them.
 			onDone( totals.partly + totals.unchanged + totals.failed );
 		} catch ( e ) {
 			// The notice is announced.
-			setError( e.message );
+			setError( `${ e.message } ${ cleanupText( problems ) }`.trim() );
 		} finally {
 			setProgress( null );
 			onBusy( false );
