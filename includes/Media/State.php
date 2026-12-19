@@ -66,7 +66,7 @@ final class State {
 	 * @param string               $key           File key.
 	 * @param array<string, mixed> $record        { source_bytes, optimized_bytes, settings_hash }.
 	 */
-	public static function record_file( int $attachment_id, string $key, array $record ): void {
+	public static function record_file( int $attachment_id, string $key, array $record ): bool {
 		$state                  = self::get( $attachment_id );
 		$state['files'][ $key ] = array( 'optimized_at' => time() ) + $record;
 		unset( $state['declined'][ $key ][ self::FILE ] );
@@ -74,6 +74,27 @@ final class State {
 			unset( $state['declined'][ $key ] );
 		}
 		update_post_meta( $attachment_id, self::META, $state );
+		return self::get( $attachment_id ) === $state;
+	}
+
+	/**
+	 * Undo just this file's record and declined result if publication failed.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param string               $key           File key.
+	 * @param array<string, mixed> $before        State before recording the replacement.
+	 */
+	public static function undo_file_record( int $attachment_id, string $key, array $before ): bool {
+		$state = self::get( $attachment_id );
+		unset( $state['files'][ $key ] );
+		if ( isset( $before['files'][ $key ] ) ) {
+			$state['files'][ $key ] = $before['files'][ $key ];
+		}
+		if ( isset( $before['declined'][ $key ][ self::FILE ] ) ) {
+			$state['declined'][ $key ][ self::FILE ] = $before['declined'][ $key ][ self::FILE ];
+		}
+		update_post_meta( $attachment_id, self::META, $state );
+		return self::get( $attachment_id ) === $state;
 	}
 
 	/**

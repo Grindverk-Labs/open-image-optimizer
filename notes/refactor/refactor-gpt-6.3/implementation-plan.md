@@ -198,3 +198,15 @@ in this step.
    publication and rename both verify and remove unregistered output on
    a failed save. The obsolete WebP name is still retired. Restore keeps
    the original-file hook separate from the caller's cleanup report.
+
+Before step 5: reproduced the first and second replacement failures and
+the loss of a previously unrecorded image's backup on uninstall. Stage
+the replacement, read back the saved record, then recheck the live and
+staged bytes before publishing. A failed publish attempts to undo the
+record. The database and filesystem are not one transaction: process
+termination between saving and publishing or a failed undo can still
+leave a mismatched record. Restore-on-uninstall now checks the live bytes
+against all usable originals before purging an attachment's copies,
+independently of restore selection and counts. Explicit deletion is
+unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
+135 Chromium passes including upgrade and restore from 0.9.9).

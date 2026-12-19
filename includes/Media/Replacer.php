@@ -92,7 +92,7 @@ final class Replacer {
 		if ( $encoding && $encoding['mime'] === $mime ) {
 			$record['encoding'] = $encoding;
 		}
-		if ( ! FileStore::replace_optimized( $attachment_id, $file, $upload, $sha1, $record ) ) {
+		if ( ! FileStore::replace_optimized( $attachment_id, $file, $upload, $record ) ) {
 			return FilePolicy::outcome( 'failed', 'write-failed' );
 		}
 

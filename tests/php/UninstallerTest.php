@@ -12,6 +12,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\Lock;
@@ -194,6 +195,53 @@ class UninstallerTest extends WP_UnitTestCase {
 		Uninstaller::site();
 		$this->assertFalse( metadata_exists( 'post', $kept, State::META ) );
 		$this->assertNotSame( array(), State::originals( $kept ), 'The originals are kept.' );
+	}
+
+	public function test_a_vetoed_optimization_record_never_costs_the_original_on_uninstall(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		$upload = $this->temp_path( 'optimized.jpg' );
+		file_put_contents( $upload, 'replacement' );
+		$sha1 = sha1_file( $upload );
+		$veto = static fn( $check, $object_id, $key ) => $id === $object_id && State::META === $key ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		try {
+			$ok = FileStore::replace_optimized( $id, $file, $upload, array( 'optimized_sha1' => $sha1 ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+		$this->choose( self::DATA, 'restore' );
+		Uninstaller::site();
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+		$this->assertFalse( $ok );
+		$this->assertFalse( metadata_exists( 'post', $id, State::ORIGINALS_META ) );
+	}
+
+	public function test_restore_on_uninstall_preserves_unverified_copies_even_when_other_sizes_restore(): void {
+		$single = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $single );
+		$this->assertTrue( OriginalStore::keep( $single, $file ) );
+		file_put_contents( $file['path'], 'unrecorded replacement' );
+		list( $mixed, $originals ) = $this->replaced_image();
+		$key                       = array_key_first( $originals );
+		$changed                   = FileSet::path_for( $key );
+		file_put_contents( $changed, 'later edit' );
+		$this->choose( self::DATA, 'restore' );
+
+		Uninstaller::site();
+
+		$this->assertStringEqualsFile( $file['path'], 'unrecorded replacement' );
+		$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $file['key'] ) ) );
+		$this->assertArrayHasKey( $file['key'], State::originals( $single ) );
+		$this->assertStringEqualsFile( $changed, 'later edit' );
+		$this->assertSame( $originals[ $key ], sha1_file( OriginalStore::path( $key ) ) );
+		$this->assertArrayHasKey( $key, State::get( $mixed )['files'] );
+		unset( $originals[ $key ] );
+		$this->assertNotEmpty( $originals );
+		foreach ( $originals as $other => $hash ) {
+			$this->assertSame( $hash, sha1_file( FileSet::path_for( $other ) ) );
+		}
 	}
 
 	public function test_putting_the_originals_back_comes_before_removing_them(): void {

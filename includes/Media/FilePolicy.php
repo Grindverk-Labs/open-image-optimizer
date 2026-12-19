@@ -248,6 +248,33 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Check live bytes again after operations that can invoke other plugins.
+	 *
+	 * @param string $path Upload path.
+	 * @param string $sha1 Expected checksum.
+	 */
+	public static function matches_upload( string $path, string $sha1 ): bool {
+		clearstatcache( true, $path );
+		return ! is_link( $path ) && self::inside_uploads( $path ) && is_file( $path ) && is_readable( $path ) && sha1_file( $path ) === $sha1;
+	}
+
+	/**
+	 * Restore-on-uninstall may purge only after every usable original is
+	 * back on disk, including copies without an optimization record.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	public static function originals_in_place( int $attachment_id ): bool {
+		foreach ( State::originals( $attachment_id ) as $key => $original ) {
+			$path = FileSet::path_for( (string) $key );
+			if ( null === $path || ! self::matches_upload( $path, $original['sha1'] ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Runs `$work` while holding the short-lived restore gate lock. Always a
 	 * leaf lock (never acquires an attachment lock), serializing restore
 	 * activation (`has_active_jobs()` + setting `RestoreAll::RUNNING`) against

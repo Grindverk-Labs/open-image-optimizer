@@ -12,6 +12,7 @@ use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\RestoreAll;
@@ -170,7 +171,15 @@ final class Uninstaller {
 			set_time_limit( 0 );
 		}
 		Caches::register();
-		return RestoreAll::all()['failed_ids'];
+		$failed = RestoreAll::all()['failed_ids'];
+		// A skipped file or an attachment with no optimization record is not
+		// a restore error, but that does not mean its backup is disposable.
+		foreach ( self::with_originals() as $id ) {
+			if ( ! FilePolicy::originals_in_place( $id ) ) {
+				$failed[] = $id;
+			}
+		}
+		return $failed;
 	}
 
 	/**

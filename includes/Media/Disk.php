@@ -32,39 +32,13 @@ final class Disk {
 		if ( 'conflict' === $status ) {
 			return false;
 		}
-		if ( is_link( $dest ) || is_link( $source ) || ! is_file( $source ) ) {
-			return false;
-		}
-		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
-		$in  = @fopen( $source, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
-		if ( false === $in ) {
-			return false;
-		}
-		// Exclusive open ('x') fails if the temp path already exists or is a symlink.
-		$out = @fopen( $tmp, 'xb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
-		if ( false === $out ) {
-			fclose( $in );
-			return false;
-		}
-		$copied = stream_copy_to_stream( $in, $out );
-		$closed = fclose( $out );
-		fclose( $in );
-		if ( false === $copied || ! $closed ) {
-			wp_delete_file( $tmp );
-			return false;
-		}
-		if ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) {
-			wp_delete_file( $tmp );
+		$tmp = self::stage( $source, $dest, $sha1 );
+		if ( null === $tmp ) {
 			return false;
 		}
 		if ( null !== $version_sha1 && FilePolicy::version_status( $dest, $version_sha1 ) !== $status ) {
 			wp_delete_file( $tmp );
 			return false;
-		}
-		if ( file_exists( $dest ) ) {
-			chmod( $tmp, fileperms( $dest ) & 0777 );
-		} else {
-			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
 		}
 		if ( 'absent' === $status ) {
 			// link publishes the complete file only if the name is still free.
@@ -73,6 +47,54 @@ final class Disk {
 			clearstatcache( true, $dest );
 			return $created;
 		}
+		return self::publish( $tmp, $dest );
+	}
+
+	/**
+	 * Prepare a complete copy beside its destination without replacing it.
+	 *
+	 * @param string      $source File to copy.
+	 * @param string      $dest   Final destination.
+	 * @param string|null $sha1   Expected checksum.
+	 * @return string|null Temporary path to publish or delete, null on failure.
+	 */
+	public static function stage( string $source, string $dest, ?string $sha1 ): ?string {
+		if ( is_link( $source ) || ! is_file( $source ) ) {
+			return null;
+		}
+		$tmp = $dest . '.oo-' . wp_generate_password( 8, false ) . '.tmp';
+		$in  = @fopen( $source, 'rb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		if ( false === $in ) {
+			return null;
+		}
+		// Exclusive open ('x') fails if the temp path already exists or is a symlink.
+		$out = @fopen( $tmp, 'xb' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
+		if ( false === $out ) {
+			fclose( $in );
+			return null;
+		}
+		$copied = stream_copy_to_stream( $in, $out );
+		$closed = fclose( $out );
+		fclose( $in );
+		if ( false === $copied || ! $closed || ( null !== $sha1 && sha1_file( $tmp ) !== $sha1 ) || is_link( $dest ) ) {
+			wp_delete_file( $tmp );
+			return null;
+		}
+		if ( file_exists( $dest ) ) {
+			chmod( $tmp, fileperms( $dest ) & 0777 );
+		} else {
+			chmod( $tmp, defined( 'FS_CHMOD_FILE' ) ? (int) FS_CHMOD_FILE : 0644 );
+		}
+		return $tmp;
+	}
+
+	/**
+	 * Publish a staged replacement or discard it on failure.
+	 *
+	 * @param string $tmp  Staged path.
+	 * @param string $dest Destination.
+	 */
+	public static function publish( string $tmp, string $dest ): bool {
 		if ( ! @rename( $tmp, $dest ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Failure is reported by the return value.
 			wp_delete_file( $tmp );
 			return false;

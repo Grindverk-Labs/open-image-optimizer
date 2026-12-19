@@ -41,7 +41,6 @@ class FileStoreTest extends WP_UnitTestCase {
 			$id,
 			$file,
 			$upload,
-			$sha1,
 			array(
 				'source_bytes'    => (int) $file['bytes'],
 				'optimized_bytes' => strlen( 'smaller-bytes' ),
@@ -54,6 +53,51 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertSame( 'smaller-bytes', file_get_contents( $file['path'] ) );
 		$this->assertSame( strlen( 'smaller-bytes' ), wp_get_attachment_metadata( $id )['filesize'] );
 		$this->assertSame( $sha1, State::get( $id )['files'][ $file['key'] ]['optimized_sha1'] );
+	}
+
+	public function test_a_vetoed_second_optimization_keeps_the_first_replacement_restorable(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'small.jpg' );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		file_put_contents( $upload, 'first' );
+		$this->assertTrue( FileStore::replace_optimized( $id, $file, $upload, array( 'optimized_sha1' => sha1( 'first' ) ) ) );
+		$previous = $this->first_file( $id );
+		$veto     = static fn( $check, $object_id, $key ) => $id === $object_id && State::META === $key ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		file_put_contents( $upload, 'second' );
+		try {
+			$this->assertFalse( FileStore::replace_optimized( $id, $previous, $upload, array( 'optimized_sha1' => sha1( 'second' ) ) ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+		$this->assertStringEqualsFile( $file['path'], 'first' );
+		$this->assertSame( $previous['optimized'], $this->first_file( $id )['optimized'] );
+		$this->assertContains( $file['key'], OriginalStore::restore( $id )['restored'] );
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+	}
+
+	public function test_an_edit_during_registration_is_not_overwritten_or_claimed(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'small.jpg' );
+		file_put_contents( $upload, 'candidate' );
+		State::record_declined( $id, $file['key'], State::FILE, array( 'reason' => 'not-smaller' ) );
+		$before = State::get( $id );
+		$edit   = static function ( $meta_id, $object_id, $key, $value ) use ( $id, $file ) {
+			if ( $id === $object_id && State::META === $key && isset( $value['files'][ $file['key'] ] ) ) {
+				file_put_contents( $file['path'], 'later edit' );
+			}
+		};
+		add_action( 'updated_post_meta', $edit, 10, 4 );
+		try {
+			$this->assertFalse( FileStore::replace_optimized( $id, $file, $upload, array( 'optimized_sha1' => sha1( 'candidate' ) ) ) );
+		} finally {
+			remove_action( 'updated_post_meta', $edit );
+		}
+		$this->assertStringEqualsFile( $file['path'], 'later edit' );
+		$this->assertSame( $before, State::get( $id ) );
+		$this->assertSame( array(), glob( $file['path'] . '.oo-*.tmp' ) );
 	}
 
 	public function test_write_and_delete_version_files_keep_disk_and_state_in_sync(): void {
