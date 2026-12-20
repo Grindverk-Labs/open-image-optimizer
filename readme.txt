@@ -59,7 +59,9 @@ New uploads get their WebP versions when they are optimized. For images optimize
 
 Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on still name them, and without JavaScript a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
-If deletion fails, the optimizer stops offering that WebP version and reports its path relative to uploads. Remove the leftover file manually after checking that it is yours. The optimizer won't retry deletion or overwrite it on the next run. A file that doesn't match the recorded version is left alone: it may belong to another tool. Cleanup problems during uninstall or WordPress background operations go to the PHP error log.
+If the optimizer removes the record but can't delete the WebP file, it stops offering that version and reports its path relative to uploads. Remove the leftover file manually after checking that it is yours. The optimizer won't retry deletion or overwrite it on the next run. A file that doesn't match the recorded version is left alone: it may belong to another tool. Cleanup problems during uninstall or WordPress background operations go to the PHP error log.
+
+If WordPress can't remove the record itself, the WebP may still be served. The optimizer leaves the file in place. If this happens while preparing a changed image for optimization, that image is skipped. Check why WordPress couldn't update the record before trying again.
 
 = Where are the WebP versions not used? =
 

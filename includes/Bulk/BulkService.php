@@ -39,6 +39,7 @@ final class BulkService {
 		'open_optimizer_shared'            => 'shared',
 		'open_optimizer_rename_conflict'   => 'rename-conflict',
 		'open_optimizer_original_conflict' => 'original-conflict',
+		'open_optimizer_webp_record_error' => 'version-record-failed',
 	);
 
 	/**

@@ -55,7 +55,7 @@ final class Plugin {
 	 * page left open sends or reads: pages built for another protocol are
 	 * told to reload (Migrations::gate()). Other updates leave them working.
 	 */
-	public const REST_PROTOCOL = 7;
+	public const REST_PROTOCOL = 8;
 
 	/**
 	 * Registers all hooks. Runs on plugins_loaded.

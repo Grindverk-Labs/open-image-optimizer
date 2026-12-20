@@ -156,6 +156,10 @@ export function reasonText( reason, sizeNames = [] ) {
 			'the file does not match its record. The saved original was left untouched. Check both copies',
 			'open-optimizer'
 		),
+		'version-record-failed': __(
+			'the WebP record could not be updated. Check the database',
+			'open-optimizer'
+		),
 		shared: __(
 			'its files are shared with another image, which optimizes them',
 			'open-optimizer'
@@ -212,10 +216,6 @@ export function versionReasonText( reason ) {
 		),
 		'version-delete-failed': __(
 			'the WebP file could not be deleted. Remove it manually from uploads',
-			'open-optimizer'
-		),
-		'version-record-failed': __(
-			'the WebP record could not be updated. Check the database',
 			'open-optimizer'
 		),
 		'outside-uploads': __(

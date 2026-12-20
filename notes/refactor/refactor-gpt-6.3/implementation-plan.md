@@ -257,3 +257,10 @@ unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
   accessibility scans and one WebKit navigation failure also occurred
   on unchanged main. A WebKit queue timeout on rerun passed in isolation.
   WP Offload Media coverage uses simulated hooks, not a live bucket.
+- PR #136 review: a selective veto of WebP record removal let the JPEG
+  record disappear and a job start. That hid the mismatch on retry.
+  Finish checking all changed sizes, then stop before clearing any JPEG
+  records if withdrawal failed. Bulk logs the affected WebP paths and
+  skips the image (protocol 8). A later attempt can withdraw the records
+  once writes work again. A leftover file after successful withdrawal
+  still calls for manual cleanup, not a blocked job.

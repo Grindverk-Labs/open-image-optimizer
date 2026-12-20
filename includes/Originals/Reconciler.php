@@ -60,13 +60,31 @@ final class Reconciler {
 		}
 
 		$conflicts = array();
+		$versions  = array();
 		foreach ( $changed as $file ) {
-			$key = $file['key'];
-			Versions::report_problems( Versions::delete( $attachment_id, $key ) );
-			$original = $file['original'];
+			$key       = $file['key'];
+			$versions += Versions::delete( $attachment_id, $key );
+			$original  = $file['original'];
 			if ( $original && ( $file['fingerprint'] !== $original['sha1'] || ! FilePolicy::matches_original( $key, $original['sha1'] ) ) ) {
 				$conflicts[] = $key;
 			}
+		}
+		Versions::report_problems( $versions );
+		// Clearing the optimization record can hide the mismatch on retry.
+		$failed = array_keys( $versions, 'record-failed', true );
+		if ( $failed ) {
+			return new WP_Error(
+				'open_optimizer_webp_record_error',
+				sprintf(
+					/* translators: %s: WebP file names relative to uploads. */
+					__( 'Optimization stopped because WordPress could not remove the WebP records for these files: %s', 'open-optimizer' ),
+					implode( ', ', $failed )
+				),
+				array(
+					'status' => 500,
+					'files'  => $failed,
+				)
+			);
 		}
 		if ( $conflicts ) {
 			return new WP_Error(

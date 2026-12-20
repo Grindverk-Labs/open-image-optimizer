@@ -570,7 +570,8 @@ function FileTable( { files } ) {
 				{ files.map( ( file ) => (
 					<tr key={ file.key }>
 						<th scope="row">
-							{ file.reason === 'original-conflict'
+							{ file.reason === 'original-conflict' ||
+							file.reason === 'version-record-failed'
 								? file.key
 								: file.sizeNames.join( ', ' ) ||
 									file.key.split( '/' ).pop() }

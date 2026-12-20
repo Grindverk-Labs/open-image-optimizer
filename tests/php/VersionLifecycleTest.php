@@ -7,8 +7,11 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
@@ -317,6 +320,43 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
 		$this->assertCount( count( $versions ) - 1, State::get( $id )['versions'] );
+	}
+
+	public function test_a_failed_webp_withdrawal_skips_the_image_and_leaves_the_mismatch_for_retry(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		list( $key, $other )   = array_keys( $versions );
+		$before                = State::get( $id );
+		foreach ( array( $key, $other ) as $restored ) {
+			copy( OriginalStore::path( $restored ), FileSet::path_for( $restored ) );
+		}
+
+		// Only block withdrawal of the first WebP. Clearing the JPEG record would succeed.
+		$veto = static function ( $check, $object_id, $meta, $value ) use ( $id, $key ) {
+			return $id === $object_id && State::META === $meta && ! isset( $value['versions'][ $key ] ) ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			$run = BulkService::start( get_current_user_id(), 'selected', array( $id ), array() );
+			$this->assertIsArray( $run );
+			BulkService::advance( get_current_user_id() );
+			$this->assertSame( 'done', BulkRepository::run( $run['id'] )['status'] );
+			$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+			$log = Logger::for_attachment( $id )[0];
+			$this->assertSame( 'version-record-failed', $log['reason'] );
+			$this->assertSame( $key . '.webp', $log['files'][0]['key'] );
+			$this->assertSame( $before['files'], State::get( $id )['files'] );
+			$this->assertSame( $before['versions'][ $key ], State::get( $id )['versions'][ $key ] );
+			$this->assertStringEqualsFile( $versions[ $key ], 'webp version of ' . $key );
+			$this->assertFileDoesNotExist( $versions[ $other ] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+		$this->assertFileDoesNotExist( $versions[ $key ] );
+		$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
 	}
 
 	public function test_a_conflict_withdraws_all_changed_versions_even_when_a_saved_copy_is_damaged(): void {
