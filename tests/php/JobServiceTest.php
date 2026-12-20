@@ -366,7 +366,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_a_restored_file_rewritten_since_is_copied_again(): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
-		OriginalStore::restore( $id );
+		OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 		$copies = State::originals( $id );
 		$key    = (string) array_key_first( $copies );
 		$path   = (string) FileSet::path_for( $key );
@@ -399,7 +399,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( $key, State::originals( $id ), 'The record is stale until the next job.' );
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 
-		$this->assertContains( $key, OriginalStore::restore( $id )['skipped'], 'Restore leaves the new picture alone.' );
+		$this->assertContains( $key, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['skipped'], 'Restore leaves the new picture alone.' );
 		clearstatcache();
 		$this->assertSame( $new, sha1_file( $path ) );
 

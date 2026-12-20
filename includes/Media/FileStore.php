@@ -135,8 +135,11 @@ final class FileStore {
 	 * @return array<string, string> Version key => deleted, absent, conflict, delete-failed or record-failed.
 	 */
 	public static function delete_version_files( int $attachment_id, string $key, ?string $format = null, bool $purge = true ): array {
+		$records = State::get( $attachment_id )['versions'][ $key ] ?? array();
+		if ( ! $records ) {
+			return array();
+		}
 		$path     = FileSet::path_for( $key );
-		$records  = State::get( $attachment_id )['versions'][ $key ] ?? array();
 		$outcomes = array();
 		$saved    = State::forget_versions( $attachment_id, $key, $format );
 		foreach ( $records as $name => $record ) {
@@ -165,8 +168,11 @@ final class FileStore {
 	 */
 	public static function move_version_files( int $attachment_id, string $from, string $to ): void {
 		$records = State::get( $attachment_id )['versions'][ $from ] ?? array();
-		$old     = FileSet::path_for( $from );
-		$new     = FileSet::path_for( $to );
+		if ( ! $records ) {
+			return;
+		}
+		$old = FileSet::path_for( $from );
+		$new = FileSet::path_for( $to );
 		foreach ( $records as $format => $record ) {
 			$format = (string) $format;
 			if ( ! isset( Versions::FORMATS[ $format ] ) || null === $old || null === $new ) {

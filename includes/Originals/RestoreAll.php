@@ -92,8 +92,8 @@ final class RestoreAll {
 							return $busy;
 						}
 					}
-					$error = Reconciler::reconcile( $id );
-					return $error ?? OriginalStore::restore( $id );
+					$files = Reconciler::files_for_restore( $id );
+					return is_wp_error( $files ) ? $files : OriginalStore::restore( $id, $files );
 				}
 			);
 			if ( ! is_wp_error( $result ) && ! empty( $result['problems'] ) ) {

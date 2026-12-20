@@ -86,7 +86,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			2
 		);
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertEqualsCanonicalizing( array_keys( $original ), $result['restored'] );
 		$this->assertSame( array(), $result['failed'] );
@@ -305,12 +305,12 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$regenerated = $files[ $keys[1] ]['path'];
 		file_put_contents( $regenerated, 'regenerated thumbnail' );
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertSame( array( $keys[1] ), $result['skipped'] );
 		$this->assertSame( 'regenerated thumbnail', file_get_contents( $regenerated ) );
 		$this->assertSame( $files[ $keys[0] ]['fingerprint'], sha1_file( $files[ $keys[0] ]['path'] ) );
-		$this->assertSame( array(), OriginalStore::restore( $id )['restored'], 'Restored files are not rewritten.' );
+		$this->assertSame( array(), OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'], 'Restored files are not rewritten.' );
 	}
 
 	public function test_purge_counts_copies_whose_file_is_gone(): void {
@@ -351,7 +351,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		State::record_file( $id, $file['key'], array( 'optimized_sha1' => sha1( 'optimized-A' ) ) );
 		file_put_contents( $file['path'], 'optimized-B' ); // Edited later, same size.
 
-		$this->assertSame( array( $file['key'] ), OriginalStore::restore( $id )['skipped'] );
+		$this->assertSame( array( $file['key'] ), OriginalStore::restore( $id, FileSet::with_backups( $id ) )['skipped'] );
 		$this->assertSame( 'optimized-B', file_get_contents( $file['path'] ) );
 	}
 
@@ -421,7 +421,7 @@ class OriginalStoreTest extends WP_UnitTestCase {
 		$veto  = static fn( $candidate ) => $path === $candidate ? '' : $candidate;
 		add_filter( 'wp_delete_file', $veto );
 		try {
-			$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
+			$this->assertTrue( OriginalStore::discard_obsolete( $id, $key ) );
 			$this->assertArrayNotHasKey( $key, State::originals( $id ) );
 			$this->assertTrue( State::originals( $id, true )[ $key ]['stale'] );
 			$this->assertFalse( OriginalStore::keep( $id, $file ) );
