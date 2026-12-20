@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.11
+Stable tag: 0.9.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -175,6 +175,12 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 == Changelog ==
 
+= 0.9.12 =
+* Fixed: the optimizer no longer replaces an image if it cannot save the record needed to restore it. When you delete the plugin and choose to put originals back, it keeps saved copies if it cannot verify that the image was restored.
+* Renamed images keep their originals when the optimizer cannot safely match the old and new names. Bulk Optimize reports the conflict instead of waiting indefinitely.
+* WebP versions: the optimizer checks that an existing file matches its record before replacing, moving or deleting it. Creating a new WebP version requires hard link support on the server.
+* If a WebP version cannot be deleted after the optimizer stops offering it, the optimizer reports its path for manual cleanup.
+
 = 0.9.11 =
 * Updating: this release changes how the plugin stores its records. They are converted by themselves after the update, usually within seconds, and the plugin pauses until that is done. Images uploaded meanwhile are optimized afterwards. Back up your database first: going back to an older release needs that backup.
 * Bulk Optimize redoes only what a changed setting affects: a new JPEG quality only the JPEG files, the lossy PNG checkbox only the PNG files, and a new WebP quality only the WebP files and WebP versions. Any change used to redo every file.
@@ -285,6 +291,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
 
 == Upgrade Notice ==
+
+= 0.9.12 =
+Back up your database and uploads first. Creating new WebP versions requires hard link support. If updating from before 0.9.11, the plugin also converts its records.
 
 = 0.9.11 =
 Back up your database first. This release converts the plugin's records after the update, usually within seconds, and pauses optimizing until it is done. Your images aren't changed. Going back to an older release needs the backup.
