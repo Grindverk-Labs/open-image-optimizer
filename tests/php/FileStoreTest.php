@@ -77,6 +77,66 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
 	}
 
+	public function test_a_job_update_during_reoptimization_keeps_the_new_file_restorable(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'small.jpg' );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		file_put_contents( $upload, 'first' );
+		$this->assertTrue( FileStore::replace_optimized( $id, $file, $upload, array( 'optimized_sha1' => sha1( 'first' ) ) ) );
+		$update = static function ( $meta_id, $object_id, $key, $value ) use ( $id ) {
+			if ( $id === $object_id && State::META === $key && 42 !== $value['last_job_id'] ) {
+				State::set_last_job( $id, 42 );
+			}
+		};
+		file_put_contents( $upload, 'second' );
+		add_action( 'updated_post_meta', $update, 10, 4 );
+		try {
+			$ok = FileStore::replace_optimized( $id, $this->first_file( $id ), $upload, array( 'optimized_sha1' => sha1( 'second' ) ) );
+		} finally {
+			remove_action( 'updated_post_meta', $update );
+		}
+		$this->assertSame( 42, State::get( $id )['last_job_id'] );
+		$this->assertStringEqualsFile( $file['path'], 'second' );
+		$this->assertTrue( $ok );
+		$this->assertContains( $file['key'], OriginalStore::restore( $id )['restored'] );
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+	}
+
+	public function test_a_competing_record_stops_publication_without_being_undone(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$upload = $this->temp_path( 'small.jpg' );
+		file_put_contents( $upload, 'candidate' );
+		State::set_last_job( $id, 1 );
+		$change = static function ( $meta_id, $object_id, $key, $value ) use ( $id, $file ) {
+			if ( $id === $object_id && State::META === $key && sha1( 'candidate' ) === ( $value['files'][ $file['key'] ]['optimized_sha1'] ?? null ) ) {
+				State::record_file( $id, $file['key'], array( 'optimized_sha1' => $file['fingerprint'] ) );
+			}
+		};
+		add_action( 'updated_post_meta', $change, 10, 4 );
+		try {
+			$this->assertFalse( FileStore::replace_optimized( $id, $file, $upload, array( 'optimized_sha1' => sha1( 'candidate' ) ) ) );
+		} finally {
+			remove_action( 'updated_post_meta', $change );
+		}
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+		$this->assertSame( $file['fingerprint'], $this->first_file( $id )['optimized']['optimized_sha1'] );
+	}
+
+	public function test_rollback_does_not_remove_a_later_record_for_the_same_file(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$file   = $this->first_file( $id );
+		$key    = $file['key'];
+		$before = State::get( $id );
+		$entry  = State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'candidate' ) ) );
+		$this->assertNotNull( $entry );
+		State::record_file( $id, $key, array( 'optimized_sha1' => $file['fingerprint'] ) );
+
+		$this->assertFalse( State::undo_file_record( $id, $key, $before, $entry ) );
+		$this->assertSame( $file['fingerprint'], $this->first_file( $id )['optimized']['optimized_sha1'] );
+	}
+
 	public function test_an_edit_during_registration_is_not_overwritten_or_claimed(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$file   = $this->first_file( $id );

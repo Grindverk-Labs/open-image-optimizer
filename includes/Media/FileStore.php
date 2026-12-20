@@ -42,7 +42,8 @@ final class FileStore {
 		// Restore depends on the recorded checksum. Do not publish without it.
 		$key    = (string) $file['key'];
 		$before = State::get( $attachment_id );
-		if ( ! State::record_file( $attachment_id, $key, $record ) ) {
+		$entry  = State::record_file( $attachment_id, $key, $record );
+		if ( null === $entry ) {
 			wp_delete_file( $tmp );
 			return false;
 		}
@@ -52,7 +53,7 @@ final class FileStore {
 			if ( ! $current ) {
 				wp_delete_file( $tmp );
 			}
-			if ( ! State::undo_file_record( $attachment_id, $key, $before ) ) {
+			if ( ! State::undo_file_record( $attachment_id, $key, $before, $entry ) ) {
 				error_log( 'Open Image Optimizer: could not undo the optimization record for attachment ' . $attachment_id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Secondary failure after publication failed.
 			}
 			return false;
