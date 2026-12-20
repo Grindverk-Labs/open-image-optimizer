@@ -438,14 +438,14 @@ final class MediaController {
 				if ( $busy ) {
 					return $busy;
 				}
-				$error = Reconciler::reconcile( $id );
-				if ( $error ) {
-					return $error;
+				$files = Reconciler::files_for_restore( $id );
+				if ( is_wp_error( $files ) ) {
+					return $files;
 				}
-				if ( ! array_filter( FileSet::with_backups( $id ), static fn( array $file ): bool => (bool) $file['original'] ) ) {
+				if ( ! $files ) {
 					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
 				}
-				$result = OriginalStore::restore( $id );
+				$result = OriginalStore::restore( $id, $files );
 				return new WP_REST_Response( $result + array( 'media' => PanelStatus::for_attachment( $id ) ) );
 			}
 		);

@@ -11,6 +11,7 @@ use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
@@ -111,13 +112,61 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		return wp_get_upload_dir()['baseurl'] . '/' . FileSet::key_for( $path );
 	}
 
+	public function test_panel_restores_only_verified_files_and_reports_each_outcome(): void {
+		$this->check_mixed_restore( true );
+	}
+
+	public function test_batch_counts_a_mixed_restore_as_failed_but_keeps_the_successes(): void {
+		$this->check_mixed_restore( false );
+	}
+
+	/**
+	 * @param bool $panel Use the media REST route rather than the Tools batch.
+	 */
+	private function check_mixed_restore( bool $panel ): void {
+		list( $id, $versions ) = $this->optimized_image();
+		$keys                  = array_keys( $versions );
+		$failed                = array_pop( $keys );
+		$changed               = array_pop( $keys );
+		$edited                = $this->edit_in_wordpress( $id );
+		wp_delete_file( OriginalStore::path( $failed ) );
+		file_put_contents( FileSet::path_for( $changed ), 'later edit' );
+		$before = did_action( 'open_optimizer_purge_cache' );
+		if ( $panel ) {
+			$response = rest_do_request( new \WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" ) );
+			$this->assertSame( 200, $response->get_status() );
+			$result = $response->get_data();
+			$this->assertEqualsCanonicalizing( $keys, $result['restored'] );
+			$this->assertSame( array( $failed ), $result['failed'] );
+			$this->assertSame( array( $changed ), $result['skipped'] );
+		} else {
+			$batch = RestoreAll::batch( 0 );
+			$this->assertSame( array( $id ), $batch['failed_ids'] );
+			$this->assertSame( 1, $batch['failed'] );
+			$this->assertSame( 0, $batch['partly'] );
+		}
+		$this->assertSame( $before + 1, did_action( 'open_optimizer_purge_cache' ) );
+		$this->assertStringEqualsFile( $edited, 'edited full' );
+		$this->assertStringEqualsFile( FileSet::path_for( $changed ), 'later edit' );
+		$this->assertStringEqualsFile( FileSet::path_for( $failed ), 'optimized ' . $failed );
+		$this->assertFileExists( $versions[ $failed ] );
+		$this->assertFileDoesNotExist( $versions[ $changed ] );
+		$this->assertSame( array( $failed ), array_keys( State::get( $id )['versions'] ) );
+		foreach ( $keys as $key ) {
+			$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
+			$this->assertFileDoesNotExist( $versions[ $key ] );
+		}
+		$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+		$this->assertSame( filesize( FileSet::path_for( $keys[0] ) ), $backups['full-orig']['filesize'] );
+	}
+
 	public function test_restore_deletes_the_versions_except_of_a_file_it_could_not_put_back(): void {
 		list( $id, $versions ) = $this->optimized_image();
 		$stuck                 = (string) array_key_last( $versions );
 		// Its original is gone, so it stays optimized.
 		wp_delete_file( OriginalStore::path( $stuck ) );
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertSame( array( $stuck ), $result['failed'] );
 		foreach ( $versions as $key => $path ) {
@@ -142,7 +191,7 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$original = (string) $keys[1];
 		copy( OriginalStore::path( $original ), (string) FileSet::path_for( $original ) );
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertSame( array( $changed ), $result['skipped'] );
 		$this->assertNotContains( $original, array_merge( $result['restored'], $result['failed'], $result['skipped'] ) );
@@ -217,7 +266,7 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		$veto = static fn( $candidate ) => $candidate === $path ? '' : $candidate;
 		add_filter( 'wp_delete_file', $veto );
 		try {
-			$result = OriginalStore::restore( $id );
+			$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 			$this->assertContains( $key, $result['restored'] );
 			$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
 			$this->assertFileExists( $path );
@@ -275,7 +324,7 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		file_put_contents( $old, $other );
 		file_put_contents( $new, 'occupied' );
 		try {
-			Versions::move( $id, $from, $to );
+			FileStore::move_version_files( $id, $from, $to );
 			$this->assertStringEqualsFile( $old, $other );
 			$this->assertStringEqualsFile( $new, 'occupied' );
 			$this->assertSame( array(), State::get( $id )['versions'] );
@@ -301,7 +350,7 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		};
 		add_filter( 'update_post_metadata', $veto, 10, 4 );
 		try {
-			Versions::move( $id, $from, $to );
+			FileStore::move_version_files( $id, $from, $to );
 			$this->assertSame( 'webp version of ' . $from, $copied );
 			$this->assertFileDoesNotExist( $target );
 			$this->assertFileDoesNotExist( $versions[ $from ] );
@@ -371,15 +420,15 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		wp_delete_file( $new );
 	}
 
-	public function test_forgetting_a_file_with_only_a_version_deletes_it(): void {
+	public function test_invalidating_a_file_with_only_a_version_deletes_it(): void {
 		$id       = $this->upload( 'photo.jpg' );
 		$key      = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$versions = $this->with_versions( $id, array( $key ) );
 
-		$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
+		$this->assertTrue( Reconciler::invalidate_file( $id, $key ) );
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertSame( array(), State::get( $id )['versions'] );
-		$this->assertFalse( OriginalStore::forget_file( $id, $key ), 'Nothing left to forget.' );
+		$this->assertFalse( Reconciler::invalidate_file( $id, $key ), 'Nothing left to invalidate.' );
 	}
 
 	/**

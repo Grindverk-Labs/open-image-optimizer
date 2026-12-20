@@ -449,22 +449,22 @@ final class OriginalStore {
 	 * plugin) is never written back, so no file appears that nothing
 	 * references.
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param int                                 $attachment_id Attachment ID.
+	 * @param array<string, array<string, mixed>> $files         Attachment files and edit backups after reconciliation.
 	 * @return array{restored: string[], failed: string[], skipped: string[], problems?: array<string, string>} File keys and WebP cleanup issues.
 	 */
-	public static function restore( int $attachment_id ): array {
+	public static function restore( int $attachment_id, array $files ): array {
 		$result = array(
 			'restored' => array(),
 			'failed'   => array(),
 			'skipped'  => array(),
 		);
-		$state  = State::get( $attachment_id );
-		foreach ( FileSet::with_backups( $attachment_id ) as $key => $file ) {
+		foreach ( $files as $key => $file ) {
 			if ( ! $file['original'] ) {
 				continue;
 			}
 			$key      = (string) $key;
-			$decision = FilePolicy::restore_decision( $file, $state['files'][ $key ] ?? null );
+			$decision = FilePolicy::restore_decision( $file, $file['optimized'] );
 			if ( FilePolicy::RESTORE_ALREADY_ORIGINAL === $decision ) {
 				continue;
 			}
@@ -547,9 +547,7 @@ final class OriginalStore {
 	}
 
 	/**
-	 * Forgets one file's optimization: deletes its original and its
-	 * versions in other formats, and drops its record. Used when WordPress
-	 * rewrote the file, so none of them matches it.
+	 * Discards the saved copy of a file that was rewritten or removed.
 	 *
 	 * An original that can't be deleted keeps its entry, marked stale: it is
 	 * then neither a source nor restored, and isn't adopted as the new
@@ -557,20 +555,15 @@ final class OriginalStore {
 	 *
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $key           File key.
-	 * @return bool|WP_Error Whether there was anything to forget, or a manifest error.
+	 * @return bool|WP_Error Whether a copy was listed, or a manifest error.
 	 */
-	public static function forget_file( int $attachment_id, string $key ) {
-		$has_versions = isset( State::get( $attachment_id )['versions'][ $key ] );
-		if ( $has_versions ) {
-			Versions::report_problems( Versions::delete( $attachment_id, $key ) );
-		}
+	public static function discard_obsolete( int $attachment_id, string $key ) {
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
 		if ( $had_original && null === self::remove_listed( $attachment_id, $manifest, $key ) ) {
 			return new WP_Error( 'open_optimizer_db_error', __( 'Could not update the list of originals. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
 		}
-		$had_file = State::forget_file_records( $attachment_id, $key );
-		return $has_versions || $had_original || $had_file;
+		return $had_original;
 	}
 
 	/**

@@ -102,10 +102,10 @@ final class StaleGuard {
 		if ( $attachment_id && is_string( $filename ) ) {
 			$key = FileSet::key_for( $filename );
 			if ( null !== $key ) {
-				$forget = static fn() => OriginalStore::forget_file( $attachment_id, $key );
-				$result = Lock::with( $attachment_id, $forget );
+				$invalidate = static fn() => Reconciler::invalidate_file( $attachment_id, $key );
+				$result     = Lock::with( $attachment_id, $invalidate );
 				if ( is_wp_error( $result ) && 'open_optimizer_locked' === $result->get_error_code() ) {
-					$result = $forget();
+					$result = $invalidate();
 				}
 				if ( is_wp_error( $result ) ) {
 					wp_trigger_error( __METHOD__, $result->get_error_message() );

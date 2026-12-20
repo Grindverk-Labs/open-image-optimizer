@@ -1,6 +1,6 @@
 <?php
 /**
- * Originals and records of files another plugin renamed or deleted.
+ * Originals and records of rewritten, renamed or deleted files.
  *
  * @package OpenOptimizer
  */
@@ -17,11 +17,39 @@ use WP_Error;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Settles records, originals and versions kept under names that are no longer an
- * attachment's files, after another plugin renamed or deleted them.
- * Runs before a job starts and before a restore, under the attachment's lock.
+ * Coordinates changes to records, originals and versions when WordPress
+ * or another plugin changes the attachment's files.
  */
 final class Reconciler {
+
+	/**
+	 * Retire the results of a file that was rewritten or removed, not renamed.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 * @return bool|WP_Error Whether there was anything to invalidate, or a manifest error.
+	 */
+	public static function invalidate_file( int $attachment_id, string $key ) {
+		$versions = Versions::delete( $attachment_id, $key );
+		Versions::report_problems( $versions );
+		$original = OriginalStore::discard_obsolete( $attachment_id, $key );
+		if ( is_wp_error( $original ) ) {
+			return $original;
+		}
+		$record = State::forget_file_records( $attachment_id, $key );
+		return $record || $original || $versions;
+	}
+
+	/**
+	 * Resolve renames under the attachment lock before selecting files to restore.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>>|WP_Error Current files and edit backups with originals.
+	 */
+	public static function files_for_restore( int $attachment_id ) {
+		$error = self::reconcile( $attachment_id );
+		return $error ?? array_filter( FileSet::with_backups( $attachment_id ), static fn( array $file ): bool => (bool) $file['original'] );
+	}
 
 	/**
 	 * Settles records, originals and versions kept under names that are no longer the
@@ -122,9 +150,9 @@ final class Reconciler {
 					return $error;
 				}
 			} else {
-				$forgot = OriginalStore::forget_file( $attachment_id, $key );
-				if ( is_wp_error( $forgot ) ) {
-					return $forgot;
+				$error = self::invalidate_file( $attachment_id, $key );
+				if ( is_wp_error( $error ) ) {
+					return $error;
 				}
 			}
 		}
@@ -200,9 +228,7 @@ final class Reconciler {
 			}
 			return self::conflict( $from );
 		}
-		if ( isset( State::get( $attachment_id )['versions'][ $from ] ) ) {
-			Versions::move( $attachment_id, $from, $to );
-		}
+		FileStore::move_version_files( $attachment_id, $from, $to );
 		return null;
 	}
 

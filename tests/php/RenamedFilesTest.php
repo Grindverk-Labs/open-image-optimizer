@@ -137,7 +137,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->rename( $id );
 		$current = FileSet::size_names( $id );
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		foreach ( $old as $key ) {
 			$this->assertFileDoesNotExist( (string) FileSet::path_for( $key ), "$key is not recreated." );
@@ -151,7 +151,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$before = $this->optimize( $id );
 		$key    = $this->drop_size( $id );
 
-		$result = OriginalStore::restore( $id );
+		$result = OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertFileDoesNotExist( (string) FileSet::path_for( $key ) );
 		$this->assertEqualsCanonicalizing( array_diff( array_keys( $before ), array( $key ) ), $result['restored'] );
@@ -186,7 +186,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$record = State::get( $id )['files'][ $key ];
 
 		Reconciler::reconcile( $id );
-		OriginalStore::restore( $id );
+		OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 
 		$this->assertSame( $record, State::get( $id )['files'][ $key ], 'The original may be the only one of a file still on disk.' );
 		$this->assertFileExists( OriginalStore::path( $key ) );
@@ -200,7 +200,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		Reconciler::reconcile( $id );
 
 		$this->assertArrayHasKey( '../../escape.jpg', State::originals( $id ) );
-		$this->assertSame( array(), OriginalStore::restore( $id )['restored'] );
+		$this->assertSame( array(), OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
 	}
 
 	public function test_purge_never_deletes_outside_the_originals_folder(): void {
@@ -224,7 +224,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->optimize( $id );
 		$key = $this->drop_size( $id );
 		foreach ( array_keys( FileSet::size_names( $id ) ) as $current ) {
-			OriginalStore::forget_file( $id, (string) $current );
+			Reconciler::invalidate_file( $id, (string) $current );
 		}
 		$this->assertSame( array( $key ), array_keys( State::originals( $id ) ) );
 
@@ -265,7 +265,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 			$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
 		}
 
-		$this->assertContains( $new, OriginalStore::restore( $id )['restored'] );
+		$this->assertContains( $new, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
 		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
 	}
 
@@ -286,7 +286,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$id     = $this->upload( 'photo.jpg' );
 		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$before = $this->optimize( $id );
-		OriginalStore::restore( $id );
+		OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 		$new = $this->rename( $id );
 
 		Reconciler::reconcile( $id );
@@ -361,7 +361,7 @@ class RenamedFilesTest extends WP_UnitTestCase {
 			remove_filter( 'update_post_metadata', $veto );
 		}
 		$this->assertNull( Reconciler::reconcile( $id ) );
-		$this->assertContains( $new, OriginalStore::restore( $id )['restored'] );
+		$this->assertContains( $new, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
 		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
 	}
 

@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Bulk\BulkRepository;
@@ -607,7 +608,7 @@ class BulkTest extends WP_UnitTestCase {
 		list( $id, , $key ) = $this->optimized_size();
 		$usage              = OriginalStore::usage();
 		add_filter( 'wp_delete_file', '__return_empty_string' );
-		$this->assertTrue( OriginalStore::forget_file( $id, $key ) );
+		$this->assertTrue( Reconciler::invalidate_file( $id, $key ) );
 		remove_filter( 'wp_delete_file', '__return_empty_string' );
 
 		$this->assertFileExists( OriginalStore::path( $key ) );

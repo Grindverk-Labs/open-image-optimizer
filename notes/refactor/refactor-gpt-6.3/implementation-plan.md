@@ -210,3 +210,20 @@ against all usable originals before purging an attachment's copies,
 independently of restore selection and counts. Explicit deletion is
 unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
 135 Chromium passes including upgrade and restore from 0.9.9).
+
+5. `Reconciler::invalidate_file` coordinates WebP retirement, obsolete
+   copy removal and record cleanup for both rewrites and removals.
+   `OriginalStore::discard_obsolete` handles only the saved copy. Removed
+   the forwarding `Versions::move` method. Panel and batch restore share
+   reconciliation and selection, then pass that same snapshot to restore.
+   Kept lock scope, busy checks and the panel's empty-selection error in
+   the callers rather than introducing mode flags. No storage or protocol
+   changes.
+
+   Used one mixed fixture in `VersionLifecycleTest` through both the panel
+   REST route and Tools batch instead of duplicating it across test classes.
+   Verified restored edit backups, a later edit, a missing copy, retained
+   WebP, WordPress file length and one cache notification per operation.
+   Full checks passed (477 PHP tests per mode including simulated sharing,
+   283 JS passes, 135 Chromium passes including the 0.9.9 upgrade and
+   restore). No live Polylang installation was used.

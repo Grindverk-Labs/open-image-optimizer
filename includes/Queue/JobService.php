@@ -15,7 +15,6 @@ use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Replacer;
 use OpenOptimizer\Media\State;
-use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\Reconciler;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
@@ -232,9 +231,9 @@ final class JobService {
 		// old original would put the old picture back.
 		$changed = array_keys( array_filter( $all, static fn( $f ): bool => $f['changed'] ) );
 		foreach ( $changed as $key ) {
-			$forgot = OriginalStore::forget_file( $attachment_id, (string) $key );
-			if ( is_wp_error( $forgot ) ) {
-				return $forgot;
+			$error = Reconciler::invalidate_file( $attachment_id, (string) $key );
+			if ( is_wp_error( $error ) ) {
+				return $error;
 			}
 		}
 		if ( $changed ) {

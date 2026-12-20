@@ -446,17 +446,4 @@ final class Versions {
 			}
 		} while ( $full );
 	}
-
-	/**
-	 * Moves a file's versions and their records to the name the file was
-	 * renamed to. A version that can't move (something holds its new place)
-	 * is deleted.
-	 *
-	 * @param int    $attachment_id Attachment ID.
-	 * @param string $from          Old file key.
-	 * @param string $to            New file key.
-	 */
-	public static function move( int $attachment_id, string $from, string $to ): void {
-		FileStore::move_version_files( $attachment_id, $from, $to );
-	}
 }

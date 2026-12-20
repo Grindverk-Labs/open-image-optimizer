@@ -10,6 +10,7 @@ namespace OpenOptimizer\Tests;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileStore;
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
 use WP_UnitTestCase;
@@ -73,7 +74,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		}
 		$this->assertStringEqualsFile( $file['path'], 'first' );
 		$this->assertSame( $previous['optimized'], $this->first_file( $id )['optimized'] );
-		$this->assertContains( $file['key'], OriginalStore::restore( $id )['restored'] );
+		$this->assertContains( $file['key'], OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
 		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
 	}
 
@@ -99,7 +100,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertSame( 42, State::get( $id )['last_job_id'] );
 		$this->assertStringEqualsFile( $file['path'], 'second' );
 		$this->assertTrue( $ok );
-		$this->assertContains( $file['key'], OriginalStore::restore( $id )['restored'] );
+		$this->assertContains( $file['key'], OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
 		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
 	}
 
