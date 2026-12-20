@@ -194,7 +194,7 @@ class FileStoreTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( $file['key'], State::get( $id )['versions'] );
 	}
 
-	public function test_a_neighbor_created_during_publication_is_not_overwritten(): void {
+	public function test_a_neighbor_created_during_staging_is_not_overwritten(): void {
 		$id     = $this->upload( 'photo.jpg' );
 		$file   = $this->first_file( $id );
 		$dest   = $file['path'] . '.webp';

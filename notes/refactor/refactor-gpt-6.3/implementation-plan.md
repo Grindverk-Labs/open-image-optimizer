@@ -227,3 +227,16 @@ unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
    Full checks passed (477 PHP tests per mode including simulated sharing,
    283 JS passes, 135 Chromium passes including the 0.9.9 upgrade and
    restore). No live Polylang installation was used.
+
+## Rule refinements before releasing 0.9.12
+
+1. Supersede step 3's hard-link requirement. Use the same staged rename
+   for new and existing WebPs. Keep both ownership checks, but do not
+   promise coordination with another writer between the last check and
+   rename. Verify creation with PHP's `link` disabled.
+2. A checksum mismatch does not establish a rewrite. Preserve saved
+   originals on unexplained changes, withdraw affected WebPs, and report
+   the file for manual review. Skip the attachment in Bulk. If both the
+   live file and the saved copy match the original checksum, clear the
+   outdated result and proceed. Keep the existing rules for observed
+   WordPress rewrites and for missing local files. No new deletion action.
