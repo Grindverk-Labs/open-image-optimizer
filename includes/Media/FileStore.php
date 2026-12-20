@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Each change checks that its paths are inside the right folder (FilePolicy),
- * writes atomically (Disk), and then updates what depends on the file: the
+ * writes atomically (Disk), and coordinates what depends on the file: the
  * plugin's records (State), WordPress's file sizes and the cache purge hook.
  */
 final class FileStore {
@@ -27,17 +27,38 @@ final class FileStore {
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param array<string, mixed> $file          FileSet record of the file being replaced.
 	 * @param string               $upload        Path of the validated optimized file.
-	 * @param string               $sha1          SHA-1 of the uploaded file.
 	 * @param array<string, mixed> $record        Optimization record for State::record_file().
 	 * @return bool True when replaced and recorded.
 	 */
-	public static function replace_optimized( int $attachment_id, array $file, string $upload, string $sha1, array $record ): bool {
+	public static function replace_optimized( int $attachment_id, array $file, string $upload, array $record ): bool {
 		$dest = (string) $file['path'];
-		if ( ! FilePolicy::inside_uploads( $dest ) || ! Disk::replace( $upload, $dest, $sha1 ) ) {
+		if ( ! FilePolicy::inside_uploads( $dest ) || empty( $record['optimized_sha1'] ) ) {
 			return false;
 		}
-		Disk::update_filesizes( $attachment_id, array( (string) $file['key'] ) );
-		State::record_file( $attachment_id, (string) $file['key'], $record );
+		$tmp = Disk::stage( $upload, $dest, $record['optimized_sha1'] );
+		if ( null === $tmp ) {
+			return false;
+		}
+		// Restore depends on the recorded checksum. Do not publish without it.
+		$key    = (string) $file['key'];
+		$before = State::get( $attachment_id );
+		$entry  = State::record_file( $attachment_id, $key, $record );
+		if ( null === $entry ) {
+			wp_delete_file( $tmp );
+			return false;
+		}
+		// Metadata hooks may have changed the file since the job checked it.
+		$current = FilePolicy::matches_upload( $dest, $file['fingerprint'] ) && FilePolicy::matches_upload( $tmp, $record['optimized_sha1'] );
+		if ( ! $current || ! Disk::publish( $tmp, $dest ) ) {
+			if ( ! $current ) {
+				wp_delete_file( $tmp );
+			}
+			if ( ! State::undo_file_record( $attachment_id, $key, $before, $entry ) ) {
+				error_log( 'Open Image Optimizer: could not undo the optimization record for attachment ' . $attachment_id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Secondary failure after publication failed.
+			}
+			return false;
+		}
+		Disk::update_filesizes( $attachment_id, array( $key ) );
 		return true;
 	}
 

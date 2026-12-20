@@ -65,8 +65,9 @@ final class State {
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $key           File key.
 	 * @param array<string, mixed> $record        { source_bytes, optimized_bytes, settings_hash }.
+	 * @return array<string, mixed>|null The exact entry saved, or null if it did not persist.
 	 */
-	public static function record_file( int $attachment_id, string $key, array $record ): void {
+	public static function record_file( int $attachment_id, string $key, array $record ): ?array {
 		$state                  = self::get( $attachment_id );
 		$state['files'][ $key ] = array( 'optimized_at' => time() ) + $record;
 		unset( $state['declined'][ $key ][ self::FILE ] );
@@ -74,6 +75,36 @@ final class State {
 			unset( $state['declined'][ $key ] );
 		}
 		update_post_meta( $attachment_id, self::META, $state );
+		// A metadata callback can update unrelated fields before we read back.
+		$entry = $state['files'][ $key ];
+		return ( self::get( $attachment_id )['files'][ $key ] ?? null ) === $entry ? $entry : null;
+	}
+
+	/**
+	 * Undo just this file's record and declined result if publication failed.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param string               $key           File key.
+	 * @param array<string, mixed> $before        State before recording the replacement.
+	 * @param array<string, mixed> $entry         Entry saved for the staged file.
+	 */
+	public static function undo_file_record( int $attachment_id, string $key, array $before, array $entry ): bool {
+		$state = self::get( $attachment_id );
+		if ( ( $state['files'][ $key ] ?? null ) !== $entry ) {
+			return false;
+		}
+		$current = $state;
+		unset( $state['files'][ $key ] );
+		if ( isset( $before['files'][ $key ] ) ) {
+			$state['files'][ $key ] = $before['files'][ $key ];
+		}
+		if ( isset( $before['declined'][ $key ][ self::FILE ] ) && ! isset( $state['declined'][ $key ][ self::FILE ] ) ) {
+			$state['declined'][ $key ][ self::FILE ] = $before['declined'][ $key ][ self::FILE ];
+		}
+		update_post_meta( $attachment_id, self::META, $state, $current );
+		$saved = self::get( $attachment_id );
+		return ( $saved['files'][ $key ] ?? null ) === ( $state['files'][ $key ] ?? null )
+			&& ( $saved['declined'][ $key ][ self::FILE ] ?? null ) === ( $state['declined'][ $key ][ self::FILE ] ?? null );
 	}
 
 	/**
