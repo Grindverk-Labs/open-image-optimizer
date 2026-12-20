@@ -301,17 +301,42 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_file_rewritten_behind_our_back_loses_its_version_when_a_job_starts(): void {
+	public function test_an_already_restored_file_keeps_its_original_but_loses_the_old_result_and_version(): void {
 		list( $id, $versions ) = $this->optimized_image();
 		$key                   = (string) array_key_first( $versions );
-		// Another plugin writes the file again under the same name.
-		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', (string) FileSet::path_for( $key ) );
+		$copies                = State::originals( $id );
+		copy( OriginalStore::path( $key ), (string) FileSet::path_for( $key ) );
 
-		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertIsArray( $job );
+		$this->assertContains( $key, array_column( $job['items'], 'fileKey' ) );
 
+		$this->assertSame( $copies, State::originals( $id ) );
+		$this->assertSame( $copies[ $key ]['sha1'], sha1_file( OriginalStore::path( $key ) ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
 		$this->assertCount( count( $versions ) - 1, State::get( $id )['versions'] );
+	}
+
+	public function test_a_conflict_withdraws_all_changed_versions_even_when_a_saved_copy_is_damaged(): void {
+		list( $id, $versions )     = $this->optimized_image();
+		list( $edited, $restored ) = array_keys( $versions );
+		$copies                    = State::originals( $id );
+		file_put_contents( FileSet::path_for( $edited ), 'edited elsewhere' );
+		copy( OriginalStore::path( $restored ), FileSet::path_for( $restored ) );
+		file_put_contents( OriginalStore::path( $restored ), 'damaged copy' );
+
+		$error = JobService::start( $id, get_current_user_id() );
+		$this->assertWPError( $error );
+		$this->assertSame( array( $edited, $restored ), $error->get_error_data()['files'] );
+		$this->assertSame( $copies, State::originals( $id ) );
+		$this->assertStringEqualsFile( OriginalStore::path( $restored ), 'damaged copy' );
+		$this->assertSame( $copies[ $restored ]['sha1'], sha1_file( FileSet::path_for( $restored ) ) );
+		$this->assertFileDoesNotExist( $versions[ $edited ] );
+		$this->assertFileDoesNotExist( $versions[ $restored ] );
+		unset( $versions[ $edited ], $versions[ $restored ] );
+		$this->assertSame( array_keys( $versions ), array_keys( State::get( $id )['versions'] ) );
 	}
 
 	public function test_rename_preserves_a_replaced_source_and_an_occupied_target(): void {

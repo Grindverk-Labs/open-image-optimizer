@@ -41,6 +41,60 @@ final class Reconciler {
 	}
 
 	/**
+	 * Prepare the current files under the attachment lock. A mismatch can
+	 * mean publication stopped after saving a new record. It invalidates
+	 * delivery, but does not prove the saved original is obsolete.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 * @return array<string, array<string, mixed>>|WP_Error Files ready for job selection.
+	 */
+	public static function files_for_optimization( int $attachment_id ) {
+		$error = self::reconcile( $attachment_id );
+		if ( $error ) {
+			return $error;
+		}
+		$files   = FileSet::for_attachment( $attachment_id );
+		$changed = array_filter( $files, static fn( $file ): bool => $file['changed'] );
+		if ( ! $changed ) {
+			return $files;
+		}
+
+		$conflicts = array();
+		foreach ( $changed as $file ) {
+			$key = $file['key'];
+			Versions::report_problems( Versions::delete( $attachment_id, $key ) );
+			$original = $file['original'];
+			if ( $original && ( $file['fingerprint'] !== $original['sha1'] || ! FilePolicy::matches_original( $key, $original['sha1'] ) ) ) {
+				$conflicts[] = $key;
+			}
+		}
+		if ( $conflicts ) {
+			return new WP_Error(
+				'open_optimizer_original_conflict',
+				sprintf(
+					/* translators: %s: image file names relative to uploads. */
+					__( 'The image files do not match the optimization records. The saved originals were left untouched. Check these files and their saved copies before trying again: %s', 'open-optimizer' ),
+					implode( ', ', $conflicts )
+				),
+				array(
+					'status' => 409,
+					'files'  => $conflicts,
+				)
+			);
+		}
+
+		// Already back to the original, or no original to lose.
+		foreach ( $changed as $file ) {
+			State::forget_file_records( $attachment_id, $file['key'] );
+		}
+		$files = FileSet::for_attachment( $attachment_id );
+		if ( array_filter( $files, static fn( $file ): bool => $file['changed'] ) ) {
+			return new WP_Error( 'open_optimizer_db_error', __( 'Could not reconcile the image with its optimization records. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+		}
+		return $files;
+	}
+
+	/**
 	 * Resolve renames under the attachment lock before selecting files to restore.
 	 *
 	 * @param int $attachment_id Attachment ID.
@@ -120,11 +174,7 @@ final class Reconciler {
 					continue; // A restored file, not a pending move.
 				}
 				if ( ! empty( $entry['stale'] ) || ! in_array( $hash, $unpaired, true )
-					|| ! FilePolicy::is_safe_original_key( $candidate ) ) {
-					return self::conflict( $candidate );
-				}
-				$copy = OriginalStore::path( $candidate );
-				if ( is_link( $copy ) || ! is_file( $copy ) || sha1_file( $copy ) !== $entry['sha1'] ) {
+					|| ! FilePolicy::matches_original( $candidate, $entry['sha1'] ) ) {
 					return self::conflict( $candidate );
 				}
 			}

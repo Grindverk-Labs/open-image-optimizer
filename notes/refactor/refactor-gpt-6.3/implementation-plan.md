@@ -240,3 +240,20 @@ unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
    live file and the saved copy match the original checksum, clear the
    outdated result and proceed. Keep the existing rules for observed
    WordPress rewrites and for missing local files. No new deletion action.
+
+### Outcome
+
+- Verified new WebP creation and a move with PHP `link` disabled on the
+  disposable site. An occupied, unclaimed name was refused.
+- Reproduced a stopped second optimization by saving its record without
+  publishing its file. Two retries leave the first optimized image and
+  the saved original intact. Restore skips the unrecognized bytes.
+  `Reconciler` now prepares files for job selection separately from
+  invalidating known rewrites. No new stored state or recovery queue.
+- The standard checks passed, including upgrade and restore from 0.9.9.
+  The new Bulk test verified the affected size's filename in the log
+  and completion of the other image in Chromium, Firefox and WebKit.
+  The optional full browser run was not clean: four Firefox crashes in
+  accessibility scans and one WebKit navigation failure also occurred
+  on unchanged main. A WebKit queue timeout on rerun passed in isolation.
+  WP Offload Media coverage uses simulated hooks, not a live bucket.

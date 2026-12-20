@@ -337,7 +337,82 @@ class JobServiceTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_file_rewritten_since_it_was_optimized_starts_over(): void {
+	/**
+	 * A mismatch must not start a job or cost the attachment its original.
+	 *
+	 * @param int    $id  Attachment ID.
+	 * @param string $key Affected file.
+	 */
+	private function assert_original_conflict( int $id, string $key ): void {
+		$copies = State::originals( $id );
+		$live   = (string) FileSet::path_for( $key );
+		$before = sha1_file( $live );
+		$job    = JobService::start( $id, get_current_user_id() );
+		$this->assertWPError( $job );
+		$this->assertSame( 'open_optimizer_original_conflict', $job->get_error_code() );
+		$this->assertStringContainsString( $key, $job->get_error_message() );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+		$this->assertSame( $before, sha1_file( $live ) );
+		$this->assertSame( $copies, State::originals( $id ) );
+		$this->assertSame( $copies[ $key ]['sha1'], sha1_file( OriginalStore::path( $key ) ) );
+	}
+
+	public function test_retry_after_interrupted_reoptimization_preserves_the_first_optimization_and_original(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$file  = $this->first_file( $id );
+		$key   = $file['key'];
+		$usage = OriginalStore::usage();
+
+		// The request stopped after recording a second candidate, before publishing it.
+		$candidate = $this->optimized_copy( $file['path'] );
+		$record    = $file['optimized'];
+		unset( $record['optimized_at'] );
+		$record['optimized_sha1']  = sha1_file( $candidate );
+		$record['optimized_bytes'] = filesize( $candidate );
+		$this->assertNotSame( $file['fingerprint'], $record['optimized_sha1'] );
+		$saved = State::record_file( $id, $key, $record );
+		$this->assertNotNull( $saved );
+
+		$this->assert_original_conflict( $id, $key );
+		$this->assert_original_conflict( $id, $key );
+		$this->assertSame( $saved, State::get( $id )['files'][ $key ] );
+		$this->assertSame( $usage, OriginalStore::usage() );
+		$this->assertContains( $key, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['skipped'] );
+		$this->assertSame( $file['fingerprint'], sha1_file( $file['path'] ) );
+		$this->assertSame( $file['original']['sha1'], sha1_file( OriginalStore::path( $key ) ) );
+	}
+
+	public function test_a_vetoed_record_clear_does_not_start_a_job_from_inconsistent_state(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		State::record_file( $id, $file['key'], array( 'optimized_sha1' => sha1( 'unpublished' ) ) );
+		$veto = static fn( $check, $object_id, $key ) => $id === $object_id && State::META === $key ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		try {
+			$error = JobService::start( $id, $this->author );
+			$this->assertWPError( $error );
+			$this->assertSame( 'open_optimizer_db_error', $error->get_error_code() );
+			$this->assertNull( JobRepository::active_job_for( $id ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+		$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $file['key'] ) ) );
+	}
+
+	public function test_a_missing_local_file_is_not_an_original_conflict(): void {
+		$id   = $this->upload( 'photo.jpg' );
+		$file = $this->first_file( $id );
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		wp_delete_file( $file['path'] );
+
+		$job = $this->start( $id );
+		$this->assertNotContains( $file['key'], array_column( $job['items'], 'fileKey' ) );
+		$this->assertSame( $file['fingerprint'], sha1_file( OriginalStore::path( $file['key'] ) ) );
+	}
+
+	public function test_a_file_rewritten_since_it_was_optimized_needs_review(): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
 		$copies = State::originals( $id );
@@ -345,25 +420,12 @@ class JobServiceTest extends WP_UnitTestCase {
 		$path   = (string) FileSet::path_for( $key );
 
 		$this->rewrite( $path );
-		$new = sha1_file( $path );
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 		$this->assertFalse( FileSet::file( $id, $key, false )['changed'], 'Only known with a fingerprint.' );
-
-		$job = $this->start( $id );
-		$this->assertArrayNotHasKey( $key, State::get( $id )['files'], 'Its record described the old picture.' );
-		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
-		$this->assertSame( $new, sha1_file( OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) ), 'Starts from the new picture.' );
-
-		$item = current( array_filter( $job['items'], static fn( $i ): bool => $i['fileKey'] === $key ) );
-		$this->assertSame( 'done', $this->submit( $item['id'] )['status'] );
-		$this->assertSame( $new, State::originals( $id )[ $key ]['sha1'], 'The original holds the new picture.' );
-		$this->assertSame( sha1_file( $path ), State::get( $id )['files'][ $key ]['optimized_sha1'] );
-		foreach ( array_diff_key( $copies, array( $key => true ) ) as $other => $entry ) {
-			$this->assertSame( $entry['sha1'], State::originals( $id )[ $other ]['sha1'], 'Unchanged files keep their originals.' );
-		}
+		$this->assert_original_conflict( $id, $key );
 	}
 
-	public function test_a_restored_file_rewritten_since_is_copied_again(): void {
+	public function test_a_restored_file_rewritten_since_needs_review_even_without_an_optimization_record(): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
 		OriginalStore::restore( $id, FileSet::with_backups( $id ) );
@@ -374,13 +436,11 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->rewrite( $path );
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 
-		$this->start( $id );
-		$this->assertArrayNotHasKey( $key, State::originals( $id ), 'The kept original was of the old picture.' );
-		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) );
-		$this->assertCount( count( $copies ) - 1, State::originals( $id ), 'Unchanged files keep their originals.' );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+		$this->assert_original_conflict( $id, $key );
 	}
 
-	public function test_a_scaled_file_core_regenerates_is_left_alone_by_restore_and_starts_over(): void {
+	public function test_a_scaled_file_core_regenerates_is_left_alone_by_restore_and_optimization(): void {
 		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
@@ -396,19 +456,17 @@ class JobServiceTest extends WP_UnitTestCase {
 		clearstatcache();
 		$new = sha1_file( $path );
 		$this->assertNotSame( $written, $new );
-		$this->assertArrayHasKey( $key, State::originals( $id ), 'The record is stale until the next job.' );
+		$this->assertArrayHasKey( $key, State::originals( $id ) );
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 
 		$this->assertContains( $key, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['skipped'], 'Restore leaves the new picture alone.' );
 		clearstatcache();
 		$this->assertSame( $new, sha1_file( $path ) );
 
-		$this->start( $id );
-		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
-		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ), 'Starts from the new picture.' );
+		$this->assert_original_conflict( $id, $key );
 	}
 
-	public function test_a_size_written_without_the_attachment_named_starts_over(): void {
+	public function test_a_size_written_without_the_attachment_named_needs_review(): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
 		$file    = (string) get_attached_file( $id );
@@ -429,9 +487,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( $key, State::originals( $id ), 'StaleGuard had no attachment to forget it for.' );
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 
-		$this->start( $id );
-		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
-		$this->assertSame( $path, OriginalStore::source_for( (array) FileSet::file( $id, $key ) ) );
+		$this->assert_original_conflict( $id, $key );
 	}
 
 	public function test_animated_upload_is_rejected(): void {

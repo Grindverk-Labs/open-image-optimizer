@@ -214,6 +214,38 @@ test( 'images selected in the Media list are optimized in bulk', async ( {
 	expect( jobType ).toBe( 'bulk' );
 } );
 
+test( 'a changed size is named in the log and the run continues with the next image', async ( {
+	page,
+} ) => {
+	const [ changed, other ] = importFixtures( 'photo.jpg', 'photo.jpg' );
+	const key = wpJson( `
+		$files = OpenOptimizer\\Media\\FileSet::for_attachment( ${ changed } );
+		$size = array_values( $files )[1];
+		if ( ! OpenOptimizer\\Originals\\OriginalStore::keep( ${ changed }, $size ) ) {
+			throw new Exception( 'Could not keep size' );
+		}
+		file_put_contents( $size['path'], 'edit', FILE_APPEND );
+		echo wp_json_encode( $size['key'] );
+	` );
+	const before = files( changed );
+	await startRun( page, [ changed, other ] );
+	await finished( page );
+	await expect( page.locator( '#open-optimizer-bulk' ) ).toContainText(
+		'2 of 2 (1 optimized, 1 skipped, 0 failed)'
+	);
+	expect( files( changed ) ).toEqual( before );
+	await page.goto(
+		`/wp-admin/upload.php?page=open-optimizer-logs&attachment=${ changed }`
+	);
+	await expect(
+		page.getByText( /saved original was left untouched/ )
+	).toBeVisible();
+	await page.getByRole( 'button', { name: 'Show 1 file' } ).click();
+	await expect(
+		page.getByRole( 'table', { name: 'Files' } ).getByRole( 'rowheader' )
+	).toHaveText( key );
+} );
+
 test( 'with WebP versions turned on, a run makes the versions optimized images miss', async ( {
 	page,
 } ) => {
