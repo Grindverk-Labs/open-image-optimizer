@@ -50,18 +50,25 @@ final class Logger {
 	 * @param array<string, mixed> $run           Run row.
 	 * @param int                  $attachment_id Attachment ID.
 	 * @param string               $reason        Why it was skipped.
+	 * @param string[]             $keys          Files needing attention, otherwise log the main file.
 	 */
-	public static function log_bulk_skip( array $run, int $attachment_id, string $reason ): int {
+	public static function log_bulk_skip( array $run, int $attachment_id, string $reason, array $keys = array() ): int {
 		global $wpdb;
-		$path  = get_attached_file( $attachment_id, true );
-		$key   = $path ? FileSet::key_for( $path ) : null;
-		$files = null === $key ? array() : array(
-			array(
+		if ( ! $keys ) {
+			$path = get_attached_file( $attachment_id, true );
+			$key  = $path ? FileSet::key_for( $path ) : null;
+			if ( null !== $key ) {
+				$keys[] = $key;
+			}
+		}
+		$files = array();
+		foreach ( $keys as $key ) {
+			$files[] = array(
 				'key'    => $key,
 				'status' => 'skipped',
 				'reason' => $reason,
-			),
-		);
+			);
+		}
 		$wpdb->insert(
 			JobRepository::table( 'oo_log' ),
 			array(

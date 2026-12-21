@@ -59,7 +59,9 @@ New uploads get their WebP versions when they are optimized. For images optimize
 
 Uncheck "Also create WebP versions" in Settings › Image Optimizer. Browsers then get the JPEG and PNG files again, and no new WebP versions are made. They stay on disk until you choose "Delete WebP versions…" in Tools › Image Optimizer, which also tells you how much space they use. Your site works the same with or without them. Pages cached while WebP versions were on still name them, and without JavaScript a browser doesn't fall back to the JPEG when one is missing, so purge your page cache after deleting them.
 
-If deletion fails, the optimizer stops offering that WebP version and reports its path relative to uploads. Remove the leftover file manually after checking that it is yours. The optimizer won't retry deletion or overwrite it on the next run. A file that doesn't match the recorded version is left alone: it may belong to another tool. Cleanup problems during uninstall or WordPress background operations go to the PHP error log.
+If the optimizer removes the record but can't delete the WebP file, it stops offering that version and reports its path relative to uploads. Remove the leftover file manually after checking that it is yours. The optimizer won't retry deletion or overwrite it on the next run. A file that doesn't match the recorded version is left alone: it may belong to another tool. Cleanup problems during uninstall or WordPress background operations go to the PHP error log.
+
+If WordPress can't remove the record itself, the WebP may still be served. The optimizer leaves the file in place. If this happens while preparing a changed image for optimization, that image is skipped. Check why WordPress couldn't update the record before trying again.
 
 = Where are the WebP versions not used? =
 
@@ -67,7 +69,7 @@ WebP versions are sent with images in post content, featured images, galleries a
 
 = Why does a file have no WebP version? =
 
-The optimizer leaves an existing WebP file alone unless its contents match the version it recorded. Creating a new WebP version requires hard links in the uploads folder so a file that appears during the write is never overwritten. The JPEG or PNG can still be optimized if the server doesn't support this.
+The optimizer leaves an existing WebP file alone unless its contents match the version it recorded. It checks again immediately before putting a new file in place. Don't run another tool that writes to the same filenames at the same time: a file can still change between the last check and the rename.
 
 The WebP version is kept only if it is smaller than the file. Ultra HDR photos (with an HDR gain map, from recent phones) get none, so they keep their HDR; so do files still stored rotated with a rotation tag, images over 16,383 pixels wide or high (the most WebP allows), and the full-size upload WordPress keeps beside a scaled image, which it never shows. WebP files need no WebP version. The Optimization panel and the log give the reason for each file.
 
@@ -156,6 +158,8 @@ Modern Image Formats saves new uploads as AVIF where the server supports it, and
 = Plugins that rebuild image sizes =
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and so are the originals kept of them. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
+
+When WordPress tells the optimizer it has rebuilt a specific size, the optimizer discards that size's old backup. A different checksum alone only means the file's contents don't match the record. Even a metadata edit or an interrupted optimization can cause this. If there's a saved original, the optimizer leaves both copies alone and asks you to check the named files. Bulk Optimize skips that image, lists the affected files in the log and continues. If the live file and the saved copy both match the recorded original, optimization can proceed.
 
 If another tool renames an image, the optimizer matches the new file to the old one by its contents. If more than one file matches or another copy occupies the new original's location, optimization and restore stop for that image. Check the names and saved copies before trying again. You can undo the rename and restore the image under its previous name.
 

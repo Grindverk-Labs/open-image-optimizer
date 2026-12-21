@@ -227,3 +227,40 @@ unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
    Full checks passed (477 PHP tests per mode including simulated sharing,
    283 JS passes, 135 Chromium passes including the 0.9.9 upgrade and
    restore). No live Polylang installation was used.
+
+## Rule refinements before releasing 0.9.12
+
+1. Supersede step 3's hard-link requirement. Use the same staged rename
+   for new and existing WebPs. Keep both ownership checks, but do not
+   promise coordination with another writer between the last check and
+   rename. Verify creation with PHP's `link` disabled.
+2. A checksum mismatch does not establish a rewrite. Preserve saved
+   originals on unexplained changes, withdraw affected WebPs, and report
+   the file for manual review. Skip the attachment in Bulk. If both the
+   live file and the saved copy match the original checksum, clear the
+   outdated result and proceed. Keep the existing rules for observed
+   WordPress rewrites and for missing local files. No new deletion action.
+
+### Outcome
+
+- Verified new WebP creation and a move with PHP `link` disabled on the
+  disposable site. An occupied, unclaimed name was refused.
+- Reproduced a stopped second optimization by saving its record without
+  publishing its file. Two retries leave the first optimized image and
+  the saved original intact. Restore skips the unrecognized bytes.
+  `Reconciler` now prepares files for job selection separately from
+  invalidating known rewrites. No new stored state or recovery queue.
+- The standard checks passed, including upgrade and restore from 0.9.9.
+  The new Bulk test verified the affected size's filename in the log
+  and completion of the other image in Chromium, Firefox and WebKit.
+  The optional full browser run was not clean: four Firefox crashes in
+  accessibility scans and one WebKit navigation failure also occurred
+  on unchanged main. A WebKit queue timeout on rerun passed in isolation.
+  WP Offload Media coverage uses simulated hooks, not a live bucket.
+- PR #136 review: a selective veto of WebP record removal let the JPEG
+  record disappear and a job start. That hid the mismatch on retry.
+  Finish checking all changed sizes, then stop before clearing any JPEG
+  records if withdrawal failed. Bulk logs the affected WebP paths and
+  skips the image (protocol 8). A later attempt can withdraw the records
+  once writes work again. A leftover file after successful withdrawal
+  still calls for manual cleanup, not a blocked job.
