@@ -12,7 +12,7 @@ in a home-folder config, unless it only makes sense for one harness.
 
   | Harness | Main model | Light tasks | Set in |
   |---|---|---|---|
-  | Claude Code | Opus 5.5 | `runner` on Haiku; Sonnet for medium work | `.claude/settings.json`, `.claude/agents/` |
+  | Claude Code | Opus 5.6 | `runner` on Haiku; Sonnet for medium work | `.claude/settings.json`, `.claude/agents/` |
   | opencode | `google/gemini-4-neon` | `runner` and `explore` on `github-copilot/gpt-6-luna` | `.opencode/opencode.jsonc`, `.opencode/agents/` |
   | VS Code Copilot | GPT 6.1 Terra | Copilot Fusion, chosen in the model picker | the model picker |
 
