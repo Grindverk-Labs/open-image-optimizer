@@ -64,6 +64,13 @@ independent authority. Never delete a copy just because its manifest is
 missing. Do not turn the existing interrupted-write adoption rule into a
 general-purpose directory cleanup.
 
+**Refinement before 0.9.12:** distinguish a WordPress size write we
+observed from a mismatch discovered later. A checksum identifies bytes,
+not the writer. A request can stop after recording the next optimization
+but before publishing it. Retire affected WebPs, but never discard a
+saved original on this evidence. Stop and name the files for review
+unless the live and saved bytes both match the recorded original.
+
 ### WebP: make the filename a location, not proof of ownership
 
 For `lake.jpg.webp`, compare the existing bytes with the recorded **WebP**
@@ -72,13 +79,14 @@ question: whether the JPEG changed.
 
 | Destination | Publish | Retire |
 |---|---|---|
-| Absent | Create without clobbering a file that appears meanwhile. | No disk work; clear obsolete record. |
+| Absent | Check again just before publishing. | No disk work; clear obsolete record. |
 | Matches our recorded WebP | Replace when the new candidate is accepted. | Remove it and check the result. |
 | Unrecorded, changed, or unverifiable | Leave it alone; report a conflict. | Leave it alone; stop advertising it. Don't count it as deleted. |
 
 A move needs both a verified source and a free destination. Check at the
-write boundary, not just when scheduling a job. A check followed by a
-normal overwriting rename is not a no-clobber create. Keep hashing off the
+write boundary, not just when scheduling a job. Use staged rename without
+requiring hard links. This cannot exclude an external writer between the
+last check and rename. Keep hashing off the
 page-render path. Invalidate cached public URLs when delivery changes,
 even if no bytes were removed.
 

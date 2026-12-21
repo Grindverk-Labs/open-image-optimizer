@@ -219,27 +219,13 @@ final class JobService {
 			);
 		}
 
-		// Records and versions under names another plugin renamed or deleted.
-		$error = Reconciler::reconcile( $attachment_id );
-		if ( $error ) {
-			return $error;
+		$all = Reconciler::files_for_optimization( $attachment_id );
+		if ( is_wp_error( $all ) ) {
+			return $all;
 		}
 
 		$options = self::worker_options( $png_lossy );
-		$all     = FileSet::for_attachment( $attachment_id );
-		// A file rewritten behind our back is a new file: starting from its
-		// old original would put the old picture back.
-		$changed = array_keys( array_filter( $all, static fn( $f ): bool => $f['changed'] ) );
-		foreach ( $changed as $key ) {
-			$error = Reconciler::invalidate_file( $attachment_id, (string) $key );
-			if ( is_wp_error( $error ) ) {
-				return $error;
-			}
-		}
-		if ( $changed ) {
-			$all = FileSet::for_attachment( $attachment_id );
-		}
-		$files = array_values(
+		$files   = array_values(
 			array_filter(
 				$all,
 				// Bulk leaves files that would come out the same alone.

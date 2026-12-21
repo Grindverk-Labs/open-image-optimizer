@@ -242,10 +242,8 @@ final class FileSet {
 	}
 
 	/**
-	 * Whether something other than this plugin rewrote the file since its
-	 * record or original was made (another plugin replaced, cropped or
-	 * regenerated it under the same name). Its record and version then describe
-	 * an older picture.
+	 * Whether the live bytes disagree with the record. This doesn't tell us
+	 * who changed them, or whether a recorded replacement was ever published.
 	 *
 	 * @param array<string, mixed> $file   File record, with its fingerprint.
 	 * @param array<string, mixed> $versions Recorded versions in other formats, by format.

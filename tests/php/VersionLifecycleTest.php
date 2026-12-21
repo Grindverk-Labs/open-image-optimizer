@@ -7,8 +7,11 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Bulk\BulkRepository;
+use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
@@ -301,17 +304,79 @@ class VersionLifecycleTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_a_file_rewritten_behind_our_back_loses_its_version_when_a_job_starts(): void {
+	public function test_an_already_restored_file_keeps_its_original_but_loses_the_old_result_and_version(): void {
 		list( $id, $versions ) = $this->optimized_image();
 		$key                   = (string) array_key_first( $versions );
-		// Another plugin writes the file again under the same name.
-		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', (string) FileSet::path_for( $key ) );
+		$copies                = State::originals( $id );
+		copy( OriginalStore::path( $key ), (string) FileSet::path_for( $key ) );
 
-		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$job = JobService::start( $id, get_current_user_id() );
+		$this->assertIsArray( $job );
+		$this->assertContains( $key, array_column( $job['items'], 'fileKey' ) );
 
+		$this->assertSame( $copies, State::originals( $id ) );
+		$this->assertSame( $copies[ $key ]['sha1'], sha1_file( OriginalStore::path( $key ) ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
 		$this->assertFileDoesNotExist( $versions[ $key ] );
 		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
 		$this->assertCount( count( $versions ) - 1, State::get( $id )['versions'] );
+	}
+
+	public function test_a_failed_webp_withdrawal_skips_the_image_and_leaves_the_mismatch_for_retry(): void {
+		list( $id, $versions ) = $this->optimized_image();
+		list( $key, $other )   = array_keys( $versions );
+		$before                = State::get( $id );
+		foreach ( array( $key, $other ) as $restored ) {
+			copy( OriginalStore::path( $restored ), FileSet::path_for( $restored ) );
+		}
+
+		// Only block withdrawal of the first WebP. Clearing the JPEG record would succeed.
+		$veto = static function ( $check, $object_id, $meta, $value ) use ( $id, $key ) {
+			return $id === $object_id && State::META === $meta && ! isset( $value['versions'][ $key ] ) ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $veto, 10, 4 );
+		try {
+			$run = BulkService::start( get_current_user_id(), 'selected', array( $id ), array() );
+			$this->assertIsArray( $run );
+			BulkService::advance( get_current_user_id() );
+			$this->assertSame( 'done', BulkRepository::run( $run['id'] )['status'] );
+			$this->assertSame( 1, BulkRepository::counts( $run['id'] )['skipped'] );
+			$log = Logger::for_attachment( $id )[0];
+			$this->assertSame( 'version-record-failed', $log['reason'] );
+			$this->assertSame( $key . '.webp', $log['files'][0]['key'] );
+			$this->assertSame( $before['files'], State::get( $id )['files'] );
+			$this->assertSame( $before['versions'][ $key ], State::get( $id )['versions'][ $key ] );
+			$this->assertStringEqualsFile( $versions[ $key ], 'webp version of ' . $key );
+			$this->assertFileDoesNotExist( $versions[ $other ] );
+		} finally {
+			remove_filter( 'update_post_metadata', $veto );
+		}
+
+		$this->assertIsArray( JobService::start( $id, get_current_user_id() ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['versions'] );
+		$this->assertFileDoesNotExist( $versions[ $key ] );
+		$this->assertFileEquals( OriginalStore::path( $key ), FileSet::path_for( $key ) );
+	}
+
+	public function test_a_conflict_withdraws_all_changed_versions_even_when_a_saved_copy_is_damaged(): void {
+		list( $id, $versions )     = $this->optimized_image();
+		list( $edited, $restored ) = array_keys( $versions );
+		$copies                    = State::originals( $id );
+		file_put_contents( FileSet::path_for( $edited ), 'edited elsewhere' );
+		copy( OriginalStore::path( $restored ), FileSet::path_for( $restored ) );
+		file_put_contents( OriginalStore::path( $restored ), 'damaged copy' );
+
+		$error = JobService::start( $id, get_current_user_id() );
+		$this->assertWPError( $error );
+		$this->assertSame( array( $edited, $restored ), $error->get_error_data()['files'] );
+		$this->assertSame( $copies, State::originals( $id ) );
+		$this->assertStringEqualsFile( OriginalStore::path( $restored ), 'damaged copy' );
+		$this->assertSame( $copies[ $restored ]['sha1'], sha1_file( FileSet::path_for( $restored ) ) );
+		$this->assertFileDoesNotExist( $versions[ $edited ] );
+		$this->assertFileDoesNotExist( $versions[ $restored ] );
+		unset( $versions[ $edited ], $versions[ $restored ] );
+		$this->assertSame( array_keys( $versions ), array_keys( State::get( $id )['versions'] ) );
 	}
 
 	public function test_rename_preserves_a_replaced_source_and_an_occupied_target(): void {

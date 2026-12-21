@@ -19,8 +19,8 @@ final class Disk {
 	/**
 	 * Copies `$source` over `$dest` atomically: a temp file in the target
 	 * directory, checked against `$sha1`, given the target's permissions,
-	 * then published. For a version, recheck ownership after copying
-	 * and never rename over a path that was free when the copy began.
+	 * then published. Recheck version ownership just before rename. An
+	 * unrelated writer can still change the path between those operations.
 	 *
 	 * @param string      $source       Source path.
 	 * @param string      $dest         Destination path.
@@ -39,13 +39,6 @@ final class Disk {
 		if ( null !== $version_sha1 && FilePolicy::version_status( $dest, $version_sha1 ) !== $status ) {
 			wp_delete_file( $tmp );
 			return false;
-		}
-		if ( 'absent' === $status ) {
-			// link publishes the complete file only if the name is still free.
-			$created = function_exists( 'link' ) && @link( $tmp, $dest ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Reported to caller.
-			wp_delete_file( $tmp );
-			clearstatcache( true, $dest );
-			return $created;
 		}
 		return self::publish( $tmp, $dest );
 	}

@@ -33,11 +33,13 @@ final class BulkService {
 
 	/** Error codes from JobService::start that settle an image => its reason. */
 	private const SKIP_REASONS = array(
-		'open_optimizer_busy'            => 'busy',
-		'open_optimizer_nothing_to_do'   => 'nothing-to-do',
-		'open_optimizer_unsupported'     => 'unsupported-format',
-		'open_optimizer_shared'          => 'shared',
-		'open_optimizer_rename_conflict' => 'rename-conflict',
+		'open_optimizer_busy'              => 'busy',
+		'open_optimizer_nothing_to_do'     => 'nothing-to-do',
+		'open_optimizer_unsupported'       => 'unsupported-format',
+		'open_optimizer_shared'            => 'shared',
+		'open_optimizer_rename_conflict'   => 'rename-conflict',
+		'open_optimizer_original_conflict' => 'original-conflict',
+		'open_optimizer_webp_record_error' => 'version-record-failed',
 	);
 
 	/**
@@ -258,7 +260,7 @@ final class BulkService {
 		if ( $job instanceof WP_Error ) {
 			$reason = self::SKIP_REASONS[ $job->get_error_code() ] ?? null;
 			if ( $reason ) {
-				self::settle_skipped( $run, $item, $reason );
+				self::settle_skipped( $run, $item, $reason, $job->get_error_data()['files'] ?? array() );
 			} else {
 				// Locked or not saved: try again on a later advance.
 				BulkRepository::update_item( $item['id'], 'preparing', array( 'status' => 'waiting' ) );
@@ -315,8 +317,9 @@ final class BulkService {
 	 * @param array<string, mixed> $run    Run row.
 	 * @param array<string, mixed> $item   Image row.
 	 * @param string               $reason Why, e.g. deleted or nothing-to-do.
+	 * @param string[]             $files  File keys needing attention.
 	 */
-	private static function settle_skipped( array $run, array $item, string $reason ): void {
+	private static function settle_skipped( array $run, array $item, string $reason, array $files = array() ): void {
 		if ( BulkRepository::update_item(
 			$item['id'],
 			(string) $item['status'],
@@ -325,7 +328,7 @@ final class BulkService {
 				'reason' => $reason,
 			)
 		) ) {
-			Logger::log_bulk_skip( $run, $item['attachment_id'], $reason );
+			Logger::log_bulk_skip( $run, $item['attachment_id'], $reason, $files );
 		}
 	}
 

@@ -182,6 +182,17 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Check the saved copy itself, not just its manifest entry.
+	 *
+	 * @param string $key  File key.
+	 * @param string $sha1 Recorded original checksum.
+	 */
+	public static function matches_original( string $key, string $sha1 ): bool {
+		$copy = OriginalStore::path( $key );
+		return self::is_safe_original_key( $key ) && ! is_link( $copy ) && is_file( $copy ) && is_readable( $copy ) && sha1_file( $copy ) === $sha1;
+	}
+
+	/**
 	 * Validates an uploaded optimized file or format version against the file it
 	 * replaces or stands in for: exact expected MIME, identical dimensions,
 	 * not animated, and strictly smaller than `$max_bytes`.
