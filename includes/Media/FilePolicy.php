@@ -193,6 +193,34 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Whether WordPress made a file from another one of the same image: a size,
+	 * or a `-scaled` or `-rotated` copy. Its original can be made again, unlike
+	 * that of the file it came from. A name alone doesn't say so (an image can
+	 * be called `map-10x10.jpg`): the other file must be listed too.
+	 *
+	 * @param string   $key  File key.
+	 * @param string[] $keys File keys of the same attachment, past and present.
+	 */
+	public static function is_generated( string $key, array $keys ): bool {
+		$stem   = static fn( string $name ): string => (string) preg_replace( '/\.[^.\/]+$/', '', $name );
+		$name   = $stem( $key );
+		$source = (string) preg_replace( '/-\d+x\d+$/', '', $name );
+		if ( $source === $name ) {
+			$source = (string) preg_replace( '/-(?:scaled|rotated)$/', '', $name );
+		}
+		if ( $source === $name ) {
+			return false;
+		}
+		$sources = array( $source, $source . '-scaled', $source . '-rotated' );
+		foreach ( $keys as $other ) {
+			if ( $other !== $key && in_array( $stem( $other ), $sources, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Whether a file that no longer matches its records was written after them.
 	 * A record is saved before its file is published, so a file older than its
 	 * record is from an optimization that stopped in between: its original is

@@ -11,6 +11,8 @@ use OpenOptimizer\Bulk\BulkRepository;
 use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
+use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\OriginalStore;
@@ -280,6 +282,161 @@ class RenamedFilesTest extends WP_UnitTestCase {
 
 		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
 		$this->assertSame( 'no-original', FileSet::file( $id, $new )['reason'] );
+	}
+
+	/**
+	 * Mirrors a file, the way an image editing plugin changes it in place.
+	 *
+	 * @param string $path File.
+	 */
+	private function edit( string $path ): void {
+		$editor = wp_get_image_editor( $path );
+		$this->assertNotWPError( $editor );
+		$editor->flip( true, false );
+		$this->assertIsArray( $editor->save( $path, 'image/jpeg' ) );
+		clearstatcache();
+	}
+
+	/**
+	 * The originals set aside for an attachment.
+	 *
+	 * @param int $id Attachment ID.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private function set_aside( int $id ): array {
+		return array_filter( State::originals( $id ), array( OriginalStore::class, 'is_kept_key' ), ARRAY_FILTER_USE_KEY );
+	}
+
+	/**
+	 * @dataProvider data_ways_to_reconcile
+	 * @param string $how Restore or optimize.
+	 */
+	public function test_a_file_changed_and_then_renamed_keeps_its_original( string $how ): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$this->edit( (string) get_attached_file( $id ) );
+		$edited = sha1_file( (string) get_attached_file( $id ) );
+		$new    = $this->rename( $id );
+
+		if ( 'restore' === $how ) {
+			rest_do_request( new WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" ) );
+			$this->assertSame( $edited, sha1_file( (string) FileSet::path_for( $new ) ), 'Restore leaves the edited picture alone.' );
+		}
+		$this->optimize( $id );
+
+		$kept = $this->set_aside( $id );
+		$this->assertCount( 1, $kept, 'Only the main file: the sizes can be made again.' );
+		$key = (string) array_key_first( $kept );
+		$this->assertSame( $before[ $old ], $kept[ $key ]['sha1'] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $key ) ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
+		$this->assertArrayNotHasKey( $old, State::get( $id )['files'] );
+		$this->assertSame( $edited, State::originals( $id )[ $new ]['sha1'], 'The new file starts from what it was.' );
+		$this->assertSame( array_sum( array_column( State::originals( $id ), 'bytes' ) ), OriginalStore::recalculate_usage() );
+
+		// It stays as it is, and is logged once.
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$this->assertSame( $kept, $this->set_aside( $id ) );
+		$logged = array_values( array_filter( Logger::for_attachment( $id ), static fn( array $row ): bool => 'original-kept' === $row['reason'] ) );
+		$this->assertCount( 1, $logged );
+		$this->assertSame( $key, $logged[0]['files'][0]['key'] );
+
+		$this->assertNotContains( $key, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['restored'] );
+		$this->assertFalse( RestoreAll::restorable( $id ), 'Nothing left to put back.' );
+		wp_delete_attachment( $id, true );
+		$this->assertFileDoesNotExist( OriginalStore::path( $key ) );
+	}
+
+	/**
+	 * @return array<string, string[]>
+	 */
+	public function data_ways_to_reconcile(): array {
+		return array(
+			'restore'  => array( 'restore' ),
+			'optimize' => array( 'optimize' ),
+		);
+	}
+
+	public function test_an_upload_with_the_old_name_does_not_get_the_kept_original(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$path   = (string) get_attached_file( $id );
+		$before = $this->optimize( $id );
+		$this->edit( $path );
+		$this->rename( $id );
+		$this->assertNull( Reconciler::reconcile( $id ) );
+
+		$other = $this->upload( 'photo.jpg' );
+		$this->assertSame( $path, get_attached_file( $other ), 'The name is free again.' );
+		$this->edit( $path );
+		$own = sha1_file( $path );
+		$this->optimize( $other );
+		$key = (string) FileSet::key_for( $path );
+		$this->assertSame( $own, State::originals( $other )[ $key ]['sha1'] );
+		$this->assertSame( array( $before[ $key ] ), array_column( $this->set_aside( $id ), 'sha1' ) );
+	}
+
+	public function test_a_main_file_deleted_without_a_new_one_loses_its_original(): void {
+		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize( $id );
+		$path = (string) wp_get_original_image_path( $id );
+		$key  = (string) FileSet::key_for( $path );
+		$this->assertArrayHasKey( $key, State::originals( $id ) );
+
+		// What plugins that save space do: only the scaled file stays.
+		wp_delete_file( $path );
+		$meta = (array) wp_get_attachment_metadata( $id );
+		unset( $meta['original_image'] );
+		wp_update_attachment_metadata( $id, $meta );
+
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$this->assertArrayNotHasKey( $key, State::originals( $id, true ) );
+		$this->assertSame( array(), $this->set_aside( $id ) );
+		$this->assertFileDoesNotExist( OriginalStore::path( $key ) );
+	}
+
+	public function test_a_failed_save_leaves_the_original_where_it_was(): void {
+		$id     = $this->upload( 'photo.jpg' );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$this->edit( (string) get_attached_file( $id ) );
+		$this->rename( $id );
+		$veto = static fn( $check, $post_id, $key ) => $id === $post_id && State::ORIGINALS_META === $key ? false : $check;
+		add_filter( 'update_post_metadata', $veto, 10, 3 );
+		$this->assertWPError( Reconciler::reconcile( $id ) );
+		remove_filter( 'update_post_metadata', $veto );
+		$this->assertSame( $before[ $old ], State::originals( $id )[ $old ]['sha1'] );
+		$this->assertSame( $before[ $old ], sha1_file( OriginalStore::path( $old ) ) );
+
+		$this->assertNull( Reconciler::reconcile( $id ) );
+		$this->assertCount( 1, $this->set_aside( $id ) );
+	}
+
+	/**
+	 * @dataProvider data_generated_names
+	 * @param bool     $expected Whether WordPress made it from another file.
+	 * @param string   $key      File key.
+	 * @param string[] $others   The attachment's other files.
+	 */
+	public function test_is_generated( bool $expected, string $key, array $others ): void {
+		$this->assertSame( $expected, FilePolicy::is_generated( $key, array_merge( array( $key ), $others ) ) );
+	}
+
+	/**
+	 * @return array<string, array{0: bool, 1: string, 2: string[]}>
+	 */
+	public function data_generated_names(): array {
+		return array(
+			'main file'               => array( false, '2026/12/photo.jpg', array( '2026/12/photo-300x200.jpg' ) ),
+			'size'                    => array( true, '2026/12/photo-300x200.jpg', array( '2026/12/photo.jpg' ) ),
+			'size in another format'  => array( true, '2026/12/photo-300x200.webp', array( '2026/12/photo.jpg' ) ),
+			'size of a scaled image'  => array( true, '2026/12/photo-300x200.jpg', array( '2026/12/photo-scaled.jpg' ) ),
+			'scaled'                  => array( true, '2026/12/photo-scaled.jpg', array( '2026/12/photo.jpg' ) ),
+			'scaled is the main file' => array( false, '2026/12/photo-scaled.jpg', array( '2026/12/photo-300x200.jpg' ) ),
+			'named like a size'       => array( false, '2026/12/map-10x10.jpg', array( '2026/12/map-10x10-300x200.jpg' ) ),
+			'another folder'          => array( false, '2026/12/photo-300x200.jpg', array( '2026/11/photo.jpg' ) ),
+		);
 	}
 
 	public function test_a_renamed_restored_file_takes_its_copy_along(): void {
