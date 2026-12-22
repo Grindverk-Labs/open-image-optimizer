@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: Open Image Optimizer 0.9.11\n"
+"Project-Id-Version: Open Image Optimizer 0.9.12\n"
 "Report-Msgid-Bugs-To: https://github.com/lonmakes/open-optimizer/issues\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-15T17:51:18+00:00\n"
+"POT-Creation-Date: 2026-12-22T19:47:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -78,7 +78,7 @@ msgstr ""
 #: includes/Admin/Diagnostics.php:91
 #: build/media.js:38
 #: build/setup.js:17
-#: build/tools.js:4
+#: build/tools.js:5
 msgid "Keep originals"
 msgstr ""
 
@@ -376,18 +376,18 @@ msgid "The bulk optimization could not be saved. Try again."
 msgstr ""
 
 #. translators: %d: number of images.
-#: includes/Bulk/BulkService.php:508
+#: includes/Bulk/BulkService.php:509
 #, php-format
 msgid "%d image was busy and was not updated. Try again."
 msgid_plural "%d images were busy and were not updated. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Bulk/BulkService.php:544
+#: includes/Bulk/BulkService.php:545
 msgid "This bulk optimization does not exist."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:560
+#: includes/Bulk/BulkService.php:561
 msgid "This bulk optimization has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -421,76 +421,102 @@ msgstr ""
 msgid "The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:251
+#: includes/Media/FilePolicy.php:355
 msgid "The original images are being put back. Try again in a few minutes."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:269
+#: includes/Media/FilePolicy.php:373
 msgid "This file type cannot be optimized."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:288
+#: includes/Media/FilePolicy.php:392
 msgid "Wait for the running optimization to finish or cancel it first."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:316
+#: includes/Media/FilePolicy.php:420
 msgid "Wait for running optimizations to finish or cancel them first."
 msgstr ""
 
+#: includes/Originals/OriginalStore.php:586
+msgid "Could not update the list of originals. Try again."
+msgstr ""
+
+#. translators: %s: WebP file names relative to uploads.
+#: includes/Originals/Reconciler.php:81
+#, php-format
+msgid "Optimization stopped because WordPress could not remove the WebP records for these files: %s"
+msgstr ""
+
+#. translators: %s: image file names relative to uploads.
+#: includes/Originals/Reconciler.php:95
+#, php-format
+msgid "The image files do not match the optimization records. The saved originals were left untouched. Check these files and their saved copies before trying again: %s"
+msgstr ""
+
+#: includes/Originals/Reconciler.php:111
+msgid "Could not reconcile the image with its optimization records. Try again."
+msgstr ""
+
+#. translators: %s: image file name relative to uploads.
+#: includes/Originals/Reconciler.php:283
+#, php-format
+msgid "Could not safely match the renamed image %s to its original. Check the file names and saved copies, then try again."
+msgstr ""
+
 #. translators: %d: attachment ID.
-#: includes/Queue/JobService.php:113
+#: includes/Queue/JobService.php:119
 #, php-format
 msgid "This image shares its files with image %d, which optimizes them."
 msgstr ""
 
 #. translators: %s: user display name.
-#: includes/Queue/JobService.php:213
+#: includes/Queue/JobService.php:219
 #, php-format
 msgid "This image is already being optimized by %s."
 msgstr ""
 
-#: includes/Queue/JobService.php:214
+#: includes/Queue/JobService.php:220
 msgid "another user"
 msgstr ""
 
-#: includes/Queue/JobService.php:266
+#: includes/Queue/JobService.php:264
 msgid "None of this image's files can be optimized."
 msgstr ""
 
-#: includes/Queue/JobService.php:282
+#: includes/Queue/JobService.php:280
 msgid "The optimization could not be saved. Try again."
 msgstr ""
 
-#: includes/Queue/JobService.php:366
-#: includes/Queue/JobService.php:437
-#: includes/Queue/JobService.php:516
+#: includes/Queue/JobService.php:364
+#: includes/Queue/JobService.php:435
+#: includes/Queue/JobService.php:514
 #: includes/Rest/MediaController.php:323
 #: includes/Rest/QueueController.php:489
 msgid "This item is no longer being processed."
 msgstr ""
 
-#: includes/Queue/JobService.php:369
+#: includes/Queue/JobService.php:367
 msgid "This item belongs to another user's job."
 msgstr ""
 
-#: includes/Queue/JobService.php:373
-#: includes/Queue/JobService.php:520
+#: includes/Queue/JobService.php:371
+#: includes/Queue/JobService.php:518
 msgid "This item is leased to another runner, or its lease was revoked."
 msgstr ""
 
-#: includes/Queue/JobService.php:441
+#: includes/Queue/JobService.php:439
 msgid "Another runner is working on this file."
 msgstr ""
 
-#: includes/Queue/JobService.php:765
+#: includes/Queue/JobService.php:763
 msgid "Only the user previewing this image can change its qualities."
 msgstr ""
 
-#: includes/Queue/JobService.php:856
+#: includes/Queue/JobService.php:854
 msgid "This job does not exist."
 msgstr ""
 
-#: includes/Queue/JobService.php:874
+#: includes/Queue/JobService.php:872
 msgid "This job has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -526,7 +552,7 @@ msgstr ""
 msgid "The result report is not valid JSON."
 msgstr ""
 
-#: includes/Rest/MediaController.php:443
+#: includes/Rest/MediaController.php:446
 msgid "This image has no originals to restore."
 msgstr ""
 
@@ -789,7 +815,7 @@ msgstr ""
 
 #: build/bulk.js:18
 #: build/logs.js:20
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "WebP versions"
 msgstr ""
 
@@ -962,161 +988,223 @@ msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "format not supported"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "animated images are not optimized"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "CMYK images are not optimized"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file is over the size limit"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "image is over the pixel limit"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "already optimized, and its original was not kept"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file is missing"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the original of this file is missing"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the optimized file is larger than this server accepts as an upload"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file changed while it was being optimized"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "already as small as it gets"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "already optimized; only its missing WebP versions were made"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "result had the wrong format"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "result had the wrong size"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the original could not be saved"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the file could not be written"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "blocked by a site customization"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "this browser cannot run the optimizer"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the optimizer stopped unexpectedly"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file is damaged"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file could not be read"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "file could not be compressed"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "metadata could not be kept"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the result did not check out"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "no optimized file was received"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "the image was deleted"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "another optimization of this image was under way"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "nothing left to optimize"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
+msgid "a renamed file could not be matched safely to its original"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "the file does not match its record. The saved original was left untouched. Check both copies"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "the image was replaced, or was renamed after it changed. The original of the old file was kept in the originals folder"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "it could not be queued. Optimize it from its Optimization panel"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "the WebP record could not be updated. Check the database"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
 msgid "its files are shared with another image, which optimizes them"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "WordPress could not generate this size"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "generating missing sizes stopped unexpectedly"
 msgstr ""
 
 #: build/logs.js:6
 #: build/media.js:5
+#: build/tools.js:2
 msgid "some files could not be optimized"
 msgstr ""
 
@@ -1351,43 +1439,63 @@ msgstr ""
 
 #: build/logs.js:22
 #: build/media.js:5
+#: build/tools.js:1
 msgid "not smaller than the file"
 msgstr ""
 
 #: build/logs.js:22
 #: build/media.js:5
+#: build/tools.js:1
 msgid "HDR images with a gain map get no WebP versions"
 msgstr ""
 
 #: build/logs.js:22
 #: build/media.js:5
+#: build/tools.js:1
 msgid "the file is stored rotated, with a rotation tag"
 msgstr ""
 
 #. translators: %s: the largest width or height WebP allows, e.g. "16,383".
 #: build/logs.js:23
 #: build/media.js:6
+#: build/tools.js:2
 #, js-format
 msgid "over %s pixels wide or high, the most WebP allows"
 msgstr ""
 
 #: build/logs.js:23
 #: build/media.js:6
+#: build/tools.js:2
 msgid "the image is served from cloud storage"
 msgstr ""
 
 #: build/logs.js:23
 #: build/media.js:6
+#: build/tools.js:2
 msgid "no WebP version was received"
 msgstr ""
 
 #: build/logs.js:23
 #: build/media.js:6
+#: build/tools.js:2
+msgid "an existing WebP file could not be verified and was left alone"
+msgstr ""
+
+#: build/logs.js:23
+#: build/media.js:6
+#: build/tools.js:2
+msgid "the WebP file could not be deleted. Remove it manually from uploads"
+msgstr ""
+
+#: build/logs.js:23
+#: build/media.js:6
+#: build/tools.js:2
 msgid "the WebP version would be outside the uploads folder"
 msgstr ""
 
 #: build/logs.js:23
 #: build/media.js:6
+#: build/tools.js:2
 msgid "the file and its WebP version are larger than this server accepts as an upload"
 msgstr ""
 
@@ -2137,7 +2245,7 @@ msgstr ""
 
 #. translators: 1: images finished, 2: images in all.
 #: build/runner.js:7
-#: build/tools.js:9
+#: build/tools.js:10
 #, js-format
 msgid "%1$d of %2$d image"
 msgid_plural "%1$d of %2$d images"
@@ -2481,7 +2589,7 @@ msgid "When an upload finishes, the image goes into the optimization queue of th
 msgstr ""
 
 #: build/setup.js:17
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Originals"
 msgstr ""
 
@@ -2613,72 +2721,72 @@ msgstr ""
 msgid "Without it, users see only the records of their own jobs. Default manage_options (administrators)."
 msgstr ""
 
-#: build/tools.js:1
+#: build/tools.js:2
 msgid "If your site uses a page cache or CDN, purge it afterwards. Cached pages may still point to the deleted WebP versions and show broken images."
 msgstr ""
 
 #. translators: %s: storage size, e.g. "12 MB".
-#: build/tools.js:2
+#: build/tools.js:3
 #, js-format
 msgid "WebP versions currently use %s."
 msgstr ""
 
-#: build/tools.js:2
+#: build/tools.js:3
 msgid "Delete WebP versions…"
 msgstr ""
 
-#: build/tools.js:2
+#: build/tools.js:3
 msgid "Confirm deleting the WebP versions"
 msgstr ""
 
-#: build/tools.js:2
+#: build/tools.js:3
 msgid "Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead."
 msgstr ""
 
-#: build/tools.js:2
+#: build/tools.js:3
 msgid "Deleting the WebP versions."
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/tools.js:3
+#: build/tools.js:4
 #, js-format
 msgid "Deleted the WebP versions of %d image."
 msgid_plural "Deleted the WebP versions of %d images."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/tools.js:3
+#: build/tools.js:4
 msgid "Delete WebP versions"
 msgstr ""
 
-#: build/tools.js:3
+#: build/tools.js:4
 msgid "Keep WebP versions"
 msgstr ""
 
 #. translators: %s: storage size, e.g. "12 MB".
-#: build/tools.js:4
+#: build/tools.js:5
 #, js-format
 msgid "Original images currently use %s."
 msgstr ""
 
-#: build/tools.js:4
+#: build/tools.js:5
 msgid "Delete all originals…"
 msgstr ""
 
-#: build/tools.js:4
+#: build/tools.js:5
 msgid "Confirm deleting all originals"
 msgstr ""
 
-#: build/tools.js:4
+#: build/tools.js:5
 msgid "Delete every original? Optimized images stay, but they can no longer be restored or optimized again."
 msgstr ""
 
-#: build/tools.js:4
+#: build/tools.js:5
 msgid "Delete all originals"
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/tools.js:5
+#: build/tools.js:6
 #, js-format
 msgid "Original images put back: %d image."
 msgid_plural "Original images put back: %d images."
@@ -2686,7 +2794,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/tools.js:6
+#: build/tools.js:7
 #, js-format
 msgid "%d image was put back in part: files changed since it was optimized were left as they are."
 msgid_plural "%d images were put back in part: files changed since they were optimized were left as they are."
@@ -2694,7 +2802,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/tools.js:7
+#: build/tools.js:8
 #, js-format
 msgid "%d image was changed since it was optimized and was left as it is."
 msgid_plural "%d images were changed since they were optimized and were left as they are."
@@ -2702,49 +2810,49 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of images.
-#: build/tools.js:8
+#: build/tools.js:9
 #, js-format
 msgid "%d image couldn't be put back. Try again."
 msgid_plural "%d images couldn't be put back. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/tools.js:8
+#: build/tools.js:9
 msgid "Putting the original images back"
 msgstr ""
 
-#: build/tools.js:9
+#: build/tools.js:10
 msgid "No optimized image has originals to put back."
 msgstr ""
 
 #. translators: %d: number of images.
-#: build/tools.js:10
+#: build/tools.js:11
 #, js-format
 msgid "%d image is optimized and has its originals."
 msgid_plural "%d images are optimized and have their originals."
 msgstr[0] ""
 msgstr[1] ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Putting the original images back."
 msgstr ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Put the original images back now"
 msgstr ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "These tools change images already in your library. The settings decide what happens to new ones."
 msgstr ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Open the settings"
 msgstr ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Optimize the images in your library with Bulk Optimize"
 msgstr ""
 
-#: build/tools.js:10
+#: build/tools.js:11
 msgid "Putting the original images back undoes the optimization of every image that has its originals, and deletes their WebP versions. The originals are kept, so you can optimize the images again. Files changed by another tool since they were optimized stay as they are."
 msgstr ""

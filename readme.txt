@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.11
+Stable tag: 0.9.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -183,6 +183,14 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 == Changelog ==
 
+= 0.9.12 =
+* Fixed: the optimizer no longer replaces an image if it cannot save the record needed to restore it. When you delete the plugin and choose to put originals back, it keeps saved copies if it cannot verify that the image was restored.
+* If a file changes unexpectedly or a renamed image cannot be matched safely, the optimizer keeps the saved original and names the files to check. Bulk Optimize skips that image and continues. Images replaced or rebuilt with tools such as Enable Media Replace or Regenerate Thumbnails are optimized again from the new file, as before.
+* Fixed: when another tool changed an optimized image and then renamed it, the next Restore or Optimize deleted the saved original of the old file. It is now kept in the originals folder, with `~oo-kept-` in its name, and the log names it. An image replaced under a new name looks the same, so its old original is kept too and uses disk space until you delete the image or its originals.
+* The log now shows why an uploaded or replaced image could not be optimized automatically.
+* WebP versions: the optimizer checks that an existing file matches its record before replacing, moving or deleting it. If WordPress cannot remove a stale WebP record before optimization, the optimizer skips that image and reports the affected files.
+* If a WebP version cannot be deleted after the optimizer stops offering it, the optimizer reports its path for manual cleanup.
+
 = 0.9.11 =
 * Updating: this release changes how the plugin stores its records. They are converted by themselves after the update, usually within seconds, and the plugin pauses until that is done. Images uploaded meanwhile are optimized afterwards. Back up your database first: going back to an older release needs that backup.
 * Bulk Optimize redoes only what a changed setting affects: a new JPEG quality only the JPEG files, the lossy PNG checkbox only the PNG files, and a new WebP quality only the WebP files and WebP versions. Any change used to redo every file.
@@ -293,6 +301,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
 
 == Upgrade Notice ==
+
+= 0.9.12 =
+Back up your database and uploads first. If updating from before 0.9.11, the plugin also converts its records.
 
 = 0.9.11 =
 Back up your database first. This release converts the plugin's records after the update, usually within seconds, and pauses optimizing until it is done. Your images aren't changed. Going back to an older release needs the backup.
