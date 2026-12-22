@@ -163,6 +163,10 @@ When WordPress rebuilds an image's files, for example after Enable Media Replace
 
 If another tool renames an image, the optimizer matches the new file to the old one by its contents. If more than one file matches or another copy occupies the new original's location, optimization and restore stop for that image. Check the names and saved copies before trying again. You can undo the rename and restore the image under its previous name.
 
+If the image was also changed before it was renamed, nothing matches. An image replaced under a new name, such as with Enable Media Replace's "replace and search", looks the same. The optimizer then continues with the new file and keeps the original of the old one in the originals folder, with `~oo-kept-` in its name. The log names it. It isn't put back by Restore. It is deleted with the image, or when you delete the image's originals.
+
+When an uploaded or replaced image can't be queued for automatic optimization, the log says why.
+
 == Bundled software and licenses ==
 
 The plugin's own code is GPLv2 or later. It bundles these compiled WebAssembly codecs, unmodified from their npm packages:

@@ -156,6 +156,14 @@ export function reasonText( reason, sizeNames = [] ) {
 			'the file does not match its record. The saved original was left untouched. Check both copies',
 			'open-optimizer'
 		),
+		'original-kept': __(
+			'the image was replaced, or was renamed after it changed. The original of the old file was kept in the originals folder',
+			'open-optimizer'
+		),
+		'not-queued': __(
+			'it could not be queued. Optimize it from its Optimization panel',
+			'open-optimizer'
+		),
 		'version-record-failed': __(
 			'the WebP record could not be updated. Check the database',
 			'open-optimizer'

@@ -8,7 +8,11 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
@@ -193,6 +197,52 @@ class UploadHookTest extends WP_UnitTestCase {
 		$this->configure( true, true );
 		UploadHook::on_metadata( wp_get_attachment_metadata( $id ), $id, 'update' );
 		$this->assertNull( $this->job( $id ) );
+	}
+
+	/**
+	 * Applies core's filter as at the end of a full rebuild of the sizes.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function rebuilt( int $id ): void {
+		apply_filters( 'wp_generate_attachment_metadata', wp_get_attachment_metadata( $id ), $id, 'create' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter.
+	}
+
+	public function test_a_refused_job_is_logged(): void {
+		$this->configure( true, false );
+		$id   = $this->upload( 'photo.jpg' );
+		$path = (string) get_attached_file( $id );
+		$file = (array) FileSet::file( $id, (string) FileSet::key_for( $path ) );
+		// An interrupted second optimization: the file is older than its record.
+		$this->assertTrue( OriginalStore::keep( $id, $file ) );
+		State::record_file( $id, $file['key'], array( 'optimized_sha1' => sha1( 'unpublished' ) ) );
+		file_put_contents( $path, file_get_contents( $path ) . 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test file on local disk.
+		touch( $path, time() - HOUR_IN_SECONDS ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- Test file on local disk.
+
+		$this->configure( true, true );
+		$this->rebuilt( $id );
+		$this->assertNull( $this->job( $id ) );
+		$rows = Logger::for_attachment( $id );
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'skipped', $rows[0]['outcome'] );
+		$this->assertSame( 'original-conflict', $rows[0]['reason'] );
+		$this->assertSame( $file['key'], $rows[0]['files'][0]['key'] );
+		$this->assertSame( $this->author, $rows[0]['user_id'] );
+	}
+
+	public function test_a_job_that_cannot_be_queued_now_is_logged(): void {
+		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		$id = $this->upload( 'photo.jpg' );
+		delete_transient( RestoreAll::RUNNING );
+		$this->assertNull( $this->job( $id ) );
+		$this->assertSame( array( 'not-queued' ), array_column( Logger::for_attachment( $id ), 'reason' ) );
+	}
+
+	public function test_a_job_that_is_not_needed_is_not_logged(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->assertNotNull( $this->job( $id ) );
+		$this->rebuilt( $id );
+		$this->assertSame( array(), Logger::for_attachment( $id ), 'Its job is still waiting.' );
 	}
 
 	public function test_owner_is_the_uploader_else_the_author_else_nobody(): void {

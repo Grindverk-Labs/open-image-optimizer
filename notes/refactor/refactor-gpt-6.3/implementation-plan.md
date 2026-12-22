@@ -281,3 +281,35 @@ Mismatches found at any other time still stop the image.
 Checked with Enable Media Replace 4.2.3 and Regenerate Thumbnails 3.1.6 on
 WordPress 7.2: refused before, queued and optimized from the new file after.
 `wp media regenerate` worked both before and after.
+
+### Follow-up: originals of files changed and then renamed
+
+A file changed by another tool and then renamed matches nothing, so
+`Reconciler::reconcile()` took it for deleted and deleted its original, on
+Restore and on every job start. A file replaced under a new name looks the
+same afterwards (Enable Media Replace's "replace and search"; Phoenix Media
+Rename copies and unlinks), so stopping would refuse ordinary replacements.
+
+- The original of a main file is now moved to a name of its own
+  (`photo~oo-kept-xxxxxxxx.jpg`) when the attachment has a new main file
+  that matches nothing. The image goes on; the log names the copy.
+- Kept originals are recognized by that name. WordPress strips `~` from
+  upload names, so an upload can't be called like one (Copilot on #139:
+  with a dot, a kept copy that was downloaded and uploaded again could).
+- The new name matters: `OriginalStore::keep()` adopts an unlisted copy at
+  a file's path, so a later upload with the old name would have taken the
+  other image's original for its own.
+- Sizes, `-scaled` and `-rotated` files are still forgotten, as is a main
+  file deleted without a new one. Their originals can be made again, or
+  the deletion was meant.
+- No new stored fields: the manifest entry only has another key.
+- An automatic job that is refused or can't be queued gets a log record
+  (protocol 9 for the new reasons).
+
+Cost: each replacement under a new name leaves the old original until the
+image or its originals are deleted. There is no automatic cleanup: the kept
+file may be the only untouched copy of a picture (maintainer, 2026-12-22).
+
+After 0.9.12: a line in the Optimization panel that says an older original is
+kept and how big it is, with a button that deletes only that file. "Delete
+originals" also deletes the current picture's original.

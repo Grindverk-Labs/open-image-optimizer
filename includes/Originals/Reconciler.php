@@ -7,6 +7,7 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
@@ -134,6 +135,11 @@ final class Reconciler {
 	 * optimized a second time, and Restore still brings back the true
 	 * original. Otherwise the name is forgotten (record, original and versions).
 	 *
+	 * Except the original of a main file, when the attachment has a new main
+	 * file that matches nothing: either the file was changed and then renamed,
+	 * or it was replaced under another name. Only the first needs its original,
+	 * but they look the same, so it is set aside (set_aside()).
+	 *
 	 * A name whose file still exists is left alone: the file is no longer
 	 * this attachment's, but the plugin's original may be its only one. It is
 	 * put back only while WordPress keeps the file from before an edit
@@ -154,6 +160,9 @@ final class Reconciler {
 		foreach ( $old as $key ) {
 			if ( ! FilePolicy::is_safe_original_key( $key ) ) {
 				continue; // Not a name this plugin wrote; its original's path could leave the folder.
+			}
+			if ( OriginalStore::is_kept_key( $key ) ) {
+				continue; // Set aside before.
 			}
 			$path = FileSet::path_for( $key );
 			if ( null === $path || file_exists( $path ) ) {
@@ -209,11 +218,23 @@ final class Reconciler {
 			}
 			$moves[ $key ] = $candidates[ $hash ][0];
 		}
+		$names    = array_merge( $known, $current, array_map( 'strval', array_keys( $state['declined'] ) ) );
+		$new_main = array_filter(
+			array_diff( $current, array_map( 'strval', array_keys( $state['files'] ) ), $moves ),
+			static fn( string $name ): bool => ! FilePolicy::is_generated( $name, $names )
+		);
 		foreach ( array_keys( $gone ) as $key ) {
-			$key = (string) $key;
-			$to  = $moves[ $key ] ?? null;
+			$key   = (string) $key;
+			$to    = $moves[ $key ] ?? null;
+			$entry = $manifest[ $key ] ?? null;
 			if ( null !== $to ) {
 				$error = self::move( $attachment_id, $key, $to );
+				if ( $error ) {
+					return $error;
+				}
+			} elseif ( $new_main && $entry && empty( $entry['stale'] )
+				&& ! FilePolicy::is_generated( $key, $names ) && FilePolicy::matches_original( $key, $entry['sha1'] ) ) {
+				$error = self::set_aside( $attachment_id, $key );
 				if ( $error ) {
 					return $error;
 				}
@@ -267,6 +288,45 @@ final class Reconciler {
 	}
 
 	/**
+	 * Keeps the original of a file that is gone under a name of its own, and
+	 * forgets the file. It isn't restored, since nothing says which file it
+	 * belongs to. It counts as used space and goes with "Delete originals" or
+	 * the attachment. The log names it, once.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $key           File key.
+	 */
+	private static function set_aside( int $attachment_id, string $key ): ?WP_Error {
+		$kept  = OriginalStore::kept_key( $key );
+		$error = self::move_original( $attachment_id, $key, $kept );
+		if ( $error ) {
+			return $error;
+		}
+		Versions::report_problems( Versions::delete( $attachment_id, $key ) );
+		State::forget_file_records( $attachment_id, $key );
+		Logger::log_skip( $attachment_id, get_current_user_id(), 'original-kept', array( $kept ) );
+		return null;
+	}
+
+	/**
+	 * Moves an original and its manifest entry to another name, or neither.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $from          Old file key, with an original.
+	 * @param string $to            New file key.
+	 */
+	private static function move_original( int $attachment_id, string $from, string $to ): ?WP_Error {
+		$manifest = State::originals( $attachment_id, true );
+		$entry    = $manifest[ $from ];
+		if ( ! empty( $entry['stale'] ) || ! FileStore::move_original_file( $from, $to, $entry['sha1'] ) ) {
+			return self::conflict( $from );
+		}
+		unset( $manifest[ $from ] );
+		$manifest[ $to ] = array( 'file' => $to ) + $entry;
+		return State::save_originals( $attachment_id, $manifest ) ? null : self::undo_move( $from, $to, $entry['sha1'] );
+	}
+
+	/**
 	 * Moves a file's record, original and versions in other formats to
 	 * the name it was renamed to.
 	 *
@@ -277,16 +337,9 @@ final class Reconciler {
 	private static function move( int $attachment_id, string $from, string $to ): ?WP_Error {
 		$manifest = State::originals( $attachment_id, true );
 		$entry    = $manifest[ $from ] ?? null;
-		if ( $entry ) {
-			if ( ! empty( $entry['stale'] ) || ! FileStore::move_original_file( $from, $to, $entry['sha1'] ) ) {
-				return self::conflict( $from );
-			}
-			$updated = $manifest;
-			unset( $updated[ $from ] );
-			$updated[ $to ] = array( 'file' => $to ) + $entry;
-			if ( ! State::save_originals( $attachment_id, $updated ) ) {
-				return self::undo_move( $from, $to, $entry['sha1'] );
-			}
+		$error    = $entry ? self::move_original( $attachment_id, $from, $to ) : null;
+		if ( $error ) {
+			return $error;
 		}
 		// Its record, and the record of versions it didn't keep (same file, same
 		// fingerprint), follow the new name.
