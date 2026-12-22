@@ -338,6 +338,22 @@ class JobServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Optimizes every file of an attachment, dated an hour ago: what rewrites
+	 * them next is newer than their records.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function optimize_an_hour_ago( int $id ): void {
+		$this->optimize_all( $id );
+		$state = State::get( $id );
+		foreach ( $state['files'] as &$record ) {
+			$record['optimized_at'] -= HOUR_IN_SECONDS;
+		}
+		unset( $record );
+		update_post_meta( $id, State::META, $state );
+	}
+
+	/**
 	 * A mismatch must not start a job or cost the attachment its original.
 	 *
 	 * @param int    $id  Attachment ID.
@@ -440,30 +456,151 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assert_original_conflict( $id, $key );
 	}
 
-	public function test_a_scaled_file_core_regenerates_is_left_alone_by_restore_and_optimization(): void {
+	/**
+	 * Makes an attachment's sizes again, as Regenerate Thumbnails, Enable Media
+	 * Replace, Phoenix and WP-CLI do.
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $file File to make them from.
+	 */
+	private function regenerate( int $id, string $file ): void {
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, $file ) );
+		clearstatcache();
+	}
+
+	/**
+	 * The file starts over from what is there now, in the job queued automatically.
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $key  Rewritten file.
+	 * @param string $sha1 Its new contents.
+	 */
+	private function assert_starts_over( int $id, string $key, string $sha1 ): void {
+		$path = (string) FileSet::path_for( $key );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertArrayNotHasKey( $key, State::get( $id )['files'] );
+		$this->assertFileDoesNotExist( OriginalStore::path( $key ) );
+		$job = JobRepository::active_job_for( $id );
+		$this->assertNotNull( $job, 'Queued automatically.' );
+		$this->assertSame( 'upload', $job['type'] );
+		$items = array_column( JobRepository::items( $job['id'] ), null, 'file_key' );
+		$this->assertSame( $sha1, $items[ $key ]['fingerprint'] );
+
+		$this->assertSame( 'done', $this->submit( $items[ $key ]['id'] )['status'] );
+		$this->assertSame( $sha1, State::originals( $id )[ $key ]['sha1'] );
+		$this->assertSame( $sha1, sha1_file( OriginalStore::path( $key ) ), 'The new picture is the original now.' );
+		$this->assertNotSame( $sha1, sha1_file( $path ) );
+	}
+
+	public function test_a_scaled_file_core_regenerates_starts_over(): void {
 		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
 		$id = $this->upload( 'photo.jpg' );
-		$this->optimize_all( $id );
+		$this->optimize_an_hour_ago( $id );
 		$key  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$path = (string) FileSet::path_for( $key );
 		$this->assertStringContainsString( '-scaled.', $key );
 		$written = sha1_file( $path );
 
-		// Regenerate Thumbnails, Enable Media Replace and Phoenix run this again: core writes
-		// -scaled before any size filter names the attachment, so StaleGuard doesn't see it.
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-		wp_update_attachment_metadata( $id, wp_generate_attachment_metadata( $id, (string) wp_get_original_image_path( $id ) ) );
-		clearstatcache();
-		$new = sha1_file( $path );
+		// Core writes -scaled before any size filter names the attachment.
+		Settings::update(
+			array(
+				'automatic'      => true,
+				'setup_complete' => true,
+			)
+		);
+		$large = (string) FileSet::key_for( (string) wp_get_original_image_path( $id ) );
+		$kept  = State::originals( $id )[ $large ];
+		$this->regenerate( $id, (string) wp_get_original_image_path( $id ) );
+		$new = (string) sha1_file( $path );
 		$this->assertNotSame( $written, $new );
-		$this->assertArrayHasKey( $key, State::originals( $id ) );
-		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
+		$this->assertSame( $kept, State::originals( $id )[ $large ], 'Not rewritten: its original stays.' );
+		$this->assertSame( $kept['sha1'], sha1_file( OriginalStore::path( $large ) ) );
+		$this->assert_starts_over( $id, $key, $new );
+	}
 
-		$this->assertContains( $key, OriginalStore::restore( $id, FileSet::with_backups( $id ) )['skipped'], 'Restore leaves the new picture alone.' );
-		clearstatcache();
-		$this->assertSame( $new, sha1_file( $path ) );
+	/**
+	 * @dataProvider data_restored_first
+	 * @param bool $restored Whether its originals were put back before.
+	 */
+	public function test_an_image_replaced_under_the_same_name_starts_over( bool $restored ): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_an_hour_ago( $id );
+		if ( $restored ) {
+			OriginalStore::restore( $id, FileSet::with_backups( $id ) );
+		}
+		Settings::update(
+			array(
+				'automatic'      => true,
+				'setup_complete' => true,
+			)
+		);
+		$path = (string) get_attached_file( $id );
+		$this->rewrite( $path );
+		$new = (string) sha1_file( $path );
+		$this->regenerate( $id, $path );
+		$this->assert_starts_over( $id, (string) FileSet::key_for( $path ), $new );
+	}
 
+	/**
+	 * @return array<string, array{0: bool}>
+	 */
+	public function data_restored_first(): array {
+		return array(
+			'optimized' => array( false ),
+			'restored'  => array( true ),
+		);
+	}
+
+	public function test_a_rewritten_file_starts_over_without_automatic_optimization(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_an_hour_ago( $id );
+		$path = (string) get_attached_file( $id );
+		$key  = (string) FileSet::key_for( $path );
+		$this->rewrite( $path );
+		$this->regenerate( $id, $path );
+
+		$this->assertNull( JobRepository::active_job_for( $id ) );
+		$this->assertArrayNotHasKey( $key, State::originals( $id ) );
+		$this->assertContains( $key, array_column( $this->start( $id )['items'], 'fileKey' ) );
+	}
+
+	/**
+	 * @dataProvider data_ages
+	 * @param int $age Seconds from the live file's last write to the interrupted request's record.
+	 */
+	public function test_regenerating_after_an_interrupted_reoptimization_keeps_the_original( int $age ): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$path = (string) get_attached_file( $id );
+		$key  = (string) FileSet::key_for( $path );
+
+		// The second request recorded its file and stopped before publishing it.
+		$record = State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'unpublished' ) ) );
+		$this->assertNotNull( $record );
+		touch( $path, $record['optimized_at'] - $age );
+		$this->regenerate( $id, $path );
 		$this->assert_original_conflict( $id, $key );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public function data_ages(): array {
+		return array(
+			'an hour earlier' => array( HOUR_IN_SECONDS ),
+			'the same second' => array( 0 ),
+		);
+	}
+
+	public function test_adding_missing_sizes_does_not_explain_a_changed_file(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$path = (string) get_attached_file( $id );
+		$this->rewrite( $path );
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+		apply_filters( 'wp_generate_attachment_metadata', wp_get_attachment_metadata( $id ), $id, 'update' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core's filter, as wp_update_image_subsizes() applies it.
+		$this->assert_original_conflict( $id, (string) FileSet::key_for( $path ) );
 	}
 
 	public function test_a_size_written_without_the_attachment_named_needs_review(): void {
