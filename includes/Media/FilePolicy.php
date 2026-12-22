@@ -196,8 +196,10 @@ final class FilePolicy {
 	 * Whether a file that no longer matches its records was written after them.
 	 * A record is saved before its file is published, so a file older than its
 	 * record is from an optimization that stopped in between: its original is
-	 * still the right one. Only means something once WordPress has rebuilt the
-	 * attachment's files (StaleGuard): a later write alone doesn't say whose.
+	 * still the right one. Both times are in whole seconds, so equal ones don't
+	 * tell which came first and don't count. Only means something once WordPress
+	 * has rebuilt the attachment's files (StaleGuard): a later write alone
+	 * doesn't say whose.
 	 *
 	 * @param array<string, mixed> $file FileSet record, with its fingerprint.
 	 */
@@ -206,7 +208,7 @@ final class FilePolicy {
 			return false;
 		}
 		clearstatcache( true, $file['path'] );
-		return (int) filemtime( $file['path'] ) >= (int) ( $file['optimized']['optimized_at'] ?? 0 );
+		return (int) filemtime( $file['path'] ) > (int) ( $file['optimized']['optimized_at'] ?? 0 );
 	}
 
 	/**

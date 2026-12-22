@@ -272,9 +272,10 @@ The second rule also refused images replaced under the same name and
 Those files are written before WordPress names the attachment, so
 `StaleGuard` couldn't observe the write. It now checks again when
 `wp_generate_attachment_metadata` runs with `create`: a file that differs
-from its record and is not older than it was rewritten, so it starts over.
+from its record and is newer than it was rewritten, so it starts over.
 A record is saved before its file is published, so after an interrupted
-optimization the file is older than the record and the original stays.
+optimization the file isn't newer than the record and the original stays.
+Equal times (whole seconds) don't tell which came first, so they stop too.
 Mismatches found at any other time still stop the image.
 
 Checked with Enable Media Replace 4.2.3 and Regenerate Thumbnails 3.1.6 on

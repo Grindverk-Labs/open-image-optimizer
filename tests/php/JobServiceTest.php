@@ -338,6 +338,22 @@ class JobServiceTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Optimizes every file of an attachment, dated an hour ago: what rewrites
+	 * them next is newer than their records.
+	 *
+	 * @param int $id Attachment ID.
+	 */
+	private function optimize_an_hour_ago( int $id ): void {
+		$this->optimize_all( $id );
+		$state = State::get( $id );
+		foreach ( $state['files'] as &$record ) {
+			$record['optimized_at'] -= HOUR_IN_SECONDS;
+		}
+		unset( $record );
+		update_post_meta( $id, State::META, $state );
+	}
+
+	/**
 	 * A mismatch must not start a job or cost the attachment its original.
 	 *
 	 * @param int    $id  Attachment ID.
@@ -480,7 +496,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_a_scaled_file_core_regenerates_starts_over(): void {
 		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
 		$id = $this->upload( 'photo.jpg' );
-		$this->optimize_all( $id );
+		$this->optimize_an_hour_ago( $id );
 		$key  = (string) FileSet::key_for( (string) get_attached_file( $id ) );
 		$path = (string) FileSet::path_for( $key );
 		$this->assertStringContainsString( '-scaled.', $key );
@@ -509,7 +525,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	 */
 	public function test_an_image_replaced_under_the_same_name_starts_over( bool $restored ): void {
 		$id = $this->upload( 'photo.jpg' );
-		$this->optimize_all( $id );
+		$this->optimize_an_hour_ago( $id );
 		if ( $restored ) {
 			OriginalStore::restore( $id, FileSet::with_backups( $id ) );
 		}
@@ -538,7 +554,7 @@ class JobServiceTest extends WP_UnitTestCase {
 
 	public function test_a_rewritten_file_starts_over_without_automatic_optimization(): void {
 		$id = $this->upload( 'photo.jpg' );
-		$this->optimize_all( $id );
+		$this->optimize_an_hour_ago( $id );
 		$path = (string) get_attached_file( $id );
 		$key  = (string) FileSet::key_for( $path );
 		$this->rewrite( $path );
@@ -549,17 +565,32 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertContains( $key, array_column( $this->start( $id )['items'], 'fileKey' ) );
 	}
 
-	public function test_regenerating_after_an_interrupted_reoptimization_keeps_the_original(): void {
+	/**
+	 * @dataProvider data_ages
+	 * @param int $age Seconds from the live file's last write to the interrupted request's record.
+	 */
+	public function test_regenerating_after_an_interrupted_reoptimization_keeps_the_original( int $age ): void {
 		$id = $this->upload( 'photo.jpg' );
 		$this->optimize_all( $id );
 		$path = (string) get_attached_file( $id );
 		$key  = (string) FileSet::key_for( $path );
 
-		// Optimized a while ago; the second request recorded its file and stopped before publishing it.
-		touch( $path, time() - HOUR_IN_SECONDS );
-		State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'unpublished' ) ) );
+		// The second request recorded its file and stopped before publishing it.
+		$record = State::record_file( $id, $key, array( 'optimized_sha1' => sha1( 'unpublished' ) ) );
+		$this->assertNotNull( $record );
+		touch( $path, $record['optimized_at'] - $age );
 		$this->regenerate( $id, $path );
 		$this->assert_original_conflict( $id, $key );
+	}
+
+	/**
+	 * @return array<string, array{0: int}>
+	 */
+	public function data_ages(): array {
+		return array(
+			'an hour earlier' => array( HOUR_IN_SECONDS ),
+			'the same second' => array( 0 ),
+		);
 	}
 
 	public function test_adding_missing_sizes_does_not_explain_a_changed_file(): void {
