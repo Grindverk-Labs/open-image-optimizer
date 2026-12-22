@@ -159,9 +159,13 @@ Modern Image Formats saves new uploads as AVIF where the server supports it, and
 
 Regenerate Thumbnails, Simple Image Sizes, Phoenix Media Rename, WP-CLI's `media regenerate` and similar tools make new size files from the main image. When that image is already optimized, the new sizes are made from the optimized file, and so are the originals kept of them. Restore then brings back the original main image, but those sizes stay as they were made. To make them from the original, restore the image before rebuilding its sizes.
 
-When WordPress tells the optimizer it has rebuilt a specific size, the optimizer discards that size's old backup. A different checksum alone only means the file's contents don't match the record. Even a metadata edit or an interrupted optimization can cause this. If there's a saved original, the optimizer leaves both copies alone and asks you to check the named files. Bulk Optimize skips that image, lists the affected files in the log and continues. If the live file and the saved copy both match the recorded original, optimization can proceed.
+When WordPress rebuilds an image's files, for example after Enable Media Replace put a new picture under the same name, the optimizer discards the old backup of each file that was rewritten and optimizes the new one. A different checksum alone only means the file's contents don't match the record. Even a metadata edit or an interrupted optimization can cause this. If there's a saved original, the optimizer leaves both copies alone and asks you to check the named files. Bulk Optimize skips that image, lists the affected files in the log and continues. If the live file and the saved copy both match the recorded original, optimization can proceed.
 
 If another tool renames an image, the optimizer matches the new file to the old one by its contents. If more than one file matches or another copy occupies the new original's location, optimization and restore stop for that image. Check the names and saved copies before trying again. You can undo the rename and restore the image under its previous name.
+
+If the image was also changed before it was renamed, nothing matches. An image replaced under a new name, such as with Enable Media Replace's "replace and search", looks the same. The optimizer then continues with the new file and keeps the original of the old one in the originals folder, with `~oo-kept-` in its name. The log names it. It isn't put back by Restore. It is deleted with the image, or when you delete the image's originals.
+
+When an uploaded or replaced image can't be queued for automatic optimization, the log says why.
 
 == Bundled software and licenses ==
 
@@ -181,7 +185,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 = 0.9.12 =
 * Fixed: the optimizer no longer replaces an image if it cannot save the record needed to restore it. When you delete the plugin and choose to put originals back, it keeps saved copies if it cannot verify that the image was restored.
-* If a file changes unexpectedly or a renamed image cannot be matched safely, the optimizer keeps the saved original and names the files to check. Bulk Optimize skips that image and continues.
+* If a file changes unexpectedly or a renamed image cannot be matched safely, the optimizer keeps the saved original and names the files to check. Bulk Optimize skips that image and continues. Images replaced or rebuilt with tools such as Enable Media Replace or Regenerate Thumbnails are optimized again from the new file, as before.
+* Fixed: when another tool changed an optimized image and then renamed it, the next Restore or Optimize deleted the saved original of the old file. It is now kept in the originals folder, with `~oo-kept-` in its name, and the log names it. An image replaced under a new name looks the same, so its old original is kept too and uses disk space until you delete the image or its originals.
+* The log now shows why an uploaded or replaced image could not be optimized automatically.
 * WebP versions: the optimizer checks that an existing file matches its record before replacing, moving or deleting it. If WordPress cannot remove a stale WebP record before optimization, the optimizer skips that image and reports the affected files.
 * If a WebP version cannot be deleted after the optimizer stops offering it, the optimizer reports its path for manual cleanup.
 

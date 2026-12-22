@@ -193,6 +193,53 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Whether WordPress made a file from another one of the same image: a size,
+	 * or a `-scaled` or `-rotated` copy. Its original can be made again, unlike
+	 * that of the file it came from. A name alone doesn't say so (an image can
+	 * be called `map-10x10.jpg`): the other file must be listed too.
+	 *
+	 * @param string   $key  File key.
+	 * @param string[] $keys File keys of the same attachment, past and present.
+	 */
+	public static function is_generated( string $key, array $keys ): bool {
+		$stem   = static fn( string $name ): string => (string) preg_replace( '/\.[^.\/]+$/', '', $name );
+		$name   = $stem( $key );
+		$source = (string) preg_replace( '/-\d+x\d+$/', '', $name );
+		if ( $source === $name ) {
+			$source = (string) preg_replace( '/-(?:scaled|rotated)$/', '', $name );
+		}
+		if ( $source === $name ) {
+			return false;
+		}
+		$sources = array( $source, $source . '-scaled', $source . '-rotated' );
+		foreach ( $keys as $other ) {
+			if ( $other !== $key && in_array( $stem( $other ), $sources, true ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a file that no longer matches its records was written after them.
+	 * A record is saved before its file is published, so a file older than its
+	 * record is from an optimization that stopped in between: its original is
+	 * still the right one. Both times are in whole seconds, so equal ones don't
+	 * tell which came first and don't count. Only means something once WordPress
+	 * has rebuilt the attachment's files (StaleGuard): a later write alone
+	 * doesn't say whose.
+	 *
+	 * @param array<string, mixed> $file FileSet record, with its fingerprint.
+	 */
+	public static function is_rewritten( array $file ): bool {
+		if ( ! $file['changed'] || ( $file['original'] && $file['original']['sha1'] === $file['fingerprint'] ) ) {
+			return false;
+		}
+		clearstatcache( true, $file['path'] );
+		return (int) filemtime( $file['path'] ) > (int) ( $file['optimized']['optimized_at'] ?? 0 );
+	}
+
+	/**
 	 * Validates an uploaded optimized file or format version against the file it
 	 * replaces or stands in for: exact expected MIME, identical dimensions,
 	 * not animated, and strictly smaller than `$max_bytes`.

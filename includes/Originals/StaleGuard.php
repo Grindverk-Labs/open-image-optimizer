@@ -7,8 +7,11 @@
 
 namespace OpenOptimizer\Originals;
 
+use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\FileSet;
+use OpenOptimizer\Media\State;
 use OpenOptimizer\Queue\Lock;
+use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -25,6 +28,10 @@ defined( 'ABSPATH' ) || exit;
  * `image_make_intermediate_size`. The attachment is forgotten again once
  * its metadata is generated. The plugin's own size generation names it
  * explicitly with during().
+ *
+ * Some files are written before the attachment is named: `-scaled` and
+ * `-rotated` by WordPress, and the main file by plugins that replace an image
+ * under the same name. on_metadata() finds those once all files are written.
  */
 final class StaleGuard {
 
@@ -42,6 +49,8 @@ final class StaleGuard {
 		add_filter( 'intermediate_image_sizes_advanced', array( self::class, 'remember' ), PHP_INT_MAX, 3 );
 		add_filter( 'wp_get_missing_image_subsizes', array( self::class, 'remember' ), PHP_INT_MAX, 3 );
 		add_filter( 'image_make_intermediate_size', array( self::class, 'on_size_written' ) );
+		// After other plugins' changes to the files, before UploadHook queues a job.
+		add_filter( 'wp_generate_attachment_metadata', array( self::class, 'on_metadata' ), 999, 3 );
 		add_filter( 'wp_generate_attachment_metadata', array( self::class, 'clear' ), PHP_INT_MAX );
 	}
 
@@ -88,11 +97,36 @@ final class StaleGuard {
 	}
 
 	/**
-	 * Forgets the optimization of a file WordPress just wrote, under the
-	 * attachment's lock so a result saved meanwhile isn't lost. If the lock
-	 * times out it is forgotten anyway: keeping the original of an older file
-	 * is worse than losing another file's manifest entry, whose original is
-	 * adopted again on its next optimization.
+	 * Forgets the optimization of files rewritten without the attachment
+	 * named, when WordPress rebuilds all of its files. An `update` pass only
+	 * adds missing sizes, so it doesn't explain a changed file.
+	 *
+	 * @param mixed  $meta          Image metadata, not saved yet.
+	 * @param mixed  $attachment_id Attachment ID.
+	 * @param string $context       create or update.
+	 * @return mixed
+	 */
+	public static function on_metadata( $meta, $attachment_id = 0, $context = 'create' ) {
+		$id = (int) $attachment_id;
+		if ( 'create' !== $context || ! is_array( $meta ) || ! State::originals( $id ) ) {
+			return $meta; // Without originals there is nothing a job start would refuse.
+		}
+		$invalidate = static function () use ( $id ) {
+			foreach ( array_map( 'strval', array_keys( State::originals( $id ) ) ) as $key ) {
+				$file   = FileSet::file( $id, $key );
+				$result = $file && FilePolicy::is_rewritten( $file ) ? Reconciler::invalidate_file( $id, $key ) : null;
+				if ( is_wp_error( $result ) ) {
+					return $result;
+				}
+			}
+			return true;
+		};
+		FileSet::with_metadata( $id, $meta, static fn() => self::locked( $id, $invalidate ) );
+		return $meta;
+	}
+
+	/**
+	 * Forgets the optimization of a file WordPress just wrote.
 	 *
 	 * @param mixed $filename Path of the new size file.
 	 * @return mixed
@@ -102,16 +136,28 @@ final class StaleGuard {
 		if ( $attachment_id && is_string( $filename ) ) {
 			$key = FileSet::key_for( $filename );
 			if ( null !== $key ) {
-				$invalidate = static fn() => Reconciler::invalidate_file( $attachment_id, $key );
-				$result     = Lock::with( $attachment_id, $invalidate );
-				if ( is_wp_error( $result ) && 'open_optimizer_locked' === $result->get_error_code() ) {
-					$result = $invalidate();
-				}
-				if ( is_wp_error( $result ) ) {
-					wp_trigger_error( __METHOD__, $result->get_error_message() );
-				}
+				self::locked( $attachment_id, static fn() => Reconciler::invalidate_file( $attachment_id, $key ) );
 			}
 		}
 		return $filename;
+	}
+
+	/**
+	 * Forgets files under the attachment's lock so a result saved meanwhile
+	 * isn't lost. If the lock times out they are forgotten anyway: keeping the
+	 * original of an older file is worse than losing another file's manifest
+	 * entry, whose original is adopted again on its next optimization.
+	 *
+	 * @param int                         $attachment_id Attachment ID.
+	 * @param callable(): (bool|WP_Error) $invalidate    Forgets the files.
+	 */
+	private static function locked( int $attachment_id, callable $invalidate ): void {
+		$result = Lock::with( $attachment_id, $invalidate );
+		if ( is_wp_error( $result ) && 'open_optimizer_locked' === $result->get_error_code() ) {
+			$result = $invalidate();
+		}
+		if ( is_wp_error( $result ) ) {
+			wp_trigger_error( __METHOD__, $result->get_error_message() );
+		}
 	}
 }

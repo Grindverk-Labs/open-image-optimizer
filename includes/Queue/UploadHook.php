@@ -9,7 +9,10 @@ namespace OpenOptimizer\Queue;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Migrations;
+use OpenOptimizer\Log\Logger;
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Media\Support;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
 
@@ -33,6 +36,14 @@ defined( 'ABSPATH' ) || exit;
  * the metadata it passes.
  */
 final class UploadHook {
+
+	/** Errors from JobService::start() that are no problem. */
+	private const NOTHING_TO_QUEUE = array(
+		'open_optimizer_busy',
+		'open_optimizer_nothing_to_do',
+		'open_optimizer_unsupported',
+		'open_optimizer_shared',
+	);
 
 	/**
 	 * The REST request being dispatched, if any.
@@ -160,16 +171,13 @@ final class UploadHook {
 			return;
 		}
 
-		// FileSet reads the saved metadata, which doesn't have the new sizes yet.
-		$current = static function ( $data, $id ) use ( $attachment_id, $metadata ) {
-			return (int) $id === $attachment_id ? $metadata : $data;
-		};
-		add_filter( 'wp_get_attachment_metadata', $current, 1000, 2 );
-		try {
-			// Errors (busy, nothing eligible, unsupported) mean there's nothing to queue.
-			JobService::start( $attachment_id, self::owner( $attachment_id ), false, 'upload' );
-		} finally {
-			remove_filter( 'wp_get_attachment_metadata', $current, 1000 );
+		$owner = self::owner( $attachment_id );
+		// The saved metadata doesn't have the new sizes yet.
+		$job = FileSet::with_metadata( $attachment_id, $metadata, static fn() => JobService::start( $attachment_id, $owner, false, 'upload' ) );
+		// Nobody sees this error. Those not logged mean there is nothing to queue.
+		if ( is_wp_error( $job ) && ! in_array( $job->get_error_code(), self::NOTHING_TO_QUEUE, true ) && Support::is_supported( $attachment_id ) ) {
+			$reason = JobService::REFUSALS[ $job->get_error_code() ] ?? 'not-queued';
+			Logger::log_skip( $attachment_id, $owner, $reason, $job->get_error_data()['files'] ?? array() );
 		}
 	}
 

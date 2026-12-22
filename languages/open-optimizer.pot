@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-21T00:33:24+00:00\n"
+"POT-Creation-Date: 2026-12-22T19:47:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: open-optimizer\n"
@@ -363,31 +363,31 @@ msgstr ""
 msgid "Open Image Optimizer Tools"
 msgstr ""
 
-#: includes/Bulk/BulkService.php:81
+#: includes/Bulk/BulkService.php:78
 msgid "There are no supported images to optimize."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:91
+#: includes/Bulk/BulkService.php:88
 msgid "A bulk optimization is already running. Pause or cancel it before starting another."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:105
+#: includes/Bulk/BulkService.php:102
 msgid "The bulk optimization could not be saved. Try again."
 msgstr ""
 
 #. translators: %d: number of images.
-#: includes/Bulk/BulkService.php:512
+#: includes/Bulk/BulkService.php:509
 #, php-format
 msgid "%d image was busy and was not updated. Try again."
 msgid_plural "%d images were busy and were not updated. Try again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/Bulk/BulkService.php:548
+#: includes/Bulk/BulkService.php:545
 msgid "This bulk optimization does not exist."
 msgstr ""
 
-#: includes/Bulk/BulkService.php:564
+#: includes/Bulk/BulkService.php:561
 msgid "This bulk optimization has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -421,102 +421,102 @@ msgstr ""
 msgid "The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:308
+#: includes/Media/FilePolicy.php:355
 msgid "The original images are being put back. Try again in a few minutes."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:326
+#: includes/Media/FilePolicy.php:373
 msgid "This file type cannot be optimized."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:345
+#: includes/Media/FilePolicy.php:392
 msgid "Wait for the running optimization to finish or cancel it first."
 msgstr ""
 
-#: includes/Media/FilePolicy.php:373
+#: includes/Media/FilePolicy.php:420
 msgid "Wait for running optimizations to finish or cancel them first."
 msgstr ""
 
-#: includes/Originals/OriginalStore.php:564
+#: includes/Originals/OriginalStore.php:586
 msgid "Could not update the list of originals. Try again."
 msgstr ""
 
 #. translators: %s: WebP file names relative to uploads.
-#: includes/Originals/Reconciler.php:80
+#: includes/Originals/Reconciler.php:81
 #, php-format
 msgid "Optimization stopped because WordPress could not remove the WebP records for these files: %s"
 msgstr ""
 
 #. translators: %s: image file names relative to uploads.
-#: includes/Originals/Reconciler.php:94
+#: includes/Originals/Reconciler.php:95
 #, php-format
 msgid "The image files do not match the optimization records. The saved originals were left untouched. Check these files and their saved copies before trying again: %s"
 msgstr ""
 
-#: includes/Originals/Reconciler.php:110
+#: includes/Originals/Reconciler.php:111
 msgid "Could not reconcile the image with its optimization records. Try again."
 msgstr ""
 
 #. translators: %s: image file name relative to uploads.
-#: includes/Originals/Reconciler.php:262
+#: includes/Originals/Reconciler.php:283
 #, php-format
 msgid "Could not safely match the renamed image %s to its original. Check the file names and saved copies, then try again."
 msgstr ""
 
 #. translators: %d: attachment ID.
-#: includes/Queue/JobService.php:112
+#: includes/Queue/JobService.php:119
 #, php-format
 msgid "This image shares its files with image %d, which optimizes them."
 msgstr ""
 
 #. translators: %s: user display name.
-#: includes/Queue/JobService.php:212
+#: includes/Queue/JobService.php:219
 #, php-format
 msgid "This image is already being optimized by %s."
 msgstr ""
 
-#: includes/Queue/JobService.php:213
+#: includes/Queue/JobService.php:220
 msgid "another user"
 msgstr ""
 
-#: includes/Queue/JobService.php:257
+#: includes/Queue/JobService.php:264
 msgid "None of this image's files can be optimized."
 msgstr ""
 
-#: includes/Queue/JobService.php:273
+#: includes/Queue/JobService.php:280
 msgid "The optimization could not be saved. Try again."
 msgstr ""
 
-#: includes/Queue/JobService.php:357
-#: includes/Queue/JobService.php:428
-#: includes/Queue/JobService.php:507
+#: includes/Queue/JobService.php:364
+#: includes/Queue/JobService.php:435
+#: includes/Queue/JobService.php:514
 #: includes/Rest/MediaController.php:323
 #: includes/Rest/QueueController.php:489
 msgid "This item is no longer being processed."
 msgstr ""
 
-#: includes/Queue/JobService.php:360
+#: includes/Queue/JobService.php:367
 msgid "This item belongs to another user's job."
 msgstr ""
 
-#: includes/Queue/JobService.php:364
-#: includes/Queue/JobService.php:511
+#: includes/Queue/JobService.php:371
+#: includes/Queue/JobService.php:518
 msgid "This item is leased to another runner, or its lease was revoked."
 msgstr ""
 
-#: includes/Queue/JobService.php:432
+#: includes/Queue/JobService.php:439
 msgid "Another runner is working on this file."
 msgstr ""
 
-#: includes/Queue/JobService.php:756
+#: includes/Queue/JobService.php:763
 msgid "Only the user previewing this image can change its qualities."
 msgstr ""
 
-#: includes/Queue/JobService.php:847
+#: includes/Queue/JobService.php:854
 msgid "This job does not exist."
 msgstr ""
 
-#: includes/Queue/JobService.php:865
+#: includes/Queue/JobService.php:872
 msgid "This job has changed meanwhile. Reload to see its current state."
 msgstr ""
 
@@ -1164,6 +1164,18 @@ msgstr ""
 #: build/media.js:5
 #: build/tools.js:2
 msgid "the file does not match its record. The saved original was left untouched. Check both copies"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "the image was replaced, or was renamed after it changed. The original of the old file was kept in the originals folder"
+msgstr ""
+
+#: build/logs.js:6
+#: build/media.js:5
+#: build/tools.js:2
+msgid "it could not be queued. Optimize it from its Optimization panel"
 msgstr ""
 
 #: build/logs.js:6

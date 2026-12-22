@@ -77,6 +77,13 @@ final class JobService {
 		return max( 45, (int) apply_filters( 'open_optimizer_lease_seconds', 120 ) );
 	}
 
+	/** Errors from start() that need someone's attention => the reason logged. */
+	public const REFUSALS = array(
+		'open_optimizer_rename_conflict'   => 'rename-conflict',
+		'open_optimizer_original_conflict' => 'original-conflict',
+		'open_optimizer_webp_record_error' => 'version-record-failed',
+	);
+
 	/**
 	 * Starts a job for one attachment.
 	 *

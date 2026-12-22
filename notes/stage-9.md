@@ -152,6 +152,10 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   SIRSC's sharpen, and any direct write. Restore is safe (it skips files matching neither sha1).
   **Fixed in PR #19** (fix/s9-changed-files): a job start forgets the record and copy of a file whose sha1 matches
   neither what we wrote nor, after a restore, the kept copy.
+  **Changed since.** PR #136 stops the job instead when such a file has an original, because an interrupted
+  optimization looks the same. That also refused replaced and regenerated images, so StaleGuard now starts over
+  files rewritten by the time `wp_generate_attachment_metadata` runs with `create`. Direct writes without that filter
+  (SIRSC's crop and sharpen) are still refused.
 - **G2. StaleGuard misses writes with no attachment ID.** `remember()` reads the ID from the filter's third argument;
   Simple Image Sizes applies `intermediate_image_sizes_advanced` with one argument, and SIRSC saves through its own
   editor calls with none of the hooks. Core also writes `-scaled` and `-rotated` before
@@ -163,6 +167,7 @@ These are ours to fix whatever the plugin; most plugin conflicts below reduce to
   attachment, then `image_make_intermediate_size()`): StaleGuard misses both, Restore leaves the new picture alone
   (skipped), and the next job forgets the record and copy and starts from the new file. Until that job the
   attachment still shows the file as optimized.
+  **Changed since #136:** see G1. `-scaled` is started over as soon as the metadata is generated.
 - **G3. Restore writes to keys that are no longer the attachment's files.** `OriginalStore::restore()` writes a copy
   when the target is missing, so after a rename (Phoenix, EMR "replace and search", SIRSC SEO rename, SIS and SIRSC
   dropping `-scaled`) Restore recreates old-name orphan files and restores none of the current ones. Old keys' records

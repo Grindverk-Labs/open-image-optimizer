@@ -9,6 +9,7 @@ namespace OpenOptimizer\Log;
 
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Queue\JobRepository;
+use OpenOptimizer\Queue\JobService;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -16,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
 
 /**
  * Writes one `oo_log` row per attachment per job, with per-file details in
- * the `files` JSON, and a row for a bulk image deleted before it got a job.
+ * the `files` JSON, and a row for an image skipped before it got a job.
  * Reading and pruning are in LogRepository.
  */
 final class Logger {
@@ -53,6 +54,49 @@ final class Logger {
 	 * @param string[]             $keys          Files needing attention, otherwise log the main file.
 	 */
 	public static function log_bulk_skip( array $run, int $attachment_id, string $reason, array $keys = array() ): int {
+		return self::insert_skip(
+			$attachment_id,
+			$reason,
+			$keys,
+			array(
+				'run_id'          => (int) $run['id'],
+				'user_id'         => (int) $run['owner_id'],
+				'taken_over_from' => (int) ( $run['taken_over_from'] ?? 0 ),
+				'settings'        => wp_json_encode( $run['options'] ),
+			)
+		);
+	}
+
+	/**
+	 * Logs an image outside a bulk run that didn't get a job, or a file the
+	 * plugin had to set aside.
+	 *
+	 * @param int      $attachment_id Attachment ID.
+	 * @param int      $user_id       Whose job it would have been; 0 for none.
+	 * @param string   $reason        What happened.
+	 * @param string[] $keys          Files needing attention, otherwise log the main file.
+	 */
+	public static function log_skip( int $attachment_id, int $user_id, string $reason, array $keys = array() ): int {
+		return self::insert_skip(
+			$attachment_id,
+			$reason,
+			$keys,
+			array(
+				'user_id'  => $user_id,
+				'settings' => wp_json_encode( JobService::worker_options() ),
+			)
+		);
+	}
+
+	/**
+	 * Writes the row of an image without a job.
+	 *
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param string               $reason        Why it was skipped.
+	 * @param string[]             $keys          Files needing attention, otherwise log the main file.
+	 * @param array<string, mixed> $columns       Whose it was, and with which settings.
+	 */
+	private static function insert_skip( int $attachment_id, string $reason, array $keys, array $columns ): int {
 		global $wpdb;
 		if ( ! $keys ) {
 			$path = get_attached_file( $attachment_id, true );
@@ -72,16 +116,12 @@ final class Logger {
 		$wpdb->insert(
 			JobRepository::table( 'oo_log' ),
 			array(
-				'created_at'      => gmdate( 'Y-m-d H:i:s' ),
-				'run_id'          => (int) $run['id'],
-				'attachment_id'   => $attachment_id,
-				'user_id'         => (int) $run['owner_id'],
-				'taken_over_from' => (int) ( $run['taken_over_from'] ?? 0 ),
-				'outcome'         => 'skipped',
-				'reason'          => $reason,
-				'settings'        => wp_json_encode( $run['options'] ),
-				'files'           => wp_json_encode( $files ),
-			)
+				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
+				'attachment_id' => $attachment_id,
+				'outcome'       => 'skipped',
+				'reason'        => $reason,
+				'files'         => wp_json_encode( $files ),
+			) + $columns
 		);
 		return (int) $wpdb->insert_id;
 	}

@@ -67,6 +67,26 @@ final class FileSet {
 	}
 
 	/**
+	 * Runs `$work` with an attachment's files read from metadata that isn't
+	 * saved yet (`wp_generate_attachment_metadata` runs before the save).
+	 *
+	 * @template T
+	 * @param int                  $attachment_id Attachment ID.
+	 * @param array<string, mixed> $metadata      The metadata about to be saved.
+	 * @param callable(): T        $work          Work to do.
+	 * @return T
+	 */
+	public static function with_metadata( int $attachment_id, array $metadata, callable $work ) {
+		$current = static fn( $data, $id ) => (int) $id === $attachment_id ? $metadata : $data;
+		add_filter( 'wp_get_attachment_metadata', $current, 1000, 2 );
+		try {
+			return $work();
+		} finally {
+			remove_filter( 'wp_get_attachment_metadata', $current, 1000 );
+		}
+	}
+
+	/**
 	 * The files WordPress keeps from before the image was edited
 	 * (`_wp_attachment_backup_sizes`), so that "Restore original image" can
 	 * undo the edit. They aren't the attachment's files and are never
