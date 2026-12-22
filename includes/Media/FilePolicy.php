@@ -193,6 +193,23 @@ final class FilePolicy {
 	}
 
 	/**
+	 * Whether a file that no longer matches its records was written after them.
+	 * A record is saved before its file is published, so a file older than its
+	 * record is from an optimization that stopped in between: its original is
+	 * still the right one. Only means something once WordPress has rebuilt the
+	 * attachment's files (StaleGuard): a later write alone doesn't say whose.
+	 *
+	 * @param array<string, mixed> $file FileSet record, with its fingerprint.
+	 */
+	public static function is_rewritten( array $file ): bool {
+		if ( ! $file['changed'] || ( $file['original'] && $file['original']['sha1'] === $file['fingerprint'] ) ) {
+			return false;
+		}
+		clearstatcache( true, $file['path'] );
+		return (int) filemtime( $file['path'] ) >= (int) ( $file['optimized']['optimized_at'] ?? 0 );
+	}
+
+	/**
 	 * Validates an uploaded optimized file or format version against the file it
 	 * replaces or stands in for: exact expected MIME, identical dimensions,
 	 * not animated, and strictly smaller than `$max_bytes`.

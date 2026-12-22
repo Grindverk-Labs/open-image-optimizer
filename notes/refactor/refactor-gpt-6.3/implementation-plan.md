@@ -264,3 +264,19 @@ unchanged. Full checks passed (470 PHP tests per mode, 283 JS passes,
   skips the image (protocol 8). A later attempt can withdraw the records
   once writes work again. A leftover file after successful withdrawal
   still calls for manual cleanup, not a blocked job.
+
+### Follow-up: replaced and regenerated images
+
+The second rule also refused images replaced under the same name and
+`-scaled` files WordPress had just rebuilt, which #19 and #25 had handled.
+Those files are written before WordPress names the attachment, so
+`StaleGuard` couldn't observe the write. It now checks again when
+`wp_generate_attachment_metadata` runs with `create`: a file that differs
+from its record and is not older than it was rewritten, so it starts over.
+A record is saved before its file is published, so after an interrupted
+optimization the file is older than the record and the original stays.
+Mismatches found at any other time still stop the image.
+
+Checked with Enable Media Replace 4.2.3 and Regenerate Thumbnails 3.1.6 on
+WordPress 7.2: refused before, queued and optimized from the new file after.
+`wp media regenerate` worked both before and after.

@@ -47,6 +47,12 @@ When WordPress writes a size file over one the plugin optimized (a bulk run gene
 `media regenerate`, another plugin), that file's original is deleted and its optimization record dropped, since
 neither matches the new file. The next optimization starts from the new file.
 
+The same goes for files written before WordPress names the attachment (`-scaled`, or a main file replaced under the
+same name). They are found on `wp_generate_attachment_metadata` with context `create`, at priority 999: a file that
+no longer matches its record and was written after it counts as rewritten. A plugin that rewrites files itself should
+apply that filter afterwards, with the attachment ID. Otherwise the next optimization stops for that image, since a
+changed file alone doesn't say whether its original is still needed.
+
 Sizes rebuilt from an image that is already optimized are made from optimized bytes, and so are the originals kept
 of them: Restore brings back the original attached file and `original_image`, but not those sizes' originals.
 Restoring before rebuilding sizes avoids this.

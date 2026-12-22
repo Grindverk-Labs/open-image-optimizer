@@ -9,6 +9,7 @@ namespace OpenOptimizer\Queue;
 
 use OpenOptimizer\Capabilities;
 use OpenOptimizer\Install\Migrations;
+use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Settings\Settings;
 use WP_REST_Request;
@@ -160,17 +161,13 @@ final class UploadHook {
 			return;
 		}
 
-		// FileSet reads the saved metadata, which doesn't have the new sizes yet.
-		$current = static function ( $data, $id ) use ( $attachment_id, $metadata ) {
-			return (int) $id === $attachment_id ? $metadata : $data;
-		};
-		add_filter( 'wp_get_attachment_metadata', $current, 1000, 2 );
-		try {
-			// Errors (busy, nothing eligible, unsupported) mean there's nothing to queue.
-			JobService::start( $attachment_id, self::owner( $attachment_id ), false, 'upload' );
-		} finally {
-			remove_filter( 'wp_get_attachment_metadata', $current, 1000 );
-		}
+		// The saved metadata doesn't have the new sizes yet. Errors (busy,
+		// nothing eligible, unsupported) mean there's nothing to queue.
+		FileSet::with_metadata(
+			$attachment_id,
+			$metadata,
+			static fn() => JobService::start( $attachment_id, self::owner( $attachment_id ), false, 'upload' )
+		);
 	}
 
 	/**
