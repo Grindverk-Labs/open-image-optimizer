@@ -376,6 +376,37 @@ class RenamedFilesTest extends WP_UnitTestCase {
 		$this->assertSame( array( $before[ $key ] ), array_column( $this->set_aside( $id ), 'sha1' ) );
 	}
 
+	/**
+	 * @dataProvider data_kept_like_uploads
+	 * @param string $name Name of the uploaded file.
+	 */
+	public function test_an_upload_named_like_a_kept_original_is_a_normal_file( string $name ): void {
+		$tmp = get_temp_dir() . $name;
+		copy( dirname( __DIR__ ) . '/fixtures/photo.jpg', $tmp );
+		$id = (int) self::factory()->attachment->create_upload_object( $tmp );
+		wp_delete_file( $tmp );
+		$old    = (string) FileSet::key_for( (string) get_attached_file( $id ) );
+		$before = $this->optimize( $id );
+		$this->assertFalse( OriginalStore::is_kept_key( $old ) );
+		$new = $this->rename( $id );
+		$this->optimize( $id );
+
+		$this->assertSame( $before[ $old ], State::originals( $id )[ $new ]['sha1'], 'The original follows the new name.' );
+		$this->assertFileDoesNotExist( OriginalStore::path( $old ) );
+		rest_do_request( new WP_REST_Request( 'POST', "/open-optimizer/v1/media/$id/restore" ) );
+		$this->assertSame( $before[ $old ], sha1_file( (string) FileSet::path_for( $new ) ) );
+	}
+
+	/**
+	 * @return array<string, string[]>
+	 */
+	public function data_kept_like_uploads(): array {
+		return array(
+			'a kept original, downloaded and uploaded again' => array( wp_basename( OriginalStore::kept_key( 'photo.jpg' ) ) ),
+			'the same with a dot' => array( 'photo.oo-kept-abcdefgh.jpg' ),
+		);
+	}
+
 	public function test_a_main_file_deleted_without_a_new_one_loses_its_original(): void {
 		add_filter( 'big_image_size_threshold', static fn(): int => 1000 );
 		$id = $this->upload( 'photo.jpg' );

@@ -372,12 +372,13 @@ final class OriginalStore {
 	/**
 	 * A new name for the original of a file that is gone, in the same folder.
 	 * Under its own name, a later upload called the same would take it for its
-	 * original (keep()).
+	 * original (keep()). WordPress strips `~` from upload names, so an upload
+	 * can't be called like this.
 	 *
 	 * @param string $key File key.
 	 */
 	public static function kept_key( string $key ): string {
-		$suffix = '.oo-kept-' . strtolower( wp_generate_password( 8, false ) );
+		$suffix = '~oo-kept-' . strtolower( wp_generate_password( 8, false ) );
 		return (string) preg_replace( '/(\.[^.\/]+)?$/', $suffix . '$1', $key, 1 );
 	}
 
@@ -387,7 +388,7 @@ final class OriginalStore {
 	 * @param string $key File key.
 	 */
 	public static function is_kept_key( string $key ): bool {
-		return 1 === preg_match( '/\.oo-kept-[a-z0-9]{8}(?:\.[^.\/]+)?$/', $key );
+		return 1 === preg_match( '/~oo-kept-[a-z0-9]{8}(?:\.[^.\/]+)?$/', $key );
 	}
 
 	/**
