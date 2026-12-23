@@ -51,6 +51,7 @@ final class Migrations {
 		10 => array( self::class, 'bulk_run_columns' ),
 		11 => array( self::class, 'versions' ),
 		12 => array( self::class, 'hash_per_format' ),
+		13 => array( self::class, 'metadata_settings' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -455,8 +456,8 @@ final class Migrations {
 
 	/**
 	 * The settings hash releases before schema 12 stored: one over every
-	 * worker option. With the current metadata settings (but the mode) and
-	 * limits.
+	 * worker option. With the effective metadata settings (default or
+	 * filtered, except the mode) and limits.
 	 *
 	 * @param array<string, int> $quality   { jpeg, webp, png_lossy }.
 	 * @param bool               $png_lossy Lossy PNG.
@@ -484,7 +485,8 @@ final class Migrations {
 	}
 
 	/**
-	 * The metadata part of the hashed options, from the current settings.
+	 * The metadata part of the hashed options, from the effective settings
+	 * (default or filtered).
 	 *
 	 * @param string $mode Metadata mode.
 	 * @return array<string, mixed>
@@ -830,6 +832,24 @@ final class Migrations {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Step 13: metadata settings are no longer stored in the option (changed
+	 * only through the `open_optimizer_settings` filter). Drops the `metadata`
+	 * key from the saved option if present.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When the option can't be saved; the step is tried again.
+	 */
+	public static function metadata_settings( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		$stored = get_option( Settings::OPTION );
+		if ( is_array( $stored ) && array_key_exists( 'metadata', $stored ) ) {
+			unset( $stored['metadata'] );
+			self::check_write( update_option( Settings::OPTION, $stored ) );
+		}
+		return true;
 	}
 
 	/**

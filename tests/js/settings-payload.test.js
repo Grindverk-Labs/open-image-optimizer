@@ -16,12 +16,6 @@ const loaded = () => ( {
 	quality: { jpeg: 82, webp: 80 },
 	formats: { webp: false },
 	max_size: { mode: 'default', px: 2560 },
-	metadata: {
-		mode: 'recommended',
-		keep_icc: true,
-		embedded: [ 'XMP-dc:Rights', 'EXIF:Orientation' ],
-		attachment_meta: [ 'image_meta' ],
-	},
 	capabilities: { optimize: 'upload_files' },
 	log_retention: { max_records: 10000, max_days: 90 },
 	uninstall: { settings: false, images: 'keep' },
@@ -37,29 +31,11 @@ describe( 'settingsPayload', () => {
 			'quality',
 			'formats',
 			'max_size',
-			'metadata',
 			'capabilities',
 			'log_retention',
 			'uninstall',
 		] );
 		expect( payload.quality ).toEqual( { jpeg: 82, webp: 80 } );
-	} );
-
-	it( 'drops blank keep-list lines', () => {
-		const settings = loaded();
-		settings.metadata.embedded = [
-			'XMP-dc:Rights',
-			'',
-			'EXIF:Orientation',
-			'',
-		];
-		settings.metadata.attachment_meta = [ '', 'image_meta' ];
-		expect( settingsPayload( settings ).metadata ).toEqual( {
-			mode: 'recommended',
-			keep_icc: true,
-			embedded: [ 'XMP-dc:Rights', 'EXIF:Orientation' ],
-			attachment_meta: [ 'image_meta' ],
-		} );
 	} );
 } );
 
@@ -76,7 +52,6 @@ describe( 'hasUnsavedEdits', () => {
 			( s ) => ( s.automatic = false ),
 			( s ) => ( s.quality.jpeg = 75 ),
 			( s ) => ( s.max_size.px = 2000 ),
-			( s ) => ( s.metadata.embedded = [ 'XMP-dc:Rights' ] ),
 			( s ) => ( s.capabilities.optimize = 'edit_posts' ),
 			( s ) => ( s.uninstall.images = 'restore' ),
 		];
@@ -87,11 +62,10 @@ describe( 'hasUnsavedEdits', () => {
 		}
 	} );
 
-	it( 'is false for an edit undone, a blank line, or keys it does not save', () => {
+	it( 'is false for an edit undone, or keys it does not save', () => {
 		const settings = loaded();
 		settings.quality.jpeg = 75;
 		settings.quality.jpeg = 82;
-		settings.metadata.attachment_meta = [ 'image_meta', '' ];
 		settings.limits = { max_bytes: 2, max_megapixels: 40 };
 		settings.setup_complete = true;
 		expect( hasUnsavedEdits( settings, loaded() ) ).toBe( false );

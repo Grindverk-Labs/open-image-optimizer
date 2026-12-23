@@ -160,10 +160,8 @@ test.describe( 'setup screen', () => {
 			page.getByRole( 'spinbutton', { name: 'WebP quality' } )
 		).toHaveValue( '80' );
 		await expect(
-			page.getByRole( 'radio', {
-				name: /Keep rights, layout, and color/,
-			} )
-		).toBeChecked();
+			page.getByRole( 'heading', { name: 'Metadata' } )
+		).toHaveCount( 0 );
 
 		await expect( page.getByText( INTRO ) ).toBeVisible();
 
@@ -419,78 +417,14 @@ test.describe( 'setup screen', () => {
 		} );
 	} );
 
-	test( 'Restore defaults says so and keeps focus', async ( { page } ) => {
-		await recordSpeech( page );
+	test( 'edits who can do what', async ( { page } ) => {
 		await page.goto( SETUP );
-		const embedded = page.getByRole( 'textbox', {
-			name: 'Embedded metadata to keep',
-		} );
-		const defaults = await embedded.inputValue();
-		await embedded.fill( 'xmp:custom:Key' );
-		const restore = page.getByRole( 'button', {
-			name: 'Restore defaults: Embedded metadata to keep',
-		} );
-		await restore.focus();
-		await restore.press( 'Enter' );
-		await expect( embedded ).toHaveValue( defaults );
-		await expect( restore ).toBeDisabled();
-		await expect( restore ).toBeFocused();
-		await expect
-			.poll( () => spoken( page ) )
-			.toEqual( [ 'Defaults restored.' ] );
-	} );
-
-	test( 'edits the keep-lists and who can do what', async ( { page } ) => {
-		await page.goto( SETUP );
-		const embedded = page.getByRole( 'textbox', {
-			name: 'Embedded metadata to keep',
-		} );
-		await expect( embedded ).toHaveValue( /^exif:Copyright\n/ );
-		const restore = page.getByRole( 'button', {
-			name: 'Restore defaults: Embedded metadata to keep',
-		} );
-		await expect( restore ).toBeDisabled();
-
-		await embedded.fill( 'exif:Copyright\n\nxmp:custom:Key' );
-		await expect( restore ).toBeEnabled();
-		await page
-			.getByRole( 'textbox', { name: 'Attachment metadata to keep' } )
-			.fill( 'image_meta\nfocal_point' );
-
-		// Only listed in the keep-list mode.
-		await page.getByRole( 'radio', { name: 'Keep all metadata' } ).check();
-		await expect( embedded ).toHaveCount( 0 );
-		await page
-			.getByRole( 'radio', { name: /Keep rights, layout, and color/ } )
-			.check();
-		await expect( embedded ).toHaveValue(
-			'exif:Copyright\n\nxmp:custom:Key'
-		);
-
 		await page
 			.getByRole( 'combobox', { name: 'Optimize images' } )
 			.selectOption( 'edit_others_posts' );
 		await confirmAtBottom( page ).click();
 		await expect( notice( page, 'Settings confirmed.' ) ).toBeVisible();
-		await expect( embedded ).toHaveValue(
-			'exif:Copyright\nxmp:custom:Key'
-		);
-		const stored = read();
-		expect( stored.metadata.embedded ).toEqual( [
-			'exif:Copyright',
-			'xmp:custom:Key',
-		] );
-		expect( stored.metadata.attachment_meta ).toEqual( [
-			'image_meta',
-			'focal_point',
-		] );
-		expect( stored.capabilities.optimize ).toBe( 'edit_others_posts' );
-
-		await restore.click();
-		await expect( embedded ).toHaveValue(
-			/^exif:Copyright\nexif:Artist\n/
-		);
-		await expect( restore ).toBeDisabled();
+		expect( read().capabilities.optimize ).toBe( 'edit_others_posts' );
 	} );
 
 	test( 'saves custom deletion choices', async ( { page } ) => {

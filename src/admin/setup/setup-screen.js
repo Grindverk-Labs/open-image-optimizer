@@ -20,7 +20,6 @@ import { __ } from '@wordpress/i18n';
 
 import { API_BASE } from '../../runner/api';
 import DeletionCard from './deletion-card';
-import MetadataCard from './metadata-card';
 import OriginalsStatus from './originals-status';
 import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 
@@ -58,7 +57,6 @@ const accessRoles = () => [
 
 export default function SetupScreen( {
 	initialSettings,
-	defaults,
 	capabilities,
 	formatsBlocked,
 	savedUrl,
@@ -401,12 +399,6 @@ export default function SetupScreen( {
 						</Flex>
 					</CardBody>
 				</Card>
-
-				<MetadataCard
-					metadata={ settings.metadata }
-					defaults={ defaults }
-					onChange={ set }
-				/>
 
 				<Card>
 					<CardHeader>

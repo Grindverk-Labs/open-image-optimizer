@@ -86,15 +86,35 @@ class SettingsControllerTest extends WP_UnitTestCase {
 		add_filter(
 			'open_optimizer_settings',
 			static function ( $settings ) {
-				$settings['metadata']['embedded'][] = 'xmp:filtered';
+				$settings['quality']['webp'] = 55;
 				return $settings;
 			}
 		);
 
-		$response = $this->request( 'POST', '/settings', array( 'metadata' => array( 'embedded' => array( 'exif:Copyright', ' bad key!', '' ) ) ) );
+		$response = $this->request( 'POST', '/settings', array( 'quality' => array( 'webp' => 70 ) ) );
 
-		$this->assertSame( array( 'exif:Copyright', 'badkey' ), $response->get_data()['metadata']['embedded'] );
-		$this->assertContains( 'xmp:filtered', Settings::get()['metadata']['embedded'], 'The filter still applies.' );
+		$this->assertSame( 70, $response->get_data()['quality']['webp'] );
+		$this->assertSame( 55, Settings::get()['quality']['webp'], 'The filter still applies.' );
+	}
+
+	public function test_posting_metadata_saves_and_returns_none(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$response = $this->request(
+			'POST',
+			'/settings',
+			array(
+				'metadata' => array(
+					'mode'     => 'all',
+					'keep_icc' => false,
+				),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayNotHasKey( 'metadata', $response->get_data() );
+		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
+		$this->assertArrayNotHasKey( 'metadata', $this->request( 'GET', '/settings' )->get_data() );
 	}
 
 	public function test_a_user_who_manages_through_the_capability_map_can_save(): void {
@@ -156,11 +176,11 @@ class SettingsControllerTest extends WP_UnitTestCase {
 		add_filter(
 			'open_optimizer_settings',
 			static function ( $settings ) {
-				$settings['metadata']['embedded'][] = 'xmp:filtered';
+				$settings['quality']['webp'] = 55;
 				return $settings;
 			}
 		);
 
-		$this->assertNotContains( 'xmp:filtered', $this->request( 'GET', '/settings' )->get_data()['metadata']['embedded'] );
+		$this->assertSame( 80, $this->request( 'GET', '/settings' )->get_data()['quality']['webp'] );
 	}
 }

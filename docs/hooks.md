@@ -152,13 +152,15 @@ by any admin page that finds it missing, and removed on deactivation and uninsta
 
 ## Metadata keep-lists and capabilities in code
 
-The keep-lists and the capability mapping are settings (Settings › Image Optimizer), so a site changes them in
-code with `open_optimizer_settings`. The screen and the REST endpoint (`GET`/`POST open-optimizer/v1/settings`) read and write the saved
-values; the filter applies on top of them.
+Metadata is no longer a stored setting and is changed only through `open_optimizer_settings`. Capabilities are still settings (Settings › Image Optimizer), so the screen and the REST endpoint (`GET`/`POST open-optimizer/v1/settings`) read and write the saved values; the filter applies on top of them.
 
 ```php
 add_filter( 'open_optimizer_settings', function ( array $settings ): array {
-	// Embedded keys kept in "Keep rights, layout, and color information" mode.
+	// Mode: 'keep-list' (default), 'all', or 'strip'.
+	$settings['metadata']['mode'] = 'keep-list';
+	// Keep ICC color profiles (default true; non-sRGB profiles are always kept).
+	$settings['metadata']['keep_icc'] = true;
+	// Embedded keys kept in 'keep-list' mode.
 	$settings['metadata']['embedded'][] = 'xmp:photoshop:Headline';
 	// Top-level keys of the attachment metadata the plugin puts back if they
 	// are lost or changed while it updates an image (in every mode).
@@ -166,6 +168,8 @@ add_filter( 'open_optimizer_settings', function ( array $settings ): array {
 	return $settings;
 } );
 ```
+
+Changing `mode`, `keep_icc` or `embedded` changes the settings hash, so the next bulk run optimizes the library again from its originals.
 
 `open_optimizer_capability_map` overrides the mapping after the settings. Saving refuses a change of
 the manage capability to one the saving user doesn't have.

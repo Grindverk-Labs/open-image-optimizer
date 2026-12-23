@@ -163,10 +163,6 @@ final class Setup {
 			'window.openOptimizerSetup = ' . wp_json_encode(
 				array(
 					'settings'       => Settings::stored(),
-					'defaults'       => array(
-						'embedded'        => Settings::defaults()['metadata']['embedded'],
-						'attachment_meta' => Settings::defaults()['metadata']['attachment_meta'],
-					),
 					'capabilities'   => self::capability_choices(),
 					// Performance Lab's Modern Image Formats makes its own WebP files.
 					'formatsBlocked' => Versions::blocked(),

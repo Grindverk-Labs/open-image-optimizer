@@ -126,21 +126,25 @@ use lossless PNG optimization.
 
 ## Metadata
 
-The setup screen defaults to preserving:
+By default, the plugin preserves:
 
 - Standard embedded rights metadata, including copyright, creator, credit, and
   license fields
-- Configured embedded layout metadata keys
-- Configured WordPress attachment-meta layout keys
+- Embedded layout metadata keys (orientation, resolution, color space, and
+  focal point and crop regions)
+- The IPTC `DigitalSourceType` XMP field (AI origin label), always kept
+- WordPress attachment metadata `image_meta` (restored if altered during the
+  plugin's own saves)
 - ICC color profiles
 
-Administrators can instead preserve all metadata or strip nonessential
-metadata. Separate whitelists for embedded metadata and WordPress attachment
-metadata are configurable in the settings UI and through developer hooks.
+Metadata is not exposed in the settings UI or stored in the option. Sites that
+need to preserve all metadata, strip nonessential metadata, change sRGB ICC
+handling, or customize the embedded or attachment-meta keep-lists can do so in
+code through the `open_optimizer_settings` filter.
 
-When a codec does not preserve a required embedded field directly, the plugin
-attempts to reinsert the whitelisted metadata after encoding and logs any
-fields that still could not be retained.
+When a codec or target format does not preserve a required embedded field
+directly, the plugin attempts to reinsert the kept metadata after encoding and
+logs any fields that still could not be retained.
 
 ## Backups and Restoration
 
@@ -190,13 +194,13 @@ CSV in the first release.
 
 ## Administration and Extensibility
 
-Activation requires a setup screen that confirms backup, format, quality,
-metadata, and automatic-processing settings before any automatic optimization
-begins.
+Activation requires a setup screen that confirms backup, format, quality, and
+automatic-processing settings before any automatic optimization begins.
 
 The plugin provides a small documented set of stable WordPress actions and
-filters for settings, metadata whitelists, supported media, queue events,
-replacement behavior, and cache handling. It emits a documented cache hook
+filters for settings (including metadata policy and keep-lists), supported
+media, queue events, replacement behavior, and cache handling. It emits a
+documented cache hook
 and presents a cache-purge notice after URL-preserving replacement, allowing
 site-specific cache integrations without bundling one.
 

@@ -9,8 +9,9 @@
  * - strip:     only the always-kept keys.
  *
  * Always kept: the EXIF Orientation tag (codecs keep the stored pixel
- * order, so dropping it would rotate the image), non-sRGB ICC profiles,
- * PNG color chunks, and, when the gain map is kept, the HDR XMP.
+ * order, so dropping it would rotate the image), the IPTC DigitalSourceType
+ * XMP field (AI origin label), non-sRGB ICC profiles, PNG color chunks, and,
+ * when the gain map is kept, the HDR XMP.
  *
  * Always dropped: C2PA/JUMBF content credentials, which re-encoding
  * invalidates, and EXIF thumbnails outside "all" mode.
@@ -71,6 +72,7 @@ export function keyFilter( { mode, embedded = [], keepHdr = false } ) {
 	return ( key ) =>
 		mode === 'all' ||
 		key === 'exif:Orientation' ||
+		key === 'xmp:Iptc4xmpExt:DigitalSourceType' ||
 		listed.has( key ) ||
 		hdr.some( ( p ) => key.startsWith( p ) );
 }

@@ -194,7 +194,6 @@ final class LogsController {
 				'jpeg'     => (int) ( $settings['quality']['jpeg'] ?? 0 ),
 				'webp'     => (int) ( $settings['quality']['webp'] ?? 0 ),
 				'pngLossy' => ! empty( $settings['pngLossy'] ),
-				'metadata' => (string) ( $settings['metadata']['mode'] ?? '' ),
 				// The version formats the job asked for.
 				'versions' => array_values( array_filter( is_array( $settings['targets'] ?? null ) ? $settings['targets'] : array(), 'is_string' ) ),
 			),
