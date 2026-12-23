@@ -38,12 +38,6 @@ const FILE_STATUSES = {
 	cancelled: __( 'Cancelled', 'open-optimizer' ),
 };
 
-const METADATA_MODES = {
-	'keep-list': __( 'kept rights, layout and color', 'open-optimizer' ),
-	all: __( 'kept all', 'open-optimizer' ),
-	strip: __( 'removed nonessential', 'open-optimizer' ),
-};
-
 /**
  * @param {number} ms Milliseconds.
  * @return {string} Seconds, or milliseconds under one second.
@@ -494,7 +488,7 @@ function Saved( { before, after } ) {
 
 /**
  * @param {Object} props
- * @param {Object} props.settings { jpeg, webp, pngLossy, metadata }.
+ * @param {Object} props.settings { jpeg, webp, pngLossy, versions }.
  */
 function SettingsCell( { settings } ) {
 	const parts = [];
@@ -518,23 +512,7 @@ function SettingsCell( { settings } ) {
 	if ( settings.versions?.includes( 'webp' ) ) {
 		parts.push( __( 'WebP versions', 'open-optimizer' ) );
 	}
-	return (
-		<>
-			{ parts.join( ', ' ) }
-			{ METADATA_MODES[ settings.metadata ] && (
-				<>
-					<br />
-					<span className="open-optimizer-logs__reason">
-						{ sprintf(
-							/* translators: %s: what happened to metadata, e.g. "kept all". */
-							__( 'Metadata: %s', 'open-optimizer' ),
-							METADATA_MODES[ settings.metadata ]
-						) }
-					</span>
-				</>
-			) }
-		</>
-	);
+	return parts.join( ', ' );
 }
 
 /**

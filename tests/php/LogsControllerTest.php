@@ -93,11 +93,20 @@ class LogsControllerTest extends WP_UnitTestCase {
 		$this->assertNotEmpty( $row['attachment']['thumb'] );
 		$this->assertSame( get_userdata( $this->users['administrator'] )->display_name, $row['user']['name'] );
 		$this->assertSame( 82, $row['settings']['jpeg'] );
+		$this->assertArrayNotHasKey( 'metadata', $row['settings'] );
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$/', $row['createdAt'] );
 		$this->assertSame( array( 'full' ), $row['files'][0]['sizeNames'] );
 		$this->assertSame( 'cancelled', $row['files'][0]['status'] );
 		$this->assertSame( array(), $row['settings']['versions'] );
 		$this->assertEquals( (object) array(), $row['files'][0]['versions'] );
+		$this->assertSame(
+			array(
+				'kept'         => array(),
+				'dropped'      => array(),
+				'unretainable' => array(),
+			),
+			$row['files'][0]['metadata']
+		);
 
 		wp_delete_attachment( $id, true );
 		$gone = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0]['attachment'];
@@ -127,6 +136,11 @@ class LogsControllerTest extends WP_UnitTestCase {
 				$item(
 					$keys[0],
 					array(
+						'metadata' => array(
+							'kept'         => array( 'exif:Copyright' ),
+							'dropped'      => array( 'exif:GPS' ),
+							'unretainable' => array(),
+						),
 						'versions' => array(
 							'webp' => array(
 								'status'   => 'done',
@@ -154,6 +168,15 @@ class LogsControllerTest extends WP_UnitTestCase {
 
 		$row = $this->as( 'administrator', 'GET', array( 'attachment' => $id ) )->get_data()['rows'][0];
 		$this->assertSame( array( 'webp' ), $row['settings']['versions'] );
+		$this->assertArrayNotHasKey( 'metadata', $row['settings'] );
+		$this->assertSame(
+			array(
+				'kept'         => array( 'exif:Copyright' ),
+				'dropped'      => array( 'exif:GPS' ),
+				'unretainable' => array(),
+			),
+			$row['files'][0]['metadata']
+		);
 		$this->assertSame(
 			array(
 				'status'       => 'done',
