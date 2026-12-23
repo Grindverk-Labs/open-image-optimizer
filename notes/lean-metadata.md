@@ -1,6 +1,6 @@
 # Leaner metadata before 1.0, and what belongs in Image Rights
 
-Findings, 2026-12-22, read from `main` at 17c08a2 (branch `investigate/lean-metadata`). Nothing is implemented.
+Findings, 2026-12-22, read from `main` at 17c08a2 (branch `investigate/lean-metadata`). Implemented per `notes/lean-metadata-plan.md`.
 
 Maintainer's brief: remove the metadata UI from Open Image Optimizer before 1.0, move functions out where that makes
 sense, and recommend other plugins (Image Source Control, the planned Image Rights) for the rest.
