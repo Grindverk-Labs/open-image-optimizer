@@ -24,7 +24,7 @@ Optimization needs a wp-admin page open in a browser. New uploads are queued aut
 == Installation ==
 
 1. Install and activate the plugin from Plugins › Add New, or upload the zip there.
-2. Settings › Image Optimizer opens. Review the originals, quality, metadata and automatic-processing settings and confirm them. Nothing is optimized automatically, and no bulk optimization can start, until you do.
+2. Settings › Image Optimizer opens. Review the originals, quality and automatic-processing settings and confirm them. Nothing is optimized automatically, and no bulk optimization can start, until you do.
 3. Keep a wp-admin page open while images are optimized. Existing images can be optimized from Media › Bulk Optimize.
 
 On multisite, the plugin can be activated per site or for the network; each site has its own settings, queue, log and originals, and is set up from its own Settings › Image Optimizer.
@@ -72,6 +72,12 @@ WebP versions are sent with images in post content, featured images, galleries a
 The optimizer leaves an existing WebP file alone unless its contents match the version it recorded. It checks again immediately before putting a new file in place. Don't run another tool that writes to the same filenames at the same time: a file can still change between the last check and the rename.
 
 The WebP version is kept only if it is smaller than the file. Ultra HDR photos (with an HDR gain map, from recent phones) get none, so they keep their HDR; so do files still stored rotated with a rotation tag, images over 16,383 pixels wide or high (the most WebP allows), and the full-size upload WordPress keeps beside a scaled image, which it never shows. WebP files need no WebP version. The Optimization panel and the log give the reason for each file.
+
+= What happens to copyright, GPS and other metadata? =
+
+Optimized files keep rights information (copyright, creator, credit, source and license fields), orientation, color profiles, HDR gain maps, focal point regions and the IPTC AI origin label (`DigitalSourceType`). GPS coordinates, camera and lens details, EXIF thumbnails and other extra metadata are removed. WebP files cannot store IPTC-only fields, so those are left out of WebP versions and noted in the log.
+
+To edit, store or show image credits on your site, use a plugin made for that, such as Image Source Control. Developers who need another metadata policy can change it in code with the `open_optimizer_settings` filter.
 
 = Where can I see what was optimized? =
 
@@ -182,6 +188,12 @@ Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed,
 The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
 
 == Changelog ==
+
+= 0.9.13 =
+* Removed the Metadata card from Settings › Image Optimizer and stopped storing metadata settings. Optimized images continue to keep rights, orientation, color profiles and layout regions while removing GPS and other extra metadata. Developers who need another metadata policy (`all`, `strip`, ICC handling or custom keep-lists) can still set it in code through the `open_optimizer_settings` filter.
+* Updating from an earlier release removes any saved metadata settings and returns the site to the defaults. On sites that had changed them, the next bulk run optimizes those images again; metadata that was already removed comes back only where an original was kept. Sites that left the defaults alone are unaffected.
+* Always keeps the IPTC `DigitalSourceType` XMP field (AI origin label) when optimizing images and creating WebP versions.
+* Optimization Log: removed the "Metadata: ..." line from the Settings column while keeping each file's list of metadata kept, removed and not keepable.
 
 = 0.9.12 =
 * Fixed: the optimizer no longer replaces an image if it cannot save the record needed to restore it. When you delete the plugin and choose to put originals back, it keeps saved copies if it cannot verify that the image was restored.

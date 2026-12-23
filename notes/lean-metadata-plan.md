@@ -104,3 +104,11 @@ Remove the Metadata card and its saved settings. The plugin keeps carrying right
 - Don't merge: only the maintainer does. Destroy the compat sites afterwards with `bin/compat destroy <dir>`.
 
 ## Outcome
+
+Implemented on `investigate/lean-metadata` in steps 1 through 7 (steps 4 and 5 in one commit).
+
+Deviations from the plan:
+
+- Step 3 (`tests/e2e/setup.spec.mjs`): also removed the `Keep rights, layout, and color` radio check from `shows defaults and confirms setup`, and placed the check that no `Metadata` heading is rendered there.
+- Step 5 (`tests/e2e/upgrade.spec.mjs`): replaced both the pre-update and post-update `SAVED_MODE` checks with `HAS_METADATA` (`yes` before the update, `no` after) so the spec works against both 0.9.9 (`whitelist`) and 0.9.12 (`keep-list`). Also wrapped `versionsOf( before[ id ].state )` in `withoutHash()` because 0.9.12 already stores `settings_hash` on versions.
+- Step 7 (`readme.txt`): added the changelog entry under `= 0.9.13 =` (confirmed by the maintainer) without changing the plugin version.

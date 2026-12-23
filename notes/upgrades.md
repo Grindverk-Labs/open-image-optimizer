@@ -463,3 +463,14 @@ old worker was already running would have dropped metadata instead: it doesn't k
   Beacons carry the nonce in the form.
 - The queue's lock and channel names include `REST_PROTOCOL`, so a refused tab can't keep the queue from new tabs.
 - `upgrade.spec` keeps the old release's page open through the update.
+
+### Step 13: remove stored metadata settings (`investigate/lean-metadata`)
+
+- `Migrations::metadata_settings()`: reads `open_optimizer_settings`, removes the `metadata` key if present, and saves
+  through `check_write()`. Skips the write when the key is absent (idempotent). `SCHEMA_VERSION` 13, `REST_PROTOCOL` 10.
+- `Settings::metadata_defaults()` keeps the exact default metadata array in the same order and supplies it in
+  `Settings::get()` before `open_optimizer_settings`, so default sites keep identical settings hashes and nothing is
+  optimized again.
+- Steps 9 and 12 remain unchanged in code: they read the effective metadata settings (defaults plus any filter) via
+  `Settings::get()`, so files made with the defaults stay current while files made with customized metadata settings
+  stay out of date and are redone on the next bulk run.
