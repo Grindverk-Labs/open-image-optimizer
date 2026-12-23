@@ -2,7 +2,9 @@ import decodeJpeg from '@jsquash/jpeg/decode';
 import decodeWebp from '@jsquash/webp/decode';
 import { describe, expect, it } from 'vitest';
 
+import { concat, latin1 } from '../../../src/formats/bytes';
 import { inspect } from '../../../src/formats/inspect';
+import { parseJpeg, segment } from '../../../src/formats/jpeg';
 import { parsePng } from '../../../src/formats/png';
 import { entryNumber, parseTiff } from '../../../src/metadata/exif';
 import { carryMetadata } from '../../../src/metadata';
@@ -249,5 +251,46 @@ describe( 'into a WebP version', () => {
 
 		const all = await intoWebp( 'meta.png', { mode: 'all' } );
 		expect( all.report.unretainable ).toContain( 'png:Comment' );
+	} );
+
+	it( 'carries Iptc4xmpExt:DigitalSourceType from a JPEG into a WebP version', async () => {
+		const base = fixture( 'orient-1.jpg' );
+		const { headerEnd } = parseJpeg( base );
+		const sourceType =
+			'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+		const xmp =
+			'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+			`<rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" Iptc4xmpExt:DigitalSourceType="${ sourceType }"/>` +
+			'</rdf:RDF></x:xmpmeta>';
+		const xmpSeg = segment(
+			0xe1,
+			concat( [
+				latin1( 'http://ns.adobe.com/xap/1.0/\0' ),
+				latin1( xmp ),
+			] )
+		);
+		const jpeg = concat( [
+			base.subarray( 0, headerEnd ),
+			xmpSeg,
+			base.subarray( headerEnd ),
+		] );
+
+		const info = inspect( jpeg );
+		const encoded = await codecs.encodeWebp(
+			await codecs.decode( jpeg, info.format ),
+			{ quality: 60 }
+		);
+		const { bytes, report } = await carryMetadata(
+			info,
+			encoded,
+			options().metadata,
+			'webp'
+		);
+
+		expect( report.kept ).toContain( 'xmp:Iptc4xmpExt:DigitalSourceType' );
+		const out = await contents( bytes );
+		expect( new TextDecoder().decode( out.xmp ) ).toContain(
+			`<Iptc4xmpExt:DigitalSourceType>${ sourceType }</Iptc4xmpExt:DigitalSourceType>`
+		);
 	} );
 } );

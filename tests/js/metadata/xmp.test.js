@@ -121,4 +121,37 @@ describe( 'XMP filter', () => {
 		expect( result.packet ).toContain( '<plain>ok</plain>' );
 		expect( result.packet ).not.toContain( 'xmlns:ns=""' );
 	} );
+
+	it.each( [ 'keep-list', 'strip' ] )(
+		'always keeps Iptc4xmpExt:DigitalSourceType in %s mode (element and attribute form)',
+		( mode ) => {
+			const filter = keyFilter( {
+				mode,
+				embedded: DEFAULT_EMBEDDED,
+			} );
+			const uri =
+				'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';
+			const elementXml =
+				'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+				'<rdf:Description rdf:about="" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:xmp="http://ns.adobe.com/xap/1.0/">' +
+				`<Iptc4xmpExt:DigitalSourceType>${ uri }</Iptc4xmpExt:DigitalSourceType>` +
+				'<xmp:CreatorTool>Dropped</xmp:CreatorTool>' +
+				'</rdf:Description></rdf:RDF></x:xmpmeta>';
+			const attrXml =
+				'<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+				`<rdf:Description rdf:about="" xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" iptcExt:DigitalSourceType="${ uri }" xmp:CreatorTool="Dropped"/>` +
+				'</rdf:RDF></x:xmpmeta>';
+
+			for ( const xml of [ elementXml, attrXml ] ) {
+				const result = filterXmp( [ xml ], filter );
+				expect( result.kept ).toContain(
+					'xmp:Iptc4xmpExt:DigitalSourceType'
+				);
+				expect( result.dropped ).toContain( 'xmp:xmp:CreatorTool' );
+				expect( result.packet ).toContain(
+					`<Iptc4xmpExt:DigitalSourceType>${ uri }</Iptc4xmpExt:DigitalSourceType>`
+				);
+			}
+		}
+	);
 } );
