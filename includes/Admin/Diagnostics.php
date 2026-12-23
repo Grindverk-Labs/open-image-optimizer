@@ -83,7 +83,7 @@ final class Diagnostics {
 		);
 
 		$embedded = $s['metadata']['embedded'];
-		$default  = Settings::defaults()['metadata']['embedded'];
+		$default  = Settings::metadata_defaults()['embedded'];
 		$fields   = array(
 			'version'            => $version,
 			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),

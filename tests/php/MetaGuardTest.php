@@ -11,7 +11,6 @@ use OpenOptimizer\Bulk\Regenerator;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Settings\Settings;
 use WP_UnitTestCase;
 
 /**
@@ -50,7 +49,13 @@ class MetaGuardTest extends WP_UnitTestCase {
 		$meta['other_plugin'] = 'x';
 		$image_meta           = $meta['image_meta'];
 		update_post_meta( $id, '_wp_attachment_metadata', $meta );
-		Settings::update( array( 'metadata' => array( 'attachment_meta' => array( 'image_meta', 'focal_point' ) ) ) );
+		add_filter(
+			'open_optimizer_settings',
+			static function ( array $settings ): array {
+				$settings['metadata']['attachment_meta'] = array( 'image_meta', 'focal_point' );
+				return $settings;
+			}
+		);
 		$this->drop_on_update( array( 'image_meta', 'focal_point', 'other_plugin' ) );
 
 		$keys = array_keys( FileSet::for_attachment( $id ) );
@@ -94,7 +99,13 @@ class MetaGuardTest extends WP_UnitTestCase {
 
 	public function test_listed_file_keys_do_not_undo_the_plugins_updates(): void {
 		$id = $this->upload( 'photo.jpg' );
-		Settings::update( array( 'metadata' => array( 'attachment_meta' => array( 'image_meta', 'sizes', 'filesize' ) ) ) );
+		add_filter(
+			'open_optimizer_settings',
+			static function ( array $settings ): array {
+				$settings['metadata']['attachment_meta'] = array( 'image_meta', 'sizes', 'filesize' );
+				return $settings;
+			}
+		);
 		add_image_size( 'oo_guard', 101, 101, true );
 		try {
 			Regenerator::fill_missing( $id );

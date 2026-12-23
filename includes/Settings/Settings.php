@@ -43,38 +43,6 @@ final class Settings {
 				'mode' => 'default',
 				'px'   => 2560,
 			),
-			'metadata'       => array(
-				'mode'            => 'keep-list',
-				'keep_icc'        => true,
-				'embedded'        => array(
-					// Rights.
-					'exif:Copyright',
-					'exif:Artist',
-					'iptc:CopyrightNotice',
-					'iptc:By-line',
-					'iptc:Credit',
-					'iptc:Source',
-					'xmp:dc:rights',
-					'xmp:dc:creator',
-					'xmp:photoshop:Credit',
-					'xmp:photoshop:Source',
-					'xmp:xmpRights:UsageTerms',
-					'xmp:xmpRights:WebStatement',
-					'xmp:xmpRights:Marked',
-					'xmp:plus:Licensor',
-					'xmp:Iptc4xmpCore:CreatorContactInfo',
-					// Layout: render-affecting tags.
-					'exif:Orientation',
-					'exif:XResolution',
-					'exif:YResolution',
-					'exif:ResolutionUnit',
-					'exif:ColorSpace',
-					// Layout: focal point and crop regions.
-					'xmp:mwg-rs:Regions',
-					'xmp:Iptc4xmpExt:ImageRegion',
-				),
-				'attachment_meta' => array( 'image_meta' ),
-			),
 			'limits'         => array(
 				'max_bytes'      => 25 * MB_IN_BYTES,
 				'max_megapixels' => 24,
@@ -99,12 +67,54 @@ final class Settings {
 	}
 
 	/**
+	 * Default metadata settings. Not stored in the option; changed only
+	 * through the `open_optimizer_settings` filter.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function metadata_defaults(): array {
+		return array(
+			'mode'            => 'keep-list',
+			'keep_icc'        => true,
+			'embedded'        => array(
+				// Rights.
+				'exif:Copyright',
+				'exif:Artist',
+				'iptc:CopyrightNotice',
+				'iptc:By-line',
+				'iptc:Credit',
+				'iptc:Source',
+				'xmp:dc:rights',
+				'xmp:dc:creator',
+				'xmp:photoshop:Credit',
+				'xmp:photoshop:Source',
+				'xmp:xmpRights:UsageTerms',
+				'xmp:xmpRights:WebStatement',
+				'xmp:xmpRights:Marked',
+				'xmp:plus:Licensor',
+				'xmp:Iptc4xmpCore:CreatorContactInfo',
+				// Layout: render-affecting tags.
+				'exif:Orientation',
+				'exif:XResolution',
+				'exif:YResolution',
+				'exif:ResolutionUnit',
+				'exif:ColorSpace',
+				// Layout: focal point and crop regions.
+				'xmp:mwg-rs:Regions',
+				'xmp:Iptc4xmpExt:ImageRegion',
+			),
+			'attachment_meta' => array( 'image_meta' ),
+		);
+	}
+
+	/**
 	 * Returns the effective settings for the current site.
 	 *
 	 * @return array<string, mixed>
 	 */
 	public static function get(): array {
-		$merged = self::stored();
+		$merged             = self::stored();
+		$merged['metadata'] = self::metadata_defaults();
 
 		/**
 		 * Filters the effective plugin settings.
@@ -147,7 +157,7 @@ final class Settings {
 	}
 
 	/**
-	 * Recursively merges associative arrays. Lists (keep lists) are replaced,
+	 * Recursively merges associative arrays. Indexed lists are replaced,
 	 * not merged. A non-array where the base holds an array is ignored, so a
 	 * malformed payload can't change a section's shape.
 	 *
@@ -177,16 +187,6 @@ final class Settings {
 	 */
 	private static function sanitize( array $s ): array {
 		$quality = static fn( $v ): int => max( 1, min( 100, (int) $v ) );
-		$keys    = static fn( $v ): array => array_values(
-			array_unique(
-				array_filter(
-					array_map(
-						static fn( $k ): string => preg_replace( '/[^A-Za-z0-9:_\-.]/', '', (string) $k ),
-						is_array( $v ) ? $v : array()
-					)
-				)
-			)
-		);
 
 		$s['setup_complete'] = (bool) $s['setup_complete'];
 		$s['automatic']      = (bool) $s['automatic'];
@@ -200,14 +200,8 @@ final class Settings {
 			$s['formats'][ $format ] = (bool) $on;
 		}
 
-		$s['max_size']['mode'] = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
-		$s['max_size']['px']   = max( self::MAX_SIZE_MIN, min( self::MAX_SIZE_MAX, (int) $s['max_size']['px'] ) );
-
-		$mode                              = $s['metadata']['mode'];
-		$s['metadata']['mode']             = in_array( $mode, array( 'keep-list', 'all', 'strip' ), true ) ? $mode : 'keep-list';
-		$s['metadata']['keep_icc']         = (bool) $s['metadata']['keep_icc'];
-		$s['metadata']['embedded']         = $keys( $s['metadata']['embedded'] );
-		$s['metadata']['attachment_meta']  = $keys( $s['metadata']['attachment_meta'] );
+		$s['max_size']['mode']             = in_array( $s['max_size']['mode'], array( 'default', 'custom', 'off' ), true ) ? $s['max_size']['mode'] : 'default';
+		$s['max_size']['px']               = max( self::MAX_SIZE_MIN, min( self::MAX_SIZE_MAX, (int) $s['max_size']['px'] ) );
 		$s['limits']['max_bytes']          = max( MB_IN_BYTES, (int) $s['limits']['max_bytes'] );
 		$s['limits']['max_megapixels']     = max( 1, (int) $s['limits']['max_megapixels'] );
 		$s['log_retention']['max_records'] = max( 100, (int) $s['log_retention']['max_records'] );

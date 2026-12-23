@@ -65,8 +65,8 @@ const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) F
 
 const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
 
-// Read raw: the current Settings class would correct an old name on the way.
-const SAVED_MODE = `echo get_option( 'open_optimizer_settings' )['metadata']['mode'] ?? '';`;
+// Read raw: Settings::stored() drops unknown keys on the way.
+const HAS_METADATA = `echo array_key_exists( 'metadata', (array) get_option( 'open_optimizer_settings', array() ) ) ? 'yes' : 'no';`;
 
 test.afterAll( () => {
 	// Playwright skips this hook along with the test. The check keeps it off
@@ -106,9 +106,9 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 	const before = wpJson( RECORDS( ids ) );
 	const logRows = Number( wp( 'eval', LOG_ROWS ) );
 	expect(
-		wp( 'eval', SAVED_MODE ),
-		'The old releases save their default mode.'
-	).toBe( 'whitelist' );
+		wp( 'eval', HAS_METADATA ),
+		'The old release saves metadata settings.'
+	).toBe( 'yes' );
 	for ( const id of ids ) {
 		expect(
 			Object.keys( before[ id ].originals ).length,
@@ -174,15 +174,15 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 			Object.keys( before[ id ].state.files )
 		);
 		expect( withoutHash( after[ id ].state.versions ?? {} ) ).toEqual(
-			versionsOf( before[ id ].state )
+			withoutHash( versionsOf( before[ id ].state ) )
 		);
 		expect( after[ id ].state ).not.toHaveProperty( 'copies' );
 	}
 
 	expect(
-		wp( 'eval', SAVED_MODE ),
-		'Saved settings carry the current mode name.'
-	).toBe( 'keep-list' );
+		wp( 'eval', HAS_METADATA ),
+		'Saved settings have no metadata.'
+	).toBe( 'no' );
 
 	// Files optimized with the current settings stay as they are, and so do
 	// their versions: a bulk run would leave them alone.

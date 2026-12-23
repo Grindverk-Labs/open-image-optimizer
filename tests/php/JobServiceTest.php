@@ -909,4 +909,22 @@ class JobServiceTest extends WP_UnitTestCase {
 
 		$this->assertIsArray( JobService::start( $id, $this->author ), 'Starting works again once the restore ends.' );
 	}
+
+	public function test_default_settings_hash_matches_the_expected_shape(): void {
+		$embedded = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/fixtures/default-embedded.json' ), true );
+		$expected = md5(
+			(string) wp_json_encode(
+				array(
+					'quality'  => 82,
+					'metadata' => array(
+						'mode'     => 'keep-list',
+						'keepIcc'  => true,
+						'embedded' => $embedded,
+					),
+				)
+			)
+		);
+
+		$this->assertSame( $expected, JobService::settings_hash( JobService::worker_options(), 'image/jpeg' ) );
+	}
 }

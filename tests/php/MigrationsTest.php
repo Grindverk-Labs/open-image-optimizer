@@ -442,7 +442,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		Migrations::run();
 		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 
-		$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'] );
+		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
 		$this->assertSame( 75, Settings::get()['quality']['jpeg'], 'Other settings are kept.' );
 		$state = State::get( $id );
 		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' ), $state['files']['full.jpg']['settings_hash'], 'Files optimized with the current settings stay current.' );
@@ -528,22 +528,44 @@ class MigrationsTest extends WP_UnitTestCase {
 			Migrations::run();
 
 			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $what );
-			$this->assertSame( 'keep-list', get_option( Settings::OPTION )['metadata']['mode'], $what );
+			$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ), $what );
 			$this->assertNotSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'], $what );
 		}
 		$wpdb->suppress_errors( $suppress );
 	}
 
 	public function test_step_9_leaves_hashes_alone_for_the_other_modes(): void {
-		Settings::update( array( 'metadata' => array( 'mode' => 'strip' ) ) );
+		$stored             = Settings::defaults();
+		$stored['metadata'] = array( 'mode' => 'strip' ) + Settings::metadata_defaults();
+		update_option( Settings::OPTION, $stored );
+
+		$strip_options                     = JobService::worker_options( false );
+		$strip_options['metadata']['mode'] = 'strip';
+		$strip_hash                        = $this->whole_hash( $strip_options );
+
 		$id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
-		update_post_meta( $id, State::META, array( 'files' => array( 'full' => array( 'settings_hash' => $this->whitelist_hash( false ) ) ) ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'files' => array(
+					'default.jpg'  => array( 'settings_hash' => $this->whitelist_hash( false ) ),
+					'stripped.jpg' => array( 'settings_hash' => $strip_hash ),
+				),
+			)
+		);
 		$this->stored( 8 );
 
 		Migrations::run();
 
-		$this->assertSame( 'strip', Settings::get()['metadata']['mode'] );
-		$this->assertSame( $this->whitelist_hash( false ), State::get( $id )['files']['full']['settings_hash'] );
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
+		$this->assertSame( 'keep-list', Settings::get()['metadata']['mode'] );
+		$current = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' );
+		$files   = State::get( $id )['files'];
+		$this->assertSame( $current, $files['default.jpg']['settings_hash'], 'Files made with the defaults stay current.' );
+		$this->assertSame( $strip_hash, $files['stripped.jpg']['settings_hash'], 'Files made with strip stay out of date.' );
+		$this->assertNotSame( $current, $files['stripped.jpg']['settings_hash'] );
 	}
 
 	/**
@@ -923,5 +945,95 @@ class MigrationsTest extends WP_UnitTestCase {
 			$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored(), $query );
 			$this->assertNotSame( $before, State::get( $id ), $query );
 		}
+	}
+
+	public function test_step_13_removes_saved_metadata_and_keeps_default_hashes_current(): void {
+		$stored             = Settings::defaults();
+		$stored['metadata'] = Settings::metadata_defaults();
+		update_option( Settings::OPTION, $stored );
+
+		$jpeg_hash = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' );
+		$webp_hash = JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg', 'webp' );
+		$id        = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		update_post_meta(
+			$id,
+			State::META,
+			array(
+				'files'    => array( 'a.jpg' => array( 'settings_hash' => $jpeg_hash ) ),
+				'versions' => array( 'a.jpg' => array( 'webp' => array( 'settings_hash' => $webp_hash ) ) ),
+			)
+		);
+		$this->stored( 12 );
+
+		Migrations::run();
+
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
+		$state = State::get( $id );
+		$this->assertSame( $jpeg_hash, $state['files']['a.jpg']['settings_hash'] );
+		$this->assertSame( $webp_hash, $state['versions']['a.jpg']['webp']['settings_hash'] );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg' ), $state['files']['a.jpg']['settings_hash'] );
+		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg', 'webp' ), $state['versions']['a.jpg']['webp']['settings_hash'] );
+	}
+
+	public function test_step_13_removes_custom_metadata_keeps_other_settings_and_is_idempotent(): void {
+		$stored                    = Settings::defaults();
+		$stored['quality']['jpeg'] = 75;
+		$stored['metadata']        = array(
+			'mode'            => 'all',
+			'keep_icc'        => false,
+			'embedded'        => array( 'exif:Copyright' ),
+			'attachment_meta' => array( 'focal_point' ),
+		);
+		update_option( Settings::OPTION, $stored );
+		$this->stored( 12 );
+
+		Migrations::run();
+
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$after = get_option( Settings::OPTION );
+		$this->assertArrayNotHasKey( 'metadata', $after );
+		$this->assertSame( 75, $after['quality']['jpeg'] );
+		$this->assertSame( Settings::metadata_defaults(), Settings::get()['metadata'] );
+
+		// Running again over data without metadata succeeds without writing.
+		$this->assertTrue( Migrations::metadata_settings( null ) );
+		$this->stored( 12 );
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertSame( $after, get_option( Settings::OPTION ) );
+
+		// When the option itself has never been saved.
+		delete_option( Settings::OPTION );
+		$this->stored( 12 );
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertFalse( get_option( Settings::OPTION ) );
+	}
+
+	public function test_step_13_retries_after_a_failed_write(): void {
+		global $wpdb;
+		$stored             = Settings::defaults();
+		$stored['metadata'] = array( 'mode' => 'strip' ) + Settings::metadata_defaults();
+		update_option( Settings::OPTION, $stored );
+		$this->stored( 12 );
+
+		$fail     = static fn( string $query ): string => 0 === strpos( $query, "UPDATE `{$wpdb->options}`" ) && false !== strpos( $query, "'" . Settings::OPTION . "'" )
+			? preg_replace( '/ SET /', ' SET no_such_column = 1, ', $query, 1 )
+			: $query;
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		Migrations::run();
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertSame( 12, Migrations::stored() );
+		$this->assertStringContainsString( 'no_such_column', Migrations::last_error() );
+		$this->assertArrayHasKey( 'metadata', get_option( Settings::OPTION ) );
+
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertSame( '', Migrations::last_error() );
+		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
 	}
 }
