@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.12
+Stable tag: 0.9.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -313,6 +313,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
 
 == Upgrade Notice ==
+
+= 0.9.13 =
+Back up your database first. The metadata settings are gone and every site uses the defaults. If you had changed them, the next bulk run optimizes your images again. If updating from before 0.9.11, the plugin also converts its records.
 
 = 0.9.12 =
 Back up your database and uploads first. If updating from before 0.9.11, the plugin also converts its records.
