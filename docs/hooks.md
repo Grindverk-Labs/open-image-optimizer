@@ -17,7 +17,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
 | `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
 | `open_optimizer_versions_blocked` | `bool $blocked` | Whether the plugin makes and serves no WebP versions because another plugin makes modern formats. `true` while Performance Lab's Modern Image Formats is active (it defines `WEBP_UPLOADS_VERSION`); the settings then say so. Return `true` for another converter, or `false` to make WebP versions anyway. |
-| `open_optimizer_deliver_versions` | `bool $deliver, int $attachment_id, string $html, string $context` | Return `false` to send an image without its WebP versions (URLs unchanged). Asked per `<img>` on the front end; `$context` is `the_content`, `wp_get_attachment_image`, `template`, and so on. |
+| `open_optimizer_deliver_versions` | `bool $deliver, int $attachment_id, string $html, string $context` | Return `false` to send an image without its WebP versions (URLs unchanged). Asked per `<img>` on the front end; `$context` is `the_content`, `wp_get_attachment_image`, `template`, `metaslider`, and so on. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 | `open_optimizer_is_offloaded` | `bool $offloaded, int $attachment_id` | Whether an image's files are served from somewhere else, such as a bucket. WebP versions stay on the site's disk, so such an image gets none and none are sent. `true` for images WP Offload Media handles; return `true` for another offload plugin's. |
 | `open_optimizer_rescale_filters` | `array[] $filters` | Class and method (`array( 'LiteSpeed\Media', 'rescale_ori' )`) of other plugins' `wp_update_attachment_metadata` callbacks to leave out while this plugin saves metadata. See "Other plugins' rescale filters". |
@@ -73,6 +73,19 @@ changed file alone doesn't say whether its original is still needed.
 Sizes rebuilt from an image that is already optimized are made from optimized bytes, and so are the originals kept
 of them: Restore brings back the original attached file and `original_image`, but not those sizes' originals.
 Restoring before rebuilding sizes avoids this.
+
+## MetaSlider
+
+MetaSlider crops slides into its own size files, which are optimized with the image. The plugin uses two of its hooks:
+
+- `metaslider_after_resize_image` (an action MetaSlider doesn't document): a slide cropped again, at another crop
+  position, is written over the same file, so that file's original and record are dropped as for a regenerated file.
+  The new crop is optimized the next time the image is.
+- `metaslider_image_{flex|nivo|coin|responsive}_slider_markup`: image slides are sent as WebP, cropped or not, also
+  with MetaSlider's lazy loading on.
+
+`tests/e2e/metaslider.spec.mjs` runs against the real plugin, on a `bin/compat` site where it is installed and active;
+elsewhere it is skipped. Run it alone: MetaSlider draws its own rows on the Add New screen, where other tests upload.
 
 ## Other plugins' rescale filters
 

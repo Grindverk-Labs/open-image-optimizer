@@ -19,6 +19,7 @@ defined( 'ABSPATH' ) || exit;
  * versions, in `src` and `srcset`: content images (`wp_content_img_tag`, images
  * with a `wp-image-{id}` class) and images WordPress builds
  * (`wp_get_attachment_image`: featured images, galleries, the site logo).
+ * Integrations pass on the tags other plugins build themselves.
  *
  * The page keeps its elements, so themes and scripts find what they expect.
  * A script loads the file itself where its version fails (FALLBACK).
@@ -117,13 +118,16 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * Points one `<img>` tag to its versions, if it gets any.
+	 * Points one `<img>` tag to its versions, if it gets any: the first in the
+	 * HTML. Public for integrations with plugins that build their own tags.
 	 *
-	 * @param string $html          The `<img>` tag.
+	 * @param string $html          The `<img>` tag, or HTML around it.
 	 * @param int    $attachment_id Attachment ID.
 	 * @param string $context       Where it is.
+	 * @param string $lazy_prefix   Prefix of the attributes where a lazy loader keeps the src and srcset
+	 *                              for later, e.g. `data-` for `data-src` and `data-srcset`.
 	 */
-	private static function rewrite( string $html, int $attachment_id, string $context ): string {
+	public static function rewrite( string $html, int $attachment_id, string $context, string $lazy_prefix = '' ): string {
 		if ( ! self::active() || null !== Versions::skip_reason( $attachment_id ) ) {
 			return $html;
 		}
@@ -152,19 +156,36 @@ document.addEventListener( "error", function ( event ) {
 			return $html;
 		}
 
-		$version = self::version_url( $src, $versions );
-		if ( null !== $version ) {
-			$img->set_attribute( 'src', $version );
+		self::rewrite_attributes( $img, '', $versions );
+		if ( '' !== $lazy_prefix ) {
+			self::rewrite_attributes( $img, $lazy_prefix, $versions );
 		}
-		$srcset = $img->get_attribute( 'srcset' );
-		if ( is_string( $srcset ) && '' !== trim( $srcset ) ) {
+		return $img->get_updated_html();
+	}
+
+	/**
+	 * Points a tag's src and srcset, or the attributes a lazy loader keeps
+	 * them in, to the versions.
+	 *
+	 * @param WP_HTML_Tag_Processor $img      At the tag.
+	 * @param string                $prefix   Prefix of the attribute names, or ''.
+	 * @param array<string, true>   $versions Addresses with a version (see versions()).
+	 */
+	private static function rewrite_attributes( WP_HTML_Tag_Processor $img, string $prefix, array $versions ): void {
+		$src     = $img->get_attribute( $prefix . 'src' );
+		$version = is_string( $src ) ? self::version_url( $src, $versions ) : null;
+		if ( null !== $version ) {
+			$img->set_attribute( $prefix . 'src', $version );
+		}
+		$srcset = $img->get_attribute( $prefix . 'srcset' );
+		// A lazy loader's placeholder may be a data URI, which isn't a list to take apart.
+		if ( is_string( $srcset ) && '' !== trim( $srcset ) && ! str_starts_with( ltrim( $srcset ), 'data:' ) ) {
 			$candidates = array();
 			foreach ( self::split_srcset( $srcset ) as list( $url, $descriptor ) ) {
 				$candidates[] = trim( ( self::version_url( $url, $versions ) ?? $url ) . ' ' . $descriptor );
 			}
-			$img->set_attribute( 'srcset', implode( ', ', $candidates ) );
+			$img->set_attribute( $prefix . 'srcset', implode( ', ', $candidates ) );
 		}
-		return $img->get_updated_html();
 	}
 
 	/**
