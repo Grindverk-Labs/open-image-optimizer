@@ -8,8 +8,8 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Integrations\WpOffloadMedia;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Settings\Settings;
@@ -18,9 +18,9 @@ use WP_UnitTestCase;
 require_once __DIR__ . '/stubs/OffloadMedia.php';
 
 /**
- * @covers \OpenOptimizer\Media\Offload
+ * @covers \OpenOptimizer\Integrations\WpOffloadMedia
  */
-class OffloadTest extends WP_UnitTestCase {
+class WpOffloadMediaTest extends WP_UnitTestCase {
 
 	use UploadsFixtures {
 		set_up as uploads_set_up;
@@ -204,9 +204,12 @@ class OffloadTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_filters_are_hooked(): void {
-		$this->assertSame( 10, has_filter( 'as3cf_pre_update_attachment_metadata', array( Offload::class, 'defer_upload' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
-		$this->assertSame( 10, has_filter( 'as3cf_remove_local_files', array( Offload::class, 'hold_removal' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
-		$this->assertSame( 10, has_action( 'open_optimizer_job_completed', array( Offload::class, 'upload_result' ) ) );
-		$this->assertSame( 5, has_action( 'delete_attachment', array( Offload::class, 'on_delete_attachment' ) ), 'Before the jobs are finished (10).' );
+		$this->assertSame( 10, has_filter( 'as3cf_pre_update_attachment_metadata', array( WpOffloadMedia::class, 'defer_upload' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
+		$this->assertSame( 10, has_filter( 'as3cf_remove_local_files', array( WpOffloadMedia::class, 'hold_removal' ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Offload Media's filter.
+		$this->assertSame( 10, has_action( 'open_optimizer_job_completed', array( WpOffloadMedia::class, 'upload_result' ) ) );
+		$this->assertSame( 10, has_filter( 'open_optimizer_is_offloaded', array( WpOffloadMedia::class, 'is_offloaded' ) ) );
+		foreach ( array( 'delete_attachment', 'before_delete_post' ) as $hook ) {
+			$this->assertSame( 5, has_action( $hook, array( WpOffloadMedia::class, 'note_deletion' ) ), 'Before the jobs are finished (10).' );
+		}
 	}
 }

@@ -19,6 +19,8 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_versions_blocked` | `bool $blocked` | Whether the plugin makes and serves no WebP versions because another plugin makes modern formats. `true` while Performance Lab's Modern Image Formats is active (it defines `WEBP_UPLOADS_VERSION`); the settings then say so. Return `true` for another converter, or `false` to make WebP versions anyway. |
 | `open_optimizer_deliver_versions` | `bool $deliver, int $attachment_id, string $html, string $context` | Return `false` to send an image without its WebP versions (URLs unchanged). Asked per `<img>` on the front end; `$context` is `the_content`, `wp_get_attachment_image`, `template`, and so on. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
+| `open_optimizer_is_offloaded` | `bool $offloaded, int $attachment_id` | Whether an image's files are served from somewhere else, such as a bucket. WebP versions stay on the site's disk, so such an image gets none and none are sent. `true` for images WP Offload Media handles; return `true` for another offload plugin's. |
+| `open_optimizer_rescale_filters` | `array[] $filters` | Class and method (`array( 'LiteSpeed\Media', 'rescale_ori' )`) of other plugins' `wp_update_attachment_metadata` callbacks to leave out while this plugin saves metadata. See "Other plugins' rescale filters". |
 
 ## Actions
 
@@ -36,10 +38,25 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_item_failed` | same | An item failed after its retry. |
 | `open_optimizer_job_completed` | `int $job_id, string $status` | A job finished (`done`) or was cancelled. |
 | `open_optimizer_restored` | `int $attachment_id, array $result` | Originals were restored. `$result` has `restored`, `failed` and `skipped` file keys. |
-| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | After an attachment's files changed at the same URLs (optimize or restore), or its WebP versions (`.webp` beside each file) were written or withdrawn, even when deletion failed. Purge page caches and CDNs here; when WebP versions are withdrawn, also purge the pages that show the attachment, since their images name them. The plugin itself passes the URLs to Super Page Cache (`swcfpc_purge_cache`, never with an empty list, which would purge the whole site); remove `OpenOptimizer\Media\Caches::super_page_cache` from this action to stop it. |
+| `open_optimizer_purge_cache` | `int $attachment_id, string[] $urls` | After an attachment's files changed at the same URLs (optimize or restore), or its WebP versions (`.webp` beside each file) were written or withdrawn, even when deletion failed. Purge page caches and CDNs here; when WebP versions are withdrawn, also purge the pages that show the attachment, since their images name them. The plugin itself passes the URLs to Super Page Cache (`swcfpc_purge_cache`, never with an empty list, which would purge the whole site); remove `OpenOptimizer\Integrations\SuperPageCache::purge` from this action to stop it. |
 | `open_optimizer_logs_pruned` | `int $deleted` | Log records were removed, by the daily retention run or by "Delete all log records". |
 
 File keys are paths relative to the uploads base directory, e.g. `2026/11/photo-300x200.jpg`.
+
+## Integrations with other plugins
+
+Everything the plugin knows about another plugin is in one class in `includes/Integrations/`: its hooks, class names
+and constants. The rest of the code never names another plugin in a condition or call. It asks through its own
+filters and actions above, and the integrations answer, so another plugin or a site can answer the same way.
+
+To support another plugin, add a class that implements `Integration`, and list it in `Registry`:
+
+- `AT_BOOT`, on `plugins_loaded`: the usual place.
+- `AT_LOAD`, when the plugin file loads: only when the hooks must be there before that, or during uninstall, which
+  loads the file without booting the plugin. These can't rely on jobs or tables.
+
+The rules for the class itself are in `Integration`'s comment. Each integration has a PHPUnit test, with a
+stand-in for the other plugin's classes where it needs them (`tests/php/stubs/`).
 
 ## Regenerated files
 

@@ -23,9 +23,8 @@ use OpenOptimizer\Bulk\BulkService;
 use OpenOptimizer\Front\Delivery;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Migrations;
-use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Integrations\Registry;
 use OpenOptimizer\Media\MaxSize;
-use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Queue\JobService;
 use OpenOptimizer\Queue\UploadHook;
@@ -89,8 +88,8 @@ final class Plugin {
 		FileResponse::register();
 		// Jobs finish in REST requests; the notice shows on the next admin page.
 		add_action( 'open_optimizer_purge_cache', array( MediaIntegration::class, 'remember_cache_notice' ) );
-		Offload::register();
-		Caches::register();
+		// Other plugins; some are hooked earlier, when the plugin file loads.
+		Registry::boot();
 		// Front-end image tags; does nothing unless WebP versions are on.
 		Delivery::register();
 		// WordPress's big image threshold, from the settings.
@@ -125,7 +124,6 @@ final class Plugin {
 			return;
 		}
 		OriginalStore::on_delete_attachment( $post_id );
-		Offload::on_delete_attachment( $post_id );
 		JobService::on_delete_attachment( $post_id );
 		BulkService::on_delete_attachment( $post_id );
 	}

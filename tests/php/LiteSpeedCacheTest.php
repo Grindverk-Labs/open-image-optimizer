@@ -7,9 +7,9 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Admin\SiteHealth;
 use OpenOptimizer\Bulk\Regenerator;
 use OpenOptimizer\Install\Installer;
+use OpenOptimizer\Integrations\LiteSpeedCache;
 use OpenOptimizer\Media\Disk;
 use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\RescaleGuard;
@@ -19,10 +19,9 @@ require_once __DIR__ . '/stubs/LiteSpeedMedia.php';
 
 /**
  * @covers \OpenOptimizer\Media\RescaleGuard
- * @covers \OpenOptimizer\Admin\SiteHealth::add_test
- * @covers \OpenOptimizer\Admin\SiteHealth::run_rescale
+ * @covers \OpenOptimizer\Integrations\LiteSpeedCache
  */
-class RescaleGuardTest extends WP_UnitTestCase {
+class LiteSpeedCacheTest extends WP_UnitTestCase {
 
 	use UploadsFixtures {
 		set_up as uploads_set_up;
@@ -98,15 +97,16 @@ class RescaleGuardTest extends WP_UnitTestCase {
 	}
 
 	public function test_site_health_warns_only_while_the_filter_is_hooked(): void {
-		$this->assertArrayNotHasKey( SiteHealth::RESCALE_TEST, SiteHealth::add_test( array() )['direct'] );
+		$this->assertSame( 10, has_filter( 'site_status_tests', array( LiteSpeedCache::class, 'add_test' ) ) );
+		$this->assertArrayNotHasKey( LiteSpeedCache::RESCALE_TEST, LiteSpeedCache::add_test( array( 'direct' => array() ) )['direct'] );
 
 		$this->turn_on();
-		$tests = SiteHealth::add_test( array() )['direct'];
+		$tests = LiteSpeedCache::add_test( array( 'direct' => array() ) )['direct'];
 
-		$this->assertArrayHasKey( SiteHealth::RESCALE_TEST, $tests );
-		$result = call_user_func( $tests[ SiteHealth::RESCALE_TEST ]['test'] );
+		$this->assertArrayHasKey( LiteSpeedCache::RESCALE_TEST, $tests );
+		$result = call_user_func( $tests[ LiteSpeedCache::RESCALE_TEST ]['test'] );
 		$this->assertSame( 'recommended', $result['status'] );
-		$this->assertSame( SiteHealth::RESCALE_TEST, $result['test'] );
+		$this->assertSame( LiteSpeedCache::RESCALE_TEST, $result['test'] );
 		$this->assertStringContainsString( 'Auto Rescale Original Images', $result['description'] );
 	}
 }

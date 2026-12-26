@@ -7,14 +7,16 @@
 
 namespace OpenOptimizer\Tests;
 
+use OpenOptimizer\Integrations\MediaCleaner;
+use OpenOptimizer\Integrations\MediaSync;
 use OpenOptimizer\Media\Support;
 use OpenOptimizer\Originals\OriginalStore;
-use OpenOptimizer\Originals\Scanners;
 use OpenOptimizer\Queue\JobService;
 use WP_UnitTestCase;
 
 /**
- * @covers \OpenOptimizer\Originals\Scanners
+ * @covers \OpenOptimizer\Integrations\MediaCleaner
+ * @covers \OpenOptimizer\Integrations\MediaSync
  * @covers \OpenOptimizer\Originals\OriginalStore::contains
  * @covers \OpenOptimizer\Media\Support::is_supported
  */
@@ -29,12 +31,9 @@ class ScannersTest extends WP_UnitTestCase {
 		add_filter( 'open_optimizer_originals_dir', static fn(): string => $dir );
 	}
 
-	public function test_the_filters_are_added_before_plugins_loaded(): void {
-		// Media Cleaner reads its list in a plugins_loaded callback that runs before ours.
-		$this->assertSame( 10, has_filter( 'wpmc_excluded_dirs', array( Scanners::class, 'media_cleaner' ) ) );
-		$this->assertSame( 10, has_filter( 'media_sync_filter_is_scan_object_ignored', array( Scanners::class, 'media_sync' ) ) );
-		$source = (string) file_get_contents( OPEN_OPTIMIZER_DIR . 'open-optimizer.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
-		$this->assertStringContainsString( "\nOpenOptimizer\\Originals\\Scanners::register();", $source );
+	public function test_the_filters_are_hooked(): void {
+		$this->assertSame( 10, has_filter( 'wpmc_excluded_dirs', array( MediaCleaner::class, 'exclude_originals' ) ) );
+		$this->assertSame( 10, has_filter( 'media_sync_filter_is_scan_object_ignored', array( MediaSync::class, 'ignore_originals' ) ) );
 	}
 
 	public function test_media_cleaner_skips_the_folder_by_name(): void {

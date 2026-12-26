@@ -7,14 +7,14 @@
 
 namespace OpenOptimizer\Tests;
 
-use OpenOptimizer\Media\Caches;
+use OpenOptimizer\Integrations\SuperPageCache;
 use OpenOptimizer\Media\Disk;
 use WP_UnitTestCase;
 
 /**
- * @covers \OpenOptimizer\Media\Caches
+ * @covers \OpenOptimizer\Integrations\SuperPageCache
  */
-class CachesTest extends WP_UnitTestCase {
+class SuperPageCacheTest extends WP_UnitTestCase {
 
 	/**
 	 * What Super Page Cache's action was given, per call.
@@ -37,7 +37,7 @@ class CachesTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_listener_is_hooked(): void {
-		$this->assertSame( 10, has_action( 'open_optimizer_purge_cache', array( Caches::class, 'super_page_cache' ) ) );
+		$this->assertSame( 10, has_action( 'open_optimizer_purge_cache', array( SuperPageCache::class, 'purge' ) ) );
 	}
 
 	public function test_super_page_cache_purges_the_changed_urls(): void {
@@ -53,7 +53,7 @@ class CachesTest extends WP_UnitTestCase {
 		// Super Page Cache purges the whole site for an empty list.
 		$this->listen();
 
-		Caches::super_page_cache( 7, array() );
+		SuperPageCache::purge( 7, array() );
 
 		$this->assertSame( array(), $this->purged );
 	}
@@ -61,7 +61,7 @@ class CachesTest extends WP_UnitTestCase {
 	public function test_nothing_is_fired_without_super_page_cache(): void {
 		$fired = did_action( 'swcfpc_purge_cache' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Super Page Cache's action.
 
-		Caches::super_page_cache( 7, array( 'https://example.org/a.jpg' ) );
+		SuperPageCache::purge( 7, array( 'https://example.org/a.jpg' ) );
 
 		$this->assertSame( $fired, did_action( 'swcfpc_purge_cache' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Super Page Cache's action.
 	}

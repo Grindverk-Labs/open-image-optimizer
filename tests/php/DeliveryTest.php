@@ -24,7 +24,7 @@ require_once __DIR__ . '/stubs/OffloadMedia.php';
 
 /**
  * @covers \OpenOptimizer\Front\Delivery
- * @covers \OpenOptimizer\Media\Offload::offloads
+ * @covers \OpenOptimizer\Integrations\WpOffloadMedia::is_offloaded
  */
 class DeliveryTest extends WP_UnitTestCase {
 

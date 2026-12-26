@@ -9,7 +9,6 @@ namespace OpenOptimizer\Front;
 
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\FileSet;
-use OpenOptimizer\Media\Offload;
 use OpenOptimizer\Media\State;
 use WP_HTML_Tag_Processor;
 
@@ -27,7 +26,7 @@ defined( 'ABSPATH' ) || exit;
  * Only recorded versions that exist on disk, of files that weren't replaced
  * since, are used. Nothing is rewritten in the admin, feeds, REST responses,
  * embeds or emails, for offloaded attachments, or while versions are off or
- * Modern Image Formats is active.
+ * another plugin makes them.
  */
 final class Delivery {
 
@@ -109,9 +108,9 @@ document.addEventListener( "error", function ( event ) {
 		if ( ! isset( $GLOBALS['wp_query'] ) || is_admin() || is_feed() || is_embed() || wp_is_serving_rest_request() ) {
 			return false;
 		}
-		// Emails can't load the JPEG or PNG instead. Newsletters are built in
-		// cron, and WooCommerce's order emails wherever the order is placed.
-		if ( wp_doing_cron() || doing_action( 'woocommerce_email_order_details' ) ) {
+		// Newsletters are built in cron, and an email can't load the JPEG or
+		// PNG instead. Others are left out by filter (Integrations\WooCommerce).
+		if ( wp_doing_cron() ) {
 			return false;
 		}
 		return in_array( 'webp', Versions::enabled(), true );
@@ -125,7 +124,7 @@ document.addEventListener( "error", function ( event ) {
 	 * @param string $context       Where it is.
 	 */
 	private static function rewrite( string $html, int $attachment_id, string $context ): string {
-		if ( ! self::active() || Offload::offloads( $attachment_id ) ) {
+		if ( ! self::active() || null !== Versions::skip_reason( $attachment_id ) ) {
 			return $html;
 		}
 		$img = new WP_HTML_Tag_Processor( $html );

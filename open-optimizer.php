@@ -39,6 +39,6 @@ spl_autoload_register(
 register_activation_hook( __FILE__, array( OpenOptimizer\Install\Installer::class, 'activate' ) );
 register_deactivation_hook( __FILE__, array( OpenOptimizer\Log\Retention::class, 'deactivate' ) );
 
-// Before plugins_loaded: Media Cleaner reads its exclusions in its own plugins_loaded callback.
-OpenOptimizer\Originals\Scanners::register();
+// Before plugins_loaded, and during uninstall: see Registry::AT_LOAD.
+OpenOptimizer\Integrations\Registry::load();
 add_action( 'plugins_loaded', array( OpenOptimizer\Plugin::class, 'boot' ) );

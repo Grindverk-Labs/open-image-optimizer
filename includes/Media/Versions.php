@@ -26,25 +26,23 @@ final class Versions {
 	private const SOURCE_MIMES = array( 'image/jpeg', 'image/png' );
 
 	/**
-	 * Whether Performance Lab's Modern Image Formats plugin is active: it
-	 * makes WebP or AVIF files itself (and can serve them), so this plugin
-	 * makes and serves no versions meanwhile. Its main file defines this
-	 * constant (checked against version 2.7.1). Read at run time: it loads
-	 * after this plugin.
+	 * Whether another plugin makes WebP or AVIF files itself, so this plugin
+	 * makes and serves no versions meanwhile. Read at run time: the other
+	 * plugin may load after this one.
 	 */
 	public static function blocked(): bool {
 		/**
 		 * Filters whether the plugin makes and serves no versions in other
 		 * formats because another plugin makes modern formats.
 		 *
-		 * @param bool $blocked True while Modern Image Formats is active.
+		 * @param bool $blocked True while Modern Image Formats is active (Integrations\ModernImageFormats).
 		 */
-		return (bool) apply_filters( 'open_optimizer_versions_blocked', defined( 'WEBP_UPLOADS_VERSION' ) );
+		return (bool) apply_filters( 'open_optimizer_versions_blocked', false );
 	}
 
 	/**
-	 * The formats turned on in the settings; none while Modern Image Formats
-	 * is active.
+	 * The formats turned on in the settings; none while another plugin makes
+	 * them.
 	 *
 	 * @return string[]
 	 */
@@ -88,7 +86,15 @@ final class Versions {
 	 * @param int $attachment_id Attachment ID.
 	 */
 	public static function skip_reason( int $attachment_id ): ?string {
-		return Offload::offloads( $attachment_id ) ? 'offloaded' : null;
+		/**
+		 * Filters whether an image's files are served from somewhere else, such
+		 * as a bucket. Versions stay on the site's disk, so such an image gets
+		 * none and none are served.
+		 *
+		 * @param bool $offloaded     True for images WP Offload Media handles (Integrations\WpOffloadMedia).
+		 * @param int  $attachment_id Attachment ID.
+		 */
+		return apply_filters( 'open_optimizer_is_offloaded', false, $attachment_id ) ? 'offloaded' : null;
 	}
 
 	/**
