@@ -526,4 +526,85 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	/**
+	 * Deletes a folder a test made, with its files (delete_folders() leaves them).
+	 *
+	 * @param string $dir Folder.
+	 */
+	private function remove_tree( string $dir ): void {
+		$this->assertStringStartsWith( get_temp_dir(), $dir );
+		$entries = new \RecursiveIteratorIterator(
+			new \RecursiveDirectoryIterator( $dir, \FilesystemIterator::SKIP_DOTS ),
+			\RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $entries as $entry ) {
+			$entry->isDir() ? rmdir( $entry->getPathname() ) : unlink( $entry->getPathname() );
+		}
+		rmdir( $dir );
+	}
+
+	/**
+	 * Creates a site with one image whose originals are kept.
+	 *
+	 * @return array{0: int, 1: string[]} Site ID and the originals' paths.
+	 */
+	private function site_with_originals(): array {
+		$site = self::factory()->blog->create();
+		switch_to_blog( $site );
+		$id    = $this->upload( 'photo.jpg' );
+		$paths = array();
+		foreach ( FileSet::for_attachment( $id ) as $file ) {
+			$this->assertTrue( OriginalStore::keep( $id, $file ) );
+			$paths[] = OriginalStore::path( $file['key'] );
+		}
+		restore_current_blog();
+		foreach ( $paths as $path ) {
+			$this->assertFileExists( $path );
+		}
+		return array( $site, $paths );
+	}
+
+	public function test_deleting_a_site_deletes_its_originals_outside_uploads(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$root = $this->temp_path( 'originals' );
+		// As OPEN_OPTIMIZER_ORIGINALS_DIR does: a folder per site.
+		add_filter( 'open_optimizer_originals_dir', static fn(): string => $root . '/' . OriginalStore::site_subfolder() );
+		list( $deleted, $gone ) = $this->site_with_originals();
+		list( $other, $kept )   = $this->site_with_originals();
+		file_put_contents( "$root/site-$deleted/README.txt", 'Not the plugin\'s.' );
+		$current = get_current_blog_id();
+
+		wp_delete_site( $deleted );
+
+		$this->assertSame( $current, get_current_blog_id() );
+		foreach ( $gone as $path ) {
+			$this->assertFileDoesNotExist( $path );
+		}
+		$this->assertFileExists( "$root/site-$deleted/README.txt", 'Files the plugin did not write stay.' );
+		foreach ( $kept as $path ) {
+			$this->assertFileExists( $path, 'Another site keeps its originals.' );
+		}
+		wp_delete_site( $other );
+		$this->remove_tree( $root );
+	}
+
+	public function test_deleting_a_site_leaves_a_folder_shared_with_other_sites(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		$root = $this->temp_path( 'originals' );
+		add_filter( 'open_optimizer_originals_dir', static fn(): string => $root );
+		list( $site, $paths ) = $this->site_with_originals();
+
+		wp_delete_site( $site );
+
+		// Another site's original can have the same name there.
+		foreach ( $paths as $path ) {
+			$this->assertFileExists( $path );
+		}
+		$this->remove_tree( $root );
+	}
 }

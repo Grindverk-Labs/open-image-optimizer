@@ -48,10 +48,36 @@ final class OriginalStore {
 	);
 
 	/**
-	 * Hooks attachment deletion.
+	 * Hooks attachment and site deletion.
 	 */
 	public static function register(): void {
 		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ) );
+		// Before WordPress drops the site's tables (10), which list the originals.
+		add_action( 'wp_uninitialize_site', array( self::class, 'on_delete_site' ), 5 );
+	}
+
+	/**
+	 * Removes a deleted site's originals when they are kept outside its
+	 * uploads, which WordPress deletes itself. A folder the main site uses
+	 * too (a filter that returns one path for every site) is left alone:
+	 * another site's original can have the same name there.
+	 *
+	 * @param \WP_Site $site Site being deleted.
+	 */
+	public static function on_delete_site( \WP_Site $site ): void {
+		if ( 'default' === self::location() ) {
+			return;
+		}
+		switch_to_blog( get_main_site_id( (int) $site->network_id ) );
+		$main = self::dir();
+		restore_current_blog();
+
+		switch_to_blog( (int) $site->blog_id );
+		if ( self::dir() !== $main ) {
+			self::purge_all();
+			self::remove_empty_dirs();
+		}
+		restore_current_blog();
 	}
 
 	/**
