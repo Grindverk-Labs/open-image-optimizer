@@ -195,8 +195,13 @@ final class MediaIntegration {
 
 	/**
 	 * Shows the cache notice once after files were replaced at the same URLs.
+	 * Block editor screens hide notices, so there it waits for the next page.
 	 */
 	public static function cache_notice(): void {
+		$screen = get_current_screen();
+		if ( $screen && $screen->is_block_editor() ) {
+			return;
+		}
 		$key = self::NOTICE_KEY . get_current_user_id();
 		if ( ! get_transient( $key ) ) {
 			return;

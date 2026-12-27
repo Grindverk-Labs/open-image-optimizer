@@ -83,6 +83,26 @@ class MediaIntegrationTest extends WP_UnitTestCase {
 		$this->assertSame( '', $second );
 	}
 
+	public function test_cache_notice_waits_while_the_block_editor_hides_notices(): void {
+		MediaIntegration::remember_cache_notice();
+		$notice = static function (): string {
+			ob_start();
+			MediaIntegration::cache_notice();
+			return (string) ob_get_clean();
+		};
+
+		set_current_screen( 'post' );
+		get_current_screen()->is_block_editor( true );
+		$editor = $notice();
+		get_current_screen()->is_block_editor( false );
+		set_current_screen( 'dashboard' );
+		$dashboard = $notice();
+		set_current_screen( 'front' );
+
+		$this->assertSame( '', $editor );
+		$this->assertStringContainsString( 'purge it to serve the smaller files', $dashboard );
+	}
+
 	public function test_the_panel_gets_the_limits_it_names(): void {
 		Settings::update(
 			array(
