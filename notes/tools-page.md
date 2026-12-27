@@ -102,6 +102,8 @@ maintainer tests the zip on their server and merges #80; then the tag and the pr
   Its second review had two more findings. Accepted: a restore stopped by a new job keeps the originals for two
   minutes too, so it can be started again. Declined: with two restores running, the first to finish lifts the hold
   for both; it has been through every image by then, so the other has next to nothing left to put back.
+  (2026-12-26: the transient is now an option, read straight from the database. An object cache could drop the
+  transient mid-restore, and a request that had already looked kept its first answer, even under the restore gate.)
   Its third review left two unlikely timing cases, accepted as known limitations: a restore started while the
   originals are already being deleted finds some of them gone, and a single batch of 25 images that takes over two
   minutes outlasts the hold, so the originals could be deleted from another tab while it runs. Each needs someone to

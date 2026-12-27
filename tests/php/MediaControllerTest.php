@@ -593,7 +593,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$on_gate   = static function ( string $query ) use ( &$gate_once ): string {
 			if ( ! $gate_once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
 				$gate_once = true;
-				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+				RestoreAll::hold();
 			}
 			return $query;
 		};
@@ -602,7 +602,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 			$gate_refused = $this->as( 'administrator', 'DELETE', "/media/$id/originals" );
 		} finally {
 			remove_filter( 'query', $on_gate );
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 		$this->assertSame( 409, $gate_refused->get_status() );
 		$this->assertSame( 'open_optimizer_restoring', $gate_refused->get_data()['code'] );
@@ -611,16 +611,36 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', "/media/$id/originals" )->get_status() );
 	}
 
+	public function test_a_restore_holds_the_originals_when_the_object_cache_drops_its_entries(): void {
+		$ids = self::factory()->attachment->create_many( RestoreAll::BATCH );
+		foreach ( $ids as $id ) {
+			update_post_meta( $id, State::ORIGINALS_META, array() );
+		}
+		// With a persistent object cache, a transient would live only there.
+		$using = wp_using_ext_object_cache( true );
+		try {
+			$batch = $this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) )->get_data();
+			wp_cache_flush();
+			$refused = $this->as( 'administrator', 'DELETE', '/originals' );
+		} finally {
+			wp_using_ext_object_cache( (bool) $using );
+		}
+		$this->assertFalse( $batch['done'] );
+		$this->assertSame( 409, $refused->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $refused->get_data()['code'] );
+		$this->assertNotSame( '', get_post_meta( $ids[0], State::ORIGINALS_META, true ), 'Nothing was deleted.' );
+	}
+
 	public function test_an_abandoned_restore_stops_holding_the_originals(): void {
 		foreach ( self::factory()->attachment->create_many( RestoreAll::BATCH ) as $id ) {
 			update_post_meta( $id, State::ORIGINALS_META, array() );
 		}
 		$this->as( 'administrator', 'POST', '/originals/restore', array( 'after' => 0 ) );
 		$this->assertSame( 409, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
-		$this->assertLessThanOrEqual( time() + 2 * MINUTE_IN_SECONDS, (int) get_option( '_transient_timeout_' . RestoreAll::RUNNING ) );
+		$this->assertLessThanOrEqual( time() + 2 * MINUTE_IN_SECONDS, (int) get_option( RestoreAll::RUNNING ) );
 
 		// Its time is up.
-		update_option( '_transient_timeout_' . RestoreAll::RUNNING, time() - 1 );
+		update_option( RestoreAll::RUNNING, time() - 1 );
 		$this->assertSame( 200, $this->as( 'administrator', 'DELETE', '/originals' )->get_status() );
 	}
 
@@ -647,7 +667,7 @@ class MediaControllerTest extends WP_UnitTestCase {
 		$this->assertGreaterThan( 0, $job_id );
 		$this->assertSame( 409, $refused->get_status() );
 		$this->assertSame( 'open_optimizer_busy', $refused->get_data()['code'] );
-		$this->assertFalse( get_transient( RestoreAll::RUNNING ), 'Failed restore start must not set the running marker.' );
+		$this->assertFalse( RestoreAll::running(), 'Failed restore start must not set the running marker.' );
 	}
 
 	public function test_a_file_without_its_copy_is_not_optimized_again(): void {

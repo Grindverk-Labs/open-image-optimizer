@@ -87,6 +87,7 @@ final class Uninstaller {
 		foreach ( $transients as $name ) {
 			delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
 		}
+		RestoreAll::release();
 
 		if ( ! empty( $remove['queue'] ) ) {
 			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_job_items, {$wpdb->prefix}oo_jobs, {$wpdb->prefix}oo_bulk_items, {$wpdb->prefix}oo_bulk_runs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's tables.

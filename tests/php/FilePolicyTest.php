@@ -233,7 +233,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 
 		// Active site-wide restore blocks new jobs, per-image purge, and site-wide purge,
 		// but allows RestoreAll::batch() (restore_error) and deleting versions.
-		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		RestoreAll::hold();
 		try {
 			$conflict = FilePolicy::restore_conflict();
 			$this->assertInstanceOf( WP_Error::class, $conflict );
@@ -258,7 +258,7 @@ class FilePolicyTest extends WP_UnitTestCase {
 			$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_DELETE_VERSIONS ) );
 			$this->assertNull( FilePolicy::site_action_error( FilePolicy::SITE_RESTORE_ALL ) );
 		} finally {
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 
 		// Unsupported attachment blocked from optimization.

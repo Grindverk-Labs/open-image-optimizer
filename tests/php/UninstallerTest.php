@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
@@ -120,12 +121,14 @@ class UninstallerTest extends WP_UnitTestCase {
 		list( $id, $paths ) = $this->optimized_image();
 		Settings::update( array( 'automatic' => false ) );
 		set_transient( 'open_optimizer_cache_notice_1', 1, DAY_IN_SECONDS );
+		RestoreAll::hold();
 		$this->assertNotFalse( wp_next_scheduled( Retention::HOOK ) );
 
 		Uninstaller::site();
 
 		$this->assertFalse( wp_next_scheduled( Retention::HOOK ) );
 		$this->assertFalse( get_transient( 'open_optimizer_cache_notice_1' ) );
+		$this->assertFalse( get_option( RestoreAll::RUNNING ) );
 		$this->assertFalse( Settings::get()['automatic'] );
 		foreach ( Installer::TABLES as $table ) {
 			$this->assertTrue( $this->table_exists( $table ), $table );

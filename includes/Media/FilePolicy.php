@@ -335,7 +335,7 @@ final class FilePolicy {
 	/**
 	 * Runs `$work` while holding the short-lived restore gate lock. Always a
 	 * leaf lock (never acquires an attachment lock), serializing restore
-	 * activation (`has_active_jobs()` + setting `RestoreAll::RUNNING`) against
+	 * activation (`has_active_jobs()` + `RestoreAll::hold()`) against
 	 * job admission (`restore_conflict()` + inserting into `oo_jobs`) and
 	 * per-image original purges (`purge_error()` + `OriginalStore::purge()`).
 	 *
@@ -351,7 +351,7 @@ final class FilePolicy {
 	 * Returns a 409 error while a site-wide restore is in progress, or null otherwise.
 	 */
 	public static function restore_conflict(): ?WP_Error {
-		if ( get_transient( RestoreAll::RUNNING ) ) {
+		if ( RestoreAll::running() ) {
 			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
@@ -383,7 +383,7 @@ final class FilePolicy {
 	 * Why an attachment's originals can't be restored now, or null when they
 	 * can (called under the attachment's lock). Checks only for an active job on
 	 * this attachment so RestoreAll::batch() does not block itself while
-	 * RestoreAll::RUNNING is set.
+	 * it holds the originals.
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 */

@@ -35,7 +35,7 @@ Everything a breaking change can touch, per site:
 | Option `open_optimizer_settings` | Settings, including `metadata.mode` | Permanent | No |
 | Options `open_optimizer_schema_version`, `_originals_suffix`, `_originals_bytes`, `_originals_exposure`, `_activation_redirect` | Bookkeeping | Permanent | Suffix: yes |
 | User options `open_optimizer_browser`, `open_optimizer_logs_per_page` | Per user | Permanent | No |
-| Transients (`RestoreAll::RUNNING`, cache notices), cron `open_optimizer_prune_logs` | Short-lived | Minutes to a day | No |
+| Option `open_optimizer_restoring` (`RestoreAll::RUNNING`), cache notice transients, cron `open_optimizer_prune_logs` | Short-lived | Minutes to a day | No |
 | Post meta `_open_optimizer` | `files` (with each file's `settings_hash`), `copies`, `declined`, `last_job_id` | Permanent | Yes (`files`) |
 | Post meta `_open_optimizer_originals` | Originals manifest | Permanent | Yes |
 | Table `oo_jobs` | `options` JSON (worker options, `targets`, `copiesOnly`) | Grows | No |

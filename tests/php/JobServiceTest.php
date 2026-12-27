@@ -871,7 +871,7 @@ class JobServiceTest extends WP_UnitTestCase {
 	public function test_start_is_blocked_while_restore_is_running(): void {
 		$id = $this->upload( 'photo.jpg' );
 
-		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		RestoreAll::hold();
 		try {
 			$refused = JobService::start( $id, $this->author );
 			$this->assertWPError( $refused );
@@ -879,7 +879,7 @@ class JobServiceTest extends WP_UnitTestCase {
 			$this->assertSame( 409, $refused->get_error_data()['status'] );
 			$this->assertNull( JobRepository::active_job_for( $id ) );
 		} finally {
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 
 		// Also caught inside the attachment lock if a restore starts while start() waits for the lock.
@@ -887,7 +887,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$set_on_lock = static function ( string $query ) use ( &$once ): string {
 			if ( ! $once && false !== strpos( $query, 'GET_LOCK' ) ) {
 				$once = true;
-				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+				RestoreAll::hold();
 			}
 			return $query;
 		};
@@ -896,7 +896,7 @@ class JobServiceTest extends WP_UnitTestCase {
 			$raced = JobService::start( $id, $this->author );
 		} finally {
 			remove_filter( 'query', $set_on_lock );
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 		$this->assertWPError( $raced );
 		$this->assertSame( 'open_optimizer_restoring', $raced->get_error_code() );
@@ -908,7 +908,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$set_on_gate = static function ( string $query ) use ( &$gate_once ): string {
 			if ( ! $gate_once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
 				$gate_once = true;
-				set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+				RestoreAll::hold();
 			}
 			return $query;
 		};
@@ -917,7 +917,7 @@ class JobServiceTest extends WP_UnitTestCase {
 			$gate_raced = JobService::start( $id, $this->author );
 		} finally {
 			remove_filter( 'query', $set_on_gate );
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 		$this->assertWPError( $gate_raced );
 		$this->assertSame( 'open_optimizer_restoring', $gate_raced->get_error_code() );
@@ -925,6 +925,30 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertNull( JobRepository::active_job_for( $id ) );
 
 		$this->assertIsArray( JobService::start( $id, $this->author ), 'Starting works again once the restore ends.' );
+	}
+
+	public function test_start_sees_a_restore_another_request_began_meanwhile(): void {
+		global $wpdb;
+		$id     = $this->upload( 'photo.jpg' );
+		$once   = false;
+		$insert = static function ( string $query ) use ( &$once, $wpdb ): string {
+			if ( ! $once && false !== strpos( $query, 'GET_LOCK' ) && false !== strpos( $query, 'restore-gate' ) ) {
+				$once = true;
+				// Past this request's option cache, as another request writes it.
+				$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %d, 'off')", RestoreAll::RUNNING, time() + RestoreAll::HOLD ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- See above.
+			}
+			return $query;
+		};
+		add_filter( 'query', $insert );
+		try {
+			$refused = JobService::start( $id, $this->author );
+		} finally {
+			remove_filter( 'query', $insert );
+		}
+		$this->assertTrue( $once );
+		$this->assertWPError( $refused );
+		$this->assertSame( 'open_optimizer_restoring', $refused->get_error_code() );
+		$this->assertNull( JobRepository::active_job_for( $id ) );
 	}
 
 	public function test_default_settings_hash_matches_the_expected_shape(): void {

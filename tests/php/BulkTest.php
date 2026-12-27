@@ -789,11 +789,11 @@ class BulkTest extends WP_UnitTestCase {
 		add_image_size( 'oo_test', 123, 123, true );
 		$run = $this->start( 'selected', array( $id ), array( 'regenerate' => true ) );
 
-		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		RestoreAll::hold();
 		try {
 			$result = BulkService::advance( $this->admin );
 		} finally {
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 
 		$this->assertSame(
