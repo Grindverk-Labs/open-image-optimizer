@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.12
+Stable tag: 0.9.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -192,7 +192,7 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 = 0.9.13 =
 * Removed the Metadata card from Settings › Image Optimizer and stopped storing metadata settings. Optimized images continue to keep rights, orientation, color profiles and layout regions while removing GPS and other extra metadata. Developers who need another metadata policy (`all`, `strip`, ICC handling or custom keep-lists) can still set it in code through the `open_optimizer_settings` filter.
 * Updating from an earlier release removes any saved metadata settings and returns the site to the defaults. On sites that had changed them, the next bulk run optimizes those images again; metadata that was already removed comes back only where an original was kept. Sites that left the defaults alone are unaffected.
-* Always keeps the IPTC `DigitalSourceType` XMP field (AI origin label) when optimizing images and creating WebP versions.
+* Always keeps the IPTC `DigitalSourceType` XMP field (AI origin label) when optimizing images and creating WebP versions. Earlier releases removed it under the default settings, and updating doesn't bring it back: Bulk Optimize counts those images as up to date. If your images need the label, restore their originals and optimize them again; this works only where the originals were kept.
 * Optimization Log: removed the "Metadata: ..." line from the Settings column while keeping each file's list of metadata kept, removed and not keepable.
 
 = 0.9.12 =
@@ -313,6 +313,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
 
 == Upgrade Notice ==
+
+= 0.9.13 =
+Back up your database first. The metadata settings are gone and every site uses the defaults. If you had changed them, the next bulk run optimizes your images again. If updating from before 0.9.11, the plugin also converts its records.
 
 = 0.9.12 =
 Back up your database and uploads first. If updating from before 0.9.11, the plugin also converts its records.
