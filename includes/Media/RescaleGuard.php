@@ -10,19 +10,12 @@ namespace OpenOptimizer\Media;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * LiteSpeed Cache's "Auto Rescale Original Images" (`media-auto_rescale_ori`)
- * filters every `wp_update_attachment_metadata` call: for an image with a
- * `-scaled` file it moves that file over the original and drops
- * `original_image`. It builds both paths in the current month's folder, so
- * for an image uploaded in an earlier month the metadata points to the wrong
- * folder, and when the current month has files with the same names, another
- * image's `-scaled` file replaces that image's original and this image is
- * pointed at it.
- *
- * The filter is meant for new uploads, which it has already handled by the
- * time the plugin saves metadata. It is removed while the plugin saves
- * (file sizes after a job or restore, missing sizes in a bulk run) and put
- * back at the same priority afterwards.
+ * Some plugins filter every `wp_update_attachment_metadata` call to move an
+ * image's `-scaled` file over its original. That is meant for new uploads,
+ * which they have already handled by the time the plugin saves metadata.
+ * Their integrations name the filters (`open_optimizer_rescale_filters`), and
+ * they are removed while the plugin saves (file sizes after a job or restore,
+ * missing sizes in a bulk run) and put back at the same priority afterwards.
  */
 final class RescaleGuard {
 
@@ -36,7 +29,13 @@ final class RescaleGuard {
 	 * @return T The change's result.
 	 */
 	public static function during( callable $change ) {
-		$removed = self::found();
+		/**
+		 * Filters which `wp_update_attachment_metadata` callbacks are left out
+		 * of the plugin's own metadata saves.
+		 *
+		 * @param array<int, array{string, string}> $filters Class and method of each callback.
+		 */
+		$removed = self::found( (array) apply_filters( 'open_optimizer_rescale_filters', array() ) );
 		foreach ( $removed as $filter ) {
 			remove_filter( self::HOOK, $filter['function'], $filter['priority'] );
 		}
@@ -50,19 +49,21 @@ final class RescaleGuard {
 	}
 
 	/**
-	 * Whether any of the filters is hooked (LiteSpeed adds it only while
-	 * the option is on).
+	 * Whether any of the given callbacks is hooked.
+	 *
+	 * @param array<int, array{string, string}> $callbacks Class and method of each.
 	 */
-	public static function active(): bool {
-		return (bool) self::found();
+	public static function hooked( array $callbacks ): bool {
+		return (bool) self::found( $callbacks );
 	}
 
 	/**
-	 * The hooked filters.
+	 * Which of the given callbacks are hooked, and how.
 	 *
+	 * @param array<mixed> $wanted Class and method of each.
 	 * @return array<int, array{function: callable, priority: int, accepted_args: int}>
 	 */
-	private static function found(): array {
+	private static function found( array $wanted ): array {
 		global $wp_filter;
 		$hook = $wp_filter[ self::HOOK ] ?? null;
 		if ( ! $hook instanceof \WP_Hook ) {
@@ -71,7 +72,7 @@ final class RescaleGuard {
 		$found = array();
 		foreach ( $hook->callbacks as $priority => $callbacks ) {
 			foreach ( $callbacks as $callback ) {
-				if ( self::matches( $callback['function'] ) ) {
+				if ( self::matches( $callback['function'], $wanted ) ) {
 					$found[] = array(
 						'function'      => $callback['function'],
 						'priority'      => (int) $priority,
@@ -84,31 +85,21 @@ final class RescaleGuard {
 	}
 
 	/**
-	 * Class and method of each filter left out. The classes belong to other
+	 * Whether a callback is one of those given. Their classes belong to other
 	 * plugins and may not exist.
 	 *
-	 * @return array<int, array{string, string}>
+	 * @param mixed        $callback Hooked callback.
+	 * @param array<mixed> $wanted   Class and method of each.
 	 */
-	private static function callbacks(): array {
-		return array(
-			array( 'LiteSpeed\Media', 'rescale_ori' ),
-		);
-	}
-
-	/**
-	 * Whether a callback is one of the filters.
-	 *
-	 * @param mixed $callback Hooked callback.
-	 */
-	private static function matches( $callback ): bool {
-		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) || ! is_object( $callback[0] ) ) {
+	private static function matches( $callback, array $wanted ): bool {
+		if ( is_string( $callback ) ) {
+			// A static method can also be hooked as 'Class::method'.
+			$callback = explode( '::', $callback );
+		}
+		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) ) {
 			return false;
 		}
-		foreach ( self::callbacks() as list( $class, $method ) ) {
-			if ( get_class( $callback[0] ) === $class && $callback[1] === $method ) {
-				return true;
-			}
-		}
-		return false;
+		$class = is_object( $callback[0] ) ? get_class( $callback[0] ) : $callback[0];
+		return in_array( array( $class, $callback[1] ), $wanted, true );
 	}
 }

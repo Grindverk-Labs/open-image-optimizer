@@ -5,8 +5,11 @@
  * @package OpenOptimizer
  */
 
-namespace OpenOptimizer\Media;
+namespace OpenOptimizer\Integrations;
 
+use OpenOptimizer\Media\Disk;
+use OpenOptimizer\Media\State;
+use OpenOptimizer\Media\Support;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Settings\Settings;
 
@@ -27,36 +30,44 @@ defined( 'ABSPATH' ) || exit;
  * about to queue (supported, never queued) keeps its local files too. When the
  * job finishes, one metadata save uploads the result, after which Offload
  * Media removes the local files if it is set to.
+ *
+ * Hooked when the plugin boots, so not during uninstall: jobs no longer run
+ * then, and originals put back must reach the bucket whatever the queue says.
  */
-final class Offload {
+final class WpOffloadMedia implements Integration {
 
 	/**
-	 * Hooks Offload Media's filters and the end of a job.
+	 * Hooks Offload Media's filters, the plugin's question whether an image is
+	 * offloaded, and the end of a job.
 	 */
 	public static function register(): void {
 		add_filter( 'as3cf_pre_update_attachment_metadata', array( self::class, 'defer_upload' ), 10, 3 );
 		add_filter( 'as3cf_remove_local_files', array( self::class, 'hold_removal' ), 10, 3 );
+		add_filter( 'open_optimizer_is_offloaded', array( self::class, 'is_offloaded' ), 10, 2 );
 		add_action( 'open_optimizer_job_completed', array( self::class, 'upload_result' ) );
-		// Before JobService finishes the deleted image's jobs (priority 10).
-		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ), 5 );
+		// Before JobService finishes the deleted image's jobs (priority 10). An
+		// image in another plugin's trash is deleted as a post (Plugin::on_delete_post()).
+		add_action( 'delete_attachment', array( self::class, 'note_deletion' ), 5 );
+		add_action( 'before_delete_post', array( self::class, 'note_deletion' ), 5 );
 	}
 
 	/**
-	 * Attachments being deleted in this request.
+	 * Posts being deleted in this request: set by note_deletion(), read when
+	 * their jobs complete. Never cleared, as the IDs aren't used again.
 	 *
 	 * @var int[]
 	 */
 	private static array $deleting = array();
 
 	/**
-	 * Notes an attachment being deleted: its jobs finish during the deletion,
-	 * and uploading it then would only send files Offload Media is about to
+	 * Notes an image being deleted: its jobs finish during the deletion, and
+	 * uploading it then would only send files Offload Media is about to
 	 * remove.
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param int $post_id Attachment ID, or that of any other post.
 	 */
-	public static function on_delete_attachment( int $attachment_id ): void {
-		self::$deleting[] = $attachment_id;
+	public static function note_deletion( int $post_id ): void {
+		self::$deleting[] = $post_id;
 	}
 
 	/**
@@ -118,19 +129,21 @@ final class Offload {
 	 * so such an image gets no versions and none are served. Checked against
 	 * Offload Media 3.4.4 (`$as3cf`).
 	 *
-	 * @param int $attachment_id Attachment ID.
+	 * @param mixed $offloaded     Whether the image is offloaded.
+	 * @param mixed $attachment_id Attachment ID.
+	 * @return mixed
 	 */
-	public static function offloads( int $attachment_id ): bool {
+	public static function is_offloaded( $offloaded, $attachment_id ) {
 		global $as3cf;
-		if ( ! class_exists( 'Amazon_S3_And_CloudFront', false ) || ! is_object( $as3cf ) ) {
-			return false;
+		if ( $offloaded || ! class_exists( 'Amazon_S3_And_CloudFront', false ) || ! is_object( $as3cf ) ) {
+			return $offloaded;
 		}
 		if ( method_exists( $as3cf, 'get_setting' ) && $as3cf->get_setting( 'copy-to-s3' ) ) {
 			return true;
 		}
 		// Offloaded, whether or not its URLs are rewritten right now.
 		return method_exists( $as3cf, 'is_attachment_served_by_provider' )
-			&& (bool) $as3cf->is_attachment_served_by_provider( $attachment_id, true );
+			&& (bool) $as3cf->is_attachment_served_by_provider( (int) $attachment_id, true );
 	}
 
 	/**

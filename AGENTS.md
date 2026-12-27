@@ -97,6 +97,9 @@ in a home-folder config, unless it only makes sense for one harness.
   (options, post meta, table rows or columns, JSON inside them) is a numbered step in
   `includes/Install/Migrations.php`, with its tests; never a reader that also accepts the old shape. Steps are never
   deleted: any release since 0.9.9 updates straight to the latest, and no message asks for an older version first.
+- Other plugins: what the plugin knows about one is in its class in `includes/Integrations/`, listed in `Registry`
+  (docs/hooks.md, "Integrations with other plugins"). Other code asks through `open_optimizer_*` hooks and never checks
+  for a plugin by name.
 - Bump `Plugin::REST_PROTOCOL` with any change to a REST request or response shape, or to anything else a page left
   open sends or reads: pages built for the old protocol are then told to reload. Review checks for a missed bump.
 

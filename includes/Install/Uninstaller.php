@@ -11,7 +11,6 @@ use OpenOptimizer\Admin\Diagnostics;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Log\Retention;
-use OpenOptimizer\Media\Caches;
 use OpenOptimizer\Media\FilePolicy;
 use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Media\State;
@@ -97,8 +96,8 @@ final class Uninstaller {
 		}
 
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {
-			// Cached pages name the versions; a browser doesn't fall back from a missing one.
-			Caches::register();
+			// Cached pages name the versions, and a browser doesn't fall back from a
+			// missing one: the caches are purged (SuperPageCache, hooked at load).
 			Versions::report_problems( Versions::delete_everywhere()['problems'] );
 		}
 
@@ -160,8 +159,8 @@ final class Uninstaller {
 	/**
 	 * Puts every image's originals back, as "Put the original images back
 	 * now" does, with as much time as the host allows. The plugin is
-	 * deactivated, so no job runs meanwhile; the cache purges are hooked, as
-	 * the plugin isn't booted. If the request still runs out of time, the
+	 * deactivated, so no job runs meanwhile, and only the integrations hooked
+	 * at load are there (Registry::AT_LOAD). If the request still runs out of time, the
 	 * plugin stays installed and deleting it again carries on.
 	 *
 	 * @return int[] Images that couldn't be put back.
@@ -170,7 +169,6 @@ final class Uninstaller {
 		if ( function_exists( 'set_time_limit' ) ) {
 			set_time_limit( 0 );
 		}
-		Caches::register();
 		$failed = RestoreAll::all()['failed_ids'];
 		// A skipped file or an attachment with no optimization record is not
 		// a restore error, but that does not mean its backup is disposable.

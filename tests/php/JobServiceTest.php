@@ -9,6 +9,7 @@ namespace OpenOptimizer\Tests;
 
 use OpenOptimizer\Originals\OriginalStore;
 use OpenOptimizer\Originals\RestoreAll;
+use OpenOptimizer\Originals\StaleGuard;
 use OpenOptimizer\Install\Installer;
 use OpenOptimizer\Log\Logger;
 use OpenOptimizer\Media\FileSet;
@@ -439,6 +440,22 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertTrue( FileSet::file( $id, $key )['changed'] );
 		$this->assertFalse( FileSet::file( $id, $key, false )['changed'], 'Only known with a fingerprint.' );
 		$this->assert_original_conflict( $id, $key );
+	}
+
+	public function test_writing_a_refused_file_again_lets_the_image_be_optimized(): void {
+		$id = $this->upload( 'photo.jpg' );
+		$this->optimize_all( $id );
+		$copies = State::originals( $id );
+		$key    = (string) array_key_first( $copies );
+		$path   = (string) FileSet::path_for( $key );
+		$this->rewrite( $path );
+		$this->assert_original_conflict( $id, $key );
+
+		// Its plugin says it wrote the file, even with the same contents.
+		StaleGuard::on_file_written( $id, $path );
+
+		$this->assertSame( array_diff_key( $copies, array( $key => 1 ) ), State::originals( $id ), 'Other files keep their originals.' );
+		$this->assertContains( $key, array_column( $this->start( $id )['items'], 'fileKey' ) );
 	}
 
 	public function test_a_restored_file_rewritten_since_needs_review_even_without_an_optimization_record(): void {

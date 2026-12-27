@@ -132,14 +132,25 @@ final class StaleGuard {
 	 * @return mixed
 	 */
 	public static function on_size_written( $filename ) {
-		$attachment_id = self::$attachment_id;
-		if ( $attachment_id && is_string( $filename ) ) {
-			$key = FileSet::key_for( $filename );
-			if ( null !== $key ) {
-				self::locked( $attachment_id, static fn() => Reconciler::invalidate_file( $attachment_id, $key ) );
-			}
+		if ( self::$attachment_id && is_string( $filename ) ) {
+			self::on_file_written( self::$attachment_id, $filename );
 		}
 		return $filename;
+	}
+
+	/**
+	 * Forgets the optimization of a file that was just written over. For
+	 * integrations with plugins that say themselves which attachment a file is
+	 * for.
+	 *
+	 * @param int    $attachment_id Attachment ID.
+	 * @param string $path          Path of the file.
+	 */
+	public static function on_file_written( int $attachment_id, string $path ): void {
+		$key = FileSet::key_for( $path );
+		if ( null !== $key ) {
+			self::locked( $attachment_id, static fn() => Reconciler::invalidate_file( $attachment_id, $key ) );
+		}
 	}
 
 	/**

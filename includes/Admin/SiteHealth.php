@@ -7,22 +7,18 @@
 
 namespace OpenOptimizer\Admin;
 
-use OpenOptimizer\Media\RescaleGuard;
 use OpenOptimizer\Originals\ExposureProbe;
 use OpenOptimizer\Originals\OriginalStore;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Reports whether originals can be downloaded over HTTP,
- * originals left in the default folder after the folder was changed, and
- * LiteSpeed Cache's "Auto Rescale Original Images" while it is on.
+ * Reports whether originals can be downloaded over HTTP, and originals left
+ * in the default folder after the folder was changed.
  */
 final class SiteHealth {
 
 	public const TEST = 'open_optimizer_originals';
-
-	public const RESCALE_TEST = 'open_optimizer_rescale';
 
 	public const LEFTOVER_TEST = 'open_optimizer_leftover_originals';
 
@@ -48,12 +44,6 @@ final class SiteHealth {
 			$tests['direct'][ self::LEFTOVER_TEST ] = array(
 				'label' => __( 'Some of the image optimizer\'s originals are in a folder it no longer uses', 'open-optimizer' ),
 				'test'  => array( self::class, 'run_leftover' ),
-			);
-		}
-		if ( RescaleGuard::active() ) {
-			$tests['direct'][ self::RESCALE_TEST ] = array(
-				'label' => __( 'Another plugin replaces original images when image data is saved', 'open-optimizer' ),
-				'test'  => array( self::class, 'run_rescale' ),
 			);
 		}
 		return $tests;
@@ -121,27 +111,6 @@ final class SiteHealth {
 			esc_html__( 'Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can\'t be restored. Move everything in it to %2$s.', 'open-optimizer' ),
 			'<code>' . esc_html( OriginalStore::leftover_dir() ) . '</code>',
 			'<code>' . esc_html( OriginalStore::display_dir() ) . '</code>'
-		);
-	}
-
-	/**
-	 * Warns about LiteSpeed Cache's "Auto Rescale Original Images". Only
-	 * registered while it is on.
-	 *
-	 * @return array<string, mixed> Site Health result.
-	 */
-	public static function run_rescale(): array {
-		return array(
-			'label'       => __( 'Another plugin replaces original images when image data is saved', 'open-optimizer' ),
-			'status'      => 'recommended',
-			'badge'       => array(
-				'label' => __( 'Media', 'open-optimizer' ),
-				'color' => 'orange',
-			),
-			'description' => '<p>' . esc_html__( 'LiteSpeed Cache\'s "Auto Rescale Original Images" replaces an image\'s original with its scaled version whenever the image\'s data is saved, not only on upload. For an image uploaded in an earlier month it uses the current month\'s folder, so the image can end up pointing to the wrong file, and another image with the same file name can lose its original.', 'open-optimizer' ) . '</p>'
-				. '<p>' . esc_html__( 'The image optimizer keeps this option out of its own changes, but editing an image or another plugin\'s changes still trigger it. Turn it off under LiteSpeed Cache › Page Optimization › Media Settings.', 'open-optimizer' ) . '</p>',
-			'actions'     => '',
-			'test'        => self::RESCALE_TEST,
 		);
 	}
 
