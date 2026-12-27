@@ -92,9 +92,14 @@ final class RescaleGuard {
 	 * @param array<mixed> $wanted   Class and method of each.
 	 */
 	private static function matches( $callback, array $wanted ): bool {
-		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) || ! is_object( $callback[0] ) ) {
+		if ( is_string( $callback ) ) {
+			// A static method can also be hooked as 'Class::method'.
+			$callback = explode( '::', $callback );
+		}
+		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) ) {
 			return false;
 		}
-		return in_array( array( get_class( $callback[0] ), $callback[1] ), $wanted, true );
+		$class = is_object( $callback[0] ) ? get_class( $callback[0] ) : $callback[0];
+		return in_array( array( $class, $callback[1] ), $wanted, true );
 	}
 }
