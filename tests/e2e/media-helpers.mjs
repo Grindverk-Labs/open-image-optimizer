@@ -58,6 +58,17 @@ export const attachmentUrl = ( id ) =>
 	wp( 'eval', `echo wp_get_attachment_url( ${ id } );` );
 
 /**
+ * Matches the requests that download a file to optimize it. Decoded: with
+ * plain permalinks (bin/compat sites) the path is an encoded parameter, which
+ * a URL pattern with slashes never matches.
+ *
+ * @param {URL} url Request address.
+ * @return {boolean} Whether it is one.
+ */
+export const sourceDownloads = ( url ) =>
+	/items\/\d+\/source/.test( decodeURIComponent( url.href ) );
+
+/**
  * Uploads a fixture with the classic uploader (Media › Add New).
  *
  * @param {import('@playwright/test').Page} page
