@@ -10,6 +10,7 @@ import path from 'node:path';
 import {
 	cleanUpAfterAll,
 	settingsDuringAll,
+	sourceDownloads,
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
@@ -605,15 +606,19 @@ test( 'an administrator takes over an author’s running job', async ( {
 	const context = await browser.newContext( {
 		storageState: { cookies: authCookies( author ), origins: [] },
 	} );
+	let resume;
+	const taken = new Promise( ( resolve ) => {
+		resume = resolve;
+	} );
 	try {
 		const id = importAs( author, 'photo.jpg' );
 		const authorJob = queueState( id ).job;
 		expect( Number( authorJob.owner_id ) ).toBe( author );
 
-		// The author's browser starts the job, then stalls on a download.
+		// The author's browser starts the job, then stalls until it is taken over.
 		const authorPage = await context.newPage();
-		await authorPage.route( '**/items/*/source*', async ( route ) => {
-			await new Promise( ( resolve ) => setTimeout( resolve, 20000 ) );
+		await authorPage.route( sourceDownloads, async ( route ) => {
+			await taken;
 			await route.continue().catch( () => {} );
 		} );
 		await authorPage.goto( '/wp-admin/index.php' );
@@ -637,6 +642,10 @@ test( 'an administrator takes over an author’s running job', async ( {
 		await row.getByRole( 'button', { name: /^Take over…/ } ).click();
 		await expect( row ).toContainText( 'browser is working on this job' );
 		await row.getByRole( 'button', { name: /^Take over:/ } ).click();
+		await expect
+			.poll( () => Number( queueState( id ).job.owner_id ) )
+			.toBe( Number( adminId() ) );
+		resume();
 
 		const state = await expectAutoOptimized( id );
 		expect( Number( state.job.owner_id ) ).toBe( Number( adminId() ) );
@@ -646,6 +655,7 @@ test( 'an administrator takes over an author’s running job', async ( {
 		);
 		expect( Number( log.taken_over_from ) ).toBe( author );
 	} finally {
+		resume();
 		await context.close();
 		wp( 'user', 'delete', String( author ), '--yes' );
 	}

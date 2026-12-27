@@ -16,6 +16,7 @@ import {
 	expectOptimized,
 	files,
 	optimize,
+	sourceDownloads,
 	uploadBlockEditor,
 	uploadClassic,
 } from './media-helpers.mjs';
@@ -69,7 +70,7 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 	// Hold the source download, so the status line can be seen.
 	let release;
 	const held = new Promise( ( resolve ) => ( release = resolve ) );
-	await page.route( '**/items/*/source*', async ( route ) => {
+	await page.route( sourceDownloads, async ( route ) => {
 		await held;
 		await route.continue();
 	} );
@@ -83,7 +84,7 @@ test( 'preview is keyboard operable and cancels without changes', async ( {
 			release();
 		}
 	);
-	await page.unroute( '**/items/*/source*' );
+	await page.unroute( sourceDownloads );
 
 	// Opens in slider mode: both images, split in the middle.
 	const slider = dialog.getByRole( 'region', {
