@@ -15,10 +15,12 @@ defined( 'ABSPATH' ) || exit;
  * LiteSpeed Cache's "Auto Rescale Original Images" (`media-auto_rescale_ori`)
  * filters every `wp_update_attachment_metadata` call: for an image with a
  * `-scaled` file it moves that file over the original and drops
- * `original_image`. It builds both paths in the current month's folder, so
- * for an image uploaded in an earlier month the metadata points to the wrong
- * folder, and when the current month has files with the same names, another
- * image's `-scaled` file replaces that image's original and this image is
+ * `original_image`, so any metadata save loses the full-size original.
+ *
+ * Before 7.9.4 it built both paths in the current month's folder: for an
+ * image uploaded in an earlier month the metadata pointed to the wrong
+ * folder, and when the current month had files with the same names, another
+ * image's `-scaled` file replaced that image's original and this image was
  * pointed at it.
  *
  * The filter is meant for new uploads, which it has already handled by the
@@ -83,7 +85,7 @@ final class LiteSpeedCache implements Integration {
 				'label' => __( 'Media', 'open-optimizer' ),
 				'color' => 'orange',
 			),
-			'description' => '<p>' . esc_html__( 'LiteSpeed Cache\'s "Auto Rescale Original Images" replaces an image\'s original with its scaled version whenever the image\'s data is saved, not only on upload. For an image uploaded in an earlier month it uses the current month\'s folder, so the image can end up pointing to the wrong file, and another image with the same file name can lose its original.', 'open-optimizer' ) . '</p>'
+			'description' => '<p>' . esc_html__( 'LiteSpeed Cache\'s "Auto Rescale Original Images" replaces an image\'s original with its scaled version whenever the image\'s data is saved, not only on upload. The full-size original is lost. Before LiteSpeed Cache 7.9.4, an image from an earlier month could also end up pointing to the wrong file, and another image with the same file name could lose its original.', 'open-optimizer' ) . '</p>'
 				. '<p>' . esc_html__( 'The image optimizer keeps this option out of its own changes, but editing an image or another plugin\'s changes still trigger it. Turn it off under LiteSpeed Cache › Page Optimization › Media Settings.', 'open-optimizer' ) . '</p>',
 			'actions'     => '',
 			'test'        => self::RESCALE_TEST,

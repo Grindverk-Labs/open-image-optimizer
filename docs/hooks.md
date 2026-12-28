@@ -90,9 +90,10 @@ elsewhere it is skipped. Run it alone: MetaSlider draws its own rows on the Add 
 ## Other plugins' rescale filters
 
 LiteSpeed Cache's "Auto Rescale Original Images" filters `wp_update_attachment_metadata` and moves an image's
-`-scaled` file over its original, building both paths in the current month's folder. The plugin removes that filter
-while it saves metadata itself (file sizes after a job or restore, missing sizes in a bulk run) and puts it back at
-the same priority afterwards. Site Health has a warning (`open_optimizer_rescale`) while the filter is hooked.
+`-scaled` file over its original on every metadata save (before LiteSpeed Cache 7.9.4 it also looked for both files in
+the current month's folder, not the image's own). The plugin removes that filter while it saves metadata itself (file
+sizes after a job or restore, missing sizes in a bulk run) and puts it back at the same priority afterwards. Site Health
+has a warning (`open_optimizer_rescale`) while the filter is hooked.
 
 ## WP Offload Media
 
