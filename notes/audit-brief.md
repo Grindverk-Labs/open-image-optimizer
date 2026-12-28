@@ -1,5 +1,15 @@
 # Open Image Optimizer: audit brief
 
+> **Out of date: this describes 0.9.9.** Checked on 2026-12-27. The reasons in section 3 are still worth reading before
+> changing something. For names, line numbers, counts and routes, read the code. What has changed most:
+>
+> - **Renamed:** `Media\Copies` is `Media\Versions`, `StatusPresenter` is `PanelStatus`, `Replace/Replacer.php` is
+>   `Media/Replacer.php`, and the `/copies` routes are `/versions`.
+> - **Moved:** everything about other plugins is in `includes/Integrations/`, one class each, listed in `Registry`. It
+>   replaces `Media\Offload`, `Media\Caches` and `Originals\Scanners`.
+> - **New:** `Media/FilePolicy.php` (which files may be replaced, restored or deleted), `Media/FileStore.php` (every
+>   write to image files) and `Install/Migrations.php` (changes to stored data, `notes/upgrades.md`).
+
 Written 2026-11-30 and 2026-12-01 (pre-audit plan, step 7) from branch `chore/pre-audit`: version 0.9.7 plus max
 image size (pre-audit step 6); updated 2026-12-02 for version 0.9.8, which adds the second testing round's changes
 (`notes/testing-feedback/testing_02-*.md`), and 2026-12-04 for how 0.9.9 sends WebP versions (`notes/delivery-fixes.md`).
@@ -290,8 +300,9 @@ JobService::record (Lock, token re-check)
 - **Announcement rules.** One announcement per event, owned by one part of the UI; no per-file progress in live
   regions; `refocusIfLost` when an action removes the focused control (`AGENTS.md` Announcements;
   `notes/stage-7.md` Outcome, Q9). E2E asserts the exact spoken list (`tests/e2e/speech.mjs`).
-- **No legacy or migration code before 1.0.** Only the dev site exists; renames were done outright (backups ->
-  originals) and 0.9.0 data is not carried over (`notes/stage-8.md` Outcome, Feedback batch 1, G1).
+- **Stored data is migrated; everything else is renamed outright before 1.0.** Any change to stored data is a numbered
+  step (`notes/upgrades.md`), since real sites run released versions. Code, hooks and routes get no aliases. (Before
+  0.9.11 there was no migration code: `notes/stage-8.md` Outcome, Feedback batch 1, G1.)
 - **Tests against a real dev site.** PHPUnit runs against the live site's `wp-content/uploads` and must delete
   only what it creates (`tests/php/UploadsFixtures.php`); e2e creates real attachments; site-wide deletions are
   stubbed on the dev site by `guardSiteWide()` after an incident deleted 430 real log records
