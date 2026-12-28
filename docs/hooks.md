@@ -17,7 +17,7 @@ Filters and actions provided by Open Image Optimizer. All names start with `open
 | `open_optimizer_bulk_advance_seconds` | `int $seconds` | How long one request may spend turning a bulk run's next images into jobs (generating missing sizes first when asked). Default 8, at least 1; at most 25 images per request either way. |
 | `open_optimizer_logs_per_page` | `int $per_page` | Records per page on the Optimization Log, after the user's Screen Options choice (default 50). Kept between 1 and 100. Named after the user option, as WordPress list tables do. |
 | `open_optimizer_versions_blocked` | `bool $blocked` | Whether the plugin makes and serves no WebP versions because another plugin makes modern formats. `true` while Performance Lab's Modern Image Formats is active (it defines `WEBP_UPLOADS_VERSION`); the settings then say so. Return `true` for another converter, or `false` to make WebP versions anyway. |
-| `open_optimizer_deliver_versions` | `bool $deliver, int $attachment_id, string $html, string $context` | Return `false` to send an image without its WebP versions (URLs unchanged). Asked per `<img>` on the front end; `$context` is `the_content`, `wp_get_attachment_image`, `template`, `metaslider`, and so on. |
+| `open_optimizer_deliver_versions` | `bool $deliver, int $attachment_id, string $html, string $context` | Return `false` to send an image without its WebP versions (URLs unchanged). Asked per `<img>` on the front end; `$context` is `the_content`, `wp_get_attachment_image`, `template`, `metaslider`, `elementor`, and so on. |
 | `open_optimizer_should_replace` | `bool $replace, int $attachment_id, array $file, array $result` | Return `false` to keep the current file. `$result` holds `source_bytes` and `optimized_bytes`. The item is logged as skipped (`vetoed`). |
 | `open_optimizer_is_offloaded` | `bool $offloaded, int $attachment_id` | Whether an image's files are served from somewhere else, such as a bucket. WebP versions stay on the site's disk, so such an image gets none and none are sent. `true` for images WP Offload Media handles; return `true` for another offload plugin's. |
 | `open_optimizer_rescale_filters` | `array[] $filters` | Class and method (`array( 'LiteSpeed\Media', 'rescale_ori' )`) of other plugins' `wp_update_attachment_metadata` callbacks to leave out while this plugin saves metadata. See "Other plugins' rescale filters". |
@@ -86,6 +86,25 @@ MetaSlider crops slides into its own size files, which are optimized with the im
 
 `tests/e2e/metaslider.spec.mjs` runs against the real plugin, on a `bin/compat` site where it is installed and active;
 elsewhere it is skipped. Run it alone: MetaSlider draws its own rows on the Add New screen, where other tests upload.
+
+## Elementor
+
+Most Elementor widgets show images WordPress builds, so they are sent as WebP without help. Two things need it:
+
+- Elementor saves the HTML of its widgets (post meta `_elementor_element_cache`, for a day by default), with the URLs
+  of WebP versions in it. The plugin deletes that meta on every page when WebP versions are written or deleted
+  (`open_optimizer_purge_cache`) and when the setting is turned on or off. Elementor builds it again on the next visit.
+  It has no hook for this, and its own `clear_cache()` also deletes the pages' CSS files, which pages in a page cache
+  still load. Where WebP versions aren't sent (feeds, REST responses, scheduled tasks), the meta reads as empty and isn't
+  saved, so Elementor builds the HTML for that request alone.
+- `elementor/widget/render_content`: the Image Carousel (also with lazy loading) and the v4 Image element build their
+  own `<img>` tags, which are sent as WebP here. The context passed to `open_optimizer_deliver_versions` is `elementor`.
+
+Images with a custom size are files Elementor makes itself in `uploads/elementor/thumbs`. They aren't part of the
+attachment, so they are not optimized and get no WebP version.
+
+`tests/e2e/elementor.spec.mjs` runs against the real plugin, on a `bin/compat` site where it is installed and active;
+elsewhere it is skipped.
 
 ## Other plugins' rescale filters
 

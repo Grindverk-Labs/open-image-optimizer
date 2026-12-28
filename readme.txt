@@ -65,7 +65,7 @@ If WordPress can't remove the record itself, the WebP may still be served. The o
 
 = Where are the WebP versions not used? =
 
-WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
+WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment, and with MetaSlider's slides and Elementor's image widgets. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
 
 = Why does a file have no WebP version? =
 
@@ -152,6 +152,10 @@ The plugin starts with one worker and adds more while that makes it faster, up t
 = LiteSpeed Cache: "Auto Rescale Original Images" =
 
 This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces an image's original with its scaled version whenever the image's data is saved, not only on upload. The full-size original is lost. Before LiteSpeed Cache 7.9.4, an image from an earlier month could also end up pointing to the wrong file, and another image with the same file name could lose its original. Open Image Optimizer keeps the option out of its own changes, and Site Health shows a warning while it is on, but editing an image or other plugins' changes still trigger it. Turn it off.
+
+= Elementor: images with a custom size =
+
+For an Image widget set to a custom size, Elementor makes its own file, outside the Media Library's sizes. Open Image Optimizer doesn't optimize those files, and they get no WebP versions. Choose one of the listed sizes where you can.
 
 = WP Offload Media =
 
