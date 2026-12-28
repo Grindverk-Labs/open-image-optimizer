@@ -38,6 +38,7 @@ Thumbs.db
 # personal planning notes (kept local)
 notes/design-notes.md
 notes/notes.md
+notes/testing-feedback/testing_02.md
 
 # build output and dependencies (built into release packages)
 /build/
