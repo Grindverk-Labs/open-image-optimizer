@@ -129,7 +129,7 @@ document.addEventListener( "error", function ( event ) {
 	 *                              for later, e.g. `data-` for `data-src` and `data-srcset`.
 	 */
 	public static function rewrite( string $html, int $attachment_id, string $context, string $lazy_prefix = '' ): string {
-		if ( ! self::active() ) {
+		if ( ! self::active() || null !== Versions::skip_reason( $attachment_id ) ) {
 			return $html;
 		}
 		$img = new WP_HTML_Tag_Processor( $html );
@@ -140,21 +140,17 @@ document.addEventListener( "error", function ( event ) {
 		if ( ! is_string( $src ) || '' === $src ) {
 			return $html;
 		}
-		$versions = self::deliverable( $html, $attachment_id, $context );
-		if ( ! $versions ) {
+		$versions = self::versions( $attachment_id );
+		if ( ! $versions || ! self::delivers( $attachment_id, $html, $context ) ) {
 			return $html;
 		}
-		self::rewrite_attributes( $img, '', $versions );
-		if ( '' !== $lazy_prefix ) {
-			self::rewrite_attributes( $img, $lazy_prefix, $versions );
-		}
-		return $img->get_updated_html();
+		return self::point_to( $img, $versions, $lazy_prefix );
 	}
 
 	/**
-	 * Points every `<img>` tag in the HTML to the versions of the attachments
-	 * it shows, for integrations with plugins that build several at once. A
-	 * tag may have its URL only in a lazy loader's attribute.
+	 * Points each `<img>` tag in the HTML to the versions of the attachment it
+	 * shows, for integrations with plugins that build several at once. A tag
+	 * may have its URL only in a lazy loader's attribute.
 	 *
 	 * @param string $html           HTML with the `<img>` tags.
 	 * @param int[]  $attachment_ids The attachments shown in it, in any order.
@@ -166,49 +162,62 @@ document.addEventListener( "error", function ( event ) {
 			return $html;
 		}
 		$versions = array();
-		foreach ( array_unique( $attachment_ids ) as $attachment_id ) {
-			$versions += self::deliverable( $html, $attachment_id, $context );
+		foreach ( $attachment_ids as $attachment_id ) {
+			$versions[ $attachment_id ] ??= null === Versions::skip_reason( $attachment_id ) ? self::versions( $attachment_id ) : array();
 		}
+		$versions = array_filter( $versions );
 		if ( ! $versions ) {
 			return $html;
 		}
-		$img = new WP_HTML_Tag_Processor( $html );
-		while ( $img->next_tag( array( 'tag_name' => 'img' ) ) ) {
-			self::rewrite_attributes( $img, '', $versions );
-			if ( '' !== $lazy_prefix ) {
-				self::rewrite_attributes( $img, $lazy_prefix, $versions );
-			}
-		}
-		return $img->get_updated_html();
+		// Tags are found as in wp_filter_content_tags().
+		return preg_replace_callback(
+			'/<img\s[^>]+>/i',
+			static function ( array $found ) use ( $versions, $context, $lazy_prefix ): string {
+				foreach ( $versions as $attachment_id => $addresses ) {
+					$img = new WP_HTML_Tag_Processor( $found[0] );
+					$tag = $img->next_tag() ? self::point_to( $img, $addresses, $lazy_prefix ) : $found[0];
+					if ( $tag !== $found[0] ) {
+						return self::delivers( $attachment_id, $found[0], $context ) ? $tag : $found[0];
+					}
+				}
+				return $found[0];
+			},
+			$html
+		) ?? $html;
 	}
 
 	/**
-	 * The addresses of an attachment's versions, or none when it isn't sent
-	 * with them here.
+	 * Whether a site lets an image be sent with its versions.
 	 *
-	 * @param string $html          The `<img>` tag, or HTML around it.
 	 * @param int    $attachment_id Attachment ID.
+	 * @param string $html          The `<img>` tag, or HTML around it.
 	 * @param string $context       Where it is.
-	 * @return array<string, true> See versions().
 	 */
-	private static function deliverable( string $html, int $attachment_id, string $context ): array {
-		if ( null !== Versions::skip_reason( $attachment_id ) ) {
-			return array();
-		}
-		$versions = self::versions( $attachment_id );
-		if ( ! $versions ) {
-			return array();
-		}
-
+	private static function delivers( int $attachment_id, string $html, string $context ): bool {
 		/**
 		 * Filters whether an image is sent with its WebP versions.
 		 *
 		 * @param bool   $deliver       Whether to rewrite the image.
 		 * @param int    $attachment_id Attachment ID.
-		 * @param string $html          The `<img>` tag, or HTML around it.
+		 * @param string $html          The `<img>` tag.
 		 * @param string $context       Where it is: the_content, wp_get_attachment_image, template, …
 		 */
-		return apply_filters( 'open_optimizer_deliver_versions', true, $attachment_id, $html, $context ) ? $versions : array();
+		return (bool) apply_filters( 'open_optimizer_deliver_versions', true, $attachment_id, $html, $context );
+	}
+
+	/**
+	 * The HTML with the tag pointed to the versions.
+	 *
+	 * @param WP_HTML_Tag_Processor $img         At the tag.
+	 * @param array<string, true>   $versions    Addresses with a version (see versions()).
+	 * @param string                $lazy_prefix As for rewrite().
+	 */
+	private static function point_to( WP_HTML_Tag_Processor $img, array $versions, string $lazy_prefix ): string {
+		self::rewrite_attributes( $img, '', $versions );
+		if ( '' !== $lazy_prefix ) {
+			self::rewrite_attributes( $img, $lazy_prefix, $versions );
+		}
+		return $img->get_updated_html();
 	}
 
 	/**
@@ -229,10 +238,15 @@ document.addEventListener( "error", function ( event ) {
 		// A lazy loader's placeholder may be a data URI, which isn't a list to take apart.
 		if ( is_string( $srcset ) && '' !== trim( $srcset ) && ! str_starts_with( ltrim( $srcset ), 'data:' ) ) {
 			$candidates = array();
+			$changed    = false;
 			foreach ( self::split_srcset( $srcset ) as list( $url, $descriptor ) ) {
-				$candidates[] = trim( ( self::version_url( $url, $versions ) ?? $url ) . ' ' . $descriptor );
+				$version      = self::version_url( $url, $versions );
+				$changed      = $changed || null !== $version;
+				$candidates[] = trim( ( $version ?? $url ) . ' ' . $descriptor );
 			}
-			$img->set_attribute( $prefix . 'srcset', implode( ', ', $candidates ) );
+			if ( $changed ) {
+				$img->set_attribute( $prefix . 'srcset', implode( ', ', $candidates ) );
+			}
 		}
 	}
 

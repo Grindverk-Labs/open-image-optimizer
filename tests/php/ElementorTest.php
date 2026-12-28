@@ -166,12 +166,37 @@ class ElementorTest extends WP_UnitTestCase {
 		$this->assertNull( apply_filters( $filter, null, $this->widget( 'image-carousel', $images ), array() ) );
 	}
 
-	public function test_a_site_can_leave_out_one_image_of_a_carousel(): void {
-		add_filter( 'open_optimizer_deliver_versions', fn( $deliver, $id ) => $deliver && $id !== $this->ids[0], 10, 2 );
+	public function test_a_site_is_asked_about_each_image_with_only_its_own_tag(): void {
+		$asked = array();
+		add_filter(
+			'open_optimizer_deliver_versions',
+			static function ( $deliver, $id, $html, $context ) use ( &$asked ) {
+				$asked[] = array( $id, $html, $context );
+				return $deliver && ! str_contains( $html, 'first' );
+			},
+			10,
+			4
+		);
 		$urls     = $this->urls();
-		$carousel = $this->widget( 'image-carousel', array( array( 'id' => $this->ids[0] ), array( 'id' => $this->ids[1] ) ) );
-		$html     = "<img src=\"{$urls[0]}\" /><img src=\"{$urls[1]}\" />";
-		$this->assertSame( array( $urls[0], $urls[1] . '.webp' ), $this->images( $html, $carousel ) );
+		$carousel = $this->widget( 'image-carousel', array_map( static fn( int $id ): array => array( 'id' => $id ), array( ...$this->ids, $this->ids[0] ) ) );
+		$tags     = array(
+			"<img class=\"first\" src=\"{$urls[0]}\" />",
+			"<img src=\"{$urls[1]}\" />",
+			"<img src=\"{$urls[2]}\" />",
+			"<img src=\"{$urls[0]}\" />",
+		);
+		$html     = '<div>' . implode( '</div><div>', $tags ) . '</div>';
+
+		$this->assertSame( array( $urls[0], $urls[1] . '.webp', $urls[2], $urls[0] . '.webp' ), $this->images( $html, $carousel ) );
+		$this->assertSame(
+			array(
+				array( $this->ids[0], $tags[0], 'elementor' ),
+				array( $this->ids[1], $tags[1], 'elementor' ),
+				array( $this->ids[0], $tags[3], 'elementor' ),
+			),
+			$asked,
+			'Not about the image without a version.'
+		);
 	}
 
 	public function test_saved_html_is_cleared_when_versions_are_deleted(): void {
