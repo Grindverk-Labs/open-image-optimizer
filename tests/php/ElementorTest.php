@@ -199,6 +199,27 @@ class ElementorTest extends WP_UnitTestCase {
 		$this->assertSame( '{}', get_post_meta( $this->page, self::SAVED_HTML, true ) );
 	}
 
+	public function test_saved_html_is_not_used_or_replaced_in_a_feed(): void {
+		$this->go_to( '/?feed=rss2' );
+		$this->assertTrue( is_feed() );
+		$this->assertSame( '', get_post_meta( $this->page, self::SAVED_HTML, true ) );
+		$this->assertSame( array(), get_post_meta( $this->page, self::SAVED_HTML, false ) );
+		$this->assertFalse( update_metadata( 'post', $this->page, self::SAVED_HTML, 'jpeg' ) );
+		update_post_meta( $this->page, 'another', 'value' );
+		$this->assertSame( 'value', get_post_meta( $this->page, 'another', true ) );
+
+		$this->go_to( '/' );
+		$this->assertSame( '{}', get_post_meta( $this->page, self::SAVED_HTML, true ), 'Visitors keep it.' );
+		update_post_meta( $this->page, self::SAVED_HTML, '[]' );
+		$this->assertSame( '[]', get_post_meta( $this->page, self::SAVED_HTML, true ) );
+	}
+
+	public function test_a_feed_uses_the_saved_html_while_webp_is_off(): void {
+		Settings::update( array( 'formats' => array( 'webp' => false ) ) );
+		$this->go_to( '/?feed=rss2' );
+		$this->assertSame( '{}', get_post_meta( $this->page, self::SAVED_HTML, true ) );
+	}
+
 	public function test_nothing_is_cleared_without_elementor(): void {
 		$this->assertSame( 0, did_action( 'elementor/loaded' ) );
 		Versions::delete_all( $this->ids[0] );

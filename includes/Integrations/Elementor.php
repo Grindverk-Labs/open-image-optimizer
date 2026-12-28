@@ -8,6 +8,7 @@
 namespace OpenOptimizer\Integrations;
 
 use OpenOptimizer\Front\Delivery;
+use OpenOptimizer\Media\Versions;
 use OpenOptimizer\Settings\Settings;
 
 defined( 'ABSPATH' ) || exit;
@@ -18,7 +19,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * - Elementor saves the HTML of widgets, for a day by default, with the URLs
  *   of WebP versions in it. Once those are deleted the images would be broken,
- *   and images optimized since would wait for theirs.
+ *   and images optimized since would wait for theirs. Feeds, emails and REST
+ *   responses, which get no WebP, would get the HTML saved for visitors.
  * - The Image Carousel and the v4 Image element build their own `<img>` tags,
  *   without the attachment's ID.
  */
@@ -37,6 +39,8 @@ final class Elementor implements Integration {
 	public static function register(): void {
 		add_action( 'open_optimizer_purge_cache', array( self::class, 'on_files_changed' ), 10, 2 );
 		add_action( 'update_option_' . Settings::OPTION, array( self::class, 'on_settings_changed' ), 10, 2 );
+		add_filter( 'get_post_metadata', array( self::class, 'hide_saved_html' ), 10, 4 );
+		add_filter( 'update_post_metadata', array( self::class, 'keep_saved_html' ), 10, 3 );
 		add_filter( 'elementor/widget/render_content', array( self::class, 'widget' ), 10, 2 );
 	}
 
@@ -63,6 +67,44 @@ final class Elementor implements Integration {
 		if ( $formats( $before ) !== $formats( $after ) ) {
 			self::clear_saved_html();
 		}
+	}
+
+	/**
+	 * Hides the saved HTML where WebP versions aren't sent, so Elementor
+	 * builds the page again without them.
+	 *
+	 * @param mixed $value    Null, or what another filter answers.
+	 * @param mixed $post_id  Post ID.
+	 * @param mixed $meta_key Meta key, or '' for all.
+	 * @param mixed $single   Whether one value is asked for.
+	 * @return mixed
+	 */
+	public static function hide_saved_html( $value, $post_id = 0, $meta_key = '', $single = false ) {
+		if ( self::SAVED_HTML !== $meta_key || self::saved_html_fits() ) {
+			return $value;
+		}
+		return $single ? '' : array();
+	}
+
+	/**
+	 * Keeps HTML built where WebP versions aren't sent from being saved for
+	 * visitors.
+	 *
+	 * @param mixed $check    Null, or what another filter answers.
+	 * @param mixed $post_id  Post ID.
+	 * @param mixed $meta_key Meta key.
+	 * @return mixed
+	 */
+	public static function keep_saved_html( $check, $post_id = 0, $meta_key = '' ) {
+		return self::SAVED_HTML !== $meta_key || self::saved_html_fits() ? $check : false;
+	}
+
+	/**
+	 * Whether this request shows images as the saved HTML does: always while
+	 * WebP versions are off.
+	 */
+	private static function saved_html_fits(): bool {
+		return Delivery::active() || ! in_array( 'webp', Versions::enabled(), true );
 	}
 
 	/**

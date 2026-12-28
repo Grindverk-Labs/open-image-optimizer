@@ -95,15 +95,13 @@ Most Elementor widgets show images WordPress builds, so they are sent as WebP wi
   of WebP versions in it. The plugin deletes that meta on every page when WebP versions are written or deleted
   (`open_optimizer_purge_cache`) and when the setting is turned on or off. Elementor builds it again on the next visit.
   It has no hook for this, and its own `clear_cache()` also deletes the pages' CSS files, which pages in a page cache
-  still load.
+  still load. Where WebP versions aren't sent (feeds, REST responses, scheduled tasks), the meta reads as empty and isn't
+  saved, so Elementor builds the HTML for that request alone.
 - `elementor/widget/render_content`: the Image Carousel (also with lazy loading) and the v4 Image element build their
   own `<img>` tags, which are sent as WebP here. The context passed to `open_optimizer_deliver_versions` is `elementor`.
 
 Images with a custom size are files Elementor makes itself in `uploads/elementor/thumbs`. They aren't part of the
 attachment, so they are not optimized and get no WebP version.
-
-Known limit: a feed uses the same saved HTML. If a post's page was visited first, the feed has its WebP addresses too,
-although WebP versions are otherwise not sent in feeds.
 
 `tests/e2e/elementor.spec.mjs` runs against the real plugin, on a `bin/compat` site where it is installed and active;
 elsewhere it is skipped.

@@ -102,9 +102,10 @@ document.addEventListener( "error", function ( event ) {
 	}
 
 	/**
-	 * Whether versions are sent at all in this request.
+	 * Whether versions are sent at all in this request. Public for
+	 * integrations with plugins that save HTML for other requests.
 	 */
-	private static function active(): bool {
+	public static function active(): bool {
 		// Before the main query exists, is_feed() and is_embed() can't answer.
 		if ( ! isset( $GLOBALS['wp_query'] ) || is_admin() || is_feed() || is_embed() || wp_is_serving_rest_request() ) {
 			return false;

@@ -24,7 +24,7 @@ cleanUpAfterAll( () => {
 	if ( installed ) {
 		wp(
 			'eval',
-			`foreach ( get_posts( array( 'post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1, 'meta_key' => '_oo_e2e', 'fields' => 'ids' ) ) as $id ) { wp_delete_post( $id, true ); }
+			`foreach ( get_posts( array( 'post_type' => array( 'page', 'post' ), 'post_status' => 'any', 'numberposts' => -1, 'meta_key' => '_oo_e2e', 'fields' => 'ids' ) ) as $id ) { wp_delete_post( $id, true ); }
 			delete_option( 'elementor_google_font' );`
 		);
 	}
@@ -49,11 +49,12 @@ const WIDGETS = [
 
 let image;
 let url;
+let post;
 
 /**
  * Makes a page with the image in every widget.
  *
- * @return {string} Its address.
+ * @return {{ post: number, url: string }} Its ID and address.
  */
 const makePage = () =>
 	wpJson( `
@@ -80,7 +81,7 @@ const makePage = () =>
 		update_post_meta( $page, '_elementor_edit_mode', 'builder' );
 		update_post_meta( $page, '_elementor_version', ELEMENTOR_VERSION );
 		update_post_meta( $page, '_elementor_data', wp_slash( wp_json_encode( $made ) ) );
-		echo wp_json_encode( get_permalink( $page ) );` );
+		echo wp_json_encode( array( 'post' => $page, 'url' => get_permalink( $page ) ) );` );
 
 /**
  * Opens the page and scrolls through it, so lazy images load.
@@ -167,7 +168,7 @@ const JPEG = /^photo[^/]*\.jpg$/;
 
 test.beforeAll( () => {
 	[ image ] = importMedia( [ PHOTO ] );
-	url = makePage();
+	( { post, url } = makePage() );
 	// Elementor sends the first admin visit to its welcome page, and loads
 	// Google Fonts on its pages.
 	wp(
@@ -194,6 +195,38 @@ test( 'every image widget shows WebP once optimized, and the JPEG once WebP is o
 	expectAll( await shown( page ), JPEG );
 	deleteVersions();
 	expectAll( await shown( page ), JPEG );
+} );
+
+test( 'feeds and REST responses get no WebP from the saved HTML', async ( {
+	page,
+	browser,
+	request,
+} ) => {
+	setWebp( true );
+	await optimizeImage( browser );
+	expectAll( await shown( page ), WEBP );
+	const saved = savedHtml();
+	expect( saved.includes( '.jpg.webp' ) ).toBe( true );
+
+	// The page as a post, which feeds have.
+	wp(
+		'eval',
+		`$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_type' => 'post' ), array( 'ID' => ${ post } ) ); clean_post_cache( ${ post } );`
+	);
+	for ( const address of [
+		'/?feed=rss2',
+		`/?rest_route=/wp/v2/posts/${ post }`,
+	] ) {
+		const body = await ( await request.get( address ) ).text();
+		expect( /photo[^"]*\.jpg/.test( body ), address ).toBe( true );
+		expect( body.includes( '.jpg.webp' ), address ).toBe( false );
+	}
+	expect( savedHtml() === saved, 'Visitors keep theirs.' ).toBe( true );
+	wp(
+		'eval',
+		`$GLOBALS['wpdb']->update( $GLOBALS['wpdb']->posts, array( 'post_type' => 'page' ), array( 'ID' => ${ post } ) ); clean_post_cache( ${ post } );`
+	);
+	deleteVersions();
 } );
 
 test( 'deleting the WebP versions alone leaves no broken image', async ( {
