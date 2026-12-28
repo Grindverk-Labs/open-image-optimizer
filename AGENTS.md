@@ -35,7 +35,11 @@ in a home-folder config, unless it only makes sense for one harness.
 
 ## Approach
 - Read existing files before writing. Don't re-read unless changed.
-- Thorough in reasoning, concise in output.
+- Reason thoroughly, but reply in plain language (ISO 24495-1:2023), and write PR text and docs that way too:
+  - Start with the answer or result. Then give only what the reader needs to decide or act.
+  - Use short sentences and everyday words. Explain a technical term the first time, or leave it out.
+  - Say what a change does for the user before naming classes or functions.
+  - Keep replies under about 150 words unless asked for detail. Never drop a failure, a risk or a question to fit.
 - Skip files over 100KB unless required.
 - No sycophantic openers or closing fluff.
 - No emojis or em-dashes, in replies or in code, comments and user-facing strings.
