@@ -28,11 +28,43 @@ final class RestoreAll {
 	public const BATCH = 25;
 
 	/**
-	 * Transient set while a restore from the Tools page is under way: it takes
+	 * Option set while a restore from the Tools page is under way: it takes
 	 * many requests, and originals deleted between them couldn't be put back.
-	 * It runs out when the restore is abandoned.
+	 * It holds the Unix time it runs out, for a restore that is abandoned. Not
+	 * a transient: an object cache can drop one at any moment.
 	 */
 	public const RUNNING = 'open_optimizer_restoring';
+
+	/** How long a batch holds the originals for the next one, in seconds. */
+	public const HOLD = 2 * MINUTE_IN_SECONDS;
+
+	/**
+	 * Marks a restore as under way, until release() or for `$seconds`. Also
+	 * keeps new jobs out while a site is deleted (JobService::stop_all()).
+	 *
+	 * @param int $seconds How long it lasts when nothing releases it.
+	 */
+	public static function hold( int $seconds = self::HOLD ): void {
+		update_option( self::RUNNING, time() + $seconds, false );
+	}
+
+	/**
+	 * Ends the hold.
+	 */
+	public static function release(): void {
+		delete_option( self::RUNNING );
+	}
+
+	/**
+	 * Whether a restore is under way. Read from the database: get_option()
+	 * would repeat what this request saw earlier, and miss a restore another
+	 * request started since (FilePolicy::with_restore_gate()).
+	 */
+	public static function running(): bool {
+		global $wpdb;
+		$until = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::RUNNING ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must not come from a cache.
+		return (int) $until > time();
+	}
 
 	/**
 	 * How many images are still optimized and have originals.

@@ -231,9 +231,9 @@ class UploadHookTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_job_that_cannot_be_queued_now_is_logged(): void {
-		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		RestoreAll::hold();
 		$id = $this->upload( 'photo.jpg' );
-		delete_transient( RestoreAll::RUNNING );
+		RestoreAll::release();
 		$this->assertNull( $this->job( $id ) );
 		$this->assertSame( array( 'not-queued' ), array_column( Logger::for_attachment( $id ), 'reason' ) );
 	}

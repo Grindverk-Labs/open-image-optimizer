@@ -156,7 +156,7 @@ final class StorageController {
 					return $error;
 				}
 				// Keeps the originals until the last batch (purge_all(), JobService::start()).
-				set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+				RestoreAll::hold();
 				return null;
 			}
 		);
@@ -165,9 +165,9 @@ final class StorageController {
 		}
 		$batch = RestoreAll::batch( (int) $request['after'] );
 		if ( $batch['done'] ) {
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		} else {
-			set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+			RestoreAll::hold();
 		}
 		return new WP_REST_Response( $batch );
 	}

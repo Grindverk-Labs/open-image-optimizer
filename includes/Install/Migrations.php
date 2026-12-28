@@ -52,6 +52,7 @@ final class Migrations {
 		11 => array( self::class, 'versions' ),
 		12 => array( self::class, 'hash_per_format' ),
 		13 => array( self::class, 'metadata_settings' ),
+		14 => array( self::class, 'restore_hold' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -848,6 +849,27 @@ final class Migrations {
 		if ( is_array( $stored ) && array_key_exists( 'metadata', $stored ) ) {
 			unset( $stored['metadata'] );
 			self::check_write( update_option( Settings::OPTION, $stored ) );
+		}
+		return true;
+	}
+
+	/**
+	 * Step 14: the hold of a restore under way is an option with the time it
+	 * runs out, no longer a transient. A restore the update came in the middle
+	 * of keeps its originals until its next batch, for the full two minutes:
+	 * an object cache doesn't tell how long the transient had left.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When the option can't be saved; the step is tried again.
+	 */
+	public static function restore_hold( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		if ( get_transient( 'open_optimizer_restoring' ) ) {
+			$until = time() + 2 * MINUTE_IN_SECONDS;
+			if ( (int) get_option( 'open_optimizer_restoring' ) !== $until ) {
+				self::check_write( update_option( 'open_optimizer_restoring', $until, false ) );
+			}
+			delete_transient( 'open_optimizer_restoring' );
 		}
 		return true;
 	}

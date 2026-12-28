@@ -441,6 +441,29 @@ final class JobRepository {
 	}
 
 	/**
+	 * Cancels every unfinished job on this site at once, without finishing
+	 * them (no log rows, no hooks): for a site being deleted.
+	 */
+	public static function cancel_all(): void {
+		global $wpdb;
+		$active = self::in_list( self::JOB_ACTIVE );
+		$table  = self::table( 'oo_jobs' );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE status IN ({$active})", self::now() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
+	}
+
+	/**
+	 * Attachments with an unfinished item a runner leased, whether or not the
+	 * lease has run out: only these can have a result on its way.
+	 *
+	 * @return int[] Attachment IDs.
+	 */
+	public static function leased_attachments(): array {
+		global $wpdb;
+		$items = self::table( 'oo_job_items' );
+		return array_map( 'intval', $wpdb->get_col( "SELECT DISTINCT attachment_id FROM {$items} WHERE status = 'queued' AND lease_token <> ''" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+	}
+
+	/**
 	 * Replaces a held job's worker options.
 	 *
 	 * @param int                  $job_id  Job ID.

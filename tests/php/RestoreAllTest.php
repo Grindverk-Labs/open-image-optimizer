@@ -125,7 +125,7 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$this->assertTrue( RestoreAll::restorable( $id ), 'Still to do.' );
 	}
 
-	public function test_batch_skips_busy_image_and_restores_idle_image_while_running_transient_is_set(): void {
+	public function test_batch_skips_busy_image_and_restores_idle_image_while_a_restore_is_running(): void {
 		list( $busy, $busy_originals ) = $this->replaced_image();
 		list( $idle, $idle_originals ) = $this->replaced_image();
 
@@ -138,11 +138,11 @@ class RestoreAllTest extends WP_UnitTestCase {
 		$job_id  = JobRepository::create( 'manual', $user_id, array(), $busy, FileSet::for_attachment( $busy ) );
 		$this->assertGreaterThan( 0, $job_id );
 
-		set_transient( RestoreAll::RUNNING, 1, MINUTE_IN_SECONDS );
+		RestoreAll::hold();
 		try {
 			$batch = RestoreAll::batch( 0 );
 		} finally {
-			delete_transient( RestoreAll::RUNNING );
+			RestoreAll::release();
 		}
 
 		$this->assertSame( 1, $batch['restored'] );

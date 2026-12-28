@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobService;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -48,10 +49,64 @@ final class OriginalStore {
 	);
 
 	/**
-	 * Hooks attachment deletion.
+	 * Hooks attachment and site deletion.
 	 */
 	public static function register(): void {
 		add_action( 'delete_attachment', array( self::class, 'on_delete_attachment' ) );
+		// Before WordPress drops the site's tables (10), which list the originals.
+		add_action( 'wp_uninitialize_site', array( self::class, 'on_delete_site' ), 5 );
+	}
+
+	/**
+	 * Removes a deleted site's originals when they are kept outside its
+	 * uploads, which WordPress deletes itself. A folder another site uses too
+	 * (a filter that returns one path for several sites) is left alone: that
+	 * site's original can have the same name there. The site's jobs are stopped
+	 * first: a result saved meanwhile would keep an original nothing lists once
+	 * the tables are gone.
+	 *
+	 * @param \WP_Site $site Site being deleted.
+	 */
+	public static function on_delete_site( \WP_Site $site ): void {
+		if ( 'default' === self::location() ) {
+			return;
+		}
+		switch_to_blog( (int) $site->blog_id );
+		if ( ! self::is_shared() ) {
+			JobService::stop_all();
+			self::purge_all();
+			self::remove_empty_dirs();
+		}
+		restore_current_blog();
+	}
+
+	/**
+	 * Whether another site keeps its originals in the current site's folder.
+	 * Only a filter can do that: the constant gives each site its own.
+	 */
+	private static function is_shared(): bool {
+		if ( 'filter' !== self::location() ) {
+			return false;
+		}
+		$resolve = static fn( string $dir ): string => (string) ( realpath( $dir ) ? realpath( $dir ) : $dir );
+		$own     = $resolve( self::dir() );
+		foreach ( get_sites(
+			array(
+				'fields'       => 'ids',
+				'number'       => 0,
+				'site__not_in' => array( get_current_blog_id() ),
+			)
+		) as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			// Set on install and kept while originals are left. Asked first:
+			// dir() would create it on a site that never had the plugin.
+			$same = false !== get_option( self::SUFFIX_OPTION ) && $resolve( self::dir() ) === $own;
+			restore_current_blog();
+			if ( $same ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
