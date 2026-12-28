@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // Models for this project: AGENTS.md, "Models and delegation".
+  // Models for this project. The runner's is in .opencode/agents/runner.md.
   "model": "google/gemini-4-neon",
   "agents": {
     "explore": { "model": "github-copilot/gpt-6-luna" }
