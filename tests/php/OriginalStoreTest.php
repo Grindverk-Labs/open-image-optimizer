@@ -596,15 +596,40 @@ class OriginalStoreTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
 		$root = $this->temp_path( 'originals' );
-		add_filter( 'open_optimizer_originals_dir', static fn(): string => $root );
-		list( $site, $paths ) = $this->site_with_originals();
+		$main = get_main_site_id();
+		wp_mkdir_p( "$root/shared" );
+		symlink( "$root/shared", "$root/link" );
+		// The main site has its own folder; the others share one, by two paths.
+		add_filter(
+			'open_optimizer_originals_dir',
+			static function () use ( $root, $main ): string {
+				if ( get_current_blog_id() === $main ) {
+					return "$root/main";
+				}
+				return get_current_blog_id() % 2 ? "$root/shared" : "$root/link";
+			}
+		);
+		OriginalStore::suffix(); // The main site has the plugin.
+		$unused                    = self::factory()->blog->create();
+		list( $deleted, $paths )   = $this->site_with_originals();
+		list( $other, $the_other ) = $this->site_with_originals();
+		$this->assertSame( array_map( 'realpath', $paths ), array_map( 'realpath', $the_other ), 'One file for both sites.' );
 
-		wp_delete_site( $site );
+		wp_delete_site( $deleted );
 
-		// Another site's original can have the same name there.
-		foreach ( $paths as $path ) {
-			$this->assertFileExists( $path );
+		foreach ( $the_other as $path ) {
+			$this->assertFileExists( $path, 'The other site still uses it.' );
 		}
+		$this->assertFalse( get_blog_option( $unused, OriginalStore::SUFFIX_OPTION ), 'Nothing is stored on a site without the plugin.' );
+
+		// The last site that uses the folder takes its originals with it.
+		wp_delete_site( $other );
+
+		foreach ( $the_other as $path ) {
+			$this->assertFileDoesNotExist( $path );
+		}
+		wp_delete_site( $unused );
+		unlink( "$root/link" );
 		$this->remove_tree( $root );
 	}
 }

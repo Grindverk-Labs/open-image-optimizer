@@ -58,9 +58,9 @@ final class OriginalStore {
 
 	/**
 	 * Removes a deleted site's originals when they are kept outside its
-	 * uploads, which WordPress deletes itself. A folder the main site uses
-	 * too (a filter that returns one path for every site) is left alone:
-	 * another site's original can have the same name there.
+	 * uploads, which WordPress deletes itself. A folder another site uses too
+	 * (a filter that returns one path for several sites) is left alone: that
+	 * site's original can have the same name there.
 	 *
 	 * @param \WP_Site $site Site being deleted.
 	 */
@@ -68,16 +68,41 @@ final class OriginalStore {
 		if ( 'default' === self::location() ) {
 			return;
 		}
-		switch_to_blog( get_main_site_id( (int) $site->network_id ) );
-		$main = self::dir();
-		restore_current_blog();
-
 		switch_to_blog( (int) $site->blog_id );
-		if ( self::dir() !== $main ) {
+		if ( ! self::is_shared() ) {
 			self::purge_all();
 			self::remove_empty_dirs();
 		}
 		restore_current_blog();
+	}
+
+	/**
+	 * Whether another site keeps its originals in the current site's folder.
+	 * Only a filter can do that: the constant gives each site its own.
+	 */
+	private static function is_shared(): bool {
+		if ( 'filter' !== self::location() ) {
+			return false;
+		}
+		$resolve = static fn( string $dir ): string => (string) ( realpath( $dir ) ? realpath( $dir ) : $dir );
+		$own     = $resolve( self::dir() );
+		foreach ( get_sites(
+			array(
+				'fields'       => 'ids',
+				'number'       => 0,
+				'site__not_in' => array( get_current_blog_id() ),
+			)
+		) as $site_id ) {
+			switch_to_blog( (int) $site_id );
+			// Set on install and kept while originals are left. Asked first:
+			// dir() would create it on a site that never had the plugin.
+			$same = false !== get_option( self::SUFFIX_OPTION ) && $resolve( self::dir() ) === $own;
+			restore_current_blog();
+			if ( $same ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
