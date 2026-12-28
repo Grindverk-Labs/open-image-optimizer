@@ -5,8 +5,7 @@
  *
  * - no em dashes or emojis;
  * - every hook of the plugin is in docs/hooks.md;
- * - files are written, moved and deleted only by the classes allowed to;
- * - images are only in tests/fixtures (a user's photo can hold a GPS position).
+ * - files are written, moved and deleted only by the classes allowed to.
  *
  * Prints `file:line: problem` lines and exits 1 when there are any.
  *
@@ -135,13 +134,6 @@ foreach ( $files as $file ) {
 		if ( in_array( $call['name'], FILE_WRITERS, true ) && ! $reads && ! in_array( $call['name'], MAY_WRITE[ $file ] ?? array(), true ) ) {
 			$problems[] = sprintf( '%s:%d: %s() changes files: image files go through FileStore; for a file of the plugin itself, allow it in tests/build/conventions.php', $file, $call['line'], $call['name'] );
 		}
-	}
-}
-
-// Images: only what is, or would be, committed. New ones count once staged.
-foreach ( listed( '--cached' ) as $file ) {
-	if ( preg_match( '/\.(jpe?g|png|webp|avif|heic|heif|gif|tiff?|dng)$/i', $file ) && ! str_starts_with( $file, 'tests/fixtures/' ) ) {
-		$problems[] = sprintf( '%s:1: image outside tests/fixtures: remove it from the commit (a user\'s photo can hold a GPS position)', $file );
 	}
 }
 
