@@ -37,6 +37,7 @@ final class Registry {
 	 * @var array<int, class-string<Integration>>
 	 */
 	public const AT_BOOT = array(
+		Elementor::class,
 		MetaSlider::class,
 		ModernImageFormats::class,
 		WooCommerce::class,
