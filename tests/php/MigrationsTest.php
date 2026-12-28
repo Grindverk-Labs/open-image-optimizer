@@ -15,6 +15,7 @@ use OpenOptimizer\Install\Migrations;
 use OpenOptimizer\Install\Uninstaller;
 use OpenOptimizer\Log\Retention;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Plugin;
 use OpenOptimizer\Queue\JobRepository;
 use OpenOptimizer\Queue\JobService;
@@ -1035,5 +1036,60 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 		$this->assertSame( '', Migrations::last_error() );
 		$this->assertArrayNotHasKey( 'metadata', get_option( Settings::OPTION ) );
+	}
+
+	public function test_step_14_keeps_the_hold_of_a_restore_the_update_interrupted(): void {
+		// As 0.9.13 leaves it between two batches.
+		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+		$this->stored( 13 );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		Installer::maybe_upgrade(); // As the first REST request after the update does (rest_api_init).
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/open-optimizer/v1/originals' ) );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'open_optimizer_restoring', $response->get_data()['code'] );
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertFalse( get_transient( RestoreAll::RUNNING ) );
+		$until = (int) get_option( RestoreAll::RUNNING );
+		$this->assertGreaterThan( time() + 100, $until );
+		$this->assertLessThanOrEqual( time() + 2 * MINUTE_IN_SECONDS, $until );
+
+		// Running again changes nothing.
+		$this->assertTrue( Migrations::restore_hold( null ) );
+		$this->assertSame( $until, (int) get_option( RestoreAll::RUNNING ) );
+	}
+
+	public function test_step_14_holds_nothing_without_a_restore(): void {
+		$this->stored( 13 );
+
+		Migrations::run();
+
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertFalse( get_option( RestoreAll::RUNNING ) );
+		$this->assertFalse( RestoreAll::running() );
+	}
+
+	public function test_step_14_retries_after_a_failed_write(): void {
+		global $wpdb;
+		set_transient( RestoreAll::RUNNING, 1, 2 * MINUTE_IN_SECONDS );
+		$this->stored( 13 );
+
+		$fail     = static fn( string $query ): string => 0 === strpos( $query, "INSERT INTO `{$wpdb->options}`" ) && false !== strpos( $query, "'" . RestoreAll::RUNNING . "'" )
+			? preg_replace( '/`option_name`/', '`no_such_column`', $query, 1 )
+			: $query;
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		Migrations::run();
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertSame( 13, Migrations::stored() );
+		$this->assertStringContainsString( 'no_such_column', Migrations::last_error() );
+		$this->assertNotFalse( get_transient( RestoreAll::RUNNING ), 'Kept for the next try.' );
+
+		Migrations::run();
+		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
+		$this->assertTrue( RestoreAll::running() );
 	}
 }

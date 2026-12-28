@@ -474,3 +474,13 @@ old worker was already running would have dropped metadata instead: it doesn't k
 - Steps 9 and 12 remain unchanged in code: they read the effective metadata settings (defaults plus any filter) via
   `Settings::get()`, so files made with the defaults stay current while files made with customized metadata settings
   stay out of date and are redone on the next bulk run.
+
+### Step 14: the restore hold is an option (`fix/restore-lock-and-site-deletion`)
+
+- `Migrations::restore_hold()`: turns the transient `open_optimizer_restoring` of a restore under way into the option of
+  the same name (the Unix time it runs out) and deletes the transient. Without a restore it writes nothing.
+  `SCHEMA_VERSION` 14; `REST_PROTOCOL` stays 10, so a restore running in an open page carries on after the update.
+- Found in review of PR #145: until the restore's next batch, the new code saw no hold, and "Delete all originals" in
+  another tab could delete originals not put back yet.
+- Known limit: a batch still running on the old code when the step runs sets the transient again as it ends. The gap
+  lasts until the page asks for the next batch, which it does at once.
