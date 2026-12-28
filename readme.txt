@@ -151,7 +151,7 @@ The plugin starts with one worker and adds more while that makes it faster, up t
 
 = LiteSpeed Cache: "Auto Rescale Original Images" =
 
-This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces an image's original with its scaled version whenever the image's data is saved, not only on upload. For an image uploaded in an earlier month it uses the current month's folder, so the image can end up pointing to the wrong file, and another image with the same file name can lose its original. Open Image Optimizer keeps the option out of its own changes, and Site Health shows a warning while it is on, but editing an image or other plugins' changes still trigger it. Turn it off.
+This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces an image's original with its scaled version whenever the image's data is saved, not only on upload. The full-size original is lost. Before LiteSpeed Cache 7.9.4, an image from an earlier month could also end up pointing to the wrong file, and another image with the same file name could lose its original. Open Image Optimizer keeps the option out of its own changes, and Site Health shows a warning while it is on, but editing an image or other plugins' changes still trigger it. Turn it off.
 
 = WP Offload Media =
 
