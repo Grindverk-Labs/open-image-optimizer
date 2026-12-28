@@ -8,8 +8,8 @@ or licenses. It uses browser-based WebAssembly codecs running in Web Workers,
 so image optimization happens on the administrator's device.
 
 The plugin supports JPEG, PNG, and WebP files. It preserves each file's format:
-a JPEG stays a JPEG at the same URL. Optionally, it adds WebP copies next to the
-files and serves them to browsers.
+a JPEG stays a JPEG at the same URL. Optionally, it adds WebP versions next to
+the files and serves them to browsers.
 
 ## Distribution and Compatibility
 
@@ -26,8 +26,9 @@ files and serves them to browsers.
 - **Translations:** All administrator-facing text is translation-ready.
 
 The plugin makes no outbound requests for processing, telemetry, error
-reporting, or codec downloads. Standard WordPress.org plugin update checks are
-the only exception.
+reporting, or codec downloads. Its only request is to the site itself, to
+check that the originals can't be downloaded (Site Health and Settings).
+WordPress makes its standard plugin update checks.
 
 ## Processing Model
 
@@ -57,8 +58,8 @@ continues, and the native-generation error is logged.
 - Optimized files retain their WordPress attachment ID and existing file URLs.
 - If an optimized file would be larger than its source, the source remains in
   place and the skipped optimization is logged.
-- Media stored by offload/storage plugins is out of scope for the first
-  release.
+- Media stored by WP Offload Media is supported. Other offload/storage plugins
+  are out of scope for the first release.
 
 ## Optimization Flows
 
@@ -202,7 +203,9 @@ filters for settings (including metadata policy and keep-lists), supported
 media, queue events, replacement behavior, and cache handling. It emits a
 documented cache hook
 and presents a cache-purge notice after URL-preserving replacement, allowing
-site-specific cache integrations without bundling one.
+site-specific cache integrations. Support for specific plugins, such as Super
+Page Cache, WP Offload Media and Elementor, is bundled, one class each, in
+`includes/Integrations/` (`docs/hooks.md`).
 
 On uninstall, administrators can choose whether plugin settings, logs, queue
 state, and retained backups are removed or retained.

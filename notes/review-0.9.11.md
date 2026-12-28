@@ -1,5 +1,8 @@
 # Review brief: bugs in 0.9.11
 
+> **Finished** (maintainer, 2026-12-27). Don't start this review again. Kept as a record, and because "What must stay
+> true" still applies to the code.
+
 Written 2026-12-15, after the 0.9.11 release, for a reviewer on another model than the one that wrote most of this
 code. Read `AGENTS.md` first: its rules apply here.
 
@@ -121,8 +124,3 @@ Then list:
 - each scope row and lead, with what you checked and the result, including those with no finding;
 - structure that caused a finding, if any. This is the only place for refactoring ideas;
 - anything slow, only with a measurement: what you ran, on how many images, and the time or memory it took.
-
-## Prompt to start with
-
-> Read AGENTS.md, then notes/review-0.9.11.md, and do the review it describes. Don't change the plugin's code or open
-> a PR. Write your findings to notes/review-0.9.11-findings.md and tell me when they are ready.

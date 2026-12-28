@@ -113,8 +113,8 @@ public const STEPS = array(
 ```
 
 A step takes a cursor (null at first) and returns `true` when done, or the next cursor. A structural step (settings,
-`ALTER TABLE`) finishes in one call. A data step works through rows by ID in batches (500 rows, and no more than about two
-seconds per request), like `OriginalStore::purge_all()` and `LogRepository::prune()` do today.
+`ALTER TABLE`) finishes in one call. A data step works through rows by ID in batches (500 rows, and no more than
+about two seconds per request), like `OriginalStore::purge_all()` and `LogRepository::prune()` do today.
 
 `SCHEMA_VERSION` is the highest step number. `dbDelta()` keeps creating tables and columns for the current
 shape, and runs after the steps.
