@@ -14,6 +14,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\FileStore;
 use OpenOptimizer\Media\SharedFiles;
 use OpenOptimizer\Media\State;
+use OpenOptimizer\Queue\JobService;
 use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
@@ -60,7 +61,9 @@ final class OriginalStore {
 	 * Removes a deleted site's originals when they are kept outside its
 	 * uploads, which WordPress deletes itself. A folder another site uses too
 	 * (a filter that returns one path for several sites) is left alone: that
-	 * site's original can have the same name there.
+	 * site's original can have the same name there. The site's jobs are stopped
+	 * first: a result saved meanwhile would keep an original nothing lists once
+	 * the tables are gone.
 	 *
 	 * @param \WP_Site $site Site being deleted.
 	 */
@@ -70,6 +73,7 @@ final class OriginalStore {
 		}
 		switch_to_blog( (int) $site->blog_id );
 		if ( ! self::is_shared() ) {
+			JobService::stop_all();
 			self::purge_all();
 			self::remove_empty_dirs();
 		}

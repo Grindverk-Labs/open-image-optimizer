@@ -16,6 +16,7 @@ use OpenOptimizer\Media\FileSet;
 use OpenOptimizer\Media\Replacer;
 use OpenOptimizer\Media\State;
 use OpenOptimizer\Originals\Reconciler;
+use OpenOptimizer\Originals\RestoreAll;
 use OpenOptimizer\Settings\Settings;
 use WP_Error;
 
@@ -664,6 +665,25 @@ final class JobService {
 				}
 			}
 		);
+	}
+
+	/**
+	 * Stops all work on a site that is being deleted: no job starts, no result
+	 * is accepted, and results being saved are saved when this returns.
+	 */
+	public static function stop_all(): void {
+		global $wpdb;
+		// A site the plugin was removed from has no job tables.
+		$suppress = $wpdb->suppress_errors( true );
+		// Long enough to delete a large library's originals; it goes with the site.
+		FilePolicy::with_restore_gate( static fn() => RestoreAll::hold( HOUR_IN_SECONDS ) );
+		// record() checks the job under the image's lock: a result that got
+		// there first is waited for, and a later one is refused.
+		JobRepository::cancel_all();
+		foreach ( JobRepository::leased_attachments() as $attachment_id ) {
+			Lock::with( $attachment_id, static fn() => true );
+		}
+		$wpdb->suppress_errors( $suppress );
 	}
 
 	/**

@@ -39,10 +39,13 @@ final class RestoreAll {
 	public const HOLD = 2 * MINUTE_IN_SECONDS;
 
 	/**
-	 * Marks a restore as under way, until release() or for HOLD seconds.
+	 * Marks a restore as under way, until release() or for `$seconds`. Also
+	 * keeps new jobs out while a site is deleted (JobService::stop_all()).
+	 *
+	 * @param int $seconds How long it lasts when nothing releases it.
 	 */
-	public static function hold(): void {
-		update_option( self::RUNNING, time() + self::HOLD, false );
+	public static function hold( int $seconds = self::HOLD ): void {
+		update_option( self::RUNNING, time() + $seconds, false );
 	}
 
 	/**

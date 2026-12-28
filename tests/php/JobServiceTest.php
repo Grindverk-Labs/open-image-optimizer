@@ -968,4 +968,67 @@ class JobServiceTest extends WP_UnitTestCase {
 
 		$this->assertSame( $expected, JobService::settings_hash( JobService::worker_options(), 'image/jpeg' ) );
 	}
+
+	public function test_deleting_a_site_stops_its_jobs_before_its_originals_go(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Multisite only.' );
+		}
+		global $wpdb;
+		$root = $this->temp_path( 'originals' );
+		add_filter( 'open_optimizer_originals_dir', static fn(): string => $root . '/' . OriginalStore::site_subfolder() );
+		$site = self::factory()->blog->create();
+		add_user_to_blog( $site, $this->author, 'administrator' );
+		switch_to_blog( $site );
+		Installer::install();
+		// Being optimized, with no original yet. Its ID is lower than the next
+		// one's, so deleting the originals has passed it when its result comes.
+		$busy = $this->upload( 'photo.jpg' );
+		$next = $this->upload( 'photo.jpg' );
+		$late = $this->upload( 'photo.jpg' );
+		foreach ( FileSet::for_attachment( $next ) as $file ) {
+			$this->assertTrue( OriginalStore::keep( $next, $file ) );
+		}
+		$item   = $this->leased( $this->start( $busy )['items'][0]['id'] );
+		$upload = $this->optimized_copy( (string) FileSet::path_for( $item['file_key'] ) );
+		$lock   = Lock::name( $busy );
+		restore_current_blog();
+
+		$locks   = array();
+		$answers = array();
+		add_filter(
+			'query',
+			static function ( string $query ) use ( &$locks ): string {
+				if ( preg_match( "/GET_LOCK\('([^']+)'/", $query, $match ) ) {
+					$locks[] = $match[1];
+				}
+				return $query;
+			}
+		);
+		add_action(
+			'deleted_post_meta',
+			function ( $ids, $post, $key ) use ( $next, $late, $item, $upload, $lock, &$locks, &$answers ): void {
+				if ( State::ORIGINALS_META === $key && $next === (int) $post && ! $answers ) {
+					$this->assertContains( $lock, $locks, 'A result being saved is waited for.' );
+					$answers = array(
+						JobService::record( $item, array( 'outcome' => 'optimized' ), $upload ),
+						JobService::start( $late, $this->author ),
+					);
+				}
+			},
+			10,
+			3
+		);
+		wp_delete_site( $site );
+
+		$this->assertCount( 2, $answers );
+		$this->assertWPError( $answers[0] );
+		$this->assertSame( 'open_optimizer_not_active', $answers[0]->get_error_code() );
+		$this->assertWPError( $answers[1] );
+		$this->assertSame( 'open_optimizer_restoring', $answers[1]->get_error_code() );
+		$this->assertSame( '', $wpdb->last_error );
+		// A folder set by a filter stays, empty.
+		$this->assertSame( array( '.', '..' ), scandir( "$root/site-$site" ) );
+		rmdir( "$root/site-$site" );
+		rmdir( $root );
+	}
 }
