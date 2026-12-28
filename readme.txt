@@ -119,6 +119,16 @@ On a site served over https, this usually means WordPress still has an http addr
 
 Open Tools › Site Health › Info and choose "Copy site info to clipboard". The "Image Optimizer" section lists the plugin's settings, where the originals are kept and their last privacy check, the queue, the last 30 days of outcomes and the browser you last used on the site (its user agent, processor cores and whether it can run the optimizer). It stays on your site until you paste it; the path of their folder is left out of the copy.
 
+= How does it work on multisite? =
+
+Each site has its own settings, queue, log and originals. There are no network-wide settings.
+
+* **Setup:** activate the plugin for the network or on single sites. Network activation doesn't open the settings: each site's administrators see a notice, and nothing is optimized automatically until the settings are confirmed on that site.
+* **Optimizing:** a site's images are optimized while one of that site's own admin pages is open. Network Admin and other sites' admin pages don't run its queue.
+* **Disk space:** originals and WebP versions are kept in the site's uploads folder, so they count towards its upload space limit. To keep originals elsewhere, set `OPEN_OPTIMIZER_ORIGINALS_DIR` in `wp-config.php`: each site gets its own folder there, named `site-` and its ID. This applies to every site at once, so first move the originals of each site that has optimized images; Settings › Image Optimizer on that site names the folders.
+* **Deleting a site:** its originals are deleted with it. If they are kept outside its uploads, this needs the plugin to be active for the network or on the main site; otherwise, delete the site's folder yourself.
+* **Deleting the plugin:** this affects every site, and each site's own "When the plugin is deleted" choice applies. On a large network, put originals back from each site's Tools › Image Optimizer first, so deleting doesn't run out of time.
+
 = What happens when I delete the plugin? =
 
 By default nothing is removed: the settings, the log, queue history, each image's optimization record and the originals of your images stay, so reinstalling carries on where it left off, but the originals keep taking up disk space. Under "When the plugin is deleted" in Settings › Image Optimizer you can choose:
