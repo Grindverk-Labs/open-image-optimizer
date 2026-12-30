@@ -65,7 +65,7 @@ If WordPress can't remove the record itself, the WebP may still be served. The o
 
 = Where are the WebP versions not used? =
 
-WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment, and with MetaSlider's slides and Elementor's image widgets. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
+WebP versions are sent with images in post content, featured images, galleries and other images WordPress builds for an attachment, and with MetaSlider's slides and Elementor's image widgets. They are not sent in the admin, feeds, embeds, REST API responses, WooCommerce order emails, emails built by WordPress's scheduled tasks or content loaded through `admin-ajax.php`, for CSS backgrounds (such as a fixed or repeated Cover block), for the enlarged image in WordPress's lightbox, for some gallery and slider plugins (see Known compatibility issues), for images WordPress doesn't know as attachments (for example a URL typed into a theme), for images offloaded to cloud storage, or while Performance Lab's Modern Image Formats is active. Developers can leave out any image with the `open_optimizer_deliver_versions` filter.
 
 = Why does a file have no WebP version? =
 
@@ -156,6 +156,16 @@ This option (LiteSpeed Cache › Page Optimization › Media Settings) replaces 
 = Elementor: images with a custom size =
 
 For an Image widget set to a custom size, Elementor makes its own file, outside the Media Library's sizes. Open Image Optimizer doesn't optimize those files, and they get no WebP versions. Choose one of the listed sizes where you can.
+
+= Gallery and slider plugins without WebP versions =
+
+These plugins work with Open Image Optimizer, but their images are sent as JPEG or PNG, not WebP:
+
+* **FooGallery and Envira Gallery** make their own thumbnails by default. Open Image Optimizer doesn't optimize those files. The larger image that opens when a visitor clicks one comes from the Media Library, so it is optimized.
+* **NextGEN Gallery and Photo Gallery by 10Web** keep their images in their own folders, outside the Media Library. Open Image Optimizer doesn't optimize them.
+* **Smart Slider 3** normally shows images straight from the Media Library, so they are optimized, but it adds them to the page in its own way.
+
+WordPress's own Gallery block, Visual Portfolio and MetaSlider do get WebP versions.
 
 = WP Offload Media =
 
