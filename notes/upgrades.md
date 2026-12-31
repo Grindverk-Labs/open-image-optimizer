@@ -19,7 +19,7 @@ Checked against the code on 2026-12-27. `Installer::SCHEMA_VERSION` is 14, and `
 | 11 | `copies` becomes `versions` in records, jobs and logs | 0.9.11 |
 | 12 | A settings hash covers only the settings that change that file or version | 0.9.11 |
 | 13 | Metadata settings are no longer stored | 0.9.13 |
-| 14 | The hold of a restore under way is an option, no longer a transient | Not released yet |
+| 14 | The hold of a restore under way is an option, no longer a transient | 0.9.14 |
 
 0.9.9, the oldest release a site can update from, has schema 8 (`Migrations::OLDEST`), and so does 0.9.10.
 

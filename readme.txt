@@ -4,7 +4,7 @@ Tags: images, optimization, compression, webp, media library
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.9.13
+Stable tag: 0.9.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -213,6 +213,18 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 
 == Changelog ==
 
+= 0.9.14 =
+* MetaSlider: slides now get WebP versions, cropped and lazy-loaded slides included.
+* Fixed: after a slide's crop position was changed in MetaSlider, the image could no longer be optimized again, and Restore skipped the changed files. If an image is already stuck because its files do not match the records, open the slide's Crop tab in MetaSlider and click "Re-crop image" once, then optimize the image again. Do this in each slideshow the error names a file from.
+* Elementor: the Image Carousel and the v4 Image element now get WebP versions.
+* Fixed: with Elementor, images could be broken after WebP was turned off and its versions deleted, until Elementor's Element Cache expired (a day by default).
+* Fixed: feeds, REST responses and scheduled emails could name WebP versions on sites with Elementor.
+* Fixed: while "Put the original images back now" was running, a new job could start or originals could be deleted before they were put back. The second could happen only on sites with a persistent object cache.
+* Fixed: on multisite with `OPEN_OPTIMIZER_ORIGINALS_DIR` set, permanently deleting a site left its originals behind. They are now deleted with the site.
+* Fixed: the notice to purge your page cache could be used up by the block editor, which doesn't show it.
+* The readme now explains multisite, and lists the gallery and slider plugins whose images get no WebP versions.
+* For developers: the code for other plugins moved to `OpenOptimizer\Integrations`. Code that removes `OpenOptimizer\Media\Caches::super_page_cache` from `open_optimizer_purge_cache` must now remove `OpenOptimizer\Integrations\SuperPageCache::purge`.
+
 = 0.9.13 =
 * Removed the Metadata card from Settings › Image Optimizer and stopped storing metadata settings. Optimized images continue to keep rights, orientation, color profiles and layout regions while removing GPS and other extra metadata. Developers who need another metadata policy (`all`, `strip`, ICC handling or custom keep-lists) can still set it in code through the `open_optimizer_settings` filter.
 * Updating from an earlier release removes any saved metadata settings and returns the site to the defaults. On sites that had changed them, the next bulk run optimizes those images again; metadata that was already removed comes back only where an original was kept. Sites that left the defaults alone are unaffected.
@@ -337,6 +349,9 @@ The uncompiled source of the plugin's JavaScript is in the src/ directory, built
 * Configurable capabilities and the choice of what is removed when the plugin is deleted.
 
 == Upgrade Notice ==
+
+= 0.9.14 =
+Back up your database first. The plugin updates its records after the update, usually within seconds, and pauses optimizing until that is done. Going back to an older release needs the backup.
 
 = 0.9.13 =
 Back up your database first. The metadata settings are gone and every site uses the defaults. If you had changed them, the next bulk run optimizes your images again. If updating from before 0.9.11, the plugin also converts its records.
