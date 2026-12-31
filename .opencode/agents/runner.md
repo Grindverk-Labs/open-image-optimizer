@@ -1,7 +1,7 @@
 ---
 description: Light, mechanical chores for this project, on a cheaper model. Set up a git worktree (git worktree add, composer install, npm ci), run bin/check or a narrowed check, read .check-logs, query gh for PR or review status. Reports results as printed. Does not edit files or make decisions.
 mode: subagent
-model: github-copilot/gpt-6-luna
+model: google/gemini-helium
 permissions:
   - action: edit
     resource: "*"
