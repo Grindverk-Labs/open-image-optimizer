@@ -42,6 +42,7 @@ final class Uninstaller {
 	 */
 	public static function run(): void {
 		if ( function_exists( 'set_time_limit' ) ) {
+			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Uninstall only; restoring originals across a large library or network may exceed default execution time.
 			set_time_limit( 0 );
 		}
 		if ( ! is_multisite() ) {
@@ -168,6 +169,7 @@ final class Uninstaller {
 	 */
 	private static function restore_images(): array {
 		if ( function_exists( 'set_time_limit' ) ) {
+			// phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- Uninstall only; restoring originals across a large library or network may exceed default execution time.
 			set_time_limit( 0 );
 		}
 		$failed = RestoreAll::all()['failed_ids'];

@@ -223,6 +223,18 @@ WordPress.org submission).
 | Q7 | Author and Plugin URI | Leave `Author: lonmakes` and `Contributors: lonkoenig` as-is for now. Update `Plugin URI`, `bin/pot`, and `composer.json` to `Grindverk-Labs/open-image-optimizer`. |
 | Q8 | Directory assets | Store assets in `.wordpress-org/` at repo root (excluded by `.distignore`) and sync to SVN `/assets/` on release. Add matching `== Screenshots ==` captions to `readme.txt`. |
 
+## 5. Outcome (`chore/wporg-prep`, 2026-12-31)
+
+Implemented on `chore/wporg-prep` in worktree `/Users/Shared/work/tuts/ai-ex/wt-wporg`:
+
+- Renamed `.wordpress-org/open-image-optimizer-banner.png` to `banner-1544x500.png` and generated `banner-772x250.png`. Added `/.wordpress-org`, `/src`, and `/package.json` to `.distignore`.
+- Switched license declarations to `GPL-3.0-or-later` (`GPLv3 or later`, `https://www.gnu.org/licenses/gpl-3.0.html`), replaced `LICENSE` with verbatim GNU GPLv3, added `THIRD-PARTY-LICENSES.txt`, and documented all bundled packages (including `wasm-feature-detect`, `saxes`, `xmlchars`, and `@jsquash/png`'s codec license) plus the GitHub source/build instructions in `readme.txt`.
+- Updated repository URLs to `Grindverk-Labs/open-image-optimizer`, moved 0.9.0 through 0.9.13 changelog entries into `changelog.txt`, added `== Screenshots ==` for `screenshot-1.png`, trimmed `open-image-optimizer.php`'s `Description:` to 134 characters, and added an `OPEN_OPTIMIZER_VERSION` check to `bin/package`.
+- Added `.github/workflows/deploy-wporg.yml` (runs on published non-prerelease GitHub Releases only, pinned action SHAs, builds scripts, verifies versions, deploys to WordPress.org SVN with `10up/action-wordpress-plugin-deploy@2.3.0`) and updated `AGENTS.md`.
+- Renamed the plugin slug, main file (`open-image-optimizer.php`), zip folder/archive, `.pot` file (`languages/open-image-optimizer.pot`), and all PHP/JS text domains to `open-image-optimizer`, while keeping `bin/compat upgrade` compatible with older `open-optimizer-0.9.x.zip` archives.
+- Renamed the five custom tables from `oo_*` to `opimop_*` (`opimop_jobs`, `opimop_job_items`, `opimop_log`, `opimop_bulk_runs`, `opimop_bulk_items`) with migration step 15 (`Installer::SCHEMA_VERSION = 15`), keeping steps 9 to 11 compatible with sites upgrading from 0.9.9, plus PHPUnit tests and `notes/upgrades.md`.
+- Plugin Check 2.2.0 against the unpacked 1.0 MB `dist/open-image-optimizer-0.9.14.zip` on a throwaway WordPress 7.2 `bin/compat` site: 0 errors in `--categories=plugin_repo` and 0 errors in the full check set after documenting `set_time_limit( 0 )` in `Uninstaller.php` and `suppress_filters => true` in `BulkRepository.php`; 60 `PluginCheck.Security.DirectDB.UnescapedDBParameter` warnings remain on `$wpdb->prefix` table-name variables (same category recorded in `notes/stage-7.md`).
+
 ## References checked (2026-12-31)
 
 - Detailed Plugin Guidelines (updated 2026-03-11): `https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/`
