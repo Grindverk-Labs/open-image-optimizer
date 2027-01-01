@@ -24,8 +24,15 @@ const DEFAULT_EMBEDDED = JSON.parse(
 );
 
 const GEN = path.resolve( import.meta.dirname, '../fixtures/gen' );
-const HARNESS =
-	'/wp-content/plugins/open-optimizer/tests/e2e/worker-harness.html';
+const PLUGIN_SLUG = fs.existsSync(
+	path.join(
+		WP_PATH,
+		'wp-content/plugins/open-image-optimizer/tests/e2e/worker-harness.html'
+	)
+)
+	? 'open-image-optimizer'
+	: 'open-optimizer';
+const HARNESS = `/wp-content/plugins/${ PLUGIN_SLUG }/tests/e2e/worker-harness.html`;
 const SAMPLES = process.env.OO_SAMPLE_IMAGES;
 const SITE = new URL( process.env.WP_BASE_URL || 'http://oio.local' ).origin;
 
@@ -50,7 +57,8 @@ test.describe( 'codec worker in the browser', () => {
 		! fs.existsSync(
 			path.join(
 				WP_PATH,
-				'wp-content/plugins/open-optimizer',
+				'wp-content/plugins',
+				PLUGIN_SLUG,
 				'tests/e2e/worker-harness.html'
 			)
 		),
