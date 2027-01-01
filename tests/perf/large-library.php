@@ -131,7 +131,7 @@ foreach (
 }
 
 $open_optimizer_counts        = BulkRepository::counts( (int) $open_optimizer_run['id'] );
-$open_optimizer_items         = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . JobRepository::table( 'oo_job_items' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Table name.
+$open_optimizer_items         = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . JobRepository::table( 'opimop_job_items' ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Table name.
 $open_optimizer_out['run']    = array(
 	'images_queued'  => $open_optimizer_counts['queued'],
 	'images_done'    => $open_optimizer_counts['done'],

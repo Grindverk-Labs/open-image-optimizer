@@ -90,10 +90,10 @@ final class Uninstaller {
 		RestoreAll::release();
 
 		if ( ! empty( $remove['queue'] ) ) {
-			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_job_items, {$wpdb->prefix}oo_jobs, {$wpdb->prefix}oo_bulk_items, {$wpdb->prefix}oo_bulk_runs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's tables.
+			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}opimop_job_items, {$wpdb->prefix}opimop_jobs, {$wpdb->prefix}opimop_bulk_items, {$wpdb->prefix}opimop_bulk_runs" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's tables.
 		}
 		if ( ! empty( $remove['logs'] ) ) {
-			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}oo_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
+			$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}opimop_log" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange -- This plugin's table.
 		}
 
 		if ( 'keep' !== $remove['images'] || ! empty( $remove['records'] ) ) {

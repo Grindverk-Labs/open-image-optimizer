@@ -127,7 +127,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$owner = self::factory()->user->create();
 		$now   = gmdate( 'Y-m-d H:i:s' );
 		$wpdb->insert(
-			JobRepository::table( 'oo_jobs' ),
+			JobRepository::table( 'opimop_jobs' ),
 			array(
 				'type'       => 'manual',
 				'priority'   => 2,
@@ -140,7 +140,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		);
 		foreach ( array( array( 'optimized', '' ), array( 'skipped', 'not-smaller' ), array( 'skipped', 'not-smaller' ) ) as $i => $row ) {
 			$wpdb->insert(
-				JobRepository::table( 'oo_log' ),
+				JobRepository::table( 'opimop_log' ),
 				array(
 					'created_at'    => gmdate( 'Y-m-d H:i:s' ),
 					'attachment_id' => $i + 1,
@@ -154,7 +154,7 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		}
 		// Older than the window.
 		$wpdb->insert(
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			array(
 				'created_at'    => gmdate( 'Y-m-d H:i:s', time() - 40 * DAY_IN_SECONDS ),
 				'attachment_id' => 9,

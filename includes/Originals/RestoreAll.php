@@ -162,7 +162,7 @@ final class RestoreAll {
 		$after  = 0;
 		do {
 			// Called during uninstall while deactivated: no runner can execute
-			// leftover queued or paused rows in oo_jobs, so skip the active-job check.
+			// leftover queued or paused rows in opimop_jobs, so skip the active-job check.
 			$batch = self::batch( $after, 100, false );
 			Versions::report_problems( $batch['problems'] ?? array() );
 			$totals['failed_ids'] = array_merge( $totals['failed_ids'], $batch['failed_ids'] );

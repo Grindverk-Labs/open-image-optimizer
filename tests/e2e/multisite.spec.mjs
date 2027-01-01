@@ -61,7 +61,7 @@ const logCount = ( run ) =>
 	Number(
 		run(
 			'eval',
-			'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );'
+			'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}opimop_log" );'
 		)
 	);
 

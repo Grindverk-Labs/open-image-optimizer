@@ -64,7 +64,7 @@ const importManyAs = ( user, names ) =>
 const queueState = ( id ) =>
 	wpJson( `
 		global $wpdb;
-		$job  = $wpdb->get_row( $wpdb->prepare( "SELECT j.* FROM {$wpdb->prefix}oo_jobs j JOIN {$wpdb->prefix}oo_job_items i ON i.job_id = j.id WHERE i.attachment_id = %d ORDER BY j.id DESC LIMIT 1", ${ id } ), ARRAY_A );
+		$job  = $wpdb->get_row( $wpdb->prepare( "SELECT j.* FROM {$wpdb->prefix}opimop_jobs j JOIN {$wpdb->prefix}opimop_job_items i ON i.job_id = j.id WHERE i.attachment_id = %d ORDER BY j.id DESC LIMIT 1", ${ id } ), ARRAY_A );
 		$log  = OpenOptimizer\\Log\\Logger::for_attachment( ${ id } );
 		echo wp_json_encode( array(
 			'job'     => $job,
@@ -212,7 +212,7 @@ test( 'work resumes on the next admin page', async ( { page } ) => {
 				Number(
 					wp(
 						'eval',
-						`global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE attachment_id IN (${ idList }) AND status = 'done'" );`
+						`global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}opimop_job_items WHERE attachment_id IN (${ idList }) AND status = 'done'" );`
 					)
 				),
 			{ timeout: 120000, intervals: [ 500, 1000 ] }
@@ -626,7 +626,7 @@ test( 'an administrator takes over an author’s running job', async ( {
 			Number(
 				wp(
 					'eval',
-					`global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_job_items WHERE job_id = %d AND lease_token <> '' AND lease_expires >= %s", ${ authorJob.id }, gmdate( 'Y-m-d H:i:s' ) ) );`
+					`global $wpdb; echo (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}opimop_job_items WHERE job_id = %d AND lease_token <> '' AND lease_expires >= %s", ${ authorJob.id }, gmdate( 'Y-m-d H:i:s' ) ) );`
 				)
 			);
 		await expect

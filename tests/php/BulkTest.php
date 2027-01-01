@@ -628,7 +628,7 @@ class BulkTest extends WP_UnitTestCase {
 
 	public function test_a_run_whose_images_cannot_be_listed_is_not_started(): void {
 		$id     = $this->upload( 'photo.jpg' );
-		$fail   = static fn( $query ) => false !== strpos( $query, 'INSERT IGNORE INTO' ) && false !== strpos( $query, 'oo_bulk_items' ) ? 'SELECT broken FROM nowhere' : $query;
+		$fail   = static fn( $query ) => false !== strpos( $query, 'INSERT IGNORE INTO' ) && false !== strpos( $query, 'opimop_bulk_items' ) ? 'SELECT broken FROM nowhere' : $query;
 		add_filter( 'query', $fail );
 		$result = BulkService::start( $this->admin, 'selected', array( $id ), array() );
 		remove_filter( 'query', $fail );

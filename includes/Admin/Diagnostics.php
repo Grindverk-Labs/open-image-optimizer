@@ -165,8 +165,8 @@ final class Diagnostics {
 	 */
 	private static function queue_fields(): array {
 		global $wpdb;
-		$jobs = JobRepository::table( 'oo_jobs' );
-		$log  = JobRepository::table( 'oo_log' );
+		$jobs = JobRepository::table( 'opimop_jobs' );
+		$log  = JobRepository::table( 'opimop_log' );
 
 		$by_status = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$jobs} WHERE status IN ('held','queued','running','paused') GROUP BY status", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		$oldest    = $wpdb->get_var( "SELECT MIN(created_at) FROM {$jobs} WHERE status = 'queued'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.

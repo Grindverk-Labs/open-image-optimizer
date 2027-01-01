@@ -812,7 +812,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		// Break every item insert after the first.
 		$count  = 0;
 		$filter = static function ( string $query ) use ( &$count ): string {
-			if ( false !== strpos( $query, 'oo_job_items' ) && 0 === strpos( $query, 'INSERT' ) && ++$count > 1 ) {
+			if ( false !== strpos( $query, 'opimop_job_items' ) && 0 === strpos( $query, 'INSERT' ) && ++$count > 1 ) {
 				return 'INSERT INTO nowhere_at_all VALUES (1)';
 			}
 			return $query;
@@ -826,7 +826,7 @@ class JobServiceTest extends WP_UnitTestCase {
 		$this->assertSame( 'open_optimizer_db_error', $result->get_error_code() );
 		$this->assertFalse( JobRepository::has_active_jobs() );
 		$this->assertNull( JobRepository::active_job_for( $id ) );
-		$table = JobRepository::table( 'oo_job_items' );
+		$table = JobRepository::table( 'opimop_job_items' );
 		$this->assertSame( '0', $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'No items left behind.' ); // phpcs:ignore WordPress.DB -- Test assertion on a plugin table.
 	}
 

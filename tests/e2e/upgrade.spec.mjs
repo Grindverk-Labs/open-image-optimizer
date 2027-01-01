@@ -61,9 +61,13 @@ const RECORDS = ( ids ) => `
 	}
 	echo wp_json_encode( $out );`;
 
-const ACTIVE_JOBS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_jobs WHERE status IN ( 'held', 'queued', 'running', 'paused' )" );`;
+const activeJobs = ( table ) =>
+	`global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}${ table } WHERE status IN ( 'held', 'queued', 'running', 'paused' )" );`;
 
-const LOG_ROWS = `global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );`;
+const logRowCount = ( table ) =>
+	`global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}${ table }" );`;
+
+const oldTableExists = `global $wpdb; echo $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'oo_jobs' ) ) ) ? 'yes' : 'no';`;
 
 // Read raw: Settings::stored() drops unknown keys on the way.
 const HAS_METADATA = `echo array_key_exists( 'metadata', (array) get_option( 'open_optimizer_settings', array() ) ) ? 'yes' : 'no';`;
@@ -98,13 +102,19 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		),
 		{ user: adminId() }
 	);
+	const beforeJobsTable =
+		wp( 'eval', oldTableExists ) === 'yes' ? 'oo_jobs' : 'opimop_jobs';
+	const beforeLogTable =
+		beforeJobsTable === 'oo_jobs' ? 'oo_log' : 'opimop_log';
 	await page.goto( '/wp-admin/' );
 	await expect
-		.poll( () => Number( wp( 'eval', ACTIVE_JOBS ) ), { timeout: 180000 } )
+		.poll( () => Number( wp( 'eval', activeJobs( beforeJobsTable ) ) ), {
+			timeout: 180000,
+		} )
 		.toBe( 0 );
 
 	const before = wpJson( RECORDS( ids ) );
-	const logRows = Number( wp( 'eval', LOG_ROWS ) );
+	const logRows = Number( wp( 'eval', logRowCount( beforeLogTable ) ) );
 	expect(
 		wp( 'eval', HAS_METADATA ),
 		'The old release saves metadata settings.'
@@ -149,7 +159,12 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 		)
 		.toBe( true );
 	expect( schema()[ 2 ], 'Not paused.' ).toBe( false );
-	expect( Number( wp( 'eval', LOG_ROWS ) ) ).toBe( logRows );
+	expect( wp( 'eval', oldTableExists ), 'Old oo_ tables were renamed.' ).toBe(
+		'no'
+	);
+	expect( Number( wp( 'eval', logRowCount( 'opimop_log' ) ) ) ).toBe(
+		logRows
+	);
 
 	// Restoring and the originals manifest are unchanged by the update, and
 	// the WebP versions' records carry over (named `copies` before schema 11),
@@ -228,7 +243,9 @@ test( 'an update keeps every image restorable and optimized once', async ( {
 	// without a runner: the next one has it.
 	await page.goto( '/wp-admin/upload.php' );
 	await expect
-		.poll( () => Number( wp( 'eval', ACTIVE_JOBS ) ), { timeout: 60000 } )
+		.poll( () => Number( wp( 'eval', activeJobs( 'opimop_jobs' ) ) ), {
+			timeout: 60000,
+		} )
 		.toBe( 0 );
 	const { state: addedState } = wpJson( RECORDS( [ added ] ) )[ added ];
 	expect( Object.keys( addedState.files ).length ).toBeGreaterThan( 0 );

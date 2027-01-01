@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin-owned table.
 
 /**
- * Queries `oo_log` with the visibility rule: users who may view all logs see
+ * Queries `opimop_log` with the visibility rule: users who may view all logs see
  * every record; others see records of jobs they owned when they finished or
  * owned before a takeover. Records of unowned jobs are for the first group.
  */
@@ -205,6 +205,6 @@ final class LogRepository {
 	 * The table name for the current site.
 	 */
 	private static function table(): string {
-		return JobRepository::table( 'oo_log' );
+		return JobRepository::table( 'opimop_log' );
 	}
 }

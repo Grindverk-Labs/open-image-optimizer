@@ -53,6 +53,7 @@ final class Migrations {
 		12 => array( self::class, 'hash_per_format' ),
 		13 => array( self::class, 'metadata_settings' ),
 		14 => array( self::class, 'restore_hold' ),
+		15 => array( self::class, 'table_prefix' ),
 	);
 
 	/** Rows a data step reads per batch. */
@@ -388,7 +389,7 @@ final class Migrations {
 
 		// Job options and log settings are JSON with the mode in one place.
 		$jobs = 'jobs' === $cursor['phase'];
-		$last = self::replace_batch( $jobs ? 'oo_jobs' : 'oo_log', array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
+		$last = self::replace_batch( self::pre_prefix_table( $jobs ? 'jobs' : 'log' ), array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
 		if ( null === $last ) {
 			return $jobs
 				? array(
@@ -549,7 +550,7 @@ final class Migrations {
 	 */
 	public static function bulk_run_columns( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
 		global $wpdb;
-		$table   = JobRepository::table( 'oo_bulk_runs' );
+		$table   = JobRepository::table( self::pre_prefix_table( 'bulk_runs' ) );
 		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		// Read, or the old columns would look gone and stay beside the new ones.
 		self::check_read();
@@ -606,10 +607,10 @@ final class Migrations {
 			);
 			$options = array( '"copiesOnly":' => '"versionsOnly":' );
 			$tables  = array(
-				'jobs'  => array( 'oo_jobs', array( 'options' => $options ) ),
-				'items' => array( 'oo_job_items', array( 'result' => $results ) ),
+				'jobs'  => array( self::pre_prefix_table( 'jobs' ), array( 'options' => $options ) ),
+				'items' => array( self::pre_prefix_table( 'job_items' ), array( 'result' => $results ) ),
 				'log'   => array(
-					'oo_log',
+					self::pre_prefix_table( 'log' ),
 					array(
 						'settings' => $options,
 						'files'    => $results,
@@ -872,6 +873,68 @@ final class Migrations {
 			delete_transient( 'open_optimizer_restoring' );
 		}
 		return true;
+	}
+
+	/**
+	 * Step 15: custom tables move from the two-letter `oo_` prefix to
+	 * `opimop_` so they have a distinct prefix. Idempotent: a table that is
+	 * already renamed is skipped; an empty destination table left behind by an
+	 * interrupted setup is replaced before renaming.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When a table check or rename fails, or both old and non-empty new tables exist.
+	 */
+	public static function table_prefix( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		global $wpdb;
+		foreach ( array( 'jobs', 'job_items', 'log', 'bulk_runs', 'bulk_items' ) as $base ) {
+			$old = $wpdb->prefix . 'oo_' . $base;
+			$new = $wpdb->prefix . 'opimop_' . $base;
+			if ( ! self::table_exists( $old ) ) {
+				continue;
+			}
+			if ( self::table_exists( $new ) ) {
+				$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$new}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin table name.
+				self::check_read();
+				if ( $count > 0 ) {
+					throw new \RuntimeException(
+						sprintf(
+							'Both %s and non-empty %s exist; resolve manually before retrying.',
+							esc_html( $old ),
+							esc_html( $new )
+						)
+					);
+				}
+				self::check_write( $wpdb->query( "DROP TABLE `{$new}`" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Empty destination table before rename.
+			}
+			self::check_write( $wpdb->query( "RENAME TABLE `{$old}` TO `{$new}`" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Renaming this plugin's table.
+		}
+		return true;
+	}
+
+	/**
+	 * Whether a database table with the given full name exists.
+	 *
+	 * @param string $full_name Prefixed table name.
+	 * @throws \RuntimeException When the lookup query fails.
+	 */
+	private static function table_exists( string $full_name ): bool {
+		global $wpdb;
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $full_name ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::check_read();
+		return $found === $full_name;
+	}
+
+	/**
+	 * Resolves a table name for steps written before step 15 renamed `oo_*`
+	 * to `opimop_*`: uses `oo_` while that table is still present, and
+	 * `opimop_` when re-running over already-migrated tables.
+	 *
+	 * @param string $base Suffix without prefix (e.g. `jobs`, `log`).
+	 */
+	private static function pre_prefix_table( string $base ): string {
+		global $wpdb;
+		return self::table_exists( $wpdb->prefix . 'oo_' . $base ) ? 'oo_' . $base : 'opimop_' . $base;
 	}
 
 	/**

@@ -49,7 +49,7 @@ class RetentionTest extends WP_UnitTestCase {
 
 	public function test_the_event_applies_the_retention_settings(): void {
 		global $wpdb;
-		$table = JobRepository::table( 'oo_log' );
+		$table = JobRepository::table( 'opimop_log' );
 		$old   = gmdate( 'Y-m-d H:i:s', time() - 3 * DAY_IN_SECONDS );
 		$now   = gmdate( 'Y-m-d H:i:s' );
 		$rows  = array( $wpdb->prepare( "(%s, 1, 1, 'optimized', '{}', '[]')", $old ) );
@@ -75,7 +75,7 @@ class RetentionTest extends WP_UnitTestCase {
 
 	public function test_an_age_of_0_leaves_only_the_count_limit(): void {
 		global $wpdb;
-		$table = JobRepository::table( 'oo_log' );
+		$table = JobRepository::table( 'opimop_log' );
 		$rows  = array();
 		foreach ( array( 400, 3, 0 ) as $days ) {
 			$rows[] = $wpdb->prepare( "(%s, 1, 1, 'optimized', '{}', '[]')", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) );

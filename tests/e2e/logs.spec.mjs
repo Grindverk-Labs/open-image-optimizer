@@ -117,7 +117,7 @@ test( 'an author sees only their records, filters and pages them', async ( {
 		// 51 failed records too, enough for a second page.
 		wp(
 			'eval',
-			`global $wpdb; for ( $i = 0; $i < 51; $i++ ) { $wpdb->insert( "{$wpdb->prefix}oo_log", array( 'created_at' => gmdate( 'Y-m-d H:i:s' ), 'attachment_id' => ${ animated }, 'user_id' => ${ author }, 'outcome' => 'failed', 'reason' => 'decode-failed', 'settings' => '{}', 'files' => '[]' ) ); }`
+			`global $wpdb; for ( $i = 0; $i < 51; $i++ ) { $wpdb->insert( "{$wpdb->prefix}opimop_log", array( 'created_at' => gmdate( 'Y-m-d H:i:s' ), 'attachment_id' => ${ animated }, 'user_id' => ${ author }, 'outcome' => 'failed', 'reason' => 'decode-failed', 'settings' => '{}', 'files' => '[]' ) ); }`
 		);
 
 		const page = await context.newPage();
@@ -166,7 +166,7 @@ test( 'an author sees only their records, filters and pages them', async ( {
 		await context.close();
 		wp(
 			'eval',
-			`global $wpdb; $wpdb->delete( "{$wpdb->prefix}oo_log", array( 'user_id' => ${ author } ) );`
+			`global $wpdb; $wpdb->delete( "{$wpdb->prefix}opimop_log", array( 'user_id' => ${ author } ) );`
 		);
 		wp( 'user', 'delete', String( author ), '--yes' );
 	}
