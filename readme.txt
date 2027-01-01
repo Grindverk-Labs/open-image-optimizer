@@ -217,6 +217,10 @@ It also bundles these JavaScript libraries in its compiled scripts:
 
 The uncompiled JavaScript, SCSS, and build configuration (`src/`, `package.json`, `webpack.config.js`) are published at https://github.com/Grindverk-Labs/open-image-optimizer and built with `npm ci && npm run build`.
 
+== Screenshots ==
+
+1. Compare before and after: preview an optimized image or its WebP version beside the original with a split slider and quality controls.
+
 == Changelog ==
 
 = 0.9.14 =
@@ -231,128 +235,7 @@ The uncompiled JavaScript, SCSS, and build configuration (`src/`, `package.json`
 * The readme now explains multisite, and lists the gallery and slider plugins whose images get no WebP versions.
 * For developers: the code for other plugins moved to `OpenOptimizer\Integrations`. Code that removes `OpenOptimizer\Media\Caches::super_page_cache` from `open_optimizer_purge_cache` must now remove `OpenOptimizer\Integrations\SuperPageCache::purge`.
 
-= 0.9.13 =
-* Removed the Metadata card from Settings › Image Optimizer and stopped storing metadata settings. Optimized images continue to keep rights, orientation, color profiles and layout regions while removing GPS and other extra metadata. Developers who need another metadata policy (`all`, `strip`, ICC handling or custom keep-lists) can still set it in code through the `open_optimizer_settings` filter.
-* Updating from an earlier release removes any saved metadata settings and returns the site to the defaults. On sites that had changed them, the next bulk run optimizes those images again; metadata that was already removed comes back only where an original was kept. Sites that left the defaults alone are unaffected.
-* Always keeps the IPTC `DigitalSourceType` XMP field (AI origin label) when optimizing images and creating WebP versions. Earlier releases removed it under the default settings, and updating doesn't bring it back: Bulk Optimize counts those images as up to date. If your images need the label, restore their originals and optimize them again; this works only where the originals were kept.
-* Optimization Log: removed the "Metadata: ..." line from the Settings column while keeping each file's list of metadata kept, removed and not keepable.
-
-= 0.9.12 =
-* Fixed: the optimizer no longer replaces an image if it cannot save the record needed to restore it. When you delete the plugin and choose to put originals back, it keeps saved copies if it cannot verify that the image was restored.
-* If a file changes unexpectedly or a renamed image cannot be matched safely, the optimizer keeps the saved original and names the files to check. Bulk Optimize skips that image and continues. Images replaced or rebuilt with tools such as Enable Media Replace or Regenerate Thumbnails are optimized again from the new file, as before.
-* Fixed: when another tool changed an optimized image and then renamed it, the next Restore or Optimize deleted the saved original of the old file. It is now kept in the originals folder, with `~oo-kept-` in its name, and the log names it. An image replaced under a new name looks the same, so its old original is kept too and uses disk space until you delete the image or its originals.
-* The log now shows why an uploaded or replaced image could not be optimized automatically.
-* WebP versions: the optimizer checks that an existing file matches its record before replacing, moving or deleting it. If WordPress cannot remove a stale WebP record before optimization, the optimizer skips that image and reports the affected files.
-* If a WebP version cannot be deleted after the optimizer stops offering it, the optimizer reports its path for manual cleanup.
-
-= 0.9.11 =
-* Updating: this release changes how the plugin stores its records. They are converted by themselves after the update, usually within seconds, and the plugin pauses until that is done. Images uploaded meanwhile are optimized afterwards. Back up your database first: going back to an older release needs that backup.
-* Bulk Optimize redoes only what a changed setting affects: a new JPEG quality only the JPEG files, the lossy PNG checkbox only the PNG files, and a new WebP quality only the WebP files and WebP versions. Any change used to redo every file.
-* A higher quality now takes effect on images that are already optimized, when their originals were kept. The larger file used to be thrown away, as was the result of every later run. A file never gets larger than its original, and automatic optimization never makes an optimized file larger.
-* Bulk Optimize says how many PNG files optimized with lossy compression would become lossless again, and usually larger, when the checkbox is off.
-* Bulk runs no longer try again files that couldn't be made smaller, until the file or the settings change.
-* Fixed: after an image was edited in WordPress, the originals of the files from before the edit couldn't be put back from its optimization panel or with "Put the original images back now".
-* Fixed: access checks on cancelling jobs, deleting originals and reading logs. Some requests were allowed without the permission they need.
-* Damaged or deliberately malformed images are handled more safely.
-* Pages left open during an update no longer work on images until they are reloaded.
-
-= 0.9.10 =
-* WordPress 7.2 compatibility: tracks client-side media pipeline uploads on Media › Add New and Media Library grid view accurately without double-counting, wakes optimization immediately when saving image edits in the Block Editor, and guards against duplicate jobs on retried finalize requests.
-* Media Library grid view: Bulk select now includes an "Optimize" button beside "Delete permanently" to open Media › Bulk Optimize with the selected images prefilled, matching List view.
-* Admin bar status: added an optimizer icon, responsive icon-only mode below 782px (with full status repeated in the opened panel), WordPress Admin Color Scheme support (including the Light scheme), renamed the idle label from "Optimization done" to "Optimizer: Idle", and hid the Pause/Resume button and queue link when the queue is empty.
-* Fixed: images added by other plugins (such as Instant Images) or WP-CLI while another admin tab held the queue runner no longer wait for Heartbeat to start optimizing, and the admin bar updates right away instead of staying idle.
-* Fixed: starting a bulk run, deleting WebP versions, or saving optimization results while "Put the original images back now" is running is now blocked cleanly so concurrent actions cannot interfere with restoring originals.
-* Fixed: fast uploads on Media › Add New could briefly flash "Optimization finished: 0 images, 0 kB saved." before the batch summary appeared.
-* Fixed: malformed ICC color profiles with out-of-bounds tag offsets are now skipped safely instead of throwing during metadata inspection.
-* Admin styles now use WordPress Design System tokens with automatic fallbacks for WordPress 6.6 through 7.0.
-* Internal cleanup across PHP and admin scripts to unify file-replacement and deletion rules, with no changes to settings, hooks, or stored originals from 0.9.9.
-
-= 0.9.9 =
-* WebP versions are now sent as plain images: each image's URLs point to its WebP versions, and a small script loads the JPEG or PNG in browsers without WebP. The `<picture>` element and the setting to choose between the two are gone. This fixes product variations and sliders that kept showing the old image, themes whose own `<picture>` elements lost their sources, the enlarge button of WordPress's lightbox, and lazy-loaded galleries that could load larger files than needed.
-* Fixed: images could break when a post still named an old site's address, or a file of the same name in another folder.
-* Fixed: images could break with image CDNs that put commas in their URLs.
-* Fixed: after another plugin replaced an image, visitors could keep getting the WebP version of the old one. Applies to WebP versions made from this release on.
-* WebP versions are no longer sent in WooCommerce order emails or in emails built by WordPress's scheduled tasks.
-
-= 0.9.8 =
-* Large images (Settings › Image Optimizer): choose the size above which WordPress makes a scaled image of an upload (2,560 pixels by default, 1,000 to 10,000, or off). WordPress does the scaling; the plugin still never resizes images. For PNG images this works from WordPress 6.8. Site Health's Info section lists the setting.
-* "WebP copies" are now called "WebP versions" everywhere, and the settings card is "Next-gen formats", with the toggle first and what the versions cost.
-* New page, Tools › Image Optimizer, for what changes images already in the library: "Put the original images back now", "Delete all originals" and "Delete WebP versions" moved there from the settings, which now only decide what happens from then on. One of them runs at a time.
-* Settings: before the settings are first confirmed, a "Confirm settings" button is also at the top of the page, and leaving the page with unsaved changes asks first.
-* Optimization panel: the Sizes row is a full-width toggle with a chevron and a visible keyboard focus. Reasons name the limit an image is over (pixels or file size), and say when the file is the full-size upload, which isn't shown on the site. The log does the same.
-* Compare window: the optimized side is named by its format ("Optimized JPEG", "WebP version"), and each side's label gives its size, saving and encoding instead of a separate sizes line. The help mentions pinch to zoom, and the panes are described for screen readers. "Compare with original…" can now try another quality and optimize the image again from its originals.
-* Bulk Optimize: "Saved on the files" with its percentage, and what the WebP versions save against the files they stand in for. The start form says which settings a run uses, with a link to change them.
-* Large libraries: preparing a bulk run takes the same time per image at 10,000 images as at 1,000 (it grew with the square of the library). Cancelling a run with many images prepared is about twice as fast.
-* Readme: whether there is a WP-CLI command; with WP Offload Media, originals stay on the server's disk and Restore works with "Remove local media" (checked against a real bucket).
-* Developers: `open_optimizer_copies_blocked` and `open_optimizer_deliver_copies` are renamed `open_optimizer_versions_blocked` and `open_optimizer_deliver_versions`, with no old names kept. In `open_optimizer_bulk_finished`, `copies_made` is renamed `versions_made`, and `source_bytes` and `versions_saved` are new. Database schema 8 adds two columns to the bulk runs table.
-
-= 0.9.7 =
-* Optional WebP copies: with "Also create WebP copies" on (Settings › Image Optimizer, off by default), each JPEG and PNG file gets a WebP copy next to it, kept only when it is smaller. Browsers get the copy through a `<picture>` element that keeps the JPEG or PNG for browsers without WebP, or, with a setting, through the image URLs themselves. Files keep their format, name and URL.
-* The Optimization panel and the log show each copy's size, or why a file has none. Settings shows how much space the copies use and can delete them. While Modern Image Formats is active, the plugin makes and sends no copies of its own.
-* Preview… shows the optimized file or its WebP copy next to the original, tries other qualities for that image, keeps the results so far to compare, and optimizes the image with the qualities chosen there. The settings stay as they are.
-* Bulk Optimize makes the WebP copies already optimized images are missing, without changing their files, and says how many it made. A copy that wasn't smaller isn't made again while the file and the settings stay the same.
-* WordPress 6.6: buttons that become unavailable, such as zoom out at Fit and "Put the original images back now" while it runs, keep keyboard focus, as on later versions.
-* Readme: the browser needs Web Workers, WebAssembly and fetch; new questions about WebP copies.
-* Developers: `open_optimizer_copies_blocked` and `open_optimizer_deliver_copies` filters; `open_optimizer_bulk_finished` also passes `copies_made`; `open_optimizer_purge_cache` also fires when copies are written or deleted.
-
-= 0.9.6 =
-* Media Library: the "Compare before and after" window opens full size with the whole image in view. Zoom at the pointer with the mouse wheel or a trackpad pinch, with the Fit, 100%, zoom out and zoom in buttons, or with the keys + and -, 0 (Fit) and 1 (100%), up to 1600%. Drag the image, or use the arrow keys, to move around it. Above 100% the pixels are shown as they are, without smoothing.
-* The compare window opens with a slider: the original on the left of a divider, the optimized image on the right. Drag the divider, or focus it and use the arrow keys, Page Up and Page Down, Home and End. Side by side shows the two images in panes that move and zoom together, and Toggle shows one at a time.
-
-= 0.9.5 =
-* A bulk optimization can't start until the settings are confirmed: before that, Media › Bulk Optimize says so and links to Settings › Image Optimizer. The reminder at the top of admin screens says that new uploads and bulk optimization wait for the confirmation. Optimizing a single image from the Media Library still works.
-* Without a selection from the Media Library, Bulk Optimize says how many images the run covers instead of showing a single radio button.
-* A bulk run's progress shows its files and space saved once; below them, only how fast this browser works (workers, speed, average time per file).
-* Every image a bulk run skips gets a log record with the reason, including images already optimized with the current settings ("nothing left to optimize"), so filtering the log by Skipped finds as many records as the run counted.
-* A bulk run counts its images the way their log records do: optimized when any of an image's files was optimized, failed when none was and one failed, otherwise skipped. The progress reads, for example, "24 of 24 (18 optimized, 5 skipped, 1 failed)".
-
-= 0.9.4 =
-* "When the plugin is deleted" offers Keep everything (the default), Leave no trace, which puts the original images back and then removes everything the plugin added, or Custom: the images stay optimized and keep their originals, stay optimized and lose them, or are put back to their originals, and any of the settings, the log, the queue history and the per-image records are removed.
-* "Put the original images back now" puts every optimized image back to its original from the settings page, with progress and a result, so a large library doesn't run out of time when the plugin is deleted. Files changed by another tool since they were optimized are left as they are.
-* An image that can't be put back, or whose originals can't be deleted, keeps its originals and its per-image record, so a reinstall can still put it back.
-* The Plugins screen has a Settings link in the plugin's row, for users who can manage the plugin.
-* Upgrading from 0.9.3: a "Delete the originals" choice for deleting the plugin isn't carried over, and the originals are kept. Choose again under "When the plugin is deleted" in Settings › Image Optimizer.
-
-= 0.9.3 =
-* Media Library and Media › Add New show optimization progress under the heading: one line for uploads and single images, one for your bulk run, each with a bar and the file being worked on, then a summary until dismissed. The toolbar widget counts images instead of files ("Optimizing: 7 of 20 images"), with a ring that fills as they finish.
-* Media › Add New starts optimizing each upload as soon as it is uploaded, instead of at the next Heartbeat tick.
-* The optimization panel counts sizes ("3 of 8 sizes done"), and its list, now called "Sizes", shows each size waiting, optimizing, then its result. The list opens by itself while an image is optimized.
-* "Original copies" are now "originals" on every screen. Settings shows where the originals folder is and whether it can be downloaded, with moving it outside the web root as an option. Preview's "Replace files" is now "Optimize this image".
-* Saving settings reloads the page with WordPress's "Settings saved." notice at the top. The first confirmation says what happens next, and the introduction is shown only until then.
-* "When the plugin is deleted" says what deleting would remove and keep with the current choices, and how much space the originals use.
-* Screen readers hear the start and end of each optimization with its result, errors and the user's own actions, once each; progress is shown but not announced. The end of a bulk run says how many images were done and how much was saved. When an action removes the focused button, focus moves to the panel summary. Failures to load the panel or the Originals card are announced.
-* Readme FAQ: the "Could not get a valid response from the server." error on sites whose addresses still start with http://, and whether the plugin uses ImageMagick or GD, with what to do when large uploads fail. docs/hooks.md explains where WordPress's own image editor is still used.
-
-= 0.9.2 =
-* Media Library: "Compare with original…" shows an optimized image beside its original copy right away, without optimizing it again. Preview's compare window now opens above the Attachment details window instead of behind it, and the panel says what it is doing while a preview loads.
-* Each optimized file records how it was compressed (lossy with its quality, or lossless), shown in File details and the compare window. The lossy PNG checkbox starts as the image was last optimized.
-* Files that another plugin rewrote, renamed or deleted after they were optimized are handled: a rewritten file is optimized again from its new bytes, a renamed one keeps its record and original copy, and Restore only brings back the image's current files.
-* Attachments that share one file (Polylang media translations, Real Media Library shortcuts, duplicators) are optimized once, through the oldest one, and deleting one no longer removes the original copies the others rely on.
-* Attachments deleted after being moved to another plugin's trash (Media Cleaner) have their original copies and queued work cleaned up. Site Health counts original copies that no image refers to.
-* Media Cleaner and Media Sync scans leave the original copies folder alone, and images inside that folder are never optimized.
-* Compatibility: LiteSpeed Cache's "Auto Rescale Original Images" no longer moves images during optimization, and Site Health warns while it is on. Super Page Cache purges changed files, from Cloudflare too. WP Offload Media uploads each optimized image once and keeps local files until they are optimized. The readme lists the known compatibility issues.
-* Bulk Optimize warns that Safari, and every browser on iPhone and iPad, optimizes much more slowly than Chrome, Edge or Firefox.
-* Site Health and the setup screen explain how to move existing original copies when `OPEN_OPTIMIZER_ORIGINALS_DIR` is set.
-
-= 0.9.1 =
-* "Backups" are now "original copies", in the screens and in the code: the `OPEN_OPTIMIZER_ORIGINALS_DIR` constant, the `open_optimizer_originals_dir` filter and the `/originals` REST routes. The old names are gone and 0.9.0 data is not carried over: delete 0.9.0 and its data before installing.
-* Clearer explanations on every screen: settings, the queue, Bulk Optimize and the log. Page titles name the plugin.
-* Site Health Info has an Open Image Optimizer section with the settings, queue, recent results and each user's browser, for support requests.
-* Queue page: "Cancel all my jobs" cancels your unfinished jobs and your bulk run after asking. Pause, resume and cancel report jobs that were busy, so you can try again.
-* Bulk Optimize says what a run can't do when original copies are off. Starting bulk work now needs both the manage and optimize capabilities.
-* Optimization Log: records per page in Screen Options (1 to 100, default 50), and a log age of 0 days means no age limit.
-* Settings › Media explains what happens to existing images when image sizes change, and links to Bulk Optimize.
-* New filter: `open_optimizer_logs_per_page`.
-
-= 0.9.0 =
-* First public release.
-* Optimizes JPEG, PNG and WebP in the browser with bundled MozJPEG, libwebp, oxipng and libimagequant codecs, keeping each image's format, dimensions, orientation and URLs.
-* New uploads are optimized automatically after setup; single images from the Media Library; existing images in bulk, optionally generating missing sizes first.
-* Original files are backed up and can be restored; backups can be purged per image or all at once.
-* One queue for the site with pause, resume, cancel and take over, running on any wp-admin page.
-* Metadata kept by a configurable list (rights, layout and color by default), or all, or only the essentials.
-* Optimization log with per-file details, visible to each user for their own images and to administrators for all, pruned by age and count.
-* Configurable capabilities and the choice of what is removed when the plugin is deleted.
+For earlier pre-1.0 releases (0.9.0 through 0.9.13), see `changelog.txt` or https://github.com/Grindverk-Labs/open-image-optimizer/blob/main/changelog.txt.
 
 == Upgrade Notice ==
 

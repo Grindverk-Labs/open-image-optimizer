@@ -1,5 +1,5 @@
 {
-	"name": "lonmakes/open-optimizer",
+	"name": "grindverk-labs/open-image-optimizer",
 	"description": "Browser-based WebAssembly image optimization for the WordPress Media Library.",
 	"type": "wordpress-plugin",
 	"license": "GPL-3.0-or-later",

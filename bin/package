@@ -25,6 +25,11 @@ export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
 
 version=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-optimizer.php)
+const_version=$(sed -nE "s/^define\( 'OPEN_OPTIMIZER_VERSION', '([^']+)' \);$/\1/p" open-optimizer.php)
+if [ -z "$version" ] || [ "$version" != "$const_version" ]; then
+	echo "package: header version '$version' and OPEN_OPTIMIZER_VERSION '$const_version' differ" >&2
+	exit 1
+fi
 stable=$(sed -nE 's/^Stable tag: +(.+)$/\1/p' readme.txt)
 if [ -z "$version" ] || [ "$version" != "$stable" ]; then
 	echo "package: header version '$version' and readme Stable tag '$stable' differ" >&2
