@@ -74,9 +74,9 @@ check them (`bin/check`) or they only make sense for one harness.
 - Plans are in `notes/`. The maintainer approves decisions before you implement them. Record deviations in the plan.
 - Only the maintainer merges, after the review has been handled (pr-feedback skill,
   `.claude/skills/pr-feedback/SKILL.md`). Then check out `main`, pull, and delete the branch locally and on origin.
-- GitHub costs money per use. No Actions workflows. Request one Copilot review per PR
-  (`gh pr edit <n> --add-reviewer @copilot`), a second only if the fixes changed a lot of code, none for docs or
-  wording.
+- GitHub costs money per use. Keep builds and tests local; only the WordPress.org release deploy workflow runs on
+  Actions. Request one Copilot review per PR (`gh pr edit <n> --add-reviewer @copilot`), a second only if the fixes
+  changed a lot of code, none for docs or wording.
 - A PR that builds on another stays a draft until its base is `main`.
 - Releases: a `release/x.y.z` branch, with the zip from `bin/package`. Open the PR once the maintainer has tested the
   zip. Tag after they merge.
