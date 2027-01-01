@@ -273,11 +273,21 @@ case "$cmd" in
 		unlink_plugin "$plugins"
 		ln -sfn "$PLUGIN" "$plugins/open-image-optimizer"
 		wp --path="$dir/$site" --skip-plugins eval '
+			$old = "open-optimizer/open-optimizer.php";
+			$new = "open-image-optimizer/open-image-optimizer.php";
 			$active = (array) get_option( "active_plugins", array() );
-			$idx = array_search( "open-optimizer/open-optimizer.php", $active, true );
+			$idx = array_search( $old, $active, true );
 			if ( false !== $idx ) {
-				$active[ $idx ] = "open-image-optimizer/open-image-optimizer.php";
+				$active[ $idx ] = $new;
 				update_option( "active_plugins", array_values( array_unique( $active ) ) );
+			}
+			if ( is_multisite() ) {
+				$network = (array) get_site_option( "active_sitewide_plugins", array() );
+				if ( isset( $network[ $old ] ) ) {
+					$network[ $new ] = $network[ $old ];
+					unset( $network[ $old ] );
+					update_site_option( "active_sitewide_plugins", $network );
+				}
 			}
 		'
 		;;
