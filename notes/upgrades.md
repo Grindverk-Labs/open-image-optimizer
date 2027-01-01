@@ -10,7 +10,7 @@ one place, bring a site's data to that shape before the plugin does anything els
 
 ## Where things stand
 
-Checked against the code on 2026-12-27. `Installer::SCHEMA_VERSION` is 14, and `Migrations::STEPS` holds steps 9 to 14:
+Checked against the code on 2026-12-31. `Installer::SCHEMA_VERSION` is 15, and `Migrations::STEPS` holds steps 9 to 15:
 
 | Step | What it changes | First release with it |
 |---|---|---|
@@ -20,6 +20,7 @@ Checked against the code on 2026-12-27. `Installer::SCHEMA_VERSION` is 14, and `
 | 12 | A settings hash covers only the settings that change that file or version | 0.9.11 |
 | 13 | Metadata settings are no longer stored | 0.9.13 |
 | 14 | The hold of a restore under way is an option, no longer a transient | 0.9.14 |
+| 15 | Custom tables move from `oo_*` to `opimop_*` | Not released yet |
 
 0.9.9, the oldest release a site can update from, has schema 8 (`Migrations::OLDEST`), and so does 0.9.10.
 
@@ -50,10 +51,10 @@ Everything a breaking change can touch, per site:
 | Cron `open_optimizer_prune_logs` (daily), `open_optimizer_migrate`, `open_optimizer_catch_up` | Scheduled work | Daily, or until done | No |
 | Post meta `_open_optimizer` | `files`, `versions` and `declined` (each entry with its `settings_hash`), `last_job_id` | Permanent | Yes (`files`) |
 | Post meta `_open_optimizer_originals` | Originals manifest | Permanent | Yes |
-| Table `oo_jobs` | `options` JSON (worker options, `targets`, `versionsOnly`) | Grows | No |
-| Table `oo_job_items` | `result` JSON (`versions`) | Grows | No |
-| Table `oo_log` | `files` JSON (`versions` per file), `settings` JSON | Pruned by age and count | No |
-| Tables `oo_bulk_runs`, `oo_bulk_items` | Columns `versions_made`, `versions_saved`; `options` JSON | Grows | No |
+| Table `opimop_jobs` | `options` JSON (worker options, `targets`, `versionsOnly`) | Grows | No |
+| Table `opimop_job_items` | `result` JSON (`versions`) | Grows | No |
+| Table `opimop_log` | `files` JSON (`versions` per file), `settings` JSON | Pruned by age and count | No |
+| Tables `opimop_bulk_runs`, `opimop_bulk_items` | Columns `versions_made`, `versions_saved`; `options` JSON | Grows | No |
 | Disk | Originals folder and its layout; `.webp` files beside uploads | Permanent | Yes |
 
 Also part of the contract, though not stored:
@@ -109,6 +110,7 @@ public const STEPS = array(
 	12 => array( self::class, 'hash_per_format' ),
 	13 => array( self::class, 'metadata_settings' ),
 	14 => array( self::class, 'restore_hold' ),
+	15 => array( self::class, 'table_prefix' ),
 );
 ```
 
@@ -509,3 +511,11 @@ old worker was already running would have dropped metadata instead: it doesn't k
   another tab could delete originals not put back yet.
 - Known limit: a batch still running on the old code when the step runs sets the transient again as it ends. The gap
   lasts until the page asks for the next batch, which it does at once.
+
+### Step 15: custom tables move from `oo_*` to `opimop_*` (`chore/wporg-prep`)
+
+- `Migrations::table_prefix()`: renames `oo_jobs`, `oo_job_items`, `oo_log`, `oo_bulk_runs`, and `oo_bulk_items` to
+  `opimop_*` when the old table exists. Skips tables already renamed (idempotent), replaces an empty destination table
+  left by an interrupted setup, and throws without losing data if both the old table and a non-empty new table exist.
+  Steps 9, 10, and 11 resolve `oo_*` while it still exists so sites updating from 0.9.9 migrate straight to schema 15.
+  `SCHEMA_VERSION` 15; `REST_PROTOCOL` stays 10.

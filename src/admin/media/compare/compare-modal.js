@@ -87,13 +87,13 @@ export default function CompareModal( {
 					/* translators: %s: reason. */
 					__(
 						'The main file was not made smaller: %s. The other sizes may still be.',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					reasonText( shown.report.reason )
 				)
 			: sprintf(
 					/* translators: 1: output name, e.g. "WebP version", 2: reason. */
-					__( 'No %1$s: %2$s.', 'open-optimizer' ),
+					__( 'No %1$s: %2$s.', 'open-image-optimizer' ),
 					name,
 					versionReasonText( shown.report.reason )
 				);
@@ -108,7 +108,7 @@ export default function CompareModal( {
 	const detailText = ( blob, encoding ) => {
 		const size = sprintf(
 			/* translators: 1: size, 2: percentage saved. */
-			__( '%1$s, −%2$s', 'open-optimizer' ),
+			__( '%1$s, −%2$s', 'open-image-optimizer' ),
 			formatBytes( blob.size ),
 			formatPercent( original.size - blob.size, original.size )
 		);
@@ -116,7 +116,7 @@ export default function CompareModal( {
 		return how
 			? sprintf(
 					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
-					__( '%1$s, %2$s', 'open-optimizer' ),
+					__( '%1$s, %2$s', 'open-image-optimizer' ),
 					size,
 					how
 				)
@@ -128,7 +128,7 @@ export default function CompareModal( {
 		{
 			key: 'original',
 			src: original,
-			label: __( 'Original', 'open-optimizer' ),
+			label: __( 'Original', 'open-image-optimizer' ),
 			detail: formatBytes( original.size ),
 		},
 	];
@@ -139,7 +139,7 @@ export default function CompareModal( {
 			src: shown.blob,
 			label: side,
 			detail: pending
-				? __( 'Encoding…', 'open-optimizer' )
+				? __( 'Encoding…', 'open-image-optimizer' )
 				: detailText( shown.blob, shown.report.encoding ),
 		} );
 	}
@@ -151,19 +151,19 @@ export default function CompareModal( {
 				const encoding = encodingText( made.encoding );
 				return sprintf(
 					/* translators: 1: output name, 2: encoding, 3: size or "none". */
-					__( '%1$s %2$s: %3$s', 'open-optimizer' ),
+					__( '%1$s %2$s: %3$s', 'open-image-optimizer' ),
 					outputName( result.report, each ),
 					encoding,
 					blob
 						? formatBytes( blob.size )
-						: __( 'none', 'open-optimizer' )
+						: __( 'none', 'open-image-optimizer' )
 				);
 			} )
 			.join( '; ' );
 
 	return (
 		<Modal
-			title={ __( 'Compare before and after', 'open-optimizer' ) }
+			title={ __( 'Compare before and after', 'open-image-optimizer' ) }
 			onRequestClose={ busy ? () => {} : onCancel }
 			size="fill"
 			className="open-optimizer-compare"
@@ -180,7 +180,10 @@ export default function CompareModal( {
 					{ outputs.length > 1 && (
 						<div
 							role="group"
-							aria-label={ __( 'Output', 'open-optimizer' ) }
+							aria-label={ __(
+								'Output',
+								'open-image-optimizer'
+							) }
 							className="open-optimizer-compare__outputs"
 						>
 							{ outputs.map( ( each ) => (
@@ -206,7 +209,7 @@ export default function CompareModal( {
 							className="open-optimizer-compare__quality"
 							label={ sprintf(
 								/* translators: %s: output name, e.g. "JPEG" or "WebP version". */
-								__( '%s quality', 'open-optimizer' ),
+								__( '%s quality', 'open-image-optimizer' ),
 								name
 							) }
 							min={ 1 }
@@ -227,11 +230,11 @@ export default function CompareModal( {
 							{ shown.report.encoding
 								? __(
 										'Lossless: no quality to choose.',
-										'open-optimizer'
+										'open-image-optimizer'
 									)
 								: __(
 										'Not encoded: no quality to choose.',
-										'open-optimizer'
+										'open-image-optimizer'
 									) }
 						</p>
 					) }
@@ -240,7 +243,10 @@ export default function CompareModal( {
 							__nextHasNoMarginBottom
 							__next40pxDefaultSize
 							className="open-optimizer-compare__results"
-							label={ __( 'Results so far', 'open-optimizer' ) }
+							label={ __(
+								'Results so far',
+								'open-image-optimizer'
+							) }
 							value={ current.key }
 							options={ encodes.results.map( ( result ) => ( {
 								value: result.key,
@@ -288,14 +294,14 @@ export default function CompareModal( {
 						}
 						{ ...FOCUSABLE_WHEN_DISABLED }
 					>
-						{ __( 'Optimize this image', 'open-optimizer' ) }
+						{ __( 'Optimize this image', 'open-image-optimizer' ) }
 					</Button>
 					<Button
 						variant="tertiary"
 						onClick={ onCancel }
 						disabled={ busy }
 					>
-						{ __( 'Cancel', 'open-optimizer' ) }
+						{ __( 'Cancel', 'open-image-optimizer' ) }
 					</Button>
 				</div>
 			) }

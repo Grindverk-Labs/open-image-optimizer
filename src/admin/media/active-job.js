@@ -18,12 +18,12 @@ export function JobProgress( { counts } ) {
 		<div className="open-optimizer-panel__progress">
 			<p>
 				<Spinner className="open-optimizer-panel__spinner" />
-				{ __( 'Optimizing this image…', 'open-optimizer' ) }
+				{ __( 'Optimizing this image…', 'open-image-optimizer' ) }
 			</p>
 			<progress
 				max={ counts.total }
 				value={ finished }
-				aria-label={ __( 'Sizes optimized', 'open-optimizer' ) }
+				aria-label={ __( 'Sizes optimized', 'open-image-optimizer' ) }
 			/>
 			<p>
 				{ sprintf(
@@ -32,7 +32,7 @@ export function JobProgress( { counts } ) {
 						'%1$d of %2$d size done',
 						'%1$d of %2$d sizes done',
 						counts.total,
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					finished,
 					counts.total
@@ -73,9 +73,9 @@ export function ActiveJobControls( {
 		if ( ! activeJob.mine ) {
 			jobText = sprintf(
 				/* translators: %s: user name. */
-				__( 'Being optimized by %s.', 'open-optimizer' ),
+				__( 'Being optimized by %s.', 'open-image-optimizer' ),
 				activeJob.ownerName ||
-					__( 'the automatic queue', 'open-optimizer' )
+					__( 'the automatic queue', 'open-image-optimizer' )
 			);
 		} else if ( activeJob.status === 'paused' ) {
 			jobText = sprintf(
@@ -84,19 +84,19 @@ export function ActiveJobControls( {
 					'Optimization is paused with %d size left.',
 					'Optimization is paused with %d sizes left.',
 					counts.queued,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				counts.queued
 			);
 		} else if ( activeJob.can.release && ! preview ) {
 			jobText = __(
 				'A preview was left without Optimize or Cancel. Continue to optimize every size, or cancel.',
-				'open-optimizer'
+				'open-image-optimizer'
 			);
 		} else {
 			jobText = __(
 				'Waiting for a preview to be confirmed.',
-				'open-optimizer'
+				'open-image-optimizer'
 			);
 		}
 	}
@@ -113,7 +113,7 @@ export function ActiveJobControls( {
 						disabled={ disabled }
 						isBusy={ action === 'resume' }
 					>
-						{ __( 'Resume', 'open-optimizer' ) }
+						{ __( 'Resume', 'open-image-optimizer' ) }
 					</Button>
 				) }
 				{ activeJob.can.release && ! preview && (
@@ -124,7 +124,7 @@ export function ActiveJobControls( {
 						disabled={ disabled }
 						isBusy={ action === 'release' }
 					>
-						{ __( 'Continue optimizing', 'open-optimizer' ) }
+						{ __( 'Continue optimizing', 'open-image-optimizer' ) }
 					</Button>
 				) }
 				{ activeJob.can.cancel && (
@@ -135,7 +135,7 @@ export function ActiveJobControls( {
 						disabled={ disabled || !! preview }
 						isBusy={ action === 'cancel' }
 					>
-						{ __( 'Cancel optimization', 'open-optimizer' ) }
+						{ __( 'Cancel optimization', 'open-image-optimizer' ) }
 					</Button>
 				) }
 			</div>

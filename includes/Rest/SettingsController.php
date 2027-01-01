@@ -150,7 +150,7 @@ final class SettingsController {
 		if ( ! is_array( $capabilities ) || count( array_filter( $capabilities, $valid ) ) !== count( $capabilities ) ) {
 			return new WP_Error(
 				'rest_invalid_param',
-				__( 'Each capability must be the name of a WordPress capability, not one of the plugin\'s own.', 'open-optimizer' ),
+				__( 'Each capability must be the name of a WordPress capability, not one of the plugin\'s own.', 'open-image-optimizer' ),
 				array( 'status' => 400 )
 			);
 		}
@@ -158,7 +158,7 @@ final class SettingsController {
 		if ( null !== $manage && Settings::stored()['capabilities']['manage'] !== $manage && ! current_user_can( $manage ) ) {
 			return new WP_Error(
 				'open_optimizer_lockout',
-				__( 'You cannot choose a capability for managing the plugin that you do not have yourself.', 'open-optimizer' ),
+				__( 'You cannot choose a capability for managing the plugin that you do not have yourself.', 'open-image-optimizer' ),
 				array( 'status' => 400 )
 			);
 		}

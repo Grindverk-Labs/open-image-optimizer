@@ -17,7 +17,7 @@ export default function resultText( { restored, partly, unchanged, failed } ) {
 				'Original images put back: %d image.',
 				'Original images put back: %d images.',
 				restored,
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			restored
 		),
@@ -30,7 +30,7 @@ export default function resultText( { restored, partly, unchanged, failed } ) {
 					'%d image was put back in part: files changed since it was optimized were left as they are.',
 					'%d images were put back in part: files changed since they were optimized were left as they are.',
 					partly,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				partly
 			)
@@ -44,7 +44,7 @@ export default function resultText( { restored, partly, unchanged, failed } ) {
 					'%d image was changed since it was optimized and was left as it is.',
 					'%d images were changed since they were optimized and were left as they are.',
 					unchanged,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				unchanged
 			)
@@ -58,7 +58,7 @@ export default function resultText( { restored, partly, unchanged, failed } ) {
 					"%d image couldn't be put back. Try again.",
 					"%d images couldn't be put back. Try again.",
 					failed,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				failed
 			)

@@ -22,9 +22,9 @@ class InstallerTest extends WP_UnitTestCase {
 
 		// The test suite creates temporary tables, which SHOW TABLES omits.
 		$expected = array(
-			'oo_jobs'      => 'taken_over_from',
-			'oo_job_items' => 'width',
-			'oo_log'       => 'taken_over_from',
+			'opimop_jobs'      => 'taken_over_from',
+			'opimop_job_items' => 'width',
+			'opimop_log'       => 'taken_over_from',
 		);
 		foreach ( $expected as $table => $column ) {
 			$columns = $wpdb->get_col( "DESCRIBE {$wpdb->prefix}{$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
@@ -33,8 +33,8 @@ class InstallerTest extends WP_UnitTestCase {
 		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
 
 		// Queue progress sums a batch's log records on every claim.
-		$keys = $wpdb->get_col( "SHOW INDEX FROM {$wpdb->prefix}oo_log WHERE Key_name = 'job_id'", 4 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-		$this->assertSame( array( 'job_id' ), $keys, 'oo_log is indexed by job' );
+		$keys = $wpdb->get_col( "SHOW INDEX FROM {$wpdb->prefix}opimop_log WHERE Key_name = 'job_id'", 4 ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$this->assertSame( array( 'job_id' ), $keys, 'opimop_log is indexed by job' );
 	}
 
 	public function test_install_is_idempotent(): void {
@@ -54,9 +54,29 @@ class InstallerTest extends WP_UnitTestCase {
 
 	public function test_site_deletion_drops_plugin_tables(): void {
 		global $wpdb;
+		Installer::install();
 		$tables = Installer::drop_tables_for_site( array(), get_current_blog_id() );
-		$this->assertContains( $wpdb->prefix . 'oo_jobs', $tables );
+		$this->assertContains( $wpdb->prefix . 'opimop_jobs', $tables );
+		$this->assertNotContains( $wpdb->prefix . 'oo_jobs', $tables );
 		$this->assertCount( count( Installer::TABLES ), $tables );
+	}
+
+	public function test_site_deletion_drops_legacy_tables_when_schema_is_below_15(): void {
+		global $wpdb;
+		$site_id = is_multisite() ? self::factory()->blog->create() : get_current_blog_id();
+		$prefix  = $wpdb->get_blog_prefix( $site_id );
+		if ( is_multisite() ) {
+			update_blog_option( $site_id, Installer::SCHEMA_OPTION, 14 );
+		} else {
+			update_option( Installer::SCHEMA_OPTION, 14, true );
+		}
+
+		$tables = Installer::drop_tables_for_site( array(), $site_id );
+
+		$this->assertContains( $prefix . 'opimop_jobs', $tables );
+		$this->assertContains( $prefix . 'oo_jobs', $tables );
+		$this->assertContains( $prefix . 'oo_log', $tables );
+		$this->assertCount( count( Installer::TABLES ) * 2, $tables );
 	}
 
 	/**
@@ -82,7 +102,7 @@ class InstallerTest extends WP_UnitTestCase {
 		Installer::activate( true );
 
 		switch_to_blog( $existing );
-		$this->assertTrue( $this->has_table( 'oo_log' ) );
+		$this->assertTrue( $this->has_table( 'opimop_log' ) );
 		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
 		restore_current_blog();
 		$this->assertFalse( get_option( Installer::REDIRECT_OPTION ), 'No setup redirect from the network admin.' );
@@ -92,7 +112,7 @@ class InstallerTest extends WP_UnitTestCase {
 		update_site_option( 'active_sitewide_plugins', array( $plugin => time() ) + (array) get_site_option( 'active_sitewide_plugins', array() ) );
 		$later = self::factory()->blog->create();
 		switch_to_blog( $later );
-		$this->assertTrue( $this->has_table( 'oo_jobs' ) );
+		$this->assertTrue( $this->has_table( 'opimop_jobs' ) );
 		$this->assertSame( Installer::SCHEMA_VERSION, (int) get_option( Installer::SCHEMA_OPTION ) );
 		restore_current_blog();
 	}

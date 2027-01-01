@@ -142,17 +142,17 @@ class UninstallerTest extends WP_UnitTestCase {
 	public function test_each_choice_removes_only_its_data(): void {
 		$this->choose( array( 'logs' ) );
 		Uninstaller::site();
-		$this->assertFalse( $this->table_exists( 'oo_log' ) );
-		$this->assertTrue( $this->table_exists( 'oo_jobs' ) );
+		$this->assertFalse( $this->table_exists( 'opimop_log' ) );
+		$this->assertTrue( $this->table_exists( 'opimop_jobs' ) );
 		$this->assertNotFalse( get_option( Settings::OPTION ) );
 
 		Installer::install();
 		$this->choose( array( 'queue' ) );
 		Uninstaller::site();
-		foreach ( array( 'oo_jobs', 'oo_job_items', 'oo_bulk_runs', 'oo_bulk_items' ) as $table ) {
+		foreach ( array( 'opimop_jobs', 'opimop_job_items', 'opimop_bulk_runs', 'opimop_bulk_items' ) as $table ) {
 			$this->assertFalse( $this->table_exists( $table ), $table );
 		}
-		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+		$this->assertTrue( $this->table_exists( 'opimop_log' ) );
 		$this->assertNotFalse( get_option( Installer::SCHEMA_OPTION ), 'The log table still needs its schema version.' );
 
 		Installer::install();
@@ -161,7 +161,7 @@ class UninstallerTest extends WP_UnitTestCase {
 		Uninstaller::site();
 		$this->assertFalse( get_option( Settings::OPTION ) );
 		$this->assertFalse( get_option( Installer::REDIRECT_OPTION ) );
-		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+		$this->assertTrue( $this->table_exists( 'opimop_log' ) );
 	}
 
 	public function test_removing_copies_deletes_files_folders_and_manifests_but_not_records(): void {
@@ -456,10 +456,10 @@ class UninstallerTest extends WP_UnitTestCase {
 
 		Uninstaller::run();
 
-		$this->assertTrue( $this->table_exists( 'oo_log' ) );
+		$this->assertTrue( $this->table_exists( 'opimop_log' ) );
 		switch_to_blog( $other );
-		$this->assertFalse( $this->table_exists( 'oo_log' ) );
-		$this->assertTrue( $this->table_exists( 'oo_jobs' ) );
+		$this->assertFalse( $this->table_exists( 'opimop_log' ) );
+		$this->assertTrue( $this->table_exists( 'opimop_jobs' ) );
 		restore_current_blog();
 	}
 }

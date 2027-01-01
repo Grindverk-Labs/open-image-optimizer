@@ -49,7 +49,7 @@ final class MediaIntegration {
 	 */
 	public static function add_column( array $columns ): array {
 		if ( current_user_can( Capabilities::OPTIMIZE ) ) {
-			$columns[ self::COLUMN ] = __( 'Optimization', 'open-optimizer' );
+			$columns[ self::COLUMN ] = __( 'Optimization', 'open-image-optimizer' );
 		}
 		return $columns;
 	}
@@ -82,7 +82,7 @@ final class MediaIntegration {
 		$html = self::container( $post->ID, 'modal' );
 		if ( '' !== $html ) {
 			$fields['open_optimizer'] = array(
-				'label' => __( 'Optimization', 'open-optimizer' ),
+				'label' => __( 'Optimization', 'open-image-optimizer' ),
 				'input' => 'html',
 				'html'  => $html,
 			);
@@ -117,7 +117,7 @@ final class MediaIntegration {
 		}
 		add_meta_box(
 			'open-optimizer',
-			__( 'Optimization', 'open-optimizer' ),
+			__( 'Optimization', 'open-image-optimizer' ),
 			static function ( $post ): void {
 				echo self::container( $post->ID, 'metabox' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in container().
 			},
@@ -209,7 +209,7 @@ final class MediaIntegration {
 		delete_transient( $key );
 		printf(
 			'<div class="notice notice-info is-dismissible open-optimizer-cache-notice"><p>%s</p></div>',
-			esc_html__( 'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.', 'open-optimizer' )
+			esc_html__( 'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.', 'open-image-optimizer' )
 		);
 	}
 }

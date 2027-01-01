@@ -336,7 +336,7 @@ final class FilePolicy {
 	 * Runs `$work` while holding the short-lived restore gate lock. Always a
 	 * leaf lock (never acquires an attachment lock), serializing restore
 	 * activation (`has_active_jobs()` + `RestoreAll::hold()`) against
-	 * job admission (`restore_conflict()` + inserting into `oo_jobs`) and
+	 * job admission (`restore_conflict()` + inserting into `opimop_jobs`) and
 	 * per-image original purges (`purge_error()` + `OriginalStore::purge()`).
 	 *
 	 * @template T
@@ -352,7 +352,7 @@ final class FilePolicy {
 	 */
 	public static function restore_conflict(): ?WP_Error {
 		if ( RestoreAll::running() ) {
-			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_restoring', __( 'The original images are being put back. Try again in a few minutes.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
 	}
@@ -370,7 +370,7 @@ final class FilePolicy {
 			return $restoring;
 		}
 		if ( ! Support::is_supported( $attachment_id ) ) {
-			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
+			return new WP_Error( 'open_optimizer_unsupported', __( 'This file type cannot be optimized.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 		}
 		$owner = SharedFiles::owner( $attachment_id );
 		if ( $owner !== $attachment_id ) {
@@ -389,7 +389,7 @@ final class FilePolicy {
 	 */
 	public static function restore_error( int $attachment_id ): ?WP_Error {
 		if ( JobRepository::active_job_for( $attachment_id ) ) {
-			return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for the running optimization to finish or cancel it first.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
 	}
@@ -417,7 +417,7 @@ final class FilePolicy {
 	 */
 	public static function site_action_error( string $action ): ?WP_Error {
 		if ( JobRepository::has_active_jobs() ) {
-			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_busy', __( 'Wait for running optimizations to finish or cancel them first.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::SITE_PURGE_ORIGINALS === $action ) {
 			return self::restore_conflict();

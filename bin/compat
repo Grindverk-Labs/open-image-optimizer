@@ -78,10 +78,13 @@ db_name() {
 
 # Installs WordPress in an empty database, with the plugin active.
 install_single() {
-	local path=$1 url=$2 name=$3
+	local path=$1 url=$2 name=$3 slug=open-image-optimizer
+	if [ ! -e "$path/wp-content/plugins/open-image-optimizer" ] && [ -e "$path/wp-content/plugins/open-optimizer" ]; then
+		slug=open-optimizer
+	fi
 	wp core install --path="$path" --url="$url" --title="OO compat $name" \
 		--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
-	wp plugin activate open-optimizer --path="$path"
+	wp plugin activate "$slug" --path="$path"
 	wp theme activate twentytwentyfour --path="$path" --url="$url"
 }
 
@@ -102,12 +105,12 @@ install_site() {
 	if [ ! -e "$path/wp-content/themes/twentytwentyfour" ]; then
 		cp -R "$MAIN/../../themes/twentytwentyfour" "$path/wp-content/themes/"
 	fi
-	ln -sfn "$PLUGIN" "$path/wp-content/plugins/open-optimizer"
+	ln -sfn "$PLUGIN" "$path/wp-content/plugins/open-image-optimizer"
 	if [ "$name" = multisite ]; then
 		wp core multisite-install --path="$path" --url="$url" --title="OO compat $name" \
 			--admin_user=admin --admin_password=admin --admin_email=admin@example.com --skip-email
 		wp site create --path="$path" --url="$url" --slug=second --title="Second site"
-		wp plugin activate open-optimizer --network --path="$path" --url="$url"
+		wp plugin activate open-image-optimizer --network --path="$path" --url="$url"
 		wp theme activate twentytwentyfour --path="$path" --url="$url"
 	else
 		install_single "$path" "$url" "$name"
@@ -136,12 +139,15 @@ check_single() {
 # Removes the plugin from a site's plugins folder: the link to this checkout
 # (never what it points to), or a release unzipped there by upgrade.
 unlink_plugin() {
-	local target="$1/open-optimizer"
-	if [ -L "$target" ]; then
-		rm "$target"
-	elif [ -d "$target" ]; then
-		rm -rf "$target"
-	fi
+	local slug target
+	for slug in open-image-optimizer open-optimizer; do
+		target="$1/$slug"
+		if [ -L "$target" ]; then
+			rm "$target"
+		elif [ -d "$target" ]; then
+			rm -rf "$target"
+		fi
+	done
 }
 
 # Rebuilds a single site from scratch, as setup left it, with the plugin that
@@ -244,9 +250,17 @@ case "$cmd" in
 		unpacked=$(mktemp -d "$dir/unpacked.XXXXXX")
 		trap 'rm -rf "$unpacked"' EXIT
 		unzip -q "$zip" -d "$unpacked" || { echo "compat: can't unpack $zip" >&2; exit 2; }
-		[ -f "$unpacked/open-optimizer/open-optimizer.php" ] || { echo "compat: $zip has no open-optimizer plugin" >&2; exit 2; }
+		slug=""
+		if [ -f "$unpacked/open-image-optimizer/open-image-optimizer.php" ]; then
+			slug=open-image-optimizer
+		elif [ -f "$unpacked/open-optimizer/open-optimizer.php" ]; then
+			slug=open-optimizer
+		else
+			echo "compat: $zip has no open-image-optimizer or open-optimizer plugin" >&2
+			exit 2
+		fi
 		unlink_plugin "$plugins"
-		mv "$unpacked/open-optimizer" "$plugins/open-optimizer"
+		mv "$unpacked/$slug" "$plugins/$slug"
 		# The old release starts on a new site: a newer checkout's schema would
 		# be updated by nothing, and images an earlier run left without records
 		# would be queued by the update.
@@ -257,14 +271,32 @@ case "$cmd" in
 		check_site "$dir" "$site"
 		plugins="$dir/$site/wp-content/plugins"
 		unlink_plugin "$plugins"
-		ln -sfn "$PLUGIN" "$plugins/open-optimizer"
+		ln -sfn "$PLUGIN" "$plugins/open-image-optimizer"
+		wp --path="$dir/$site" --skip-plugins eval '
+			$old = "open-optimizer/open-optimizer.php";
+			$new = "open-image-optimizer/open-image-optimizer.php";
+			$active = (array) get_option( "active_plugins", array() );
+			$idx = array_search( $old, $active, true );
+			if ( false !== $idx ) {
+				$active[ $idx ] = $new;
+				update_option( "active_plugins", array_values( array_unique( $active ) ) );
+			}
+			if ( is_multisite() ) {
+				$network = (array) get_site_option( "active_sitewide_plugins", array() );
+				if ( isset( $network[ $old ] ) ) {
+					$network[ $new ] = $network[ $old ];
+					unset( $network[ $old ] );
+					update_site_option( "active_sitewide_plugins", $network );
+				}
+			}
+		'
 		;;
 	reset)
 		site=${3:?site}
 		check_single "$dir" "$site"
 		plugins="$dir/$site/wp-content/plugins"
 		unlink_plugin "$plugins"
-		ln -sfn "$PLUGIN" "$plugins/open-optimizer"
+		ln -sfn "$PLUGIN" "$plugins/open-image-optimizer"
 		rebuild_site "$dir" "$site"
 		;;
 	destroy)

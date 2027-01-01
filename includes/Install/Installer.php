@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Installer {
 
-	public const SCHEMA_VERSION = 14;
+	public const SCHEMA_VERSION = 15;
 
 	public const SCHEMA_OPTION = 'open_optimizer_schema_version';
 
@@ -27,7 +27,7 @@ final class Installer {
 	/**
 	 * Table names without the site prefix.
 	 */
-	public const TABLES = array( 'oo_jobs', 'oo_job_items', 'oo_log', 'oo_bulk_runs', 'oo_bulk_items' );
+	public const TABLES = array( 'opimop_jobs', 'opimop_job_items', 'opimop_log', 'opimop_bulk_runs', 'opimop_bulk_items' );
 
 	/**
 	 * Hooks schema upgrades and multisite site lifecycle events.
@@ -92,7 +92,7 @@ final class Installer {
 	public static function drop_tables_for_site( array $tables, int $site_id ): array {
 		global $wpdb;
 		$prefix = $wpdb->get_blog_prefix( $site_id );
-		foreach ( self::TABLES as $table ) {
+		foreach ( array_merge( self::TABLES, Migrations::legacy_tables_for_site( $site_id ) ) as $table ) {
 			$tables[] = $prefix . $table;
 		}
 		return $tables;
@@ -138,11 +138,11 @@ final class Installer {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
 		$charset = $wpdb->get_charset_collate();
-		$jobs    = $wpdb->prefix . 'oo_jobs';
-		$items   = $wpdb->prefix . 'oo_job_items';
-		$log     = $wpdb->prefix . 'oo_log';
-		$runs    = $wpdb->prefix . 'oo_bulk_runs';
-		$bulk    = $wpdb->prefix . 'oo_bulk_items';
+		$jobs    = $wpdb->prefix . 'opimop_jobs';
+		$items   = $wpdb->prefix . 'opimop_job_items';
+		$log     = $wpdb->prefix . 'opimop_log';
+		$runs    = $wpdb->prefix . 'opimop_bulk_runs';
+		$bulk    = $wpdb->prefix . 'opimop_bulk_items';
 
 		// dbDelta requires two spaces before PRIMARY KEY and one field per line.
 		dbDelta(

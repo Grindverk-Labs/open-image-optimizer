@@ -61,7 +61,7 @@ const logCount = ( run ) =>
 	Number(
 		run(
 			'eval',
-			'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}oo_log" );'
+			'global $wpdb; echo (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}opimop_log" );'
 		)
 	);
 
@@ -179,9 +179,7 @@ test( 'the network admin has no runner', async ( { page } ) => {
 test( 'the network Plugins screen has no Settings link', async ( { page } ) => {
 	// There is no network settings page; each site has its own.
 	await page.goto( '/wp-admin/network/plugins.php' );
-	const row = page.locator(
-		'tr[data-plugin="open-optimizer/open-optimizer.php"]'
-	);
+	const row = page.locator( 'tr[data-plugin$="/open-image-optimizer.php"]' );
 	await expect( row.locator( '.row-actions > span' ).first() ).toBeVisible();
 	await expect( row.locator( '.row-actions .settings' ) ).toHaveCount( 0 );
 	await expect( row.getByRole( 'link', { name: 'Settings' } ) ).toHaveCount(

@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin tables; queue state changes on every request.
 
 /**
- * Reads and writes `oo_bulk_runs` and `oo_bulk_items`. A run lists its images
+ * Reads and writes `opimop_bulk_runs` and `opimop_bulk_items`. A run lists its images
  * (one row each); an image becomes an ordinary job only when the run is
  * advanced (BulkService).
  *
@@ -158,7 +158,7 @@ final class BulkRepository {
 				'fields'                 => 'ids',
 				'orderby'                => 'ID',
 				'order'                  => 'ASC',
-				'suppress_filters'       => true,
+				'suppress_filters'       => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- Bulk runs must list every attachment regardless of language or folder filters.
 				'cache_results'          => false,
 				'update_post_meta_cache' => false,
 				'update_post_term_cache' => false,
@@ -181,7 +181,7 @@ final class BulkRepository {
 		global $wpdb;
 		$now     = JobRepository::now();
 		$created = $wpdb->insert(
-			self::table( 'oo_bulk_runs' ),
+			self::table( 'opimop_bulk_runs' ),
 			array(
 				'owner_id'   => $owner_id,
 				'status'     => 'starting',
@@ -196,7 +196,7 @@ final class BulkRepository {
 		if ( ! $run_id ) {
 			return 0;
 		}
-		$table = self::table( 'oo_bulk_items' );
+		$table = self::table( 'opimop_bulk_items' );
 		foreach ( array_chunk( $attachment_ids, self::CHUNK ) as $chunk ) {
 			$rows = array();
 			$args = array();
@@ -224,8 +224,8 @@ final class BulkRepository {
 	 */
 	private static function delete_run( int $run_id ): void {
 		global $wpdb;
-		$wpdb->delete( self::table( 'oo_bulk_items' ), array( 'run_id' => $run_id ) );
-		$wpdb->delete( self::table( 'oo_bulk_runs' ), array( 'id' => $run_id ) );
+		$wpdb->delete( self::table( 'opimop_bulk_items' ), array( 'run_id' => $run_id ) );
+		$wpdb->delete( self::table( 'opimop_bulk_runs' ), array( 'id' => $run_id ) );
 	}
 
 	/**
@@ -236,7 +236,7 @@ final class BulkRepository {
 	 */
 	public static function run( int $run_id ): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_runs' );
+		$table = self::table( 'opimop_bulk_runs' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $row ? self::decode_run( $row ) : null;
 	}
@@ -248,7 +248,7 @@ final class BulkRepository {
 	 */
 	public static function active_run(): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_runs' );
+		$table = self::table( 'opimop_bulk_runs' );
 		$row   = $wpdb->get_row( "SELECT * FROM {$table} WHERE status IN ('running','paused') ORDER BY id DESC LIMIT 1", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $row ? self::decode_run( $row ) : null;
 	}
@@ -260,7 +260,7 @@ final class BulkRepository {
 	 */
 	public static function last_finished(): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_runs' );
+		$table = self::table( 'opimop_bulk_runs' );
 		$row   = $wpdb->get_row( "SELECT * FROM {$table} WHERE status IN ('done','cancelled') ORDER BY id DESC LIMIT 1", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $row ? self::decode_run( $row ) : null;
 	}
@@ -279,7 +279,7 @@ final class BulkRepository {
 		if ( ! $from ) {
 			return false;
 		}
-		$table        = self::table( 'oo_bulk_runs' );
+		$table        = self::table( 'opimop_bulk_runs' );
 		$placeholders = implode( ',', array_fill( 0, count( $from ), '%s' ) );
 		$now          = JobRepository::now();
 		$finished     = in_array( $to, array( 'done', 'cancelled' ), true ) ? $now : null;
@@ -295,7 +295,7 @@ final class BulkRepository {
 	 */
 	public static function reassign_run( int $run_id, int $user_id ): void {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_runs' );
+		$table = self::table( 'opimop_bulk_runs' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET taken_over_from = owner_id, owner_id = %d, updated_at = %s WHERE id = %d", $user_id, JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -316,8 +316,8 @@ final class BulkRepository {
 	 */
 	public static function finish_item( array $item, string $status, int $done, int $skipped, int $failed, int $saved, int $versions = 0, int $source = 0, int $versions_saved = 0 ): bool {
 		global $wpdb;
-		$items = self::table( 'oo_bulk_items' );
-		$runs  = self::table( 'oo_bulk_runs' );
+		$items = self::table( 'opimop_bulk_items' );
+		$runs  = self::table( 'opimop_bulk_runs' );
 		$now   = JobRepository::now();
 		return 0 < (int) $wpdb->query( $wpdb->prepare( "UPDATE {$items} b JOIN {$runs} r ON r.id = b.run_id SET b.status = %s, b.updated_at = %s, r.files_done = r.files_done + %d, r.files_skipped = r.files_skipped + %d, r.files_failed = r.files_failed + %d, r.bytes_saved = r.bytes_saved + %d, r.source_bytes = r.source_bytes + %d, r.versions_made = r.versions_made + %d, r.versions_saved = r.versions_saved + %d, r.updated_at = %s WHERE b.id = %d AND b.status = 'queued'", $status, $now, $done, $skipped, $failed, $saved, $source, $versions, $versions_saved, $now, $item['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
 	}
@@ -332,7 +332,7 @@ final class BulkRepository {
 	 */
 	public static function items_with_status( int $run_id, string $status, int $limit ): array {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_items' );
+		$table = self::table( 'opimop_bulk_items' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE run_id = %d AND status = %s ORDER BY id LIMIT %d", $run_id, $status, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return array_map( array( self::class, 'decode_item' ), (array) $rows );
 	}
@@ -350,7 +350,7 @@ final class BulkRepository {
 		global $wpdb;
 		$fields['updated_at'] = JobRepository::now();
 		return 1 === (int) $wpdb->update(
-			self::table( 'oo_bulk_items' ),
+			self::table( 'opimop_bulk_items' ),
 			$fields,
 			array(
 				'id'     => $item_id,
@@ -367,7 +367,7 @@ final class BulkRepository {
 	 */
 	public static function item_for_job( int $job_id ): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_items' );
+		$table = self::table( 'opimop_bulk_items' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE job_id = %d LIMIT 1", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $row ? self::decode_item( $row ) : null;
 	}
@@ -380,8 +380,8 @@ final class BulkRepository {
 	 */
 	public static function waiting_for_attachment( int $attachment_id ): array {
 		global $wpdb;
-		$items = self::table( 'oo_bulk_items' );
-		$runs  = self::table( 'oo_bulk_runs' );
+		$items = self::table( 'opimop_bulk_items' );
+		$runs  = self::table( 'opimop_bulk_runs' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT b.* FROM {$items} b JOIN {$runs} r ON r.id = b.run_id WHERE b.attachment_id = %d AND b.status IN ('waiting','preparing') AND r.status IN ('running','paused')", $attachment_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names.
 		return array_map( array( self::class, 'decode_item' ), (array) $rows );
 	}
@@ -393,7 +393,7 @@ final class BulkRepository {
 	 */
 	public static function cancel_waiting( int $run_id ): void {
 		global $wpdb;
-		$table = self::table( 'oo_bulk_items' );
+		$table = self::table( 'opimop_bulk_items' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE run_id = %d AND status IN ('waiting','preparing')", JobRepository::now(), $run_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -405,7 +405,7 @@ final class BulkRepository {
 	 */
 	public static function counts( int $run_id ): array {
 		global $wpdb;
-		$table  = self::table( 'oo_bulk_items' );
+		$table  = self::table( 'opimop_bulk_items' );
 		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT status, COUNT(*) AS n FROM {$table} WHERE run_id = %d GROUP BY status", $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		$counts = array_fill_keys( array( 'waiting', 'preparing', 'queued', 'done', 'skipped', 'failed', 'cancelled' ), 0 );
 		foreach ( (array) $rows as $row ) {
@@ -422,7 +422,7 @@ final class BulkRepository {
 	 */
 	public static function active_job_ids( int $run_id ): array {
 		global $wpdb;
-		$jobs         = JobRepository::table( 'oo_jobs' );
+		$jobs         = JobRepository::table( 'opimop_jobs' );
 		$placeholders = implode( ',', array_fill( 0, count( JobRepository::JOB_ACTIVE ), '%s' ) );
 		$args         = array_merge( array( $run_id ), JobRepository::JOB_ACTIVE );
 		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND status IN ({$placeholders}) ORDER BY id", $args ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Table name and one %s placeholder per status.

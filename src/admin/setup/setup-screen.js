@@ -31,26 +31,26 @@ import settingsPayload, { hasUnsavedEdits } from './settings-payload';
 const accessRoles = () => [
 	{
 		name: 'manage',
-		label: __( 'Manage the plugin', 'open-optimizer' ),
+		label: __( 'Manage the plugin', 'open-image-optimizer' ),
 		help: __(
 			"Change these settings, run Bulk Optimize, delete originals, and pause, cancel or take over anyone's jobs. Default manage_options (administrators). You can only choose a capability you have, so you don't lock yourself out.",
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	},
 	{
 		name: 'optimize',
-		label: __( 'Optimize images', 'open-optimizer' ),
+		label: __( 'Optimize images', 'open-image-optimizer' ),
 		help: __(
 			"Optimize images they're allowed to edit, and restore their originals. Their uploads are optimized in their own browser; uploads by users without it wait for a manager's browser. They see their own log records. Default upload_files (authors, editors, administrators).",
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	},
 	{
 		name: 'view_all_logs',
-		label: __( "See everyone's log records", 'open-optimizer' ),
+		label: __( "See everyone's log records", 'open-image-optimizer' ),
 		help: __(
 			'Without it, users see only the records of their own jobs. Default manage_options (administrators).',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	},
 ];
@@ -125,7 +125,7 @@ export default function SetupScreen( {
 	const restoreLink = toolsLink(
 		__(
 			'Put the original images back in Tools › Image Optimizer',
-			'open-optimizer'
+			'open-image-optimizer'
 		)
 	);
 
@@ -146,7 +146,7 @@ export default function SetupScreen( {
 		} catch ( e ) {
 			setError(
 				e.message ||
-					__( 'Settings could not be saved.', 'open-optimizer' )
+					__( 'Settings could not be saved.', 'open-image-optimizer' )
 			);
 			setSaving( false );
 		}
@@ -164,8 +164,8 @@ export default function SetupScreen( {
 				__next40pxDefaultSize
 			>
 				{ confirmed
-					? __( 'Save settings', 'open-optimizer' )
-					: __( 'Confirm settings', 'open-optimizer' ) }
+					? __( 'Save settings', 'open-image-optimizer' )
+					: __( 'Confirm settings', 'open-image-optimizer' ) }
 			</Button>
 		</div>
 	);
@@ -178,7 +178,7 @@ export default function SetupScreen( {
 						<p>
 							{ __(
 								'Images are optimized in your browser using bundled codecs. Nothing is sent to outside services. The settings below are the recommended ones: review them, or confirm them now to start automatic optimization.',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 						</p>
 						{ submit }
@@ -195,18 +195,18 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Processing', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Processing', 'open-image-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<ToggleControl
 							__nextHasNoMarginBottom
 							label={ __(
 								'Optimize new uploads automatically',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 							help={ __(
 								'When an upload finishes, the image goes into the optimization queue of the person who uploaded it. Their browser optimizes it in the background on any admin page they have open, so they can keep working. If they leave wp-admin first, it continues the next time they open an admin page; until then the image is used as uploaded. Leave this on to optimize every new image without thinking about it. Turn it off if another plugin or service already optimizes uploads, or to optimize only the images you choose, from the Media Library or Bulk Optimize.',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 							checked={ settings.automatic }
 							onChange={ ( value ) => set( 'automatic', value ) }
@@ -216,21 +216,24 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Originals', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Originals', 'open-image-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<p>
 							{ __(
 								'Before the plugin replaces an image file with a smaller one, it can keep the original file exactly as it was. Originals are stored on your server, outside the Media Library, and never appear on your site.',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 						</p>
 						<ToggleControl
 							__nextHasNoMarginBottom
-							label={ __( 'Keep originals', 'open-optimizer' ) }
+							label={ __(
+								'Keep originals',
+								'open-image-optimizer'
+							) }
 							help={ __(
 								"With originals, you can restore the images, and optimize an image again later with other settings, starting from the original instead of an already compressed file. Without them, images can't be restored and each one is optimized only once. Originals take as much disk space as the files they replace.",
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 							checked={ settings.keep_originals }
 							onChange={ ( value ) =>
@@ -241,7 +244,7 @@ export default function SetupScreen( {
 						{ toolsLink(
 							__(
 								'Put images back or delete originals in Tools › Image Optimizer',
-								'open-optimizer'
+								'open-image-optimizer'
 							)
 						) }
 					</CardBody>
@@ -249,20 +252,23 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Quality', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Quality', 'open-image-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
 							<p>
 								{ __(
 									"Higher numbers keep more detail and make larger files. Lower numbers make smaller files with more visible compression. The defaults balance the two for photos on the web. An optimized file is only kept if it's smaller than the one it replaces.",
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 							<RangeControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
-								label={ __( 'JPEG quality', 'open-optimizer' ) }
+								label={ __(
+									'JPEG quality',
+									'open-image-optimizer'
+								) }
 								min={ 1 }
 								max={ 100 }
 								value={ settings.quality.jpeg }
@@ -273,7 +279,10 @@ export default function SetupScreen( {
 							<RangeControl
 								__nextHasNoMarginBottom
 								__next40pxDefaultSize
-								label={ __( 'WebP quality', 'open-optimizer' ) }
+								label={ __(
+									'WebP quality',
+									'open-image-optimizer'
+								) }
 								min={ 1 }
 								max={ 100 }
 								value={ settings.quality.webp }
@@ -284,7 +293,7 @@ export default function SetupScreen( {
 							<p className="description">
 								{ __(
 									'PNG images are always optimized losslessly for automatic uploads. Lossy PNG compression can be chosen for individual or bulk runs.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 						</Flex>
@@ -293,7 +302,9 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Next-gen formats', 'open-optimizer' ) }</h2>
+						<h2>
+							{ __( 'Next-gen formats', 'open-image-optimizer' ) }
+						</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
@@ -304,7 +315,7 @@ export default function SetupScreen( {
 								>
 									{ __(
 										"Performance Lab's Modern Image Formats plugin is active. It makes its own WebP or AVIF files, so this plugin doesn't make or send WebP versions while it is active.",
-										'open-optimizer'
+										'open-image-optimizer'
 									) }
 								</Notice>
 							) }
@@ -312,11 +323,11 @@ export default function SetupScreen( {
 								__nextHasNoMarginBottom
 								label={ __(
 									'Also create WebP versions',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 								help={ __(
 									'Each JPEG and PNG file gets a WebP version when it is optimized, made with the WebP quality above and kept only when it is smaller. Browsers download it instead: smaller images for visitors, for some extra disk space. A small script loads the JPEG or PNG file in browsers without WebP, such as Safari before version 14. Your JPEG and PNG files stay where they are, at the same addresses. Turning this off sends browsers those files again; the WebP versions stay on disk until you delete them.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 								checked={ settings.formats.webp }
 								onChange={ ( value ) =>
@@ -326,7 +337,7 @@ export default function SetupScreen( {
 							{ toolsLink(
 								__(
 									'Delete WebP versions in Tools › Image Optimizer',
-									'open-optimizer'
+									'open-image-optimizer'
 								)
 							) }
 						</Flex>
@@ -335,20 +346,22 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Large images', 'open-optimizer' ) }</h2>
+						<h2>
+							{ __( 'Large images', 'open-image-optimizer' ) }
+						</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
 							<p>
 								{ __(
 									'WordPress scales down uploads wider or taller than a limit and shows the scaled image everywhere. It does this for JPEG and WebP images, and for PNG images from WordPress 6.8. The plugin only sets the limit; WordPress does the scaling, as always.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 							<RadioControl
 								label={ __(
 									'Largest image WordPress keeps',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 								selected={ settings.max_size.mode }
 								options={ [
@@ -356,21 +369,21 @@ export default function SetupScreen( {
 										value: 'default',
 										label: __(
 											"WordPress's default (2,560 pixels, unless another plugin changes it)",
-											'open-optimizer'
+											'open-image-optimizer'
 										),
 									},
 									{
 										value: 'custom',
 										label: __(
 											'Another size',
-											'open-optimizer'
+											'open-image-optimizer'
 										),
 									},
 									{
 										value: 'off',
 										label: __(
 											"Don't scale large images",
-											'open-optimizer'
+											'open-image-optimizer'
 										),
 									},
 								] }
@@ -388,7 +401,7 @@ export default function SetupScreen( {
 									step={ 100 }
 									label={ __(
 										'Largest width or height, in pixels (1,000 to 10,000)',
-										'open-optimizer'
+										'open-image-optimizer'
 									) }
 									value={ String( settings.max_size.px ) }
 									onChange={ ( value ) =>
@@ -402,14 +415,14 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Logs', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Logs', 'open-image-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
 							<p>
 								{ __(
 									'Every optimization is recorded in Media › Optimization Log: what changed, how much was saved, and why an image was skipped or failed. Keep more records for longer to look back over months of work or to track down a problem; keep fewer on busy sites to save database space. Deleting records never changes an image.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 							<TextControl
@@ -419,7 +432,7 @@ export default function SetupScreen( {
 								min={ 100 }
 								label={ __(
 									'Keep at most this many log records',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 								value={ String(
 									settings.log_retention.max_records
@@ -438,7 +451,7 @@ export default function SetupScreen( {
 								min={ 0 }
 								label={ __(
 									'Delete log records older than (days, 0 for no limit)',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 								value={ String(
 									settings.log_retention.max_days
@@ -453,7 +466,7 @@ export default function SetupScreen( {
 							<p className="description">
 								{ __(
 									'Once a day, records older than the age limit are deleted, then the oldest beyond the count limit. With an age of 0, only the count limit applies. At least 100 records are kept.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 						</Flex>
@@ -462,14 +475,14 @@ export default function SetupScreen( {
 
 				<Card>
 					<CardHeader>
-						<h2>{ __( 'Access', 'open-optimizer' ) }</h2>
+						<h2>{ __( 'Access', 'open-image-optimizer' ) }</h2>
 					</CardHeader>
 					<CardBody>
 						<Flex direction="column" gap={ 4 }>
 							<p className="description">
 								{ __(
 									'Each part of the plugin is open to users who have the WordPress capability chosen for it. The defaults suit most sites. Change them for custom roles, for example to let editors manage the plugin.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 							{ accessRoles().map( ( role ) => (

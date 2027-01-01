@@ -329,7 +329,7 @@ export default function CompareView( { sides } ) {
 				'slider',
 				sprintf(
 					/* translators: 1: "Original", 2: "Optimized JPEG" or "WebP version". */
-					__( '%1$s and %2$s', 'open-optimizer' ),
+					__( '%1$s and %2$s', 'open-image-optimizer' ),
 					sides[ 0 ].label,
 					sides[ 1 ].label
 				),
@@ -373,7 +373,10 @@ export default function CompareView( { sides } ) {
 	if ( failed ) {
 		content = (
 			<p className="open-optimizer-compare__failed">
-				{ __( 'The image could not be shown.', 'open-optimizer' ) }
+				{ __(
+					'The image could not be shown.',
+					'open-image-optimizer'
+				) }
 			</p>
 		);
 	} else if ( ready ) {
@@ -381,9 +384,9 @@ export default function CompareView( { sides } ) {
 	}
 
 	const modeLabels = {
-		slider: __( 'Slider', 'open-optimizer' ),
-		sideBySide: __( 'Side by side', 'open-optimizer' ),
-		toggle: __( 'Toggle', 'open-optimizer' ),
+		slider: __( 'Slider', 'open-image-optimizer' ),
+		sideBySide: __( 'Side by side', 'open-image-optimizer' ),
+		toggle: __( 'Toggle', 'open-image-optimizer' ),
 	};
 
 	return (
@@ -392,7 +395,7 @@ export default function CompareView( { sides } ) {
 				{ matched && (
 					<div
 						role="group"
-						aria-label={ __( 'View', 'open-optimizer' ) }
+						aria-label={ __( 'View', 'open-image-optimizer' ) }
 						className="open-optimizer-compare__modes"
 					>
 						{ Object.entries( modeLabels ).map(
@@ -414,7 +417,10 @@ export default function CompareView( { sides } ) {
 				{ sides.length > 1 && mode === 'toggle' && (
 					<div
 						role="group"
-						aria-label={ __( 'Image shown', 'open-optimizer' ) }
+						aria-label={ __(
+							'Image shown',
+							'open-image-optimizer'
+						) }
 						className="open-optimizer-compare__switch"
 					>
 						{ sides.map( ( side ) => (
@@ -433,11 +439,11 @@ export default function CompareView( { sides } ) {
 				) }
 				<div
 					role="group"
-					aria-label={ __( 'Zoom', 'open-optimizer' ) }
+					aria-label={ __( 'Zoom', 'open-image-optimizer' ) }
 					className="open-optimizer-compare__zoom"
 				>
 					<Button variant="secondary" onClick={ zoomButton( 'fit' ) }>
-						{ __( 'Fit', 'open-optimizer' ) }
+						{ __( 'Fit', 'open-image-optimizer' ) }
 					</Button>
 					<Button
 						variant="secondary"
@@ -447,7 +453,7 @@ export default function CompareView( { sides } ) {
 					</Button>
 					<Button
 						icon="minus"
-						label={ __( 'Zoom out', 'open-optimizer' ) }
+						label={ __( 'Zoom out', 'open-image-optimizer' ) }
 						onClick={ zoomButton( 'out' ) }
 						disabled={ fitted }
 						{ ...FOCUSABLE_WHEN_DISABLED }
@@ -457,7 +463,7 @@ export default function CompareView( { sides } ) {
 					</span>
 					<Button
 						icon="plus"
-						label={ __( 'Zoom in', 'open-optimizer' ) }
+						label={ __( 'Zoom in', 'open-image-optimizer' ) }
 						onClick={ zoomButton( 'in' ) }
 						disabled={ scale >= MAX_SCALE }
 						{ ...FOCUSABLE_WHEN_DISABLED }
@@ -467,7 +473,7 @@ export default function CompareView( { sides } ) {
 			<p id={ HELP } className="open-optimizer-compare__help">
 				{ __(
 					'Scroll or pinch to zoom, drag to move. With the image focused, arrow keys move it, + and - zoom, 0 fits it and 1 shows it at 100%.',
-					'open-optimizer'
+					'open-image-optimizer'
 				) }
 			</p>
 			<div

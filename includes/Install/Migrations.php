@@ -53,10 +53,14 @@ final class Migrations {
 		12 => array( self::class, 'hash_per_format' ),
 		13 => array( self::class, 'metadata_settings' ),
 		14 => array( self::class, 'restore_hold' ),
+		15 => array( self::class, 'table_prefix' ),
 	);
 
 	/** Rows a data step reads per batch. */
 	private const BATCH = 500;
+
+	/** Table names used before step 15 renamed them to `opimop_*`. */
+	private const PRE_15_TABLES = array( 'oo_jobs', 'oo_job_items', 'oo_log', 'oo_bulk_runs', 'oo_bulk_items' );
 
 	/** How many qualities step 12 tries for each format. */
 	private const QUALITIES = 25;
@@ -388,7 +392,7 @@ final class Migrations {
 
 		// Job options and log settings are JSON with the mode in one place.
 		$jobs = 'jobs' === $cursor['phase'];
-		$last = self::replace_batch( $jobs ? 'oo_jobs' : 'oo_log', array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
+		$last = self::replace_batch( self::pre_prefix_table( $jobs ? 'jobs' : 'log' ), array( $jobs ? 'options' : 'settings' => array( '"mode":"whitelist"' => '"mode":"keep-list"' ) ), $after );
 		if ( null === $last ) {
 			return $jobs
 				? array(
@@ -429,7 +433,7 @@ final class Migrations {
 	private static function check_write( $result ): void {
 		global $wpdb;
 		if ( false === $result ) {
-			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-optimizer' ) );
+			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-image-optimizer' ) );
 		}
 	}
 
@@ -549,7 +553,7 @@ final class Migrations {
 	 */
 	public static function bulk_run_columns( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
 		global $wpdb;
-		$table   = JobRepository::table( 'oo_bulk_runs' );
+		$table   = JobRepository::table( self::pre_prefix_table( 'bulk_runs' ) );
 		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		// Read, or the old columns would look gone and stay beside the new ones.
 		self::check_read();
@@ -606,10 +610,10 @@ final class Migrations {
 			);
 			$options = array( '"copiesOnly":' => '"versionsOnly":' );
 			$tables  = array(
-				'jobs'  => array( 'oo_jobs', array( 'options' => $options ) ),
-				'items' => array( 'oo_job_items', array( 'result' => $results ) ),
+				'jobs'  => array( self::pre_prefix_table( 'jobs' ), array( 'options' => $options ) ),
+				'items' => array( self::pre_prefix_table( 'job_items' ), array( 'result' => $results ) ),
 				'log'   => array(
-					'oo_log',
+					self::pre_prefix_table( 'log' ),
 					array(
 						'settings' => $options,
 						'files'    => $results,
@@ -875,6 +879,82 @@ final class Migrations {
 	}
 
 	/**
+	 * Step 15: custom tables move from the two-letter `oo_` prefix to
+	 * `opimop_` so they have a distinct prefix. Idempotent: a table that is
+	 * already renamed is skipped; an empty destination table left behind by an
+	 * interrupted setup is replaced before renaming.
+	 *
+	 * @param mixed $cursor Unused: the step runs at once.
+	 * @return true
+	 * @throws \RuntimeException When a table check or rename fails, or both old and non-empty new tables exist.
+	 */
+	public static function table_prefix( $cursor ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Steps take a cursor.
+		global $wpdb;
+		foreach ( array( 'jobs', 'job_items', 'log', 'bulk_runs', 'bulk_items' ) as $base ) {
+			$old = $wpdb->prefix . 'oo_' . $base;
+			$new = $wpdb->prefix . 'opimop_' . $base;
+			if ( ! self::table_exists( $old ) ) {
+				continue;
+			}
+			if ( self::table_exists( $new ) ) {
+				$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$new}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Plugin table name.
+				self::check_read();
+				if ( $count > 0 ) {
+					throw new \RuntimeException(
+						sprintf(
+							'Both %s and non-empty %s exist; resolve manually before retrying.',
+							esc_html( $old ),
+							esc_html( $new )
+						)
+					);
+				}
+				self::check_write( $wpdb->query( "DROP TABLE `{$new}`" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Empty destination table before rename.
+			}
+			self::check_write( $wpdb->query( "RENAME TABLE `{$old}` TO `{$new}`" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Renaming this plugin's table.
+		}
+		return true;
+	}
+
+	/**
+	 * Pre-15 table names for a site whose stored schema is still behind step
+	 * 15 (empty once the site is on schema 15 or never had the plugin).
+	 *
+	 * @param int $site_id Site ID.
+	 * @return string[] Unprefixed table names.
+	 */
+	public static function legacy_tables_for_site( int $site_id ): array {
+		$stored = is_multisite()
+			? (int) get_blog_option( $site_id, Installer::SCHEMA_OPTION, 0 )
+			: self::stored();
+		return ( $stored > 0 && $stored < 15 ) ? self::PRE_15_TABLES : array();
+	}
+
+	/**
+	 * Whether a database table with the given full name exists.
+	 *
+	 * @param string $full_name Prefixed table name.
+	 * @throws \RuntimeException When the lookup query fails.
+	 */
+	private static function table_exists( string $full_name ): bool {
+		global $wpdb;
+		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $full_name ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::check_read();
+		return $found === $full_name;
+	}
+
+	/**
+	 * Resolves a table name for steps written before step 15 renamed `oo_*`
+	 * to `opimop_*`: uses `oo_` while that table is still present, and
+	 * `opimop_` when re-running over already-migrated tables.
+	 *
+	 * @param string $base Suffix without prefix (e.g. `jobs`, `log`).
+	 */
+	private static function pre_prefix_table( string $base ): string {
+		global $wpdb;
+		return self::table_exists( $wpdb->prefix . 'oo_' . $base ) ? 'oo_' . $base : 'opimop_' . $base;
+	}
+
+	/**
 	 * Replaces strings in the columns of a plugin table's next batch of rows.
 	 *
 	 * @param string                               $table   Table name without the prefix.
@@ -930,7 +1010,7 @@ final class Migrations {
 		$protocol = $request->get_header( 'X-Open-Optimizer-Protocol' );
 		$page     = null !== $protocol || null !== $request->get_header( 'X-WP-Nonce' );
 		if ( $page && (string) Plugin::REST_PROTOCOL !== $protocol ) {
-			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::paused() ) {
 			// It runs before the route's permission check: no error details.
@@ -949,19 +1029,19 @@ final class Migrations {
 			case 'behind':
 				$error = self::last_error();
 				if ( '' === $error ) {
-					return __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-optimizer' );
+					return __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-image-optimizer' );
 				}
 				return $details
 					? sprintf(
 						/* translators: %s: error message. */
-						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-optimizer' ),
+						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-image-optimizer' ),
 						$error
 					)
-					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-optimizer' );
+					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-image-optimizer' );
 			case 'too-old':
-				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-optimizer' );
+				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-image-optimizer' );
 			case 'ahead':
-				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-optimizer' );
+				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-image-optimizer' );
 		}
 		return '';
 	}

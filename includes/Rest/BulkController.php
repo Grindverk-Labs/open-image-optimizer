@@ -141,7 +141,7 @@ final class BulkController {
 	 */
 	public function start( WP_REST_Request $request ) {
 		if ( ! Settings::is_setup_complete() ) {
-			return new WP_Error( 'open_optimizer_setup_incomplete', __( 'Confirm the plugin’s settings before a bulk run.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_setup_incomplete', __( 'Confirm the plugin’s settings before a bulk run.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		$run = BulkService::start(
 			get_current_user_id(),

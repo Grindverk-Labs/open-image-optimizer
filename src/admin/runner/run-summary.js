@@ -64,7 +64,7 @@ export function runMessage( run, announced ) {
 			'Image optimization finished: %1$d image, %2$s saved.',
 			'Image optimization finished: %1$d images, %2$s saved.',
 			run.images.size,
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		run.images.size,
 		formatBytes( run.bytesSaved )

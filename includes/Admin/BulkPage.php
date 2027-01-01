@@ -50,8 +50,8 @@ final class BulkPage {
 			return;
 		}
 		$hook = add_media_page(
-			__( 'Open Image Optimizer: Bulk Optimize', 'open-optimizer' ),
-			__( 'Bulk Optimize', 'open-optimizer' ),
+			__( 'Open Image Optimizer: Bulk Optimize', 'open-image-optimizer' ),
+			__( 'Bulk Optimize', 'open-image-optimizer' ),
 			Capabilities::MANAGE,
 			self::PAGE,
 			array( self::class, 'render' )
@@ -76,7 +76,7 @@ final class BulkPage {
 	 */
 	public static function add_bulk_action( array $actions ): array {
 		if ( self::allowed() ) {
-			$actions[ self::ACTION ] = __( 'Optimize', 'open-optimizer' );
+			$actions[ self::ACTION ] = __( 'Optimize', 'open-image-optimizer' );
 		}
 		return $actions;
 	}

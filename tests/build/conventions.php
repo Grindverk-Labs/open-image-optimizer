@@ -121,7 +121,7 @@ foreach ( array_unique( $files ) as $file ) {
 // PHP code.
 $hooks = (string) file_get_contents( 'docs/hooks.md' );
 foreach ( $files as $file ) {
-	if ( ! preg_match( '#^(includes/.*|open-optimizer|uninstall)\.php$#', $file ) ) {
+	if ( ! preg_match( '#^(includes/.*|open-image-optimizer|uninstall)\.php$#', $file ) ) {
 		continue;
 	}
 	foreach ( calls( (string) file_get_contents( $file ) ) as $call ) {

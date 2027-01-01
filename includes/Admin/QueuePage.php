@@ -33,8 +33,8 @@ final class QueuePage {
 	 */
 	public static function add_page(): void {
 		$hook = add_media_page(
-			__( 'Open Image Optimizer: Queue', 'open-optimizer' ),
-			__( 'Optimization Queue', 'open-optimizer' ),
+			__( 'Open Image Optimizer: Queue', 'open-image-optimizer' ),
+			__( 'Optimization Queue', 'open-image-optimizer' ),
 			Capabilities::OPTIMIZE,
 			self::PAGE,
 			array( self::class, 'render' )

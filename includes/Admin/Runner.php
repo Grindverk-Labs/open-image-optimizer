@@ -144,7 +144,7 @@ final class Runner {
 		}
 		printf(
 			'<div class="notice notice-info open-optimizer-progress" role="region" aria-label="%s" hidden></div>',
-			esc_attr__( 'Image optimization progress', 'open-optimizer' )
+			esc_attr__( 'Image optimization progress', 'open-image-optimizer' )
 		);
 	}
 

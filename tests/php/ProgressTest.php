@@ -96,7 +96,7 @@ class ProgressTest extends WP_UnitTestCase {
 			'created_at' => JobRepository::now( -$created ),
 			'updated_at' => JobRepository::now( -$updated ),
 		);
-		$wpdb->update( JobRepository::table( 'oo_jobs' ), $times, array( 'id' => $job_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ages the job.
+		$wpdb->update( JobRepository::table( 'opimop_jobs' ), $times, array( 'id' => $job_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ages the job.
 	}
 
 	public function test_an_empty_queue_has_no_batch_and_no_bulk_run(): void {

@@ -52,7 +52,9 @@ export default function RestoreOriginals( {
 		setError( null );
 		setProgress( { done: 0, total } );
 		onBusy( true );
-		speak( __( 'Putting the original images back.', 'open-optimizer' ) );
+		speak(
+			__( 'Putting the original images back.', 'open-image-optimizer' )
+		);
 		try {
 			let after = 0;
 			let done = false;
@@ -105,7 +107,7 @@ export default function RestoreOriginals( {
 						value={ progress.done }
 						aria-label={ __(
 							'Putting the original images back',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					/>{ ' ' }
 					{ sprintf(
@@ -114,7 +116,7 @@ export default function RestoreOriginals( {
 							'%1$d of %2$d image',
 							'%1$d of %2$d images',
 							progress.total,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						progress.done,
 						progress.total
@@ -127,7 +129,7 @@ export default function RestoreOriginals( {
 					<p>
 						{ __(
 							'No optimized image has originals to put back.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 				) }
@@ -139,7 +141,7 @@ export default function RestoreOriginals( {
 								'%d image is optimized and has its originals.',
 								'%d images are optimized and have their originals.',
 								restorable,
-								'open-optimizer'
+								'open-image-optimizer'
 							),
 							restorable
 						) }
@@ -163,7 +165,7 @@ export default function RestoreOriginals( {
 				>
 					{ __(
 						'Put the original images back now',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 				</Button>
 			) }

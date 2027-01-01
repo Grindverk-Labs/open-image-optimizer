@@ -1,0 +1,57 @@
+name: Deploy to WordPress.org
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and deploy to WordPress.org SVN
+    if: ${{ !github.event.release.draft && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Verify release version
+        id: version
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG_NAME#v}"
+          header=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-image-optimizer.php)
+          const_version=$(sed -nE "s/^define\( 'OPEN_OPTIMIZER_VERSION', '([^']+)' \);$/\1/p" open-image-optimizer.php)
+          stable=$(sed -nE 's/^Stable tag: +(.+)$/\1/p' readme.txt)
+          if [ -z "$version" ] || [ "$version" != "$header" ] || [ "$version" != "$const_version" ] || [ "$version" != "$stable" ]; then
+            echo "Version mismatch: tag='$version' header='$header' const='$const_version' stable='$stable'" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies and build scripts
+        run: |
+          npm ci
+          npm run build
+          node tests/build/script-handles.mjs
+
+      - name: Deploy to WordPress.org SVN
+        uses: 10up/action-wordpress-plugin-deploy@54bd289b8525fd23a5c365ec369185f2966529c2 # 2.3.0
+        env:
+          SLUG: open-image-optimizer
+          VERSION: ${{ steps.version.outputs.version }}
+          ASSETS_DIR: .wordpress-org
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}

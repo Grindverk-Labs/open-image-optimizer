@@ -309,7 +309,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		set_current_screen( 'upload' );
 		$id  = $this->upload( 'photo.jpg' );
-		$log = JobRepository::table( 'oo_log' );
+		$log = JobRepository::table( 'opimop_log' );
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- A log record from three days ago.
 			$log,
 			array(
@@ -409,7 +409,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		$old_options = (string) wp_json_encode( array_replace_recursive( JobService::worker_options(), array( 'metadata' => array( 'mode' => 'whitelist' ) ) ) );
 		$now         = current_time( 'mysql', true );
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_jobs' ),
+			JobRepository::table( 'opimop_jobs' ),
 			array(
 				'type'       => 'manual',
 				'priority'   => 1,
@@ -421,7 +421,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		);
 		$job = (int) $wpdb->insert_id;
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			array(
 				'created_at'    => $now,
 				'attachment_id' => $id,
@@ -451,13 +451,13 @@ class MigrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 'other-settings', $state['files']['other.jpg']['settings_hash'], 'Other settings optimize again in either release.' );
 		$this->assertSame( JobService::settings_hash( JobService::worker_options( false ), 'image/jpeg', 'webp' ), $state['declined']['full.jpg']['webp']['settings_hash'] );
 		$this->assertSame( 'keep-list', JobRepository::job( $job )['options']['metadata']['mode'] );
-		$settings = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM ' . JobRepository::table( 'oo_log' ) . ' WHERE id = %d', $log ) ), true ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
+		$settings = json_decode( (string) $wpdb->get_var( $wpdb->prepare( 'SELECT settings FROM ' . JobRepository::table( 'opimop_log' ) . ' WHERE id = %d', $log ) ), true ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared
 		$this->assertSame( 'keep-list', $settings['metadata']['mode'] );
 	}
 
 	public function test_step_9_reads_a_batch_again_when_the_read_fails(): void {
 		global $wpdb;
-		$jobs     = JobRepository::table( 'oo_jobs' );
+		$jobs     = JobRepository::table( 'opimop_jobs' );
 		$reads    = array(
 			'image records' => "SELECT meta_id, post_id, meta_value FROM {$wpdb->postmeta}",
 			'jobs'          => "SELECT id FROM {$jobs} WHERE",
@@ -605,7 +605,7 @@ class MigrationsTest extends WP_UnitTestCase {
 	 */
 	public function test_step_10_renames_the_bulk_run_columns_and_keeps_their_counts(): void {
 		global $wpdb;
-		$runs = JobRepository::table( 'oo_bulk_runs' );
+		$runs = JobRepository::table( 'opimop_bulk_runs' );
 		$now  = current_time( 'mysql', true );
 		$wpdb->query( "ALTER TABLE {$runs} CHANGE versions_made copies_made int(10) unsigned NOT NULL DEFAULT 0, CHANGE versions_saved copies_saved bigint(20) unsigned NOT NULL DEFAULT 0" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -627,7 +627,7 @@ class MigrationsTest extends WP_UnitTestCase {
 
 		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$runs}" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$this->assertSame( array(), array_intersect( array( 'copies_made', 'copies_saved' ), $columns ) );
-		$this->assertSame( array( 3, 1234 ), array( (int) $this->row( 'oo_bulk_runs', $run )['versions_made'], (int) $this->row( 'oo_bulk_runs', $run )['versions_saved'] ), 'The counts are kept.' );
+		$this->assertSame( array( 3, 1234 ), array( (int) $this->row( 'opimop_bulk_runs', $run )['versions_made'], (int) $this->row( 'opimop_bulk_runs', $run )['versions_saved'] ), 'The counts are kept.' );
 	}
 
 	public function test_step_10_stops_when_the_columns_cant_be_read(): void {
@@ -712,7 +712,7 @@ class MigrationsTest extends WP_UnitTestCase {
 
 		$options = (string) wp_json_encode( JobService::worker_options() + array( 'copiesOnly' => array( 'full' ) ) );
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_jobs' ),
+			JobRepository::table( 'opimop_jobs' ),
 			array(
 				'type'       => 'manual',
 				'priority'   => 1,
@@ -734,7 +734,7 @@ class MigrationsTest extends WP_UnitTestCase {
 			),
 		);
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_job_items' ),
+			JobRepository::table( 'opimop_job_items' ),
 			array(
 				'job_id'        => $job,
 				'attachment_id' => $id,
@@ -748,7 +748,7 @@ class MigrationsTest extends WP_UnitTestCase {
 		);
 		$item = (int) $wpdb->insert_id;
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			array(
 				'created_at'    => $now,
 				'job_id'        => $job,
@@ -789,8 +789,8 @@ class MigrationsTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'full' ), JobRepository::job( $job )['options']['versionsOnly'] );
 		$this->assertArrayNotHasKey( 'copiesOnly', JobRepository::job( $job )['options'] );
-		$this->assertSame( $expected, json_decode( (string) $this->row( 'oo_job_items', $item )['result'], true ) );
-		$row = $this->row( 'oo_log', $log );
+		$this->assertSame( $expected, json_decode( (string) $this->row( 'opimop_job_items', $item )['result'], true ) );
+		$row = $this->row( 'opimop_log', $log );
 		$this->assertSame( 'versions-only', $row['reason'] );
 		$this->assertSame( array( 'full' ), json_decode( (string) $row['settings'], true )['versionsOnly'] );
 		$this->assertSame(
@@ -1091,5 +1091,128 @@ class MigrationsTest extends WP_UnitTestCase {
 		Migrations::run();
 		$this->assertSame( Installer::SCHEMA_VERSION, Migrations::stored() );
 		$this->assertTrue( RestoreAll::running() );
+	}
+
+	/**
+	 * Step 15 is called directly: RENAME TABLE and SHOW TABLES LIKE operate on
+	 * real tables (MySQL omits temporary tables from SHOW TABLES and rejects
+	 * RENAME TABLE on them), so the test swaps to real tables and cleans up in
+	 * finally.
+	 */
+	public function test_step_15_renames_the_tables_and_keeps_their_rows(): void {
+		global $wpdb;
+		$bases = array( 'jobs', 'job_items', 'log', 'bulk_runs', 'bulk_items' );
+		foreach ( $bases as $base ) {
+			$wpdb->query( "DROP TEMPORARY TABLE IF EXISTS `{$wpdb->prefix}opimop_{$base}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+
+		try {
+			Installer::tables();
+			foreach ( $bases as $base ) {
+				$wpdb->query( "RENAME TABLE `{$wpdb->prefix}opimop_{$base}` TO `{$wpdb->prefix}oo_{$base}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			}
+			$now = current_time( 'mysql', true );
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$wpdb->prefix . 'oo_jobs',
+				array(
+					'type'       => 'manual',
+					'priority'   => 1,
+					'owner_id'   => 1,
+					'options'    => '{}',
+					'created_at' => $now,
+					'updated_at' => $now,
+				)
+			);
+			$job = (int) $wpdb->insert_id;
+
+			$this->assertTrue( Migrations::table_prefix( null ) );
+			$this->assertTrue( Migrations::table_prefix( null ), 'It can run again.' );
+
+			foreach ( $bases as $base ) {
+				$old = $wpdb->prefix . 'oo_' . $base;
+				$new = $wpdb->prefix . 'opimop_' . $base;
+				$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $old ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$this->assertSame( $new, $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $new ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+			$this->assertSame( 'manual', $this->row( 'opimop_jobs', $job )['type'] );
+		} finally {
+			foreach ( $bases as $base ) {
+				$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}oo_{$base}`, `{$wpdb->prefix}opimop_{$base}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			}
+			add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+			add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+			Installer::tables();
+		}
+	}
+
+	public function test_step_15_replaces_empty_destination_and_refuses_non_empty(): void {
+		global $wpdb;
+		$bases = array( 'jobs', 'job_items', 'log', 'bulk_runs', 'bulk_items' );
+		foreach ( $bases as $base ) {
+			$wpdb->query( "DROP TEMPORARY TABLE IF EXISTS `{$wpdb->prefix}opimop_{$base}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+		}
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+
+		$old = $wpdb->prefix . 'oo_log';
+		$new = $wpdb->prefix . 'opimop_log';
+		try {
+			Installer::tables();
+			$now = current_time( 'mysql', true );
+			$wpdb->query( "CREATE TABLE `{$old}` LIKE `{$new}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				$old,
+				array(
+					'created_at'    => $now,
+					'attachment_id' => 42,
+					'user_id'       => 1,
+					'outcome'       => 'done',
+				)
+			);
+			$row_id = (int) $wpdb->insert_id;
+
+			// Empty destination table is replaced cleanly by the old table.
+			$this->assertTrue( Migrations::table_prefix( null ) );
+			$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $old ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$this->assertSame( 42, (int) $this->row( 'opimop_log', $row_id )['attachment_id'] );
+
+			// If both tables exist and the destination has rows, stop without losing either.
+			$wpdb->query( "CREATE TABLE `{$old}` LIKE `{$new}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			$error = '';
+			try {
+				Migrations::table_prefix( null );
+			} catch ( \RuntimeException $e ) {
+				$error = $e->getMessage();
+			}
+			$this->assertStringContainsString( $old, $error );
+			$this->assertStringContainsString( $new, $error );
+			$this->assertSame( $old, $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $old ) ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		} finally {
+			foreach ( $bases as $base ) {
+				$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}oo_{$base}`, `{$wpdb->prefix}opimop_{$base}`" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange
+			}
+			add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+			add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+			Installer::tables();
+		}
+	}
+
+	public function test_step_15_stops_when_table_lookup_fails(): void {
+		global $wpdb;
+		$fail     = static fn( string $query ): string => 0 === strpos( $query, 'SHOW TABLES LIKE ' ) ? 'SELECT no_such_column FROM no_such_table' : $query;
+		$suppress = $wpdb->suppress_errors( true );
+		add_filter( 'query', $fail );
+		$error = '';
+		try {
+			Migrations::table_prefix( null );
+		} catch ( \RuntimeException $e ) {
+			$error = $e->getMessage();
+		}
+		remove_filter( 'query', $fail );
+		$wpdb->suppress_errors( $suppress );
+
+		$this->assertStringContainsString( 'no_such_table', $error );
 	}
 }

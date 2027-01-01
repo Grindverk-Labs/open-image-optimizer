@@ -78,7 +78,7 @@ final class Lock {
 		 */
 		$timeout = $timeout ?? (int) apply_filters( 'open_optimizer_lock_timeout', 10 );
 		if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $name, $timeout ) ) ) {
-			return new WP_Error( 'open_optimizer_locked', __( 'This image is busy. Try again in a moment.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_locked', __( 'This image is busy. Try again in a moment.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		try {
 			return $work();

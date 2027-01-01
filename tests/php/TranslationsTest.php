@@ -38,7 +38,7 @@ class TranslationsTest extends WP_UnitTestCase {
 				rmdir( dirname( $file ) );
 			}
 		}
-		unload_textdomain( 'open-optimizer' );
+		unload_textdomain( 'open-image-optimizer' );
 		parent::tear_down();
 	}
 
@@ -57,18 +57,18 @@ class TranslationsTest extends WP_UnitTestCase {
 	public function test_php_strings_use_the_plugin_text_domain(): void {
 		$dir = get_temp_dir() . 'oo-l10n-' . wp_generate_password( 6, false );
 		$this->write(
-			"$dir/open-optimizer-" . self::LOCALE . '.l10n.php',
+			"$dir/open-image-optimizer-" . self::LOCALE . '.l10n.php',
 			'<?php return ' . var_export( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Writes a fixture.
 				array(
-					'domain'   => 'open-optimizer',
+					'domain'   => 'open-image-optimizer',
 					'messages' => array( 'Image Optimizer' => 'Bildoptimierer' ),
 				),
 				true
 			) . ';'
 		);
-		load_textdomain( 'open-optimizer', "$dir/open-optimizer-" . self::LOCALE . '.mo', self::LOCALE );
+		load_textdomain( 'open-image-optimizer', "$dir/open-image-optimizer-" . self::LOCALE . '.mo', self::LOCALE );
 
-		$this->assertSame( 'Bildoptimierer', __( 'Image Optimizer', 'open-optimizer' ) );
+		$this->assertSame( 'Bildoptimierer', __( 'Image Optimizer', 'open-image-optimizer' ) );
 	}
 
 	/**
@@ -95,12 +95,12 @@ class TranslationsTest extends WP_UnitTestCase {
 		$handle = Assets::enqueue( $name );
 		// The file name WordPress.org's language packs use: the script's path
 		// relative to the plugin, hashed.
-		$json = OPEN_OPTIMIZER_DIR . 'languages/open-optimizer-' . self::LOCALE . '-' . md5( "build/{$name}.js" ) . '.json';
+		$json = OPEN_OPTIMIZER_DIR . 'languages/open-image-optimizer-' . self::LOCALE . '-' . md5( "build/{$name}.js" ) . '.json';
 		$this->write( $json, '{"locale_data":{"messages":{"":{"domain":"messages"},"Retry":["Erneut"]}}}' );
 
 		// What WordPress uses when it prints the script.
 		$script = wp_scripts()->registered[ $handle ];
-		$this->assertSame( 'open-optimizer', $script->textdomain );
+		$this->assertSame( 'open-image-optimizer', $script->textdomain );
 		$loaded = load_script_textdomain( $handle, $script->textdomain, $script->translations_path );
 
 		$this->assertIsString( $loaded );

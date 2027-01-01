@@ -106,7 +106,7 @@ export default function usePreviewCompare( {
 					throw new Error(
 						__(
 							'The main image file cannot be previewed.',
-							'open-optimizer'
+							'open-image-optimizer'
 						)
 					);
 				}
@@ -199,7 +199,7 @@ export default function usePreviewCompare( {
 					throw new Error(
 						__(
 							'The main image file cannot be previewed.',
-							'open-optimizer'
+							'open-image-optimizer'
 						)
 					);
 				}

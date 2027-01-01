@@ -24,22 +24,25 @@ import deletionSummary from './deletion-summary';
 const dataChoices = () => [
 	{
 		name: 'settings',
-		label: __( 'The settings', 'open-optimizer' ),
+		label: __( 'The settings', 'open-image-optimizer' ),
 	},
 	{
 		name: 'logs',
-		label: __( 'The optimization log', 'open-optimizer' ),
+		label: __( 'The optimization log', 'open-image-optimizer' ),
 	},
 	{
 		name: 'queue',
-		label: __( 'The queue and bulk run history', 'open-optimizer' ),
+		label: __( 'The queue and bulk run history', 'open-image-optimizer' ),
 	},
 	{
 		name: 'records',
-		label: __( 'The per-image optimization records', 'open-optimizer' ),
+		label: __(
+			'The per-image optimization records',
+			'open-image-optimizer'
+		),
 		help: __(
 			'Each image records which of its files were optimized and how. A reinstalled plugin uses them so it does not compress those images again, and to put their originals back. Keep them if you may reinstall.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	},
 ];
@@ -48,7 +51,7 @@ const dataChoices = () => [
 const restoreCaveat = () =>
 	__(
 		"Files changed by another tool since they were optimized stay as they are, and an image that can't be put back keeps its original and its record, so a reinstall can put it back. On a large library, put them back first, so deleting the plugin does not run out of time.",
-		'open-optimizer'
+		'open-image-optimizer'
 	);
 
 /**
@@ -102,7 +105,10 @@ export default function DeletionCard( {
 		<Card>
 			<CardHeader>
 				<h2>
-					{ __( 'When the plugin is deleted', 'open-optimizer' ) }
+					{ __(
+						'When the plugin is deleted',
+						'open-image-optimizer'
+					) }
 				</h2>
 			</CardHeader>
 			<CardBody>
@@ -110,14 +116,14 @@ export default function DeletionCard( {
 					<p className="description">
 						{ __(
 							'Choose what deleting the plugin also does. Deactivating never removes anything. These choices apply to this site only.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					<ChoiceRadios
 						name="open-optimizer-deletion"
 						legend={ __(
 							'What deleting the plugin does',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 						hideLegend
 						selected={ preset }
@@ -127,28 +133,31 @@ export default function DeletionCard( {
 								value: 'keep',
 								label: __(
 									'Keep everything',
-									'open-optimizer'
+									'open-image-optimizer'
 								),
 								description: __(
 									'Optimized images, their originals, the settings and the history stay. Reinstalling carries on where it left off.',
-									'open-optimizer'
+									'open-image-optimizer'
 								),
 							},
 							{
 								value: 'noTrace',
-								label: __( 'Leave no trace', 'open-optimizer' ),
+								label: __(
+									'Leave no trace',
+									'open-image-optimizer'
+								),
 								description: `${ __(
 									'Puts the original images back, then removes everything the plugin added.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) } ${ restoreCaveat() }`,
 								children: preset === 'noTrace' && restoreLink,
 							},
 							{
 								value: 'custom',
-								label: __( 'Custom', 'open-optimizer' ),
+								label: __( 'Custom', 'open-image-optimizer' ),
 								description: __(
 									'Choose what happens to the images, and which data is removed.',
-									'open-optimizer'
+									'open-image-optimizer'
 								),
 								children: preset === 'custom' && (
 									<Flex direction="column" gap={ 4 }>
@@ -156,7 +165,7 @@ export default function DeletionCard( {
 											name="open-optimizer-deletion-images"
 											legend={ __(
 												'Images',
-												'open-optimizer'
+												'open-image-optimizer'
 											) }
 											selected={ uninstall.images }
 											onChange={ ( images ) =>
@@ -167,29 +176,29 @@ export default function DeletionCard( {
 													value: 'keep',
 													label: __(
 														'Leave them optimized and keep the originals',
-														'open-optimizer'
+														'open-image-optimizer'
 													),
 													description: __(
 														'A reinstall carries on where it left off.',
-														'open-optimizer'
+														'open-image-optimizer'
 													),
 												},
 												{
 													value: 'delete',
 													label: __(
 														'Leave them optimized and delete the originals',
-														'open-optimizer'
+														'open-image-optimizer'
 													),
 													description: __(
 														"Original images can't be put back afterwards.",
-														'open-optimizer'
+														'open-image-optimizer'
 													),
 												},
 												{
 													value: 'restore',
 													label: __(
 														'Put the original images back, then delete the originals',
-														'open-optimizer'
+														'open-image-optimizer'
 													),
 													description:
 														restoreCaveat(),
@@ -209,7 +218,7 @@ export default function DeletionCard( {
 											>
 												{ __(
 													'Also remove',
-													'open-optimizer'
+													'open-image-optimizer'
 												) }
 											</legend>
 											<Flex direction="column" gap={ 3 }>

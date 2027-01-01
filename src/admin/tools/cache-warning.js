@@ -13,7 +13,7 @@ export default function CacheWarning( { id } ) {
 		<p id={ id }>
 			{ __(
 				'If your site uses a page cache or CDN, purge it afterwards. Cached pages may still point to the deleted WebP versions and show broken images.',
-				'open-optimizer'
+				'open-image-optimizer'
 			) }
 		</p>
 	);

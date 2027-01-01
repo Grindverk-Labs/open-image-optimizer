@@ -198,7 +198,7 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 			'eval',
 			`global $wpdb;
 			$wpdb->insert(
-				OpenOptimizer\\Queue\\JobRepository::table( 'oo_log' ),
+				OpenOptimizer\\Queue\\JobRepository::table( 'opimop_log' ),
 				array(
 					'created_at'    => gmdate( 'Y-m-d H:i:s' ),
 					'attachment_id' => ${ imageId },
@@ -237,7 +237,7 @@ test( 'deleting all log records: focus follows the confirmation', async ( {
 	} finally {
 		wp(
 			'eval',
-			`global $wpdb; $wpdb->delete( OpenOptimizer\\Queue\\JobRepository::table( 'oo_log' ), array( 'id' => ${ seeded } ) );`
+			`global $wpdb; $wpdb->delete( OpenOptimizer\\Queue\\JobRepository::table( 'opimop_log' ), array( 'id' => ${ seeded } ) );`
 		);
 	}
 } );

@@ -30,7 +30,13 @@ function open_optimizer_local_db_host(): string {
  * each other's tables or files (bin/check runs both modes at once).
  */
 $open_optimizer_run = '';
-if ( realpath( dirname( __DIR__ ) ) !== realpath( ABSPATH . 'wp-content/plugins/open-optimizer' ) ) {
+$open_optimizer_main = array_filter(
+	array(
+		realpath( ABSPATH . 'wp-content/plugins/open-image-optimizer' ),
+		realpath( ABSPATH . 'wp-content/plugins/open-optimizer' ),
+	)
+);
+if ( ! in_array( realpath( dirname( __DIR__ ) ), $open_optimizer_main, true ) ) {
 	// Short: it lengthens every upload's URL, which core caps at 255
 	// characters (8 was too long). Six hex digits keep a clash between a
 	// handful of worktrees negligible.

@@ -192,7 +192,7 @@ class QueueTest extends WP_UnitTestCase {
 		$lease = JobService::claim_item( $items[0] );
 		$this->assertIsArray( $lease );
 		$age = static function () use ( $wpdb, $job ): void {
-			$wpdb->update( JobRepository::table( 'oo_jobs' ), array( 'updated_at' => JobRepository::now( -JobService::HELD_SECONDS - 60 ) ), array( 'id' => $job ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ages the job.
+			$wpdb->update( JobRepository::table( 'opimop_jobs' ), array( 'updated_at' => JobRepository::now( -JobService::HELD_SECONDS - 60 ) ), array( 'id' => $job ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ages the job.
 		};
 
 		// Old, but the compare view keeps renewing its lease.

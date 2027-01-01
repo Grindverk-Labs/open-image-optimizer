@@ -16,7 +16,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin-owned table.
 
 /**
- * Writes one `oo_log` row per attachment per job, with per-file details in
+ * Writes one `opimop_log` row per attachment per job, with per-file details in
  * the `files` JSON, and a row for an image skipped before it got a job.
  * Reading and pruning are in LogRepository.
  */
@@ -114,7 +114,7 @@ final class Logger {
 			);
 		}
 		$wpdb->insert(
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			array(
 				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
 				'attachment_id' => $attachment_id,
@@ -134,7 +134,7 @@ final class Logger {
 	 */
 	public static function for_attachment( int $attachment_id ): array {
 		global $wpdb;
-		$table = JobRepository::table( 'oo_log' );
+		$table = JobRepository::table( 'opimop_log' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE attachment_id = %d ORDER BY id DESC", $attachment_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return array_map( array( LogRepository::class, 'decode' ), (array) $rows );
 	}
@@ -186,7 +186,7 @@ final class Logger {
 		}
 
 		$wpdb->insert(
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			array(
 				'created_at'      => gmdate( 'Y-m-d H:i:s' ),
 				'job_id'          => (int) $job['id'],

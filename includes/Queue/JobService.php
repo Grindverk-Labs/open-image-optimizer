@@ -117,7 +117,7 @@ final class JobService {
 			'open_optimizer_shared',
 			sprintf(
 				/* translators: %d: attachment ID. */
-				__( 'This image shares its files with image %d, which optimizes them.', 'open-optimizer' ),
+				__( 'This image shares its files with image %d, which optimizes them.', 'open-image-optimizer' ),
 				$owner
 			),
 			array(
@@ -217,8 +217,8 @@ final class JobService {
 				'open_optimizer_busy',
 				sprintf(
 					/* translators: %s: user display name. */
-					__( 'This image is already being optimized by %s.', 'open-optimizer' ),
-					$owner ? $owner->display_name : __( 'another user', 'open-optimizer' )
+					__( 'This image is already being optimized by %s.', 'open-image-optimizer' ),
+					$owner ? $owner->display_name : __( 'another user', 'open-image-optimizer' )
 				),
 				array(
 					'status' => 409,
@@ -262,7 +262,7 @@ final class JobService {
 			}
 		}
 		if ( ! $files && ! $skipped ) {
-			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-optimizer' ), array( 'status' => 400 ) );
+			return new WP_Error( 'open_optimizer_nothing_to_do', __( 'None of this image\'s files can be optimized.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 		}
 
 		$job_id = FilePolicy::with_restore_gate(
@@ -278,7 +278,7 @@ final class JobService {
 			return $job_id;
 		}
 		if ( ! $job_id ) {
-			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+			return new WP_Error( 'open_optimizer_db_error', __( 'The optimization could not be saved. Try again.', 'open-image-optimizer' ), array( 'status' => 500 ) );
 		}
 		State::set_last_job( $attachment_id, $job_id );
 
@@ -362,14 +362,14 @@ final class JobService {
 	public static function authorize( array $item, ?string $token ): ?WP_Error {
 		$job = JobRepository::job( (int) $item['job_id'] );
 		if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $item['status'] ) {
-			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( ! self::may_run( $job ) ) {
-			return new WP_Error( 'open_optimizer_not_owner', __( 'This item belongs to another user\'s job.', 'open-optimizer' ), array( 'status' => 403 ) );
+			return new WP_Error( 'open_optimizer_not_owner', __( 'This item belongs to another user\'s job.', 'open-image-optimizer' ), array( 'status' => 403 ) );
 		}
 		// An empty token never matches: the item isn't leased.
 		if ( null !== $token && ( '' === $token || ! hash_equals( (string) $item['lease_token'], $token ) ) ) {
-			return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		return null;
 	}
@@ -433,11 +433,11 @@ final class JobService {
 		}
 		$job = JobRepository::job( (int) $item['job_id'] );
 		if ( ! $job || ! in_array( $job['status'], array( 'held', 'queued', 'running' ), true ) ) {
-			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		$leased = JobRepository::claim_item( (int) $item['id'], self::lease_seconds(), get_current_user_id(), current_user_can( Capabilities::MANAGE ) );
 		if ( ! $leased ) {
-			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_leased', __( 'Another runner is working on this file.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		$job = (array) JobRepository::job( $leased['job_id'] );
 		return self::lease_payload( $leased, (int) ( $job['run_id'] ?? 0 ), (array) ( $job['options'] ?? array() ) );
@@ -512,11 +512,11 @@ final class JobService {
 				$fresh = (array) JobRepository::item( (int) $item['id'] );
 				$job   = JobRepository::job( (int) $fresh['job_id'] );
 				if ( ! $job || ! in_array( $job['status'], JobRepository::JOB_ACTIVE, true ) || 'queued' !== $fresh['status'] ) {
-					return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 409 ) );
+					return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 				}
 				// Taken over or reclaimed since the request was authorized.
 				if ( ! hash_equals( (string) $fresh['lease_token'], (string) $item['lease_token'] ) ) {
-					return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-optimizer' ), array( 'status' => 409 ) );
+					return new WP_Error( 'open_optimizer_bad_lease', __( 'This item is leased to another runner, or its lease was revoked.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 				}
 				return self::record_locked( $fresh, $job, $report, $upload, $versions );
 			}
@@ -780,7 +780,7 @@ final class JobService {
 			static function ( array $job ) use ( $job_id, $quality, &$options ): ?WP_Error {
 				$user_id = get_current_user_id();
 				if ( $user_id <= 0 || $user_id !== $job['owner_id'] ) {
-					return new WP_Error( 'open_optimizer_not_owner', __( 'Only the user previewing this image can change its qualities.', 'open-optimizer' ), array( 'status' => 403 ) );
+					return new WP_Error( 'open_optimizer_not_owner', __( 'Only the user previewing this image can change its qualities.', 'open-image-optimizer' ), array( 'status' => 403 ) );
 				}
 				if ( 'held' !== $job['status'] ) {
 					return self::not_changed();
@@ -871,7 +871,7 @@ final class JobService {
 	private static function locked_change( int $job_id, callable $change ): ?WP_Error {
 		$job = JobRepository::job( $job_id );
 		if ( ! $job ) {
-			return new WP_Error( 'open_optimizer_no_job', __( 'This job does not exist.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_no_job', __( 'This job does not exist.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$lock_id = $job['attachment_id'] ? $job['attachment_id'] : (int) ( JobRepository::items( $job_id )[0]['attachment_id'] ?? 0 );
 		$result  = Lock::with(
@@ -889,7 +889,7 @@ final class JobService {
 	 * to the job's current status.
 	 */
 	private static function not_changed(): WP_Error {
-		return new WP_Error( 'open_optimizer_job_state', __( 'This job has changed meanwhile. Reload to see its current state.', 'open-optimizer' ), array( 'status' => 409 ) );
+		return new WP_Error( 'open_optimizer_job_state', __( 'This job has changed meanwhile. Reload to see its current state.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 	}
 
 	/**

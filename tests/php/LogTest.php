@@ -53,7 +53,7 @@ class LogTest extends WP_UnitTestCase {
 	private function record( array $fields ): int {
 		global $wpdb;
 		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			JobRepository::table( 'oo_log' ),
+			JobRepository::table( 'opimop_log' ),
 			$fields + array(
 				'created_at'    => gmdate( 'Y-m-d H:i:s' ),
 				'attachment_id' => 1,
@@ -137,7 +137,7 @@ class LogTest extends WP_UnitTestCase {
 		global $wpdb;
 		$old = gmdate( 'Y-m-d H:i:s', time() - 91 * DAY_IN_SECONDS );
 		$this->record( array( 'created_at' => $old ) );
-		$table = JobRepository::table( 'oo_log' );
+		$table = JobRepository::table( 'opimop_log' );
 		// 1,200 recent rows, more than one delete batch.
 		$values = implode( ',', array_fill( 0, 1200, $wpdb->prepare( "(%s, 1, %d, 'optimized', '{}', '[]')", gmdate( 'Y-m-d H:i:s' ), $this->admin ) ) );
 		$wpdb->query( "INSERT INTO {$table} (created_at, attachment_id, user_id, outcome, settings, files) VALUES {$values}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery

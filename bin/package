@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Builds the release zip: dist/open-optimizer-<version>.zip, holding an
-# open-optimizer/ folder with everything not in .distignore. Builds the
-# scripts and regenerates languages/open-optimizer.pot first.
+# Builds the release zip: dist/open-image-optimizer-<version>.zip, holding an
+# open-image-optimizer/ folder with everything not in .distignore. Builds the
+# scripts and regenerates languages/open-image-optimizer.pot first.
 #
 #   bin/package
 
@@ -24,7 +24,12 @@ export NVM_DIR=${NVM_DIR:-$HOME/.nvm}
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh" && nvm use >/dev/null
 
-version=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-optimizer.php)
+version=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-image-optimizer.php)
+const_version=$(sed -nE "s/^define\( 'OPEN_OPTIMIZER_VERSION', '([^']+)' \);$/\1/p" open-image-optimizer.php)
+if [ -z "$version" ] || [ "$version" != "$const_version" ]; then
+	echo "package: header version '$version' and OPEN_OPTIMIZER_VERSION '$const_version' differ" >&2
+	exit 1
+fi
 stable=$(sed -nE 's/^Stable tag: +(.+)$/\1/p' readme.txt)
 if [ -z "$version" ] || [ "$version" != "$stable" ]; then
 	echo "package: header version '$version' and readme Stable tag '$stable' differ" >&2
@@ -44,8 +49,8 @@ bin/pot
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-rsync -a --exclude-from=.distignore ./ "$stage/open-optimizer/"
+rsync -a --exclude-from=.distignore ./ "$stage/open-image-optimizer/"
 mkdir -p dist
-rm -f "dist/open-optimizer-$version.zip"
-(cd "$stage" && zip -qrX "$ROOT/dist/open-optimizer-$version.zip" open-optimizer)
-echo "dist/open-optimizer-$version.zip"
+rm -f "dist/open-image-optimizer-$version.zip"
+(cd "$stage" && zip -qrX "$ROOT/dist/open-image-optimizer-$version.zip" open-image-optimizer)
+echo "dist/open-image-optimizer-$version.zip"

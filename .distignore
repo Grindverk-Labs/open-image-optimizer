@@ -1,6 +1,7 @@
 # Left out of the release zip (bin/package). Paths are from the plugin root.
 /.git
 /.github
+/.wordpress-org
 /.claude
 /.check-logs
 /.distignore
@@ -14,6 +15,7 @@
 /node_modules
 /notes
 /playwright-report
+/src
 /test-results
 /tests
 /vendor
@@ -24,6 +26,7 @@
 /composer.json
 /composer.lock
 /eslint.config.mjs
+/package.json
 /package-lock.json
 /phpcs.xml.dist
 /phpstan.neon.dist

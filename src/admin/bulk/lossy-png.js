@@ -14,7 +14,7 @@ export function lossyPngText( files, selected ) {
 	if ( ! files ) {
 		return __(
 			'PNG files already optimized with lossy compression will be optimized again without it, which usually makes them bigger.',
-			'open-optimizer'
+			'open-image-optimizer'
 		);
 	}
 	const counts = Object.entries( files )
@@ -27,7 +27,7 @@ export function lossyPngText( files, selected ) {
 		/* translators: 1: number of files, 2: number of images they belong to. */
 		__(
 			'PNG files already optimized with lossy compression will be optimized again without it, which usually makes them bigger. Files: %1$d, in images: %2$d.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		counts.reduce( ( sum, count ) => sum + count, 0 ),
 		counts.length

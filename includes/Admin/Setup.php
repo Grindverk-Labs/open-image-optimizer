@@ -52,7 +52,7 @@ final class Setup {
 		$settings = sprintf(
 			'<a href="%s">%s</a>',
 			esc_url( self::url() ),
-			esc_html__( 'Settings', 'open-optimizer' )
+			esc_html__( 'Settings', 'open-image-optimizer' )
 		);
 		return array( 'settings' => $settings ) + $actions;
 	}
@@ -62,8 +62,8 @@ final class Setup {
 	 */
 	public static function add_page(): void {
 		$hook = add_options_page(
-			__( 'Open Image Optimizer Settings', 'open-optimizer' ),
-			__( 'Image Optimizer', 'open-optimizer' ),
+			__( 'Open Image Optimizer Settings', 'open-image-optimizer' ),
+			__( 'Image Optimizer', 'open-image-optimizer' ),
 			Capabilities::MANAGE,
 			self::PAGE,
 			array( self::class, 'render' )
@@ -118,9 +118,9 @@ final class Setup {
 				wp_admin_notice(
 					sprintf(
 						'%s <a href="%s">%s</a>',
-						esc_html__( 'Settings confirmed. New uploads will be optimized as configured.', 'open-optimizer' ),
+						esc_html__( 'Settings confirmed. New uploads will be optimized as configured.', 'open-image-optimizer' ),
 						esc_url( admin_url( 'upload.php' ) ),
-						esc_html__( 'Go to the Media Library', 'open-optimizer' )
+						esc_html__( 'Go to the Media Library', 'open-image-optimizer' )
 					),
 					array(
 						'type'        => 'success',
@@ -135,9 +135,9 @@ final class Setup {
 		}
 		printf(
 			'<div class="notice notice-warning"><p>%s <a href="%s">%s</a></p></div>',
-			esc_html__( 'Open Image Optimizer will not optimize new uploads or start a bulk optimization until its settings are confirmed.', 'open-optimizer' ),
+			esc_html__( 'Open Image Optimizer will not optimize new uploads or start a bulk optimization until its settings are confirmed.', 'open-image-optimizer' ),
 			esc_url( self::url() ),
-			esc_html__( 'Review settings', 'open-optimizer' )
+			esc_html__( 'Review settings', 'open-image-optimizer' )
 		);
 	}
 
@@ -186,15 +186,15 @@ final class Setup {
 	private static function capability_choices(): array {
 		$choices = array(
 			/* translators: %s: capability name. */
-			'manage_options'    => __( '%s (administrators)', 'open-optimizer' ),
+			'manage_options'    => __( '%s (administrators)', 'open-image-optimizer' ),
 			/* translators: %s: capability name. */
-			'edit_others_posts' => __( '%s (editors and administrators)', 'open-optimizer' ),
+			'edit_others_posts' => __( '%s (editors and administrators)', 'open-image-optimizer' ),
 			/* translators: %s: capability name. */
-			'publish_posts'     => __( '%s (authors, editors and administrators)', 'open-optimizer' ),
+			'publish_posts'     => __( '%s (authors, editors and administrators)', 'open-image-optimizer' ),
 			/* translators: %s: capability name. */
-			'upload_files'      => __( '%s (authors, editors and administrators)', 'open-optimizer' ),
+			'upload_files'      => __( '%s (authors, editors and administrators)', 'open-image-optimizer' ),
 			/* translators: %s: capability name. */
-			'edit_posts'        => __( '%s (contributors and above)', 'open-optimizer' ),
+			'edit_posts'        => __( '%s (contributors and above)', 'open-image-optimizer' ),
 		);
 		$list    = array();
 		foreach ( $choices as $cap => $label ) {

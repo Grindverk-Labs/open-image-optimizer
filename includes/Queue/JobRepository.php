@@ -12,7 +12,7 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.DB.DirectDatabaseQuery -- Plugin-owned tables; rows change constantly, so object caching would go stale.
 
 /**
- * Reads and writes the `oo_jobs` and `oo_job_items` tables. One item is one
+ * Reads and writes the `opimop_jobs` and `opimop_job_items` tables. One item is one
  * file. A runner leases queued items for a while (claim); the lease token
  * proves which runner may post the result.
  *
@@ -54,7 +54,7 @@ final class JobRepository {
 		global $wpdb;
 		$now     = self::now();
 		$created = $wpdb->insert(
-			self::table( 'oo_jobs' ),
+			self::table( 'opimop_jobs' ),
 			array(
 				'type'          => $type,
 				'priority'      => self::PRIORITY[ $type ] ?? 2,
@@ -94,7 +94,7 @@ final class JobRepository {
 		}
 		foreach ( $rows as $row ) {
 			$created = $wpdb->insert(
-				self::table( 'oo_job_items' ),
+				self::table( 'opimop_job_items' ),
 				$row + array(
 					'job_id'        => $job_id,
 					'attachment_id' => $attachment_id,
@@ -105,8 +105,8 @@ final class JobRepository {
 			);
 			if ( ! $created ) {
 				// A job missing items could never finish; remove all of it.
-				$wpdb->delete( self::table( 'oo_job_items' ), array( 'job_id' => $job_id ), array( '%d' ) );
-				$wpdb->delete( self::table( 'oo_jobs' ), array( 'id' => $job_id ), array( '%d' ) );
+				$wpdb->delete( self::table( 'opimop_job_items' ), array( 'job_id' => $job_id ), array( '%d' ) );
+				$wpdb->delete( self::table( 'opimop_jobs' ), array( 'id' => $job_id ), array( '%d' ) );
 				return 0;
 			}
 		}
@@ -121,7 +121,7 @@ final class JobRepository {
 	 */
 	public static function job( int $job_id ): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_jobs' );
+		$table = self::table( 'opimop_jobs' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		if ( ! $row ) {
 			return null;
@@ -138,7 +138,7 @@ final class JobRepository {
 	 */
 	public static function item( int $item_id ): ?array {
 		global $wpdb;
-		$table = self::table( 'oo_job_items' );
+		$table = self::table( 'opimop_job_items' );
 		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $item_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $row ? self::decode_item( $row ) : null;
 	}
@@ -151,7 +151,7 @@ final class JobRepository {
 	 */
 	public static function items( int $job_id ): array {
 		global $wpdb;
-		$table = self::table( 'oo_job_items' );
+		$table = self::table( 'opimop_job_items' );
 		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE job_id = %d ORDER BY id", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return array_map( array( self::class, 'decode_item' ), $rows );
 	}
@@ -165,8 +165,8 @@ final class JobRepository {
 	public static function active_job_for( int $attachment_id ): ?array {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$jobs   = self::table( 'oo_jobs' );
-		$items  = self::table( 'oo_job_items' );
+		$jobs   = self::table( 'opimop_jobs' );
+		$items  = self::table( 'opimop_job_items' );
 		$job_id = (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT j.id FROM {$jobs} j JOIN {$items} i ON i.job_id = j.id WHERE i.attachment_id = %d AND j.status IN ({$active}) ORDER BY j.id DESC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
@@ -185,7 +185,7 @@ final class JobRepository {
 	 */
 	public static function job_for_run( int $run_id, int $attachment_id ): ?array {
 		global $wpdb;
-		$jobs   = self::table( 'oo_jobs' );
+		$jobs   = self::table( 'opimop_jobs' );
 		$job_id = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE run_id = %d AND attachment_id = %d ORDER BY id DESC LIMIT 1", $run_id, $attachment_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return $job_id ? self::job( $job_id ) : null;
 	}
@@ -202,7 +202,7 @@ final class JobRepository {
 			$fields['result'] = wp_json_encode( $fields['result'] );
 		}
 		$fields['updated_at'] = self::now();
-		$wpdb->update( self::table( 'oo_job_items' ), $fields, array( 'id' => $item_id ) );
+		$wpdb->update( self::table( 'opimop_job_items' ), $fields, array( 'id' => $item_id ) );
 	}
 
 	/**
@@ -214,8 +214,8 @@ final class JobRepository {
 	public static function active_job_ids( int $attachment_id ): array {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$jobs   = self::table( 'oo_jobs' );
-		$items  = self::table( 'oo_job_items' );
+		$jobs   = self::table( 'opimop_jobs' );
+		$items  = self::table( 'opimop_job_items' );
 		return array_map(
 			'intval',
 			$wpdb->get_col(
@@ -233,7 +233,7 @@ final class JobRepository {
 	public static function has_active_jobs(): bool {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$table  = self::table( 'oo_jobs' );
+		$table  = self::table( 'opimop_jobs' );
 		return (bool) $wpdb->get_var( "SELECT 1 FROM {$table} WHERE status IN ({$active}) LIMIT 1" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
@@ -253,8 +253,8 @@ final class JobRepository {
 		global $wpdb;
 		$claimable = self::in_list( self::JOB_CLAIMABLE );
 		$in_run    = self::run_allows_claims();
-		$jobs      = self::table( 'oo_jobs' );
-		$items     = self::table( 'oo_job_items' );
+		$jobs      = self::table( 'opimop_jobs' );
+		$items     = self::table( 'opimop_job_items' );
 		$now       = self::now();
 		$ids       = $wpdb->get_col(
 			$wpdb->prepare(
@@ -305,8 +305,8 @@ final class JobRepository {
 		if ( null !== $user_id && ! $manager && $user_id <= 0 ) {
 			return null;
 		}
-		$items = self::table( 'oo_job_items' );
-		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'opimop_job_items' );
+		$jobs  = self::table( 'opimop_jobs' );
 		$now   = self::now();
 		$token = wp_generate_password( 32, false );
 		$scope = null !== $user_id && ! $manager;
@@ -342,8 +342,8 @@ final class JobRepository {
 	public static function renew( array $leases, int $seconds, ?int $user_id = null, bool $manager = false ): array {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$items  = self::table( 'oo_job_items' );
-		$jobs   = self::table( 'oo_jobs' );
+		$items  = self::table( 'opimop_job_items' );
+		$jobs   = self::table( 'opimop_jobs' );
 		$now    = self::now();
 		$scope  = null !== $user_id && ! $manager;
 		$lost   = array();
@@ -384,8 +384,8 @@ final class JobRepository {
 		if ( $scope && $user_id <= 0 ) {
 			return;
 		}
-		$items = self::table( 'oo_job_items' );
-		$jobs  = self::table( 'oo_jobs' );
+		$items = self::table( 'opimop_job_items' );
+		$jobs  = self::table( 'opimop_jobs' );
 		foreach ( $leases as $item_id => $token ) {
 			if ( '' === (string) $token ) {
 				continue;
@@ -436,7 +436,7 @@ final class JobRepository {
 	public static function transition( int $job_id, array $from, string $to ): bool {
 		global $wpdb;
 		$in    = self::in_list( $from );
-		$table = self::table( 'oo_jobs' );
+		$table = self::table( 'opimop_jobs' );
 		return 1 === (int) $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, updated_at = %s WHERE id = %d AND status IN ({$in})", $to, self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
@@ -447,7 +447,7 @@ final class JobRepository {
 	public static function cancel_all(): void {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$table  = self::table( 'oo_jobs' );
+		$table  = self::table( 'opimop_jobs' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE status IN ({$active})", self::now() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
 
@@ -459,7 +459,7 @@ final class JobRepository {
 	 */
 	public static function leased_attachments(): array {
 		global $wpdb;
-		$items = self::table( 'oo_job_items' );
+		$items = self::table( 'opimop_job_items' );
 		return array_map( 'intval', $wpdb->get_col( "SELECT DISTINCT attachment_id FROM {$items} WHERE status = 'queued' AND lease_token <> ''" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -472,7 +472,7 @@ final class JobRepository {
 	 */
 	public static function set_held_options( int $job_id, array $options ): bool {
 		global $wpdb;
-		$table = self::table( 'oo_jobs' );
+		$table = self::table( 'opimop_jobs' );
 		return false !== $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET options = %s, updated_at = %s WHERE id = %d AND status = 'held'", (string) wp_json_encode( $options ), self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -485,8 +485,8 @@ final class JobRepository {
 	 */
 	public static function reassign( int $job_id, int $user_id ): void {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
+		$jobs  = self::table( 'opimop_jobs' );
+		$items = self::table( 'opimop_job_items' );
 		$job   = self::job( $job_id );
 		if ( ! $job ) {
 			return;
@@ -510,7 +510,7 @@ final class JobRepository {
 	 */
 	public static function has_live_lease( int $job_id ): bool {
 		global $wpdb;
-		$items = self::table( 'oo_job_items' );
+		$items = self::table( 'opimop_job_items' );
 		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$items} WHERE job_id = %d AND status = 'queued' AND lease_token <> '' AND lease_expires >= %s LIMIT 1", $job_id, self::now() ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -523,8 +523,8 @@ final class JobRepository {
 	 */
 	public static function abandoned_held( string $before ): array {
 		global $wpdb;
-		$jobs  = self::table( 'oo_jobs' );
-		$items = self::table( 'oo_job_items' );
+		$jobs  = self::table( 'opimop_jobs' );
+		$items = self::table( 'opimop_job_items' );
 		return array_map(
 			'intval',
 			$wpdb->get_col(
@@ -548,8 +548,8 @@ final class JobRepository {
 		global $wpdb;
 		$claimable = self::in_list( self::JOB_CLAIMABLE );
 		$in_run    = self::run_allows_claims();
-		$jobs      = self::table( 'oo_jobs' );
-		$items     = self::table( 'oo_job_items' );
+		$jobs      = self::table( 'opimop_jobs' );
+		$items     = self::table( 'opimop_job_items' );
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND {$in_run} AND i.status = 'queued'", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
@@ -572,7 +572,7 @@ final class JobRepository {
 	 */
 	public static function list_jobs( ?int $owner_id, array $statuses, string $since = '', int $limit = 100, int $offset = 0, bool $bulk = true ): array {
 		global $wpdb;
-		$jobs = self::table( 'oo_jobs' );
+		$jobs = self::table( 'opimop_jobs' );
 		$in   = self::in_list( $statuses );
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
@@ -598,7 +598,7 @@ final class JobRepository {
 	 */
 	public static function count_jobs( ?int $owner_id, array $statuses, bool $bulk = true ): int {
 		global $wpdb;
-		$jobs = self::table( 'oo_jobs' );
+		$jobs = self::table( 'opimop_jobs' );
 		$in   = self::in_list( $statuses );
 		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$jobs} WHERE status IN ({$in}) AND ( %d = 0 OR owner_id = %d ) AND ( %d = 1 OR run_id = 0 )", null === $owner_id ? 0 : 1, (int) $owner_id, $bulk ? 1 : 0 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
@@ -614,7 +614,7 @@ final class JobRepository {
 	 */
 	public static function runnable_job_ids( int $user_id, bool $manager, array $statuses ): array {
 		global $wpdb;
-		$jobs = self::table( 'oo_jobs' );
+		$jobs = self::table( 'opimop_jobs' );
 		$in   = self::in_list( $statuses );
 		return array_map( 'intval', $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND status IN ({$in}) ORDER BY id", $user_id, $manager ? 0 : $user_id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
 	}
@@ -634,7 +634,7 @@ final class JobRepository {
 	public static function recent_jobs( int $user_id, bool $manager, string $since, int $limit ): array {
 		global $wpdb;
 		$claimable = self::in_list( self::JOB_CLAIMABLE );
-		$jobs      = self::table( 'oo_jobs' );
+		$jobs      = self::table( 'opimop_jobs' );
 		return (array) $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT id, type, status, created_at, updated_at FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND run_id = 0 AND ( status IN ({$claimable}) OR ( status IN ('done','paused') AND updated_at >= %s ) ) ORDER BY status IN ({$claimable}) DESC, updated_at DESC, id DESC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.
@@ -661,7 +661,7 @@ final class JobRepository {
 				'finished' => 0,
 			);
 		}
-		$items = self::table( 'oo_job_items' );
+		$items = self::table( 'opimop_job_items' );
 		$ids   = implode( ',', array_map( 'intval', $job_ids ) );
 		$row   = (array) $wpdb->get_row( "SELECT COUNT(*) AS total, SUM( status <> 'queued' ) AS finished FROM {$items} WHERE job_id IN ({$ids})", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and integer IDs.
 		return array(
@@ -678,7 +678,7 @@ final class JobRepository {
 	 */
 	public static function job_with_counts( int $job_id ): ?array {
 		global $wpdb;
-		$jobs = self::table( 'oo_jobs' );
+		$jobs = self::table( 'opimop_jobs' );
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$jobs} WHERE id = %d", $job_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		return self::with_counts( $rows )[0] ?? null;
 	}
@@ -691,7 +691,7 @@ final class JobRepository {
 	 */
 	private static function with_counts( array $rows ): array {
 		global $wpdb;
-		$items = self::table( 'oo_job_items' );
+		$items = self::table( 'opimop_job_items' );
 		if ( ! $rows ) {
 			return array();
 		}
@@ -735,7 +735,7 @@ final class JobRepository {
 	 */
 	public static function cancel_items( int $job_id ): void {
 		global $wpdb;
-		$table = self::table( 'oo_job_items' );
+		$table = self::table( 'opimop_job_items' );
 		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'cancelled', updated_at = %s WHERE job_id = %d AND status = 'queued'", self::now(), $job_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 	}
 
@@ -746,7 +746,7 @@ final class JobRepository {
 	 * status or owner couldn't be changed yet.
 	 */
 	private static function run_allows_claims(): string {
-		$runs = self::table( 'oo_bulk_runs' );
+		$runs = self::table( 'opimop_bulk_runs' );
 		return "( j.run_id = 0 OR EXISTS ( SELECT 1 FROM {$runs} r WHERE r.id = j.run_id AND r.status = 'running' AND r.owner_id = j.owner_id ) )";
 	}
 
@@ -770,7 +770,7 @@ final class JobRepository {
 	public static function active_counts( int $user_id, bool $manager ): array {
 		global $wpdb;
 		$active = self::in_list( self::JOB_ACTIVE );
-		$jobs   = self::table( 'oo_jobs' );
+		$jobs   = self::table( 'opimop_jobs' );
 		$rows   = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT status, COUNT(*) AS n FROM {$jobs} WHERE ( owner_id = %d OR owner_id = %d ) AND status IN ({$active}) GROUP BY status", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name and escaped status list.

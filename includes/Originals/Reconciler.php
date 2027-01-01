@@ -78,7 +78,7 @@ final class Reconciler {
 				'open_optimizer_webp_record_error',
 				sprintf(
 					/* translators: %s: WebP file names relative to uploads. */
-					__( 'Optimization stopped because WordPress could not remove the WebP records for these files: %s', 'open-optimizer' ),
+					__( 'Optimization stopped because WordPress could not remove the WebP records for these files: %s', 'open-image-optimizer' ),
 					implode( ', ', $failed )
 				),
 				array(
@@ -92,7 +92,7 @@ final class Reconciler {
 				'open_optimizer_original_conflict',
 				sprintf(
 					/* translators: %s: image file names relative to uploads. */
-					__( 'The image files do not match the optimization records. The saved originals were left untouched. Check these files and their saved copies before trying again: %s', 'open-optimizer' ),
+					__( 'The image files do not match the optimization records. The saved originals were left untouched. Check these files and their saved copies before trying again: %s', 'open-image-optimizer' ),
 					implode( ', ', $conflicts )
 				),
 				array(
@@ -108,7 +108,7 @@ final class Reconciler {
 		}
 		$files = FileSet::for_attachment( $attachment_id );
 		if ( array_filter( $files, static fn( $file ): bool => $file['changed'] ) ) {
-			return new WP_Error( 'open_optimizer_db_error', __( 'Could not reconcile the image with its optimization records. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+			return new WP_Error( 'open_optimizer_db_error', __( 'Could not reconcile the image with its optimization records. Try again.', 'open-image-optimizer' ), array( 'status' => 500 ) );
 		}
 		return $files;
 	}
@@ -280,7 +280,7 @@ final class Reconciler {
 			'open_optimizer_rename_conflict',
 			sprintf(
 				/* translators: %s: image file name relative to uploads. */
-				__( 'Could not safely match the renamed image %s to its original. Check the file names and saved copies, then try again.', 'open-optimizer' ),
+				__( 'Could not safely match the renamed image %s to its original. Check the file names and saved copies, then try again.', 'open-image-optimizer' ),
 				$key
 			),
 			array( 'status' => 409 )

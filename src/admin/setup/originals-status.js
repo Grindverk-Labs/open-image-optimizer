@@ -24,18 +24,18 @@ const locationText = ( { location, folder } ) =>
 	( {
 		constant: __(
 			'They are kept in the folder set by OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		filter: __(
 			'They are kept in the folder set by the open_optimizer_originals_dir filter.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	} )[ location ] ??
 	sprintf(
 		/* translators: %s: folder path, e.g. wp-content/uploads/open-optimizer-originals-x1y2. */
 		__(
 			'The plugin made this folder for them in the uploads folder, with a random name: %s.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		folder
 	);
@@ -50,11 +50,11 @@ const privacyText = ( exposure ) =>
 	( {
 		protected: __(
 			"It can't be downloaded from the web.",
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		unknown: __(
 			'The plugin could not check whether it can be downloaded from the web.',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	} )[ exposure ] ?? '';
 
@@ -75,7 +75,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 			/* translators: %s: folder path. */
 			__(
 				'To keep originals outside the web root, move everything in %s to a folder outside it, then change the open_optimizer_originals_dir filter to return that folder. Originals left in the old folder are no longer found.',
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			folder
 		);
@@ -85,7 +85,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 				/* translators: 1: folder path, 2: subfolder name. */
 				__(
 					'To keep originals outside the web root, move everything in %1$s to a folder named %2$s inside a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that outer folder (each site of the network has its own subfolder there). Originals left in the old folder are no longer found.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				folder,
 				subfolder
@@ -94,7 +94,7 @@ const moveText = ( { location, folder, subfolder } ) => {
 				/* translators: %s: folder path. */
 				__(
 					'To keep originals outside the web root, move everything in %s to a folder outside it, then set OPEN_OPTIMIZER_ORIGINALS_DIR in wp-config.php to that folder. Originals left in the old folder are no longer found.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				folder
 			);
@@ -134,7 +134,7 @@ export default function OriginalsStatus( { onUsage } ) {
 					<p>
 						{ __(
 							'Originals can be downloaded from the web. This server ignores the .htaccess file that protects them (nginx does). Add this rule to the nginx configuration, or keep them outside the web root as described below:',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					<pre>
@@ -149,7 +149,7 @@ export default function OriginalsStatus( { onUsage } ) {
 							/* translators: 1: old folder path, 2: current folder path. */
 							__(
 								"Originals made before the folder was changed are still in %1$s, where they are no longer found: those images can't be restored. Move everything in it to %2$s.",
-								'open-optimizer'
+								'open-image-optimizer'
 							),
 							usage.leftover,
 							usage.folder
@@ -164,7 +164,8 @@ export default function OriginalsStatus( { onUsage } ) {
 			{ /* The default folder may move; a downloadable one should. */ }
 			{ ( usage.location === 'default' || exposed ) && (
 				<p className="description">
-					{ ! exposed && `${ __( 'Optional:', 'open-optimizer' ) } ` }
+					{ ! exposed &&
+						`${ __( 'Optional:', 'open-image-optimizer' ) } ` }
 					{ moveText( usage ) }
 				</p>
 			) }

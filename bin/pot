@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Regenerates languages/open-optimizer.pot from the PHP and the built
+# Regenerates languages/open-image-optimizer.pot from the PHP and the built
 # scripts (run the build first). Script strings are read from build/, whose
 # paths WordPress.org's language packs use for the JSON translation files.
 
@@ -8,6 +8,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.." || exit 2
 mkdir -p languages
-wp i18n make-pot . languages/open-optimizer.pot \
+wp i18n make-pot . languages/open-image-optimizer.pot \
 	--exclude=src,tests,node_modules,vendor,notes,bin,dist,docs,test-results,playwright-report,.check-logs \
-	--headers='{"Report-Msgid-Bugs-To":"https://github.com/lonmakes/open-optimizer/issues"}'
+	--headers='{"Report-Msgid-Bugs-To":"https://github.com/Grindverk-Labs/open-image-optimizer/issues"}'

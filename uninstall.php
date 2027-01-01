@@ -11,6 +11,6 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
 // The constants and the autoloader; the plugin doesn't boot, as
 // plugins_loaded has already run.
-require_once __DIR__ . '/open-optimizer.php';
+require_once __DIR__ . '/open-image-optimizer.php';
 
 OpenOptimizer\Install\Uninstaller::run();
