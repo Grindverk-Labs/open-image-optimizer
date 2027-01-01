@@ -92,7 +92,7 @@ final class Installer {
 	public static function drop_tables_for_site( array $tables, int $site_id ): array {
 		global $wpdb;
 		$prefix = $wpdb->get_blog_prefix( $site_id );
-		foreach ( self::TABLES as $table ) {
+		foreach ( array_merge( self::TABLES, Migrations::legacy_tables_for_site( $site_id ) ) as $table ) {
 			$tables[] = $prefix . $table;
 		}
 		return $tables;

@@ -54,9 +54,29 @@ class InstallerTest extends WP_UnitTestCase {
 
 	public function test_site_deletion_drops_plugin_tables(): void {
 		global $wpdb;
+		Installer::install();
 		$tables = Installer::drop_tables_for_site( array(), get_current_blog_id() );
 		$this->assertContains( $wpdb->prefix . 'opimop_jobs', $tables );
+		$this->assertNotContains( $wpdb->prefix . 'oo_jobs', $tables );
 		$this->assertCount( count( Installer::TABLES ), $tables );
+	}
+
+	public function test_site_deletion_drops_legacy_tables_when_schema_is_below_15(): void {
+		global $wpdb;
+		$site_id = is_multisite() ? self::factory()->blog->create() : get_current_blog_id();
+		$prefix  = $wpdb->get_blog_prefix( $site_id );
+		if ( is_multisite() ) {
+			update_blog_option( $site_id, Installer::SCHEMA_OPTION, 14 );
+		} else {
+			update_option( Installer::SCHEMA_OPTION, 14, true );
+		}
+
+		$tables = Installer::drop_tables_for_site( array(), $site_id );
+
+		$this->assertContains( $prefix . 'opimop_jobs', $tables );
+		$this->assertContains( $prefix . 'oo_jobs', $tables );
+		$this->assertContains( $prefix . 'oo_log', $tables );
+		$this->assertCount( count( Installer::TABLES ) * 2, $tables );
 	}
 
 	/**

@@ -59,6 +59,9 @@ final class Migrations {
 	/** Rows a data step reads per batch. */
 	private const BATCH = 500;
 
+	/** Table names used before step 15 renamed them to `opimop_*`. */
+	private const PRE_15_TABLES = array( 'oo_jobs', 'oo_job_items', 'oo_log', 'oo_bulk_runs', 'oo_bulk_items' );
+
 	/** How many qualities step 12 tries for each format. */
 	private const QUALITIES = 25;
 
@@ -910,6 +913,20 @@ final class Migrations {
 			self::check_write( $wpdb->query( "RENAME TABLE `{$old}` TO `{$new}`" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Renaming this plugin's table.
 		}
 		return true;
+	}
+
+	/**
+	 * Pre-15 table names for a site whose stored schema is still behind step
+	 * 15 (empty once the site is on schema 15 or never had the plugin).
+	 *
+	 * @param int $site_id Site ID.
+	 * @return string[] Unprefixed table names.
+	 */
+	public static function legacy_tables_for_site( int $site_id ): array {
+		$stored = is_multisite()
+			? (int) get_blog_option( $site_id, Installer::SCHEMA_OPTION, 0 )
+			: self::stored();
+		return ( $stored > 0 && $stored < 15 ) ? self::PRE_15_TABLES : array();
 	}
 
 	/**
