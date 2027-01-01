@@ -2,7 +2,7 @@
 	"name": "lonmakes/open-optimizer",
 	"description": "Browser-based WebAssembly image optimization for the WordPress Media Library.",
 	"type": "wordpress-plugin",
-	"license": "GPL-2.0-or-later",
+	"license": "GPL-3.0-or-later",
 	"require": {
 		"php": ">=8.0"
 	},

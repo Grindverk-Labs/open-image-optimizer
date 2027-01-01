@@ -5,8 +5,8 @@ Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: 0.9.14
-License: GPLv2 or later
-License URI: https://www.gnu.org/licenses/gpl-2.0.html
+License: GPLv3 or later
+License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 Optimize JPEG, PNG, and WebP images in your browser with bundled WebAssembly codecs. No accounts, services, or server image libraries.
 
@@ -199,17 +199,23 @@ When an uploaded or replaced image can't be queued for automatic optimization, t
 
 == Bundled software and licenses ==
 
-The plugin's own code is GPLv2 or later. It bundles these compiled WebAssembly codecs, unmodified from their npm packages:
+This plugin is distributed under the GNU General Public License v3.0 or later (see `LICENSE`). Full third-party notices and license texts are in `THIRD-PARTY-LICENSES.txt`.
 
-* MozJPEG via @jsquash/jpeg (Apache-2.0; MozJPEG is under the IJG, BSD-3-Clause, and zlib licenses). Source: https://github.com/jamsinclair/jSquash
-* libwebp via @jsquash/webp (Apache-2.0; libwebp is BSD-3-Clause). Source: https://github.com/jamsinclair/jSquash
-* oxipng via @jsquash/oxipng (Apache-2.0; oxipng is MIT). Source: https://github.com/jamsinclair/jSquash
-* PNG decoder via @jsquash/png (Apache-2.0). Source: https://github.com/jamsinclair/jSquash
-* libimagequant via libimagequant-wasm (bindings MIT; libimagequant is GPL-3.0-or-later). Source: https://github.com/akshetpandey/libimagequant-wasm and https://github.com/ImageOptim/libimagequant
+It bundles these compiled WebAssembly codecs, unmodified from their npm packages:
 
-Because libimagequant is GPL-3.0-or-later, copies of this plugin as distributed, which include it, are covered by GPLv3.
+* MozJPEG via @jsquash/jpeg 1.6.0 (Apache-2.0; MozJPEG / libjpeg-turbo is under the IJG, BSD-3-Clause, and zlib licenses). Source: https://github.com/jamsinclair/jSquash
+* libwebp via @jsquash/webp 1.5.0 (Apache-2.0; libwebp is BSD-3-Clause). Source: https://github.com/jamsinclair/jSquash
+* oxipng via @jsquash/oxipng 2.3.0 (Apache-2.0; oxipng is MIT). Source: https://github.com/jamsinclair/jSquash
+* PNG codec via @jsquash/png 3.1.1 (Apache-2.0; codec is BSD-3-Clause). Source: https://github.com/jamsinclair/jSquash
+* libimagequant via libimagequant-wasm 0.5.0 (bindings MIT; libimagequant is GPL-3.0-or-later). Source: https://github.com/akshetpandey/libimagequant-wasm and https://github.com/ImageOptim/libimagequant
 
-The uncompiled source of the plugin's JavaScript is in the src/ directory, built with `npm run build`.
+It also bundles these JavaScript libraries in its compiled scripts:
+
+* wasm-feature-detect 1.10.1 (Apache-2.0). Source: https://github.com/GoogleChromeLabs/wasm-feature-detect
+* saxes 6.0.0 (ISC). Source: https://github.com/lddubeau/saxes
+* xmlchars 2.2.0 (MIT). Source: https://github.com/lddubeau/xmlchars
+
+The uncompiled JavaScript, SCSS, and build configuration (`src/`, `package.json`, `webpack.config.js`) are published at https://github.com/Grindverk-Labs/open-image-optimizer and built with `npm ci && npm run build`.
 
 == Changelog ==
 

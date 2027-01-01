@@ -3,7 +3,7 @@
 	"version": "0.9.14",
 	"private": true,
 	"description": "Browser-based WebAssembly image optimization for the WordPress Media Library.",
-	"license": "GPL-2.0-or-later",
+	"license": "GPL-3.0-or-later",
 	"engines": {
 		"node": "^22.22.2 || >=24.15.0"
 	},
