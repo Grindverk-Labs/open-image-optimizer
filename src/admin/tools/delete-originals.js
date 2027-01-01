@@ -48,7 +48,10 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'Original images currently use %s.', 'open-optimizer' ),
+					__(
+						'Original images currently use %s.',
+						'open-image-optimizer'
+					),
 					formatBytes( bytes )
 				) }
 			</p>
@@ -65,7 +68,7 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 					disabled={ busy }
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete all originals…', 'open-optimizer' ) }
+					{ __( 'Delete all originals…', 'open-image-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
@@ -73,14 +76,14 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 					role="group"
 					aria-label={ __(
 						'Confirm deleting all originals',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 					aria-describedby={ question }
 				>
 					<p id={ question }>
 						{ __(
 							'Delete every original? Optimized images stay, but they can no longer be restored or optimized again.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					<Button
@@ -90,7 +93,7 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 						isBusy={ deleting }
 						disabled={ busy }
 					>
-						{ __( 'Delete all originals', 'open-optimizer' ) }
+						{ __( 'Delete all originals', 'open-image-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -98,7 +101,7 @@ export default function DeleteOriginals( { bytes, busy, onBusy, onDeleted } ) {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep originals', 'open-optimizer' ) }
+						{ __( 'Keep originals', 'open-image-optimizer' ) }
 					</Button>
 				</div>
 			) }

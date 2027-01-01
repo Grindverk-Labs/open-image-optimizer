@@ -74,14 +74,17 @@ export default function ProgressStrip( { store, config, node } ) {
 				'Working on %1$s and %2$d more',
 				'Working on %1$s and %2$d more',
 				names.length - 1,
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			names[ 0 ],
 			names.length - 1
 		);
 	} else if ( names.length ) {
-		/* translators: %s: file name. */
-		detail = sprintf( __( 'Working on %s', 'open-optimizer' ), names[ 0 ] );
+		detail = sprintf(
+			/* translators: %s: file name. */
+			__( 'Working on %s', 'open-image-optimizer' ),
+			names[ 0 ]
+		);
 	}
 
 	return (
@@ -90,10 +93,13 @@ export default function ProgressStrip( { store, config, node } ) {
 				<Line
 					title={
 						paused
-							? __( 'Optimization paused', 'open-optimizer' )
-							: __( 'Optimizing images', 'open-optimizer' )
+							? __(
+									'Optimization paused',
+									'open-image-optimizer'
+								)
+							: __( 'Optimizing images', 'open-image-optimizer' )
 					}
-					label={ __( 'Images optimized', 'open-optimizer' ) }
+					label={ __( 'Images optimized', 'open-image-optimizer' ) }
 					count={ countOf( shown.finished, shown.total ) }
 					fraction={ batchFraction( shown ) }
 					busy={ ! paused }
@@ -101,7 +107,7 @@ export default function ProgressStrip( { store, config, node } ) {
 						shown.bytesSaved > 0 &&
 						sprintf(
 							/* translators: %s: bytes saved, e.g. "1.2 MB". */
-							__( '%s saved so far', 'open-optimizer' ),
+							__( '%s saved so far', 'open-image-optimizer' ),
 							formatBytes( shown.bytesSaved )
 						)
 					}
@@ -115,7 +121,7 @@ export default function ProgressStrip( { store, config, node } ) {
 							'Optimization finished: %1$d image, %2$s saved.',
 							'Optimization finished: %1$d images, %2$s saved.',
 							shown.total,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						shown.total,
 						formatBytes( shown.bytesSaved )
@@ -126,12 +132,15 @@ export default function ProgressStrip( { store, config, node } ) {
 				<Line
 					title={
 						run.status === 'paused'
-							? __( 'Bulk optimization paused', 'open-optimizer' )
-							: __( 'Bulk optimization', 'open-optimizer' )
+							? __(
+									'Bulk optimization paused',
+									'open-image-optimizer'
+								)
+							: __( 'Bulk optimization', 'open-image-optimizer' )
 					}
 					label={ __(
 						'Images of the bulk run optimized',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 					count={ countOf( run.finished, run.total ) }
 					fraction={ bulkFraction( run ) }
@@ -144,7 +153,7 @@ export default function ProgressStrip( { store, config, node } ) {
 					{ detail && config.queueUrl && ' ' }
 					{ config.queueUrl && (
 						<a href={ config.queueUrl }>
-							{ __( 'Open the queue', 'open-optimizer' ) }
+							{ __( 'Open the queue', 'open-image-optimizer' ) }
 						</a>
 					) }
 				</p>
@@ -156,7 +165,7 @@ export default function ProgressStrip( { store, config, node } ) {
 					onClick={ () => setShown( null ) }
 				>
 					<span className="screen-reader-text">
-						{ __( 'Dismiss this notice.', 'open-optimizer' ) }
+						{ __( 'Dismiss this notice.', 'open-image-optimizer' ) }
 					</span>
 				</button>
 			) }
@@ -178,7 +187,7 @@ const countOf = ( finished, total ) =>
 			'%1$d of %2$d image',
 			'%1$d of %2$d images',
 			total,
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		finished,
 		total

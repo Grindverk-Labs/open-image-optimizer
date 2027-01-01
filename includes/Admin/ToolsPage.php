@@ -32,8 +32,8 @@ final class ToolsPage {
 	 */
 	public static function add_page(): void {
 		$hook = add_management_page(
-			__( 'Open Image Optimizer Tools', 'open-optimizer' ),
-			__( 'Image Optimizer', 'open-optimizer' ),
+			__( 'Open Image Optimizer Tools', 'open-image-optimizer' ),
+			__( 'Image Optimizer', 'open-image-optimizer' ),
 			Capabilities::MANAGE,
 			self::PAGE,
 			array( self::class, 'render' )

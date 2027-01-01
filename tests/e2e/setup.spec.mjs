@@ -133,7 +133,7 @@ test.describe( 'setup screen', () => {
 	test( 'the Plugins screen links to the settings', async ( { page } ) => {
 		await page.goto( '/wp-admin/plugins.php' );
 		const actions = page.locator(
-			'tr[data-plugin="open-optimizer/open-optimizer.php"] .row-actions > span'
+			'tr[data-plugin$="/open-image-optimizer.php"] .row-actions > span'
 		);
 		await expect( actions.first() ).toHaveClass( /\bsettings\b/ );
 		await actions.first().getByRole( 'link', { name: 'Settings' } ).click();

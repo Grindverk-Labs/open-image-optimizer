@@ -17,19 +17,22 @@ import { formatBytes } from '../common/format';
  */
 const data = ( withVersions = false ) => [
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
-	[ 'settings', __( 'the settings', 'open-optimizer' ) ],
+	[ 'settings', __( 'the settings', 'open-image-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
-	[ 'logs', __( 'the log', 'open-optimizer' ) ],
+	[ 'logs', __( 'the log', 'open-image-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
-	[ 'queue', __( 'the queue history', 'open-optimizer' ) ],
+	[ 'queue', __( 'the queue history', 'open-image-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
-	[ 'records', __( 'the per-image records', 'open-optimizer' ) ],
+	[ 'records', __( 'the per-image records', 'open-image-optimizer' ) ],
 	/* translators: Part of a list of what deleting the plugin removes or keeps. */
-	[ 'originals', __( 'the originals', 'open-optimizer' ) ],
+	[ 'originals', __( 'the originals', 'open-image-optimizer' ) ],
 	...( withVersions
 		? [
 				/* translators: Part of a list of what deleting the plugin removes or keeps. */
-				[ 'versions', __( 'the WebP versions', 'open-optimizer' ) ],
+				[
+					'versions',
+					__( 'the WebP versions', 'open-image-optimizer' ),
+				],
 			]
 		: [] ),
 ];
@@ -80,11 +83,11 @@ function removal( uninstall, withVersions ) {
 		return restore
 			? __(
 					'Deleting the plugin puts the original images back, then removes all its data.',
-					'open-optimizer'
+					'open-image-optimizer'
 				)
 			: __(
 					'Deleting the plugin removes all its data. Optimized images stay in the Media Library.',
-					'open-optimizer'
+					'open-image-optimizer'
 				);
 	}
 	const removed = data( withVersions ).filter(
@@ -93,7 +96,7 @@ function removal( uninstall, withVersions ) {
 	if ( ! removed.length ) {
 		return __(
 			'Deleting the plugin keeps all its data, and reinstalling carries on where it left off.',
-			'open-optimizer'
+			'open-image-optimizer'
 		);
 	}
 	const removedList = list( removed.map( ( [ , text ] ) => text ) );
@@ -103,7 +106,7 @@ function removal( uninstall, withVersions ) {
 				/* translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept. */
 				__(
 					'Deleting the plugin puts the original images back, removes %1$s, and keeps %2$s.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				removedList,
 				keptList
@@ -112,7 +115,7 @@ function removal( uninstall, withVersions ) {
 				/* translators: 1: list of data removed, e.g. "the log and the originals", 2: list of data kept. */
 				__(
 					'Deleting the plugin removes %1$s, and keeps %2$s.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				removedList,
 				keptList
@@ -141,7 +144,7 @@ export default function deletionSummary(
 			/* translators: %s: storage size, e.g. "12 MB". */
 			__(
 				'Deleting the plugin keeps all its data. Reinstalling carries on where it left off, but the originals keep using %s on the server.',
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			size
 		);
@@ -154,7 +157,7 @@ export default function deletionSummary(
 					/* translators: %s: storage size, e.g. "12 MB". */
 					__(
 						'The originals keep using %s on the server.',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					size
 				)
@@ -165,7 +168,7 @@ export default function deletionSummary(
 			parts.push(
 				__(
 					"Without the records, a reinstalled plugin can't put the originals back.",
-					'open-optimizer'
+					'open-image-optimizer'
 				)
 			);
 		}

@@ -30,7 +30,7 @@ export default function FileList( {
 			open={ open }
 			onToggle={ ( event ) => onToggle( event.currentTarget.open ) }
 		>
-			<summary>{ __( 'Sizes', 'open-optimizer' ) }</summary>
+			<summary>{ __( 'Sizes', 'open-image-optimizer' ) }</summary>
 			<ul>
 				{ files.map( ( file ) => {
 					// This browser's result arrives before the refresh.

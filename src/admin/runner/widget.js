@@ -166,8 +166,8 @@ export default function Widget( { store, config, wake, node } ) {
 			}
 			speak(
 				action === 'pause'
-					? __( 'Optimization paused.', 'open-optimizer' )
-					: __( 'Optimization resumed.', 'open-optimizer' )
+					? __( 'Optimization paused.', 'open-image-optimizer' )
+					: __( 'Optimization resumed.', 'open-image-optimizer' )
 			);
 		} catch ( e ) {
 			setError( e?.message || String( e ) );
@@ -178,9 +178,9 @@ export default function Widget( { store, config, wake, node } ) {
 	const fraction = overallFraction( progress, uploading );
 	let label;
 	if ( runner?.unsupported ) {
-		label = __( 'Images can’t be optimized here', 'open-optimizer' );
+		label = __( 'Images can’t be optimized here', 'open-image-optimizer' );
 	} else if ( runner?.status === 'error' ) {
-		label = __( 'Optimization stopped', 'open-optimizer' );
+		label = __( 'Optimization stopped', 'open-image-optimizer' );
 	} else if ( ( working || left > 0 ) && batchLeft( batch ) ) {
 		label = sprintf(
 			/* translators: 1: images finished, 2: images in all. */
@@ -188,7 +188,7 @@ export default function Widget( { store, config, wake, node } ) {
 				'Optimizing: %1$d of %2$d image',
 				'Optimizing: %1$d of %2$d images',
 				batch.total,
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			batch.finished,
 			batch.total
@@ -200,17 +200,17 @@ export default function Widget( { store, config, wake, node } ) {
 				'Bulk optimization: %1$d of %2$d image',
 				'Bulk optimization: %1$d of %2$d images',
 				run.total,
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			run.finished,
 			run.total
 		);
 	} else if ( working || left > 0 ) {
-		label = __( 'Optimizing images', 'open-optimizer' );
+		label = __( 'Optimizing images', 'open-image-optimizer' );
 	} else if ( paused ) {
-		label = __( 'Optimization paused', 'open-optimizer' );
+		label = __( 'Optimization paused', 'open-image-optimizer' );
 	} else {
-		label = __( 'Optimizer: Idle', 'open-optimizer' );
+		label = __( 'Optimizer: Idle', 'open-image-optimizer' );
 	}
 
 	return (
@@ -239,7 +239,7 @@ export default function Widget( { store, config, wake, node } ) {
 						className="open-optimizer-widget__panel"
 						aria-label={ __(
 							'Image optimization',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					>
 						<p className="open-optimizer-widget__status">
@@ -264,17 +264,17 @@ export default function Widget( { store, config, wake, node } ) {
 									onClick={ () => setAll( queueAction ) }
 								>
 									{ queueAction === 'resume'
-										? __( 'Resume', 'open-optimizer' )
+										? __( 'Resume', 'open-image-optimizer' )
 										: __(
 												'Pause my optimizations',
-												'open-optimizer'
+												'open-image-optimizer'
 											) }
 								</Button>
 								{ config.queueUrl && (
 									<a href={ config.queueUrl }>
 										{ __(
 											'Open the queue',
-											'open-optimizer'
+											'open-image-optimizer'
 										) }
 									</a>
 								) }
@@ -336,7 +336,7 @@ export function Stats( { runner, summary, totals = true } ) {
 						'%d file is waiting to be optimized.',
 						'%d files are waiting to be optimized.',
 						summary?.claimable ?? 0,
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					summary?.claimable ?? 0
 				) }
@@ -348,35 +348,38 @@ export function Stats( { runner, summary, totals = true } ) {
 			<p>
 				{ __(
 					'This browser can’t run the image codecs, so queued images are skipped and logged. Use a current version of Chrome, Edge, Firefox or Safari.',
-					'open-optimizer'
+					'open-image-optimizer'
 				) }
 			</p>
 		);
 	}
 	const rows = [
 		[
-			__( 'Workers', 'open-optimizer' ),
+			__( 'Workers', 'open-image-optimizer' ),
 			sprintf(
 				/* translators: 1: workers busy, 2: workers allowed now, 3: most for this device. */
-				__( '%1$d busy, %2$d allowed (up to %3$d)', 'open-optimizer' ),
+				__(
+					'%1$d busy, %2$d allowed (up to %3$d)',
+					'open-image-optimizer'
+				),
 				runner.workers,
 				runner.concurrency,
 				runner.maxWorkers
 			),
 		],
 		[
-			__( 'Speed', 'open-optimizer' ),
+			__( 'Speed', 'open-image-optimizer' ),
 			sprintf(
 				/* translators: %s: megapixels per second, e.g. "3.2". */
-				__( '%s megapixels per second', 'open-optimizer' ),
+				__( '%s megapixels per second', 'open-image-optimizer' ),
 				runner.mpPerSecond.toFixed( 1 )
 			),
 		],
 		[
-			__( 'Average time per file', 'open-optimizer' ),
+			__( 'Average time per file', 'open-image-optimizer' ),
 			sprintf(
 				/* translators: %d: milliseconds. */
-				__( '%d ms', 'open-optimizer' ),
+				__( '%d ms', 'open-image-optimizer' ),
 				runner.avgEncodeMs
 			),
 		],
@@ -384,12 +387,12 @@ export function Stats( { runner, summary, totals = true } ) {
 	if ( totals ) {
 		rows.push(
 			[
-				__( 'Files', 'open-optimizer' ),
+				__( 'Files', 'open-image-optimizer' ),
 				sprintf(
 					/* translators: 1: optimized, 2: skipped, 3: failed. */
 					__(
 						'%1$d optimized, %2$d skipped, %3$d failed',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					runner.optimized,
 					runner.skipped,
@@ -397,7 +400,7 @@ export function Stats( { runner, summary, totals = true } ) {
 				),
 			],
 			[
-				__( 'Saved', 'open-optimizer' ),
+				__( 'Saved', 'open-image-optimizer' ),
 				formatBytes( runner.bytesSaved ),
 			]
 		);

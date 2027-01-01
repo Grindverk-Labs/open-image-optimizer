@@ -41,7 +41,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 		setDeleting( true );
 		onBusy( true );
 		setError( null );
-		speak( __( 'Deleting the WebP versions.', 'open-optimizer' ) );
+		speak( __( 'Deleting the WebP versions.', 'open-image-optimizer' ) );
 		try {
 			const result = await apiFetch( {
 				path: VERSIONS,
@@ -62,7 +62,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 						'Deleted the WebP versions of %d image.',
 						'Deleted the WebP versions of %d images.',
 						result.deleted,
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					result.deleted
 				)
@@ -89,7 +89,10 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 			<p ref={ focus.fallback } tabIndex={ -1 }>
 				{ sprintf(
 					/* translators: %s: storage size, e.g. "12 MB". */
-					__( 'WebP versions currently use %s.', 'open-optimizer' ),
+					__(
+						'WebP versions currently use %s.',
+						'open-image-optimizer'
+					),
 					formatBytes( usage.bytes )
 				) }
 			</p>
@@ -109,7 +112,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 					disabled={ busy }
 					onClick={ () => setConfirming( true ) }
 				>
-					{ __( 'Delete WebP versions…', 'open-optimizer' ) }
+					{ __( 'Delete WebP versions…', 'open-image-optimizer' ) }
 				</Button>
 			) }
 			{ confirming && (
@@ -117,14 +120,14 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 					role="group"
 					aria-label={ __(
 						'Confirm deleting the WebP versions',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 					aria-describedby={ `${ question } ${ warning }` }
 				>
 					<p id={ question }>
 						{ __(
 							'Delete every WebP version? The JPEG and PNG files stay as they are, and browsers are sent those instead.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					<Button
@@ -134,7 +137,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 						isBusy={ deleting }
 						disabled={ busy }
 					>
-						{ __( 'Delete WebP versions', 'open-optimizer' ) }
+						{ __( 'Delete WebP versions', 'open-image-optimizer' ) }
 					</Button>{ ' ' }
 					<Button
 						ref={ focus.safe }
@@ -142,7 +145,7 @@ export default function VersionsStatus( { refresh, busy, onBusy } ) {
 						onClick={ () => setConfirming( false ) }
 						disabled={ deleting }
 					>
-						{ __( 'Keep WebP versions', 'open-optimizer' ) }
+						{ __( 'Keep WebP versions', 'open-image-optimizer' ) }
 					</Button>
 				</div>
 			) }

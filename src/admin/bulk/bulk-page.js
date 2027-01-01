@@ -160,13 +160,13 @@ const wholeLibrary = ( supported ) =>
 					'The %d supported image in the Media Library will be optimized.',
 					'All %d supported images in the Media Library will be optimized.',
 					supported,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				supported
 			)
 		: __(
 				'There are no supported images in the Media Library.',
-				'open-optimizer'
+				'open-image-optimizer'
 			);
 
 /**
@@ -182,7 +182,7 @@ const settingsText = ( quality, webpVersions ) =>
 				/* translators: 1: JPEG quality, 2: WebP quality, 0 to 100. */
 				__(
 					'Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions on.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				quality.jpeg,
 				quality.webp
@@ -191,7 +191,7 @@ const settingsText = ( quality, webpVersions ) =>
 				/* translators: 1: JPEG quality, 2: WebP quality, 0 to 100. */
 				__(
 					'Uses your settings: JPEG quality %1$d, WebP quality %2$d, WebP versions off.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				quality.jpeg,
 				quality.webp
@@ -247,7 +247,7 @@ function StartForm( {
 					'All supported images (%d)',
 					'All supported images (%d)',
 					supported,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				supported
 			),
@@ -262,7 +262,7 @@ function StartForm( {
 					'The %d image selected in the Media Library',
 					'The %d images selected in the Media Library',
 					selected.length,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				selected.length
 			),
@@ -281,7 +281,7 @@ function StartForm( {
 					pngLossy,
 				},
 			} );
-			speak( __( 'Bulk optimization started.', 'open-optimizer' ) );
+			speak( __( 'Bulk optimization started.', 'open-image-optimizer' ) );
 			wake();
 		} );
 
@@ -291,12 +291,12 @@ function StartForm( {
 			aria-labelledby="open-optimizer-bulk-start"
 		>
 			<h2 id="open-optimizer-bulk-start">
-				{ __( 'Bulk image operations', 'open-optimizer' ) }
+				{ __( 'Bulk image operations', 'open-image-optimizer' ) }
 			</h2>
 			<p>
 				{ __(
 					'Optimize images already in your Media Library. Your browser does the work after anything else in your queue, on any admin page you keep open in it. You can leave this page; the run continues the next time you open an admin page, and you can pause or cancel it at any time.',
-					'open-optimizer'
+					'open-image-optimizer'
 				) }
 			</p>
 			{ ! confirmed && (
@@ -308,10 +308,10 @@ function StartForm( {
 				>
 					{ __(
 						'Confirm the plugin’s settings before a bulk run, so your images are optimized the way you want.',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }{ ' ' }
 					<a href={ settingsUrl }>
-						{ __( 'Review settings', 'open-optimizer' ) }
+						{ __( 'Review settings', 'open-image-optimizer' ) }
 					</a>
 				</Notice>
 			) }
@@ -319,7 +319,7 @@ function StartForm( {
 				<>
 					{ options.length > 1 ? (
 						<RadioControl
-							label={ __( 'Images', 'open-optimizer' ) }
+							label={ __( 'Images', 'open-image-optimizer' ) }
 							selected={ scope }
 							options={ options }
 							onChange={ setScope }
@@ -333,7 +333,10 @@ function StartForm( {
 						<p className="open-optimizer-bulk__settings">
 							{ settingsText( quality, webpVersions ) }{ ' ' }
 							<a href={ settingsUrl }>
-								{ __( 'Change settings', 'open-optimizer' ) }
+								{ __(
+									'Change settings',
+									'open-image-optimizer'
+								) }
 							</a>
 						</p>
 					) }
@@ -341,11 +344,11 @@ function StartForm( {
 						__nextHasNoMarginBottom
 						label={ __(
 							'Generate missing image sizes first',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 						help={ __(
 							'Creates the image sizes your theme and plugins register that an image doesn’t have yet (for example after switching themes or adding a thumbnail size), then optimizes them too. This writes new files and uses server time.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 						checked={ regenerate }
 						onChange={ setRegenerate }
@@ -354,7 +357,7 @@ function StartForm( {
 						__nextHasNoMarginBottom
 						label={ __(
 							'Use lossy PNG compression',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 						help={
 							pngLossy
@@ -370,13 +373,13 @@ function StartForm( {
 					<p className="description">
 						{ __(
 							'Images already optimized with the current settings are left alone. Images optimized with other settings are optimized again from their originals, so they’re never compressed twice.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 						{ webpVersions &&
 							' ' +
 								__(
 									'Images left alone still get the WebP versions they are missing, made from their originals when kept.',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 					</p>
 					{ ! keepOriginals && (
@@ -388,7 +391,7 @@ function StartForm( {
 						>
 							{ __(
 								'“Keep originals” is off (Settings › Image Optimizer), so this run keeps none. Images it optimizes for the first time can’t be restored, and optimized images without an original are skipped, since they can only be optimized once.',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 						</Notice>
 					) }
@@ -400,7 +403,7 @@ function StartForm( {
 						>
 							{ __(
 								'This browser optimizes images much more slowly than Chrome, Edge or Firefox on a computer (Safari and every browser on iPhone and iPad use the same engine). A bulk run here can take many times longer. You can start it from one of those browsers instead.',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 						</Notice>
 					) }
@@ -411,7 +414,7 @@ function StartForm( {
 							disabled={ busy !== null || count === 0 }
 							isBusy={ busy === 'start' }
 						>
-							{ __( 'Start', 'open-optimizer' ) }
+							{ __( 'Start', 'open-image-optimizer' ) }
 						</Button>
 					</div>
 				</>
@@ -437,7 +440,7 @@ function endMessage( run ) {
 					'%d WebP version made.',
 					'%d WebP versions made.',
 					run.versionsMade,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				run.versionsMade
 			)
@@ -450,7 +453,7 @@ function endMessage( run ) {
 						'Bulk optimization finished: %1$d image, %2$s saved.',
 						'Bulk optimization finished: %1$d images, %2$s saved.',
 						images,
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					images,
 					saved
@@ -461,7 +464,7 @@ function endMessage( run ) {
 						'Bulk optimization cancelled after %1$d image, %2$s saved.',
 						'Bulk optimization cancelled after %1$d images, %2$s saved.',
 						images,
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					images,
 					saved
@@ -490,12 +493,12 @@ const finishedImages = ( run ) =>
 function Counts( { run } ) {
 	const rows = [
 		[
-			__( 'Images', 'open-optimizer' ),
+			__( 'Images', 'open-image-optimizer' ),
 			sprintf(
 				/* translators: 1: images finished, 2: all images, 3: images optimized, 4: images skipped, 5: images failed. */
 				__(
 					'%1$d of %2$d (%3$d optimized, %4$d skipped, %5$d failed)',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				finishedImages( run ),
 				run.total,
@@ -505,12 +508,12 @@ function Counts( { run } ) {
 			),
 		],
 		[
-			__( 'Files', 'open-optimizer' ),
+			__( 'Files', 'open-image-optimizer' ),
 			sprintf(
 				/* translators: 1: optimized, 2: skipped, 3: failed. */
 				__(
 					'%1$d optimized, %2$d skipped, %3$d failed',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				run.files.done,
 				run.files.skipped,
@@ -519,11 +522,11 @@ function Counts( { run } ) {
 		],
 		[
 			// The image files only: the WebP versions have their own row.
-			__( 'Saved on the files', 'open-optimizer' ),
+			__( 'Saved on the files', 'open-image-optimizer' ),
 			run.sourceBytes
 				? sprintf(
 						/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
-						__( '%1$s (−%2$s)', 'open-optimizer' ),
+						__( '%1$s (−%2$s)', 'open-image-optimizer' ),
 						formatBytes( run.bytesSaved ),
 						formatPercent( run.bytesSaved, run.sourceBytes )
 					)
@@ -532,7 +535,7 @@ function Counts( { run } ) {
 	];
 	if ( run.versionsMade ) {
 		rows.push( [
-			__( 'WebP versions', 'open-optimizer' ),
+			__( 'WebP versions', 'open-image-optimizer' ),
 			run.versionsSaved
 				? sprintf(
 						/* translators: 1: number of WebP versions, 2: bytes, e.g. "18 MB". */
@@ -540,7 +543,7 @@ function Counts( { run } ) {
 							'%1$d made, %2$s smaller than the file it stands in for',
 							'%1$d made, %2$s smaller than the files they stand in for',
 							run.versionsMade,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						run.versionsMade,
 						formatBytes( run.versionsSaved )
@@ -551,7 +554,7 @@ function Counts( { run } ) {
 							'%d made',
 							'%d made',
 							run.versionsMade,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						run.versionsMade
 					),
@@ -593,11 +596,17 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 			} );
 			// A cancel is announced with its result once the run has ended.
 			const done = {
-				pause: __( 'Bulk optimization paused.', 'open-optimizer' ),
-				resume: __( 'Bulk optimization resumed.', 'open-optimizer' ),
+				pause: __(
+					'Bulk optimization paused.',
+					'open-image-optimizer'
+				),
+				resume: __(
+					'Bulk optimization resumed.',
+					'open-image-optimizer'
+				),
 				takeover: __(
 					'Bulk optimization taken over. This browser will run it.',
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 			};
 			if ( done[ action ] ) {
@@ -625,21 +634,27 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 		>
 			<h2 id="open-optimizer-bulk-run" ref={ heading } tabIndex={ -1 }>
 				{ run.status === 'paused'
-					? __( 'Bulk optimization paused', 'open-optimizer' )
-					: __( 'Bulk optimization in progress', 'open-optimizer' ) }
+					? __( 'Bulk optimization paused', 'open-image-optimizer' )
+					: __(
+							'Bulk optimization in progress',
+							'open-image-optimizer'
+						) }
 			</h2>
 			<progress
 				className="open-optimizer-bulk__progress"
 				max={ run.total }
 				value={ finishedImages( run ) }
-				aria-label={ __( 'Images finished', 'open-optimizer' ) }
+				aria-label={ __( 'Images finished', 'open-image-optimizer' ) }
 			/>
 			<Counts run={ run } />
 			{ ! run.mine && (
 				<p>
 					{ sprintf(
 						/* translators: %s: user name. */
-						__( 'Running in %s’s browser.', 'open-optimizer' ),
+						__(
+							'Running in %s’s browser.',
+							'open-image-optimizer'
+						),
 						run.ownerName
 					) }
 				</p>
@@ -652,7 +667,7 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 				<p className="description">
 					{ __(
 						'Keep an admin page open in this browser to make progress. You can leave this page.',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 				</p>
 			) }
@@ -660,18 +675,21 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 				<div
 					className="open-optimizer-bulk__actions"
 					role="group"
-					aria-label={ __( 'Confirm cancelling', 'open-optimizer' ) }
+					aria-label={ __(
+						'Confirm cancelling',
+						'open-image-optimizer'
+					) }
 					aria-describedby={ question }
 				>
 					<p id={ question }>
 						{ __(
 							'Cancel the bulk optimization? Files already optimized stay optimized.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					{ button(
 						'cancel',
-						__( 'Cancel optimization', 'open-optimizer' ),
+						__( 'Cancel optimization', 'open-image-optimizer' ),
 						'primary'
 					) }
 					<Button
@@ -679,23 +697,26 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 						variant="tertiary"
 						onClick={ () => setConfirmCancel( false ) }
 					>
-						{ __( 'Keep going', 'open-optimizer' ) }
+						{ __( 'Keep going', 'open-image-optimizer' ) }
 					</Button>
 				</div>
 			) : (
 				<div className="open-optimizer-bulk__actions">
 					{ run.can.pause &&
-						button( 'pause', __( 'Pause', 'open-optimizer' ) ) }
+						button(
+							'pause',
+							__( 'Pause', 'open-image-optimizer' )
+						) }
 					{ run.can.resume &&
 						button(
 							'resume',
-							__( 'Resume', 'open-optimizer' ),
+							__( 'Resume', 'open-image-optimizer' ),
 							'primary'
 						) }
 					{ run.can.takeOver &&
 						button(
 							'takeover',
-							__( 'Take over', 'open-optimizer' )
+							__( 'Take over', 'open-image-optimizer' )
 						) }
 					{ run.can.cancel && (
 						<Button
@@ -704,11 +725,11 @@ function RunProgress( { run, runner, busy, perform, queueUrl, heading } ) {
 							onClick={ () => setConfirmCancel( true ) }
 							disabled={ busy !== null }
 						>
-							{ __( 'Cancel…', 'open-optimizer' ) }
+							{ __( 'Cancel…', 'open-image-optimizer' ) }
 						</Button>
 					) }
 					<a href={ queueUrl }>
-						{ __( 'Open the queue', 'open-optimizer' ) }
+						{ __( 'Open the queue', 'open-image-optimizer' ) }
 					</a>
 				</div>
 			) }
@@ -737,25 +758,25 @@ function LastRun( { run, logsUrl, heading } ) {
 			aria-labelledby="open-optimizer-bulk-last"
 		>
 			<h2 id="open-optimizer-bulk-last" ref={ heading } tabIndex={ -1 }>
-				{ __( 'Last bulk optimization', 'open-optimizer' ) }
+				{ __( 'Last bulk optimization', 'open-image-optimizer' ) }
 			</h2>
 			<p>
 				{ run.status === 'done'
 					? sprintf(
 							/* translators: %s: date and time. */
-							__( 'Finished %s.', 'open-optimizer' ),
+							__( 'Finished %s.', 'open-image-optimizer' ),
 							when
 						)
 					: sprintf(
 							/* translators: %s: date and time. */
-							__( 'Cancelled %s.', 'open-optimizer' ),
+							__( 'Cancelled %s.', 'open-image-optimizer' ),
 							when
 						) }
 			</p>
 			<Counts run={ run } />
 			<p>
 				<a href={ `${ logsUrl }&run=${ run.id }` }>
-					{ __( 'View its log', 'open-optimizer' ) }
+					{ __( 'View its log', 'open-image-optimizer' ) }
 				</a>
 			</p>
 		</section>

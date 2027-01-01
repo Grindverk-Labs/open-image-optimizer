@@ -53,7 +53,7 @@ final class Diagnostics {
 	 */
 	public static function add_section( array $info ): array {
 		$info[ self::SECTION ] = array(
-			'label'  => __( 'Image Optimizer', 'open-optimizer' ),
+			'label'  => __( 'Image Optimizer', 'open-image-optimizer' ),
 			'fields' => self::fields(),
 		);
 		return $info;
@@ -70,7 +70,7 @@ final class Diagnostics {
 	 */
 	public static function fields(): array {
 		$version = array(
-			'label' => __( 'Version', 'open-optimizer' ),
+			'label' => __( 'Version', 'open-image-optimizer' ),
 			'value' => OPEN_OPTIMIZER_VERSION . ' (schema ' . Migrations::stored() . ( Migrations::paused() ? ', ' . Migrations::state() . ( '' === Migrations::last_error() ? '' : ': ' . Migrations::last_error() ) : '' ) . ')',
 		);
 		if ( Migrations::paused() ) {
@@ -78,7 +78,7 @@ final class Diagnostics {
 		}
 		$s      = Settings::get();
 		$yes_no = static fn( bool $value ): array => array(
-			'value' => $value ? __( 'Yes', 'open-optimizer' ) : __( 'No', 'open-optimizer' ),
+			'value' => $value ? __( 'Yes', 'open-image-optimizer' ) : __( 'No', 'open-image-optimizer' ),
 			'debug' => $value ? 'yes' : 'no',
 		);
 
@@ -86,15 +86,15 @@ final class Diagnostics {
 		$default  = Settings::metadata_defaults()['embedded'];
 		$fields   = array(
 			'version'            => $version,
-			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
-			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
-			'keep_originals'     => array( 'label' => __( 'Keep originals', 'open-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),
+			'setup_complete'     => array( 'label' => __( 'Setup confirmed', 'open-image-optimizer' ) ) + $yes_no( (bool) $s['setup_complete'] ),
+			'automatic'          => array( 'label' => __( 'Optimize new uploads', 'open-image-optimizer' ) ) + $yes_no( (bool) $s['automatic'] ),
+			'keep_originals'     => array( 'label' => __( 'Keep originals', 'open-image-optimizer' ) ) + $yes_no( (bool) $s['keep_originals'] ),
 			'quality'            => array(
-				'label' => __( 'Quality', 'open-optimizer' ),
+				'label' => __( 'Quality', 'open-image-optimizer' ),
 				'value' => sprintf( 'JPEG %d, WebP %d, PNG lossy %d', $s['quality']['jpeg'], $s['quality']['webp'], $s['quality']['png_lossy'] ),
 			),
 			'metadata'           => array(
-				'label' => __( 'Metadata', 'open-optimizer' ),
+				'label' => __( 'Metadata', 'open-image-optimizer' ),
 				'value' => sprintf(
 					'%s, ICC %s, %s, attachment meta: %s',
 					$s['metadata']['mode'],
@@ -104,7 +104,7 @@ final class Diagnostics {
 				),
 			),
 			'max_size'           => array(
-				'label' => __( 'Largest image', 'open-optimizer' ),
+				'label' => __( 'Largest image', 'open-image-optimizer' ),
 				'value' => array(
 					'default' => 'WordPress default',
 					'custom'  => $s['max_size']['px'] . ' px',
@@ -112,47 +112,47 @@ final class Diagnostics {
 				)[ $s['max_size']['mode'] ],
 			),
 			'limits'             => array(
-				'label' => __( 'Limits', 'open-optimizer' ),
+				'label' => __( 'Limits', 'open-image-optimizer' ),
 				'value' => sprintf( '%s, %d MP', size_format( $s['limits']['max_bytes'] ), $s['limits']['max_megapixels'] ),
 			),
 			'log_retention'      => array(
-				'label' => __( 'Log retention', 'open-optimizer' ),
+				'label' => __( 'Log retention', 'open-image-optimizer' ),
 				'value' => $s['log_retention']['max_days']
 					? sprintf( '%d records, %d days', $s['log_retention']['max_records'], $s['log_retention']['max_days'] )
 					: sprintf( '%d records, no age limit', $s['log_retention']['max_records'] ),
 			),
 			'capabilities'       => array(
-				'label' => __( 'Capabilities', 'open-optimizer' ),
+				'label' => __( 'Capabilities', 'open-image-optimizer' ),
 				'value' => self::pairs( $s['capabilities'] ),
 			),
 			'uninstall'          => array(
-				'label' => __( 'Removed on uninstall', 'open-optimizer' ),
+				'label' => __( 'Removed on uninstall', 'open-image-optimizer' ),
 				'value' => self::uninstall_choices( $s['uninstall'] ),
 			),
 			'originals_location' => array(
-				'label' => __( 'Originals location', 'open-optimizer' ),
+				'label' => __( 'Originals location', 'open-image-optimizer' ),
 				'value' => self::originals_source(),
 			),
 			// The path holds the folder's random name: not for copying.
 			'originals_dir'      => array(
-				'label'   => __( 'Originals folder', 'open-optimizer' ),
+				'label'   => __( 'Originals folder', 'open-image-optimizer' ),
 				'value'   => OriginalStore::dir(),
 				'private' => true,
 			),
 			'originals_usage'    => array(
-				'label' => __( 'Original images use', 'open-optimizer' ),
+				'label' => __( 'Original images use', 'open-image-optimizer' ),
 				'value' => size_format( OriginalStore::usage() ),
 				'debug' => OriginalStore::usage(),
 			),
 			'originals_unlisted' => self::unlisted(),
 			'originals_exposure' => array(
-				'label' => __( 'Last privacy check of the originals', 'open-optimizer' ),
+				'label' => __( 'Last privacy check of the originals', 'open-image-optimizer' ),
 				'value' => self::exposure(),
 			),
 		);
 		return $fields + self::queue_fields() + array(
 			'browser' => array(
-				'label' => __( 'Your browser', 'open-optimizer' ),
+				'label' => __( 'Your browser', 'open-image-optimizer' ),
 				'value' => self::browser( get_current_user_id() ),
 			),
 		);
@@ -184,24 +184,24 @@ final class Diagnostics {
 
 		return array(
 			'queue'      => array(
-				'label' => __( 'Unfinished jobs', 'open-optimizer' ),
-				'value' => $counts ? self::pairs( $counts ) : __( 'None', 'open-optimizer' ),
+				'label' => __( 'Unfinished jobs', 'open-image-optimizer' ),
+				'value' => $counts ? self::pairs( $counts ) : __( 'None', 'open-image-optimizer' ),
 				'debug' => $counts ? null : 'none',
 			),
 			'queue_age'  => array(
-				'label' => __( 'Oldest queued job', 'open-optimizer' ),
-				'value' => $oldest ? human_time_diff( (int) strtotime( $oldest . ' UTC' ) ) : __( 'None', 'open-optimizer' ),
+				'label' => __( 'Oldest queued job', 'open-image-optimizer' ),
+				'value' => $oldest ? human_time_diff( (int) strtotime( $oldest . ' UTC' ) ) : __( 'None', 'open-image-optimizer' ),
 				'debug' => $oldest ? ( time() - (int) strtotime( $oldest . ' UTC' ) ) . ' s' : 'none',
 			),
 			'bulk'       => array(
-				'label' => __( 'Bulk run', 'open-optimizer' ),
-				'value' => $run ? sprintf( '%s, %d images, %d files done, %d skipped, %d failed', $run['status'], $run['total'], $run['files_done'], $run['files_skipped'], $run['files_failed'] ) : __( 'None', 'open-optimizer' ),
+				'label' => __( 'Bulk run', 'open-image-optimizer' ),
+				'value' => $run ? sprintf( '%s, %d images, %d files done, %d skipped, %d failed', $run['status'], $run['total'], $run['files_done'], $run['files_skipped'], $run['files_failed'] ) : __( 'None', 'open-image-optimizer' ),
 				'debug' => $run ? null : 'none',
 			),
 			'log_recent' => array(
 				/* translators: %d: number of days. */
-				'label' => sprintf( __( 'Log outcomes, last %d days', 'open-optimizer' ), self::LOG_DAYS ),
-				'value' => $recent ? self::pairs( $recent ) : __( 'None', 'open-optimizer' ),
+				'label' => sprintf( __( 'Log outcomes, last %d days', 'open-image-optimizer' ), self::LOG_DAYS ),
+				'value' => $recent ? self::pairs( $recent ) : __( 'None', 'open-image-optimizer' ),
 				'debug' => $recent ? null : 'none',
 			),
 		);
@@ -230,17 +230,17 @@ final class Diagnostics {
 		$found = OriginalStore::unreferenced();
 		if ( null === $found ) {
 			return array(
-				'label' => __( 'Originals no image refers to', 'open-optimizer' ),
-				'value' => __( 'Unknown: the folder can\'t be read', 'open-optimizer' ),
+				'label' => __( 'Originals no image refers to', 'open-image-optimizer' ),
+				'value' => __( 'Unknown: the folder can\'t be read', 'open-image-optimizer' ),
 				'debug' => 'unknown (unreadable)',
 			);
 		}
 		return array(
-			'label' => __( 'Originals no image refers to', 'open-optimizer' ),
+			'label' => __( 'Originals no image refers to', 'open-image-optimizer' ),
 			'value' => $found['files']
 				/* translators: 1: number of files, 2: size such as "2 MB". */
-				? sprintf( _n( '%1$d file, %2$s', '%1$d files, %2$s', $found['files'], 'open-optimizer' ), $found['files'], size_format( $found['bytes'] ) )
-				: __( 'None', 'open-optimizer' ),
+				? sprintf( _n( '%1$d file, %2$s', '%1$d files, %2$s', $found['files'], 'open-image-optimizer' ), $found['files'], size_format( $found['bytes'] ) )
+				: __( 'None', 'open-image-optimizer' ),
 			'debug' => $found['files'] ? sprintf( '%d files, %d bytes', $found['files'], $found['bytes'] ) : 'none',
 		);
 	}

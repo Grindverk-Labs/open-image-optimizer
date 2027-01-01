@@ -67,7 +67,7 @@ export default function SplitHandle( { value, onChange } ) {
 			className="open-optimizer-compare__split"
 			role="slider"
 			tabIndex={ 0 }
-			aria-label={ __( 'Split position', 'open-optimizer' ) }
+			aria-label={ __( 'Split position', 'open-image-optimizer' ) }
 			aria-orientation="horizontal"
 			aria-valuemin={ 0 }
 			aria-valuemax={ 100 }

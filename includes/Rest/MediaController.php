@@ -257,12 +257,12 @@ final class MediaController {
 		}
 		$contained = $path && ( $is_original ? FilePolicy::inside_originals( $path, false ) : FilePolicy::inside_uploads( $path ) );
 		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
-			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$mime    = (string) wp_get_image_mime( $path );
 		$allowed = array_merge( Support::DEFAULT_MIME_TYPES, array_values( Versions::FORMATS ) );
 		if ( ! in_array( $mime, $allowed, true ) ) {
-			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $mime );
 	}
@@ -276,11 +276,11 @@ final class MediaController {
 	public function get_source( WP_REST_Request $request ) {
 		$item = JobRepository::item( (int) $request['id'] );
 		if ( ! $item ) {
-			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$file = FileSet::file( $item['attachment_id'], (string) $item['file_key'], false );
 		if ( ! $file || ! is_file( $file['path'] ) ) {
-			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_missing', __( 'The file no longer exists.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		// Re-checked here: originals may have been deleted since the job
 		// started. Versions alone can still be made from the file itself.
@@ -288,7 +288,7 @@ final class MediaController {
 		if ( ! $file['eligible'] && ! $versions_only ) {
 			return new WP_Error(
 				'open_optimizer_ineligible',
-				__( 'This file can no longer be optimized.', 'open-optimizer' ),
+				__( 'This file can no longer be optimized.', 'open-image-optimizer' ),
 				array(
 					'status' => 404,
 					'reason' => $file['reason'],
@@ -300,11 +300,11 @@ final class MediaController {
 		$path      = OriginalStore::source_for( $file );
 		$contained = $file['original'] ? FilePolicy::inside_originals( $path, false ) : FilePolicy::inside_uploads( $path );
 		if ( ! $contained || is_link( $path ) || ! is_file( $path ) || ! is_readable( $path ) ) {
-			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$mime = (string) wp_get_image_mime( $path );
 		if ( ! in_array( $mime, Support::DEFAULT_MIME_TYPES, true ) ) {
-			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_original_missing', __( 'The original of this file is missing.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		return new FileResponse( $path, $mime );
 	}
@@ -320,7 +320,7 @@ final class MediaController {
 	public function post_result( WP_REST_Request $request ) {
 		$item = JobRepository::item( (int) $request['id'] );
 		if ( ! $item ) {
-			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$error = JobService::authorize( $item, (string) $request['leaseToken'] );
 		if ( $error ) {
@@ -328,11 +328,11 @@ final class MediaController {
 		}
 		$raw_report = (string) $request['report'];
 		if ( strlen( $raw_report ) > self::MAX_REPORT_BYTES ) {
-			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is too large.', 'open-optimizer' ), array( 'status' => 400 ) );
+			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is too large.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 		}
 		$report = json_decode( $raw_report, true, 16 );
 		if ( ! is_array( $report ) ) {
-			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is not valid JSON.', 'open-optimizer' ), array( 'status' => 400 ) );
+			return new WP_Error( 'open_optimizer_bad_report', __( 'The result report is not valid JSON.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 		}
 		$files  = $request->get_file_params();
 		$entry  = $files['file'] ?? null;
@@ -443,7 +443,7 @@ final class MediaController {
 					return $files;
 				}
 				if ( ! $files ) {
-					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-optimizer' ), array( 'status' => 400 ) );
+					return new WP_Error( 'open_optimizer_no_originals', __( 'This image has no originals to restore.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 				}
 				$result = OriginalStore::restore( $id, $files );
 				return new WP_REST_Response( $result + array( 'media' => PanelStatus::for_attachment( $id ) ) );

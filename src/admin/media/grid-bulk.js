@@ -136,7 +136,7 @@ export function attachGridBulk( config ) {
 		toolbar.set(
 			'openOptimizerBulkButton',
 			new OptimizeSelectedButton( {
-				text: __( 'Optimize', 'open-optimizer' ),
+				text: __( 'Optimize', 'open-image-optimizer' ),
 				disabled: true,
 				controller: frame,
 				priority: -72,

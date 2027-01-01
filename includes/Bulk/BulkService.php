@@ -75,7 +75,7 @@ final class BulkService {
 		}
 		$ids = array_values( array_filter( array_unique( array_map( 'intval', $ids ) ) ) );
 		if ( ! $ids ) {
-			return new WP_Error( 'open_optimizer_bulk_empty', __( 'There are no supported images to optimize.', 'open-optimizer' ), array( 'status' => 400 ) );
+			return new WP_Error( 'open_optimizer_bulk_empty', __( 'There are no supported images to optimize.', 'open-image-optimizer' ), array( 'status' => 400 ) );
 		}
 
 		$run_id = Lock::with_key(
@@ -85,7 +85,7 @@ final class BulkService {
 				if ( $active ) {
 					return new WP_Error(
 						'open_optimizer_bulk_active',
-						__( 'A bulk optimization is already running. Pause or cancel it before starting another.', 'open-optimizer' ),
+						__( 'A bulk optimization is already running. Pause or cancel it before starting another.', 'open-image-optimizer' ),
 						array(
 							'status' => 409,
 							'run_id' => $active['id'],
@@ -99,7 +99,7 @@ final class BulkService {
 			return $run_id;
 		}
 		if ( ! $run_id ) {
-			return new WP_Error( 'open_optimizer_db_error', __( 'The bulk optimization could not be saved. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+			return new WP_Error( 'open_optimizer_db_error', __( 'The bulk optimization could not be saved. Try again.', 'open-image-optimizer' ), array( 'status' => 500 ) );
 		}
 
 		/**
@@ -506,7 +506,7 @@ final class BulkService {
 			'open_optimizer_run_incomplete',
 			sprintf(
 				/* translators: %d: number of images. */
-				_n( '%d image was busy and was not updated. Try again.', '%d images were busy and were not updated. Try again.', $missed, 'open-optimizer' ),
+				_n( '%d image was busy and was not updated. Try again.', '%d images were busy and were not updated. Try again.', $missed, 'open-image-optimizer' ),
 				$missed
 			),
 			array( 'status' => 503 )
@@ -542,7 +542,7 @@ final class BulkService {
 	 */
 	private static function change( int $run_id, callable $change ): ?WP_Error {
 		if ( ! BulkRepository::run( $run_id ) ) {
-			return new WP_Error( 'open_optimizer_no_run', __( 'This bulk optimization does not exist.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_no_run', __( 'This bulk optimization does not exist.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$result = Lock::with_key(
 			'run-' . $run_id,
@@ -558,7 +558,7 @@ final class BulkService {
 	 * The error for an action that doesn't apply to the run's status.
 	 */
 	private static function not_changed(): WP_Error {
-		return new WP_Error( 'open_optimizer_run_state', __( 'This bulk optimization has changed meanwhile. Reload to see its current state.', 'open-optimizer' ), array( 'status' => 409 ) );
+		return new WP_Error( 'open_optimizer_run_state', __( 'This bulk optimization has changed meanwhile. Reload to see its current state.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 	}
 
 	/**

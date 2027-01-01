@@ -26,8 +26,8 @@ jobs:
         run: |
           set -euo pipefail
           version="${TAG_NAME#v}"
-          header=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-optimizer.php)
-          const_version=$(sed -nE "s/^define\( 'OPEN_OPTIMIZER_VERSION', '([^']+)' \);$/\1/p" open-optimizer.php)
+          header=$(sed -nE 's/^ \* Version: +([0-9][^ ]*)$/\1/p' open-image-optimizer.php)
+          const_version=$(sed -nE "s/^define\( 'OPEN_OPTIMIZER_VERSION', '([^']+)' \);$/\1/p" open-image-optimizer.php)
           stable=$(sed -nE 's/^Stable tag: +(.+)$/\1/p' readme.txt)
           if [ -z "$version" ] || [ "$version" != "$header" ] || [ "$version" != "$const_version" ] || [ "$version" != "$stable" ]; then
             echo "Version mismatch: tag='$version' header='$header' const='$const_version' stable='$stable'" >&2

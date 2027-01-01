@@ -9,7 +9,7 @@
  * Author:            lonmakes
  * License:           GPL-3.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-3.0.html
- * Text Domain:       open-optimizer
+ * Text Domain:       open-image-optimizer
  * Domain Path:       /languages
  *
  * @package OpenOptimizer

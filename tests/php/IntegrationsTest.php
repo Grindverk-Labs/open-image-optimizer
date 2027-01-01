@@ -39,7 +39,7 @@ class IntegrationsTest extends WP_UnitTestCase {
 	public function test_the_first_list_is_hooked_as_the_plugin_file_loads(): void {
 		// Media Cleaner reads its list in a plugins_loaded callback that runs
 		// before ours, and uninstall.php loads the file without booting.
-		$source = (string) file_get_contents( OPEN_OPTIMIZER_DIR . 'open-optimizer.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		$source = (string) file_get_contents( OPEN_OPTIMIZER_DIR . 'open-image-optimizer.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
 		$this->assertStringContainsString( "\nOpenOptimizer\\Integrations\\Registry::load();", $source );
 	}
 

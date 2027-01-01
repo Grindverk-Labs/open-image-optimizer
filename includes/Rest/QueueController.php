@@ -338,7 +338,7 @@ final class QueueController {
 		if ( $busy ) {
 			return new WP_Error(
 				'open_optimizer_queue_incomplete',
-				$pause ? __( 'Some jobs were busy and were not paused. Try again.', 'open-optimizer' ) : __( 'Some jobs were busy and were not resumed. Try again.', 'open-optimizer' ),
+				$pause ? __( 'Some jobs were busy and were not paused. Try again.', 'open-image-optimizer' ) : __( 'Some jobs were busy and were not resumed. Try again.', 'open-image-optimizer' ),
 				array( 'status' => 503 )
 			);
 		}
@@ -387,7 +387,7 @@ final class QueueController {
 			$busy     = $busy || self::is_locked( $error );
 		}
 		if ( $busy ) {
-			return new WP_Error( 'open_optimizer_cancel_incomplete', __( 'Some of your jobs were busy and were not cancelled. Try again.', 'open-optimizer' ), array( 'status' => 503 ) );
+			return new WP_Error( 'open_optimizer_cancel_incomplete', __( 'Some of your jobs were busy and were not cancelled. Try again.', 'open-image-optimizer' ), array( 'status' => 503 ) );
 		}
 		return new WP_REST_Response( array( 'changed' => $changed ) + Runner::summary( $user_id ) + array( 'mine' => self::mine( $user_id ) ) );
 	}
@@ -486,7 +486,7 @@ final class QueueController {
 	public function claim_item( WP_REST_Request $request ) {
 		$item = JobRepository::item( (int) $request['id'] );
 		if ( ! $item ) {
-			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-optimizer' ), array( 'status' => 404 ) );
+			return new WP_Error( 'open_optimizer_not_active', __( 'This item is no longer being processed.', 'open-image-optimizer' ), array( 'status' => 404 ) );
 		}
 		$lease = JobService::claim_item( $item );
 		return is_wp_error( $lease ) ? $lease : new WP_REST_Response( $lease );

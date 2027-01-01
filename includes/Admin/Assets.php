@@ -40,7 +40,7 @@ final class Assets {
 			$asset['version'],
 			array( 'in_footer' => true )
 		);
-		wp_set_script_translations( $handle, 'open-optimizer', OPEN_OPTIMIZER_DIR . 'languages' );
+		wp_set_script_translations( $handle, 'open-image-optimizer', OPEN_OPTIMIZER_DIR . 'languages' );
 		// The REST protocol this page is built for, sent with its requests: a page
 		// left open across an update that changed it is told to reload.
 		wp_add_inline_script( $handle, 'window.openOptimizerProtocol = ' . Plugin::REST_PROTOCOL . ';', 'before' );

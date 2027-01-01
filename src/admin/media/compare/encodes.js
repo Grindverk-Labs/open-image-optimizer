@@ -63,9 +63,11 @@ export function qualityKey( report, output ) {
  */
 export function outputName( report, output ) {
 	if ( output === 'webp' ) {
-		return __( 'WebP version', 'open-optimizer' );
+		return __( 'WebP version', 'open-image-optimizer' );
 	}
-	return FORMAT_NAMES[ report.mime ] ?? __( 'Optimized', 'open-optimizer' );
+	return (
+		FORMAT_NAMES[ report.mime ] ?? __( 'Optimized', 'open-image-optimizer' )
+	);
 }
 
 /**
@@ -85,10 +87,10 @@ export function sideName( report, output ) {
 	return format
 		? sprintf(
 				/* translators: %s: image format, e.g. "JPEG". */
-				__( 'Optimized %s', 'open-optimizer' ),
+				__( 'Optimized %s', 'open-image-optimizer' ),
 				format
 			)
-		: __( 'Optimized', 'open-optimizer' );
+		: __( 'Optimized', 'open-image-optimizer' );
 }
 
 /**
@@ -122,7 +124,7 @@ export function resultText( result, output, original ) {
 	const label = encoding
 		? sprintf(
 				/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
-				__( '%1$s, %2$s', 'open-optimizer' ),
+				__( '%1$s, %2$s', 'open-image-optimizer' ),
 				name,
 				encoding
 			)
@@ -130,7 +132,7 @@ export function resultText( result, output, original ) {
 	if ( blob ) {
 		return sprintf(
 			/* translators: 1: output and encoding, 2: size, 3: percentage saved. */
-			__( '%1$s: %2$s (−%3$s).', 'open-optimizer' ),
+			__( '%1$s: %2$s (−%3$s).', 'open-image-optimizer' ),
 			label,
 			formatBytes( blob.size ),
 			formatPercent( original - blob.size, original )
@@ -138,7 +140,7 @@ export function resultText( result, output, original ) {
 	}
 	return sprintf(
 		/* translators: 1: output and encoding, 2: why there is no output. */
-		__( '%1$s: %2$s.', 'open-optimizer' ),
+		__( '%1$s: %2$s.', 'open-image-optimizer' ),
 		label,
 		output === 'file'
 			? reasonText( report.reason )

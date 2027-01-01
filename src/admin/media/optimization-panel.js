@@ -37,7 +37,7 @@ import usePreviewCompare from './use-preview-compare';
 
 const CACHE_NOTICE = __(
 	'Optimized files keep their URLs. If this site uses a page cache or CDN, purge it to serve the smaller files.',
-	'open-optimizer'
+	'open-image-optimizer'
 );
 
 /**
@@ -188,7 +188,7 @@ export default function OptimizationPanel( {
 						/* translators: 1: replaced sizes, 2: sizes of the image. */
 						__(
 							'Optimization cancelled. %1$d of %2$d sizes replaced.',
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						replaced,
 						results.length
@@ -197,7 +197,7 @@ export default function OptimizationPanel( {
 						/* translators: 1: replaced sizes, 2: processed sizes. */
 						__(
 							'Optimization finished. %1$d of %2$d sizes replaced.',
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						replaced,
 						results.length
@@ -274,7 +274,7 @@ export default function OptimizationPanel( {
 			const job = await createJob( false );
 			watch( job.id );
 			setLastRun( {} );
-			speak( __( 'Optimization started.', 'open-optimizer' ) );
+			speak( __( 'Optimization started.', 'open-image-optimizer' ) );
 			wakeRunner();
 			await refresh();
 		} );
@@ -320,7 +320,7 @@ export default function OptimizationPanel( {
 							'%d size changed after it was optimized, so it was left as it is.',
 							'%d sizes changed after they were optimized, so they were left as they are.',
 							result.skipped.length,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						result.skipped.length
 					)
@@ -339,13 +339,15 @@ export default function OptimizationPanel( {
 							'%d size could not be restored.',
 							'%d sizes could not be restored.',
 							result.failed.length,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						result.failed.length
 					)
 				);
 			} else if ( result.restored.length && ! cleanup ) {
-				speak( __( 'Original images restored.', 'open-optimizer' ) );
+				speak(
+					__( 'Original images restored.', 'open-image-optimizer' )
+				);
 			}
 		} );
 
@@ -365,13 +367,13 @@ export default function OptimizationPanel( {
 							'%d original could not be deleted.',
 							'%d originals could not be deleted.',
 							result.failed.length,
-							'open-optimizer'
+							'open-image-optimizer'
 						),
 						result.failed.length
 					)
 				);
 			} else {
-				speak( __( 'Originals deleted.', 'open-optimizer' ) );
+				speak( __( 'Originals deleted.', 'open-image-optimizer' ) );
 			}
 		} );
 
@@ -417,12 +419,12 @@ export default function OptimizationPanel( {
 				{ action === 'preview' &&
 					__(
 						'Optimizing the main image to compare it with the original…',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 				{ action === 'compare' &&
 					__(
 						'Loading the optimized image and its original…',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }
 			</div>
 
@@ -468,7 +470,7 @@ export default function OptimizationPanel( {
 							__nextHasNoMarginBottom
 							label={ __(
 								'Use lossy PNG compression',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 							checked={ pngLossy }
 							onChange={ setPngLossy }
@@ -484,8 +486,11 @@ export default function OptimizationPanel( {
 								isBusy={ action === 'start' }
 							>
 								{ totals.optimized
-									? __( 'Optimize again', 'open-optimizer' )
-									: __( 'Optimize', 'open-optimizer' ) }
+									? __(
+											'Optimize again',
+											'open-image-optimizer'
+										)
+									: __( 'Optimize', 'open-image-optimizer' ) }
 							</Button>
 						) }
 						{ canPreview && (
@@ -504,9 +509,9 @@ export default function OptimizationPanel( {
 								{ compareOnly
 									? __(
 											'Compare with original…',
-											'open-optimizer'
+											'open-image-optimizer'
 										)
-									: __( 'Preview…', 'open-optimizer' ) }
+									: __( 'Preview…', 'open-image-optimizer' ) }
 							</Button>
 						) }
 						{ totals.restorable > 0 && (
@@ -519,7 +524,7 @@ export default function OptimizationPanel( {
 							>
 								{ __(
 									'Restore original images',
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</Button>
 						) }
@@ -536,7 +541,7 @@ export default function OptimizationPanel( {
 								>
 									{ __(
 										'Delete originals…',
-										'open-optimizer'
+										'open-image-optimizer'
 									) }
 								</Button>
 							) }
@@ -547,14 +552,14 @@ export default function OptimizationPanel( {
 							role="group"
 							aria-label={ __(
 								'Confirm deleting originals',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 							aria-describedby={ purgeQuestion }
 						>
 							<p id={ purgeQuestion }>
 								{ __(
 									"Delete this image's originals? The optimized files stay, but this image can no longer be restored or optimized again.",
-									'open-optimizer'
+									'open-image-optimizer'
 								) }
 							</p>
 							<div className="open-optimizer-panel__actions">
@@ -568,7 +573,7 @@ export default function OptimizationPanel( {
 								>
 									{ __(
 										'Delete originals',
-										'open-optimizer'
+										'open-image-optimizer'
 									) }
 								</Button>
 								<Button
@@ -578,7 +583,10 @@ export default function OptimizationPanel( {
 									onClick={ () => setConfirmPurge( false ) }
 									disabled={ disabled }
 								>
-									{ __( 'Keep originals', 'open-optimizer' ) }
+									{ __(
+										'Keep originals',
+										'open-image-optimizer'
+									) }
 								</Button>
 							</div>
 						</div>
@@ -619,7 +627,7 @@ export default function OptimizationPanel( {
 					<a
 						href={ `${ config.logsUrl }&attachment=${ attachmentId }` }
 					>
-						{ __( 'View log', 'open-optimizer' ) }
+						{ __( 'View log', 'open-image-optimizer' ) }
 					</a>
 				</p>
 			) }

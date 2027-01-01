@@ -65,7 +65,7 @@ final class LiteSpeedCache implements Integration {
 	public static function add_test( array $tests ): array {
 		if ( RescaleGuard::hooked( array( self::RESCALE_FILTER ) ) ) {
 			$tests['direct'][ self::RESCALE_TEST ] = array(
-				'label' => __( 'Another plugin replaces original images when image data is saved', 'open-optimizer' ),
+				'label' => __( 'Another plugin replaces original images when image data is saved', 'open-image-optimizer' ),
 				'test'  => array( self::class, 'run_test' ),
 			);
 		}
@@ -79,14 +79,14 @@ final class LiteSpeedCache implements Integration {
 	 */
 	public static function run_test(): array {
 		return array(
-			'label'       => __( 'Another plugin replaces original images when image data is saved', 'open-optimizer' ),
+			'label'       => __( 'Another plugin replaces original images when image data is saved', 'open-image-optimizer' ),
 			'status'      => 'recommended',
 			'badge'       => array(
-				'label' => __( 'Media', 'open-optimizer' ),
+				'label' => __( 'Media', 'open-image-optimizer' ),
 				'color' => 'orange',
 			),
-			'description' => '<p>' . esc_html__( 'LiteSpeed Cache\'s "Auto Rescale Original Images" replaces an image\'s original with its scaled version whenever the image\'s data is saved, not only on upload. The full-size original is lost. Before LiteSpeed Cache 7.9.4, an image from an earlier month could also end up pointing to the wrong file, and another image with the same file name could lose its original.', 'open-optimizer' ) . '</p>'
-				. '<p>' . esc_html__( 'The image optimizer keeps this option out of its own changes, but editing an image or another plugin\'s changes still trigger it. Turn it off under LiteSpeed Cache › Page Optimization › Media Settings.', 'open-optimizer' ) . '</p>',
+			'description' => '<p>' . esc_html__( 'LiteSpeed Cache\'s "Auto Rescale Original Images" replaces an image\'s original with its scaled version whenever the image\'s data is saved, not only on upload. The full-size original is lost. Before LiteSpeed Cache 7.9.4, an image from an earlier month could also end up pointing to the wrong file, and another image with the same file name could lose its original.', 'open-image-optimizer' ) . '</p>'
+				. '<p>' . esc_html__( 'The image optimizer keeps this option out of its own changes, but editing an image or another plugin\'s changes still trigger it. Turn it off under LiteSpeed Cache › Page Optimization › Media Settings.', 'open-image-optimizer' ) . '</p>',
 			'actions'     => '',
 			'test'        => self::RESCALE_TEST,
 		);

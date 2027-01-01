@@ -638,7 +638,7 @@ final class OriginalStore {
 		$manifest     = State::originals( $attachment_id, true );
 		$had_original = isset( $manifest[ $key ] );
 		if ( $had_original && null === self::remove_listed( $attachment_id, $manifest, $key ) ) {
-			return new WP_Error( 'open_optimizer_db_error', __( 'Could not update the list of originals. Try again.', 'open-optimizer' ), array( 'status' => 500 ) );
+			return new WP_Error( 'open_optimizer_db_error', __( 'Could not update the list of originals. Try again.', 'open-image-optimizer' ), array( 'status' => 500 ) );
 		}
 		return $had_original;
 	}

@@ -51,10 +51,10 @@ export default function ToolsPage( { config } ) {
 				<p>
 					{ __(
 						'These tools change images already in your library. The settings decide what happens to new ones.',
-						'open-optimizer'
+						'open-image-optimizer'
 					) }{ ' ' }
 					<a href={ config.settingsUrl }>
-						{ __( 'Open the settings', 'open-optimizer' ) }
+						{ __( 'Open the settings', 'open-image-optimizer' ) }
 					</a>
 				</p>
 				{ config.bulkUrl && (
@@ -62,7 +62,7 @@ export default function ToolsPage( { config } ) {
 						<a href={ config.bulkUrl }>
 							{ __(
 								'Optimize the images in your library with Bulk Optimize',
-								'open-optimizer'
+								'open-image-optimizer'
 							) }
 						</a>
 					</p>
@@ -71,13 +71,13 @@ export default function ToolsPage( { config } ) {
 
 			<Card>
 				<CardHeader>
-					<h2>{ __( 'Originals', 'open-optimizer' ) }</h2>
+					<h2>{ __( 'Originals', 'open-image-optimizer' ) }</h2>
 				</CardHeader>
 				<CardBody>
 					<p>
 						{ __(
 							'Putting the original images back undoes the optimization of every image that has its originals, and deletes their WebP versions. The originals are kept, so you can optimize the images again. Files changed by another tool since they were optimized stay as they are.',
-							'open-optimizer'
+							'open-image-optimizer'
 						) }
 					</p>
 					{ error && (
@@ -111,7 +111,7 @@ export default function ToolsPage( { config } ) {
 
 			<Card>
 				<CardHeader>
-					<h2>{ __( 'WebP versions', 'open-optimizer' ) }</h2>
+					<h2>{ __( 'WebP versions', 'open-image-optimizer' ) }</h2>
 				</CardHeader>
 				<CardBody>
 					<VersionsStatus

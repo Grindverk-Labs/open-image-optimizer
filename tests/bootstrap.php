@@ -16,7 +16,7 @@ require_once $tests_dir . '/includes/functions.php';
 tests_add_filter(
 	'muplugins_loaded',
 	static function (): void {
-		require dirname( __DIR__ ) . '/open-optimizer.php';
+		require dirname( __DIR__ ) . '/open-image-optimizer.php';
 	}
 );
 

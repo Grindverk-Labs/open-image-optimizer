@@ -37,13 +37,13 @@ function limitText( reason, sizeNames = [] ) {
 					/* translators: %s: the size limit, e.g. "25 MB". */
 					__(
 						'the full-size upload, not shown on the site, is over the %s limit',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					limit
 				)
 			: sprintf(
 					/* translators: %s: the size limit, e.g. "25 MB". */
-					__( 'file is over the %s limit', 'open-optimizer' ),
+					__( 'file is over the %s limit', 'open-image-optimizer' ),
 					limit
 				);
 	}
@@ -54,7 +54,7 @@ function limitText( reason, sizeNames = [] ) {
 					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
 					__(
 						'the full-size upload, not shown on the site, is over the %s-megapixel limit',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					limit
 				)
@@ -62,7 +62,7 @@ function limitText( reason, sizeNames = [] ) {
 					/* translators: %s: the pixel limit in megapixels, e.g. "24". */
 					__(
 						'image is over the %s-megapixel limit',
-						'open-optimizer'
+						'open-image-optimizer'
 					),
 					limit
 				);
@@ -81,106 +81,136 @@ export function reasonText( reason, sizeNames = [] ) {
 		return limit;
 	}
 	const texts = {
-		'unsupported-format': __( 'format not supported', 'open-optimizer' ),
-		animated: __( 'animated images are not optimized', 'open-optimizer' ),
-		cmyk: __( 'CMYK images are not optimized', 'open-optimizer' ),
+		'unsupported-format': __(
+			'format not supported',
+			'open-image-optimizer'
+		),
+		animated: __(
+			'animated images are not optimized',
+			'open-image-optimizer'
+		),
+		cmyk: __( 'CMYK images are not optimized', 'open-image-optimizer' ),
 		'too-large-bytes': __(
 			'file is over the size limit',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'too-many-pixels': __(
 			'image is over the pixel limit',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'no-original': __(
 			'already optimized, and its original was not kept',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		missing: __( 'file is missing', 'open-optimizer' ),
+		missing: __( 'file is missing', 'open-image-optimizer' ),
 		'original-missing': __(
 			'the original of this file is missing',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'upload-too-large': __(
 			'the optimized file is larger than this server accepts as an upload',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		stale: __(
 			'file changed while it was being optimized',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		'not-smaller': __( 'already as small as it gets', 'open-optimizer' ),
+		'not-smaller': __(
+			'already as small as it gets',
+			'open-image-optimizer'
+		),
 		'versions-only': __(
 			'already optimized; only its missing WebP versions were made',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		'mime-mismatch': __( 'result had the wrong format', 'open-optimizer' ),
+		'mime-mismatch': __(
+			'result had the wrong format',
+			'open-image-optimizer'
+		),
 		'dimensions-changed': __(
 			'result had the wrong size',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'original-failed': __(
 			'the original could not be saved',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		'write-failed': __( 'the file could not be written', 'open-optimizer' ),
-		vetoed: __( 'blocked by a site customization', 'open-optimizer' ),
+		'write-failed': __(
+			'the file could not be written',
+			'open-image-optimizer'
+		),
+		vetoed: __( 'blocked by a site customization', 'open-image-optimizer' ),
 		'browser-unsupported': __(
 			'this browser cannot run the optimizer',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'worker-error': __(
 			'the optimizer stopped unexpectedly',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		corrupt: __( 'file is damaged', 'open-optimizer' ),
-		'decode-failed': __( 'file could not be read', 'open-optimizer' ),
-		'encode-failed': __( 'file could not be compressed', 'open-optimizer' ),
-		'metadata-failed': __( 'metadata could not be kept', 'open-optimizer' ),
-		'verify-failed': __( 'the result did not check out', 'open-optimizer' ),
+		corrupt: __( 'file is damaged', 'open-image-optimizer' ),
+		'decode-failed': __( 'file could not be read', 'open-image-optimizer' ),
+		'encode-failed': __(
+			'file could not be compressed',
+			'open-image-optimizer'
+		),
+		'metadata-failed': __(
+			'metadata could not be kept',
+			'open-image-optimizer'
+		),
+		'verify-failed': __(
+			'the result did not check out',
+			'open-image-optimizer'
+		),
 		'missing-file': __(
 			'no optimized file was received',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		deleted: __( 'the image was deleted', 'open-optimizer' ),
+		deleted: __( 'the image was deleted', 'open-image-optimizer' ),
 		busy: __(
 			'another optimization of this image was under way',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		'nothing-to-do': __( 'nothing left to optimize', 'open-optimizer' ),
+		'nothing-to-do': __(
+			'nothing left to optimize',
+			'open-image-optimizer'
+		),
 		'rename-conflict': __(
 			'a renamed file could not be matched safely to its original',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'original-conflict': __(
 			'the file does not match its record. The saved original was left untouched. Check both copies',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'original-kept': __(
 			'the image was replaced, or was renamed after it changed. The original of the old file was kept in the originals folder',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'not-queued': __(
 			'it could not be queued. Optimize it from its Optimization panel',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'version-record-failed': __(
 			'the WebP record could not be updated. Check the database',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		shared: __(
 			'its files are shared with another image, which optimizes them',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'size-not-generated': __(
 			'WordPress could not generate this size',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'generation-failed': __(
 			'generating missing sizes stopped unexpectedly',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
-		partial: __( 'some files could not be optimized', 'open-optimizer' ),
+		partial: __(
+			'some files could not be optimized',
+			'open-image-optimizer'
+		),
 	};
 	return texts[ reason ] || reason || '';
 }
@@ -193,46 +223,49 @@ export function reasonText( reason, sizeNames = [] ) {
  */
 export function versionReasonText( reason ) {
 	const texts = {
-		'not-smaller': __( 'not smaller than the file', 'open-optimizer' ),
+		'not-smaller': __(
+			'not smaller than the file',
+			'open-image-optimizer'
+		),
 		'gain-map': __(
 			'HDR images with a gain map get no WebP versions',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		orientation: __(
 			'the file is stored rotated, with a rotation tag',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'too-large-for-webp': sprintf(
 			/* translators: %s: the largest width or height WebP allows, e.g. "16,383". */
 			__(
 				'over %s pixels wide or high, the most WebP allows',
-				'open-optimizer'
+				'open-image-optimizer'
 			),
 			new Intl.NumberFormat().format( 16383 )
 		),
 		offloaded: __(
 			'the image is served from cloud storage',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'missing-version': __(
 			'no WebP version was received',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'version-conflict': __(
 			'an existing WebP file could not be verified and was left alone',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'version-delete-failed': __(
 			'the WebP file could not be deleted. Remove it manually from uploads',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'outside-uploads': __(
 			'the WebP version would be outside the uploads folder',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 		'upload-too-large': __(
 			'the file and its WebP version are larger than this server accepts as an upload',
-			'open-optimizer'
+			'open-image-optimizer'
 		),
 	};
 	return texts[ reason ] || reasonText( reason );
@@ -263,7 +296,7 @@ export const versionSize = ( bytes, base ) =>
 	base > bytes
 		? sprintf(
 				/* translators: 1: a size, e.g. "46.5 MB", 2: the percentage saved. */
-				__( '%1$s (−%2$s)', 'open-optimizer' ),
+				__( '%1$s (−%2$s)', 'open-image-optimizer' ),
 				formatBytes( bytes ),
 				formatPercent( base - bytes, base )
 			)
@@ -286,7 +319,7 @@ export function versionText( file, last ) {
 	if ( outcome && outcome.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason, e.g. "not smaller than the file". */
-			__( 'No WebP version: %s', 'open-optimizer' ),
+			__( 'No WebP version: %s', 'open-image-optimizer' ),
 			versionReasonText( outcome.reason )
 		);
 	}
@@ -304,13 +337,13 @@ export function versionText( file, last ) {
 	return encoding
 		? sprintf(
 				/* translators: 1: size, e.g. "400 kB (−60%)", 2: encoding, e.g. "lossless". */
-				__( 'WebP version: %1$s, %2$s', 'open-optimizer' ),
+				__( 'WebP version: %1$s, %2$s', 'open-image-optimizer' ),
 				size,
 				encoding
 			)
 		: sprintf(
 				/* translators: %s: size, e.g. "400 kB (−60%)". */
-				__( 'WebP version: %s', 'open-optimizer' ),
+				__( 'WebP version: %s', 'open-image-optimizer' ),
 				size
 			);
 }
@@ -328,10 +361,10 @@ export function encodingText( encoding ) {
 	return encoding.lossy
 		? sprintf(
 				/* translators: %d: encoder quality, 0 to 100. */
-				__( 'lossy, quality %d', 'open-optimizer' ),
+				__( 'lossy, quality %d', 'open-image-optimizer' ),
 				encoding.quality
 			)
-		: __( 'lossless', 'open-optimizer' );
+		: __( 'lossless', 'open-image-optimizer' );
 }
 
 /**
@@ -360,7 +393,7 @@ export function summaryText( status ) {
 			const reason = files.find( ( f ) => f.reason )?.reason;
 			return sprintf(
 				/* translators: %s: reason, e.g. "image is over the pixel limit". */
-				__( 'Cannot be optimized: %s.', 'open-optimizer' ),
+				__( 'Cannot be optimized: %s.', 'open-image-optimizer' ),
 				reasonText( reason )
 			);
 		}
@@ -369,19 +402,19 @@ export function summaryText( status ) {
 		return totals.restorable
 			? __(
 					'Not optimized since it was edited. Restoring puts back the files from before the edit; the edited image stays.',
-					'open-optimizer'
+					'open-image-optimizer'
 				)
-			: __( 'Not optimized.', 'open-optimizer' );
+			: __( 'Not optimized.', 'open-image-optimizer' );
 	}
 	const saved = totals.sourceBytes - totals.optimizedBytes;
 	let text = sprintf(
 		/* translators: 1: bytes saved, e.g. "120 kB", 2: percentage. */
-		__( 'Optimized: %1$s smaller (−%2$s).', 'open-optimizer' ),
+		__( 'Optimized: %1$s smaller (−%2$s).', 'open-image-optimizer' ),
 		formatBytes( saved ),
 		formatPercent( saved, totals.sourceBytes )
 	);
 	if ( hasLossyPng( files ) ) {
-		text += ' ' + __( 'Lossy PNG compression.', 'open-optimizer' );
+		text += ' ' + __( 'Lossy PNG compression.', 'open-image-optimizer' );
 	}
 	if ( totals.optimized < totals.files ) {
 		return (
@@ -393,7 +426,7 @@ export function summaryText( status ) {
 					'%1$d of %2$d size.',
 					'%1$d of %2$d sizes.',
 					totals.files,
-					'open-optimizer'
+					'open-image-optimizer'
 				),
 				totals.optimized,
 				totals.files
@@ -415,21 +448,21 @@ export function fileText( file, last ) {
 	if ( last?.status === 'waiting' ) {
 		return sprintf(
 			/* translators: %s: file size, e.g. "1.2 MB". */
-			__( '%s, waiting', 'open-optimizer' ),
+			__( '%s, waiting', 'open-image-optimizer' ),
 			formatBytes( file.bytes )
 		);
 	}
 	if ( last?.status === 'working' ) {
 		return sprintf(
 			/* translators: %s: file size, e.g. "1.2 MB". */
-			__( '%s, optimizing…', 'open-optimizer' ),
+			__( '%s, optimizing…', 'open-image-optimizer' ),
 			formatBytes( file.bytes )
 		);
 	}
 	if ( last && last.status !== 'done' ) {
 		return sprintf(
 			/* translators: %s: reason. */
-			__( 'Not replaced: %s', 'open-optimizer' ),
+			__( 'Not replaced: %s', 'open-image-optimizer' ),
 			reasonText( last.reason, file.sizeNames )
 		);
 	}
@@ -437,7 +470,7 @@ export function fileText( file, last ) {
 		const { source_bytes: from, optimized_bytes: to } = file.optimized;
 		const sizes = sprintf(
 			/* translators: 1: original size, 2: optimized size, 3: percentage. */
-			__( '%1$s → %2$s (−%3$s)', 'open-optimizer' ),
+			__( '%1$s → %2$s (−%3$s)', 'open-image-optimizer' ),
 			formatBytes( from ),
 			formatBytes( to ),
 			formatPercent( from - to, from )
@@ -446,7 +479,7 @@ export function fileText( file, last ) {
 		return encoding
 			? sprintf(
 					/* translators: 1: a size and its saving, or an output name, e.g. "700 kB, −42%" or "WebP version", 2: how it was encoded, e.g. "lossy, quality 82". */
-					__( '%1$s, %2$s', 'open-optimizer' ),
+					__( '%1$s, %2$s', 'open-image-optimizer' ),
 					sizes,
 					encoding
 				)

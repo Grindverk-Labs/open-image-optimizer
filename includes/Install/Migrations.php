@@ -429,7 +429,7 @@ final class Migrations {
 	private static function check_write( $result ): void {
 		global $wpdb;
 		if ( false === $result ) {
-			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-optimizer' ) );
+			throw new \RuntimeException( '' !== $wpdb->last_error ? esc_html( $wpdb->last_error ) : esc_html__( 'A change couldn’t be saved.', 'open-image-optimizer' ) );
 		}
 	}
 
@@ -930,7 +930,7 @@ final class Migrations {
 		$protocol = $request->get_header( 'X-Open-Optimizer-Protocol' );
 		$page     = null !== $protocol || null !== $request->get_header( 'X-WP-Nonce' );
 		if ( $page && (string) Plugin::REST_PROTOCOL !== $protocol ) {
-			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-optimizer' ), array( 'status' => 409 ) );
+			return new WP_Error( 'open_optimizer_updated', __( 'The image optimizer was updated. Reload the page to continue.', 'open-image-optimizer' ), array( 'status' => 409 ) );
 		}
 		if ( self::paused() ) {
 			// It runs before the route's permission check: no error details.
@@ -949,19 +949,19 @@ final class Migrations {
 			case 'behind':
 				$error = self::last_error();
 				if ( '' === $error ) {
-					return __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-optimizer' );
+					return __( 'The image optimizer is finishing an update. Try again in a moment.', 'open-image-optimizer' );
 				}
 				return $details
 					? sprintf(
 						/* translators: %s: error message. */
-						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-optimizer' ),
+						__( 'The image optimizer couldn’t finish an update and will try again: %s', 'open-image-optimizer' ),
 						$error
 					)
-					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-optimizer' );
+					: __( 'The image optimizer couldn’t finish an update and will try again.', 'open-image-optimizer' );
 			case 'too-old':
-				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-optimizer' );
+				return __( 'The image optimizer is paused: this site’s data is from an early test release that can’t be updated. Your images haven’t been changed.', 'open-image-optimizer' );
 			case 'ahead':
-				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-optimizer' );
+				return __( 'The image optimizer’s data is from a newer release than the one installed, so it is paused. Install that release again, or restore the backup made before the change.', 'open-image-optimizer' );
 		}
 		return '';
 	}

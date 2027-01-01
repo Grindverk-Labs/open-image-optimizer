@@ -21,12 +21,12 @@ export default function Pager( { page, pages, label, className, onChange } ) {
 				disabled={ page <= 1 }
 				onClick={ () => onChange( page - 1 ) }
 			>
-				{ __( 'Previous page', 'open-optimizer' ) }
+				{ __( 'Previous page', 'open-image-optimizer' ) }
 			</Button>
 			<span>
 				{ sprintf(
 					/* translators: 1: current page, 2: number of pages. */
-					__( 'Page %1$d of %2$d', 'open-optimizer' ),
+					__( 'Page %1$d of %2$d', 'open-image-optimizer' ),
 					page,
 					pages
 				) }
@@ -37,7 +37,7 @@ export default function Pager( { page, pages, label, className, onChange } ) {
 				disabled={ page >= pages }
 				onClick={ () => onChange( page + 1 ) }
 			>
-				{ __( 'Next page', 'open-optimizer' ) }
+				{ __( 'Next page', 'open-image-optimizer' ) }
 			</Button>
 		</nav>
 	);

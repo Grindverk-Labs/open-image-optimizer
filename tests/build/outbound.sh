@@ -21,7 +21,7 @@ helpers='wp_remote_retrieve_[a-z_]+|WP_Http::make_absolute_url'
 probe='^includes/Originals/ExposureProbe\.php:[0-9]+:[[:space:]]*\$response = wp_remote_get\($'
 
 calls=$(
-	grep -rnE "$php" includes open-optimizer.php uninstall.php |
+	grep -rnE "$php" includes open-image-optimizer.php uninstall.php |
 		sed -E "s/$helpers//g" | grep -E "$php"
 )
 probes=$(printf '%s\n' "$calls" | grep -cE "$probe")
