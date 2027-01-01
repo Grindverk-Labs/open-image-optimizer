@@ -85,6 +85,8 @@ check them (`bin/check`) or they only make sense for one harness.
 ## Safety
 - The main checkout is the dev site's plugin folder, and its untracked and ignored files have no other copy. Push
   commits promptly. Never run `git clean` there or delete the plugin from the dev site's Plugins screen.
+- `bin/dev-guard.php` stops WordPress from deleting that checkout. The dev site runs a copy of it, as
+  `wp-content/mu-plugins/oo-dev-guard.php`. Keep the two the same, and update both if the plugin's folder is renamed.
 - Ask the maintainer whether the dev site is free before running the WordPress tests there. Its library, logs and
   settings are theirs. Tests that reach every image or log go through `guardSiteWide()`. `apiFetch` sends DELETE as POST
   with an override header, so a stub that only matches DELETE lets it through.
