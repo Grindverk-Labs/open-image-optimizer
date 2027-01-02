@@ -60,7 +60,7 @@ offset per size. It doesn't carry over to full-size camera originals (up to 21 p
 
 The maintainer's idea: a large image hides more loss than a thumbnail, so one score for every size is wrong. The
 measurement agrees. A 2560 px file is usually shown smaller than its pixels or on a dense screen, so we also scored each
-file at half its width and height (`viewed.mjs`, 16 photos and a graphic, 80 files). Middle scores for JPEG at 2560 px:
+file at half its width and height (`viewed.mjs`, 17 photos, 80 files, no graphics). Middle scores for JPEG at 2560 px:
 
 | JPEG quality | 40 | 50 | 60 | 70 |
 |---|---|---|---|---|
@@ -113,5 +113,6 @@ The same 1600x900 file took WebKit about 5 s to encode in November (`notes/stage
 
 ## Running it again
 
-`metric/build.sh <work>` builds the metric. The comments in `scheme.mjs`, `grid.mjs` and `viewed.mjs` say how to run them. The photos stay
+`metric/build.sh <work>` builds the metric. The comments in `scheme.mjs`, `grid.mjs` and `viewed.mjs` say how
+to run them. The photos stay
 out of the repo.
