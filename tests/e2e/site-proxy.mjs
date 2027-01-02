@@ -73,6 +73,9 @@ export async function startSiteProxy( baseURL ) {
 
 	server.on( 'connection', ( socket ) => {
 		sockets.add( socket );
+		// A browser may drop any connection, also one being refused; unhandled,
+		// that would end the whole test run.
+		socket.on( 'error', () => socket.destroy() );
 		socket.on( 'close', () => sockets.delete( socket ) );
 	} );
 

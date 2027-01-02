@@ -1,7 +1,7 @@
 # Plan to 1.0: perceptual target, then UI and messages
 
 Status: merged 2027-01-01 (PR #157). Phase 0 is done. Step 1.1 is done: the search, the
-three levels and the default are approved. Step 1.2 is next.
+three levels and the default are approved. Step 1.2 is built, and nothing uses it until step 1.3.
 
 Goal: you choose how good images should look, and the plugin finds the smallest file that gets there, image by image,
 in the browser. Then every screen, message and the readme are reworked around that. AVIF stays after 1.0.
@@ -45,14 +45,15 @@ Measured 2027-01-01: see [the findings](../measurements/perceptual/findings.md).
 - **Stop here for approval:** metric, limits, and the score behind each level. If the limits fail, we choose between
   plain SSIM and three levels that each stand for fixed numbers, with the real search after 1.0.
 
-**1.2 The search, in the worker.** Decode once, try about four or five qualities on the sample areas, then encode the
-whole file once at the quality found.
+**1.2 The search, in the worker.** Built: see [the findings](../measurements/perceptual/findings.md), "What was built".
 
-- New module beside `src/worker/pipeline.js`. Applies to JPEG, lossy WebP and WebP versions. Both formats aim for the
-  same look: today WebP 80 mostly looks slightly worse than JPEG 82.
+- `src/worker/search.js` tries a quality, scores the result and corrects it, for JPEG, lossy WebP and WebP versions.
+  `src/worker/levels.js` holds what each level means, including how much lower large images go.
+- The worker uses it when it gets a `level` instead of quality numbers. The server sends one from step 1.3 on.
 - Lossless files stay lossless. For lossy PNG, each level sets the quality its encoder already aims for.
-- A lowest and highest quality bound the search. If the target can't be reached, use the highest and log it. If the
-  metric fails, use a built-in number for that level and log it. An image never fails because of the search.
+- A lowest and highest quality bound the search. If the target can't be reached, it keeps the best it got. If scoring
+  fails, it uses the quality that suits most images and the log says so. An image never fails because of the search.
+- Changed from the plan: an image's small files are now optimized first, as the large ones start from their result.
 
 **1.3 Settings and stored data.** One level replaces the three stored quality numbers.
 

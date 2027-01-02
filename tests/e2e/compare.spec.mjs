@@ -19,6 +19,7 @@ import {
 	sourceDownloads,
 	uploadBlockEditor,
 	uploadClassic,
+	waitForOptimized,
 } from './media-helpers.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
 import { adminId, wp, wpJson } from './wp.mjs';
@@ -521,9 +522,7 @@ test( 'a preview left behind can be continued from the panel', async ( {
 	const panel = page.locator( `#post-${ id } .open-optimizer-panel` );
 	await expect( panel ).toContainText( 'A preview was left' );
 	await panel.getByRole( 'button', { name: 'Continue optimizing' } ).click();
-	await expect(
-		panel.locator( '.open-optimizer-panel__summary' )
-	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await waitForOptimized( panel );
 	await expectOptimized( request, before, files( id ) );
 } );
 
@@ -626,9 +625,7 @@ test( 'replace from the preview reuses the previewed file', async ( {
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toBeFocused();
-	await expect(
-		panel.locator( '.open-optimizer-panel__summary' )
-	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await waitForOptimized( panel );
 
 	const after = files( id );
 	await expectOptimized( request, before, after );

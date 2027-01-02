@@ -209,6 +209,10 @@ It bundles these compiled WebAssembly codecs, unmodified from their npm packages
 * PNG codec via @jsquash/png 3.1.1 (Apache-2.0; codec is BSD-3-Clause). Source: https://github.com/jamsinclair/jSquash
 * libimagequant via libimagequant-wasm 0.5.0 (bindings MIT; libimagequant is GPL-3.0-or-later). Source: https://github.com/akshetpandey/libimagequant-wasm and https://github.com/ImageOptim/libimagequant
 
+It also bundles one WebAssembly file that is built for this plugin, which scores how much a copy looks like its original:
+
+* SSIMULACRA2 via fast-ssim2 0.10.1 (BSD-2-Clause, BSD-3-Clause and MIT). Source: https://github.com/imazen/fast-ssim2. The plugin's build script and its one change are in `src/codecs/ssimulacra2/`.
+
 It also bundles these JavaScript libraries in its compiled scripts:
 
 * wasm-feature-detect 1.10.1 (Apache-2.0). Source: https://github.com/GoogleChromeLabs/wasm-feature-detect

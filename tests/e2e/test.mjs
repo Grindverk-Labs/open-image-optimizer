@@ -3,6 +3,10 @@
  * a page in it requested anything from another origin than the site under
  * test. The plugin makes no outbound requests; what WordPress itself loads
  * from WordPress.org services (avatars, emoji) is allowed.
+ *
+ * In Firefox it also hides `ariaLabelledByElements`: reading it crashes
+ * Firefox 159 on some of our pages. Only axe reads it, and without it uses the
+ * `aria-labelledby` attribute. Try removing this when Playwright is updated.
  */
 import { expect, test as base } from '@playwright/test';
 
@@ -11,7 +15,12 @@ const CORE_HOSTS = [ /(^|\.)gravatar\.com$/, /^s\.w\.org$/ ];
 
 export const test = base.extend( {
 	// The second argument is Playwright's `use`, renamed for the React lint.
-	context: async ( { context, baseURL }, provide ) => {
+	context: async ( { context, baseURL, browserName }, provide ) => {
+		if ( browserName === 'firefox' ) {
+			await context.addInitScript( () => {
+				delete window.Element.prototype.ariaLabelledByElements;
+			} );
+		}
 		const site = new URL( baseURL );
 		// The dev site answers on http and https.
 		const local = ( url ) =>

@@ -21,6 +21,8 @@ import initQuant, {
 } from 'libimagequant-wasm/wasm/libimagequant_wasm.js';
 import { simd } from 'wasm-feature-detect';
 
+import { createScorer } from './ssimulacra2';
+
 /** MozJPEG color spaces (`MozJpegColorSpace` in the jsquash JPEG package). */
 const JPEG_GRAYSCALE = 1;
 const JPEG_YCBCR = 3;
@@ -56,7 +58,7 @@ async function stage( reason, step ) {
 
 /**
  * @param {(file: string) => Promise<WebAssembly.Module>} load
- * @return {{ jpeg: Codec, webp: Codec, png: Codec, decode: (source: Uint8Array, format: string) => Promise<ImageData>, encodeWebp: (pixels: ImageData, options: Object) => Promise<Uint8Array> }} Codec functions.
+ * @return {{ jpeg: Codec, webp: Codec, png: Codec, decode: (source: Uint8Array, format: string) => Promise<ImageData>, encodeWebp: (pixels: ImageData, options: Object) => Promise<Uint8Array>, scorer: (original: ImageData, alpha: boolean) => Promise<(copy: ImageData) => number> }} Codec functions.
  */
 export function createCodecs( load ) {
 	const ready = new Map();
@@ -84,6 +86,22 @@ export function createCodecs( load ) {
 		} );
 
 	const codecs = {
+		/**
+		 * Prepares an original to score copies against. Needs WebAssembly
+		 * SIMD: without it, this fails.
+		 *
+		 * @param {ImageData} original
+		 * @param {boolean}   alpha    Whether transparency counts.
+		 * @return {Promise<(copy: ImageData) => number>} Scores a copy: 100 is identical.
+		 */
+		async scorer( original, alpha ) {
+			return createScorer(
+				await load( 'ssimulacra2.wasm' ),
+				original,
+				alpha
+			);
+		},
+
 		/**
 		 * Decodes to 8-bit RGBA in stored pixel order.
 		 *

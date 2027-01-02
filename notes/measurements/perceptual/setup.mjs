@@ -1,15 +1,14 @@
 /**
  * The plugin's codecs and the metric, for the scripts here. Run
- * from the plugin's root. METRIC is the file metric/build.sh makes.
+ * from the plugin's root.
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 import { createCodecs } from '../../../src/codecs/index.js';
 import manifest from '../../../src/codecs/manifest.json';
-import { createMetric } from './metric.js';
 
-export { sample } from './sample.js';
+export { sample } from '../../../src/worker/sample.js';
 
 const require = createRequire( process.cwd() + '/package.json' );
 globalThis.ImageData ??= class {
@@ -18,18 +17,21 @@ globalThis.ImageData ??= class {
 	}
 };
 
-const compile = ( file ) => WebAssembly.compile( fs.readFileSync( file ) );
+const paths = [ process.cwd() + '/src/codecs' ];
 export const codecs = createCodecs( ( file ) =>
-	compile( require.resolve( manifest[ file ] ) )
+	WebAssembly.compile(
+		fs.readFileSync( require.resolve( manifest[ file ], { paths } ) )
+	)
 );
-const module = await compile( process.env.METRIC );
 
 /**
- * A fresh metric per image, so its memory goes away with it.
+ * Prepares an original to score copies against.
  * @param pixels
  */
-export const prepare = async ( pixels ) =>
-	( await createMetric( module ) ).prepare( pixels );
+export const prepare = async ( pixels ) => {
+	const score = await codecs.scorer( pixels, false );
+	return { score };
+};
 
 export const encode = ( format, pixels, quality ) =>
 	format === 'jpeg'

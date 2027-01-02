@@ -11,7 +11,8 @@ const dsTokenFallbacks =
 	require( '@wordpress/theme-build-tools/postcss-plugins/postcss-ds-token-fallbacks' ).default;
 const defaultConfig = require( '@wordpress/scripts/config/webpack.config.js' );
 
-// Logical codec file name → npm path. Shared with the Node test loader.
+// Logical codec file name → npm path, or path from src/codecs/. Shared with
+// the Node test loader.
 const codecWasm = require( './src/codecs/manifest.json' );
 
 // The codec glue references its .wasm via new URL( ..., import.meta.url ).
@@ -94,7 +95,9 @@ const worker = {
 	plugins: [
 		new CopyPlugin( {
 			patterns: Object.entries( codecWasm ).map( ( [ to, from ] ) => ( {
-				from: require.resolve( from ),
+				from: require.resolve( from, {
+					paths: [ path.resolve( __dirname, 'src/codecs' ) ],
+				} ),
 				to: `codecs/${ to }`,
 			} ) ),
 		} ),

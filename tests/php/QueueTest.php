@@ -87,6 +87,21 @@ class QueueTest extends WP_UnitTestCase {
 		$this->assertSame( $total, JobRepository::claimable_count( $this->users['author'], false ), 'Leased items are still queued.' );
 	}
 
+	public function test_small_files_of_an_image_are_claimed_first(): void {
+		$job    = $this->job( $this->users['author'] );
+		$pixels = array();
+		for ( $claim = JobService::claim( 2 )['items']; $claim; $claim = JobService::claim( 2 )['items'] ) {
+			foreach ( $claim as $item ) {
+				$this->assertSame( $job, $item['jobId'] );
+				$pixels[] = $item['width'] * $item['height'];
+			}
+		}
+		$sorted = $pixels;
+		sort( $sorted );
+		$this->assertGreaterThan( 2, count( array_unique( $pixels ) ) );
+		$this->assertSame( $sorted, $pixels );
+	}
+
 	public function test_runners_claim_their_own_jobs_and_managers_unowned_ones(): void {
 		$authors = $this->job( $this->users['author'] );
 		$nobody  = $this->job( 0, 'upload' );
