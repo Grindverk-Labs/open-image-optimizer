@@ -170,6 +170,7 @@ function fitUpload( report, file, versions, maxUploadBytes ) {
  * @param {Object}                        [deps.prepared]       { report, file, versions } to post instead of optimizing.
  * @param {number}                        [deps.maxUploadBytes] Largest file the server accepts.
  * @param {(ms: number) => Promise<void>} [deps.wait]           Delay between busy retries (tests).
+ * @param {Object}                        [deps.hints]          createHints(): what the image's other sizes found.
  * @param {AbortSignal}                   [deps.signal]         Aborted when the runner stops: the item is dropped.
  * @return {Promise<Object|symbol>} Final item result with fileKey and jobStatus, or CLOSED.
  */
@@ -183,6 +184,7 @@ export async function runItem(
 		prepared,
 		maxUploadBytes,
 		wait = sleep,
+		hints,
 		signal,
 	}
 ) {
@@ -240,13 +242,15 @@ export async function runItem(
 				return CLOSED;
 			}
 			if ( source ) {
+				const known = hints?.of( item.jobId );
 				try {
 					( { report, file, versions } = splitResult(
-						await worker.optimize(
-							source,
-							itemOptions( options, item )
-						)
+						await worker.optimize( source, {
+							...itemOptions( options, item ),
+							...( known && { hints: known } ),
+						} )
 					) );
+					hints?.learn( item.jobId, report );
 				} catch ( error ) {
 					report = {
 						outcome: 'failed',

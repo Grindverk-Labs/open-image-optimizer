@@ -12,6 +12,7 @@ import {
 	optimize,
 	settingsDuringAll,
 	uploadClassic,
+	waitForOptimized,
 } from './media-helpers.mjs';
 import { recordSpeech, spoken } from './speech.mjs';
 import { wpJson } from './wp.mjs';
@@ -230,9 +231,7 @@ test( 'a quality update that fails leaves the preview for Continue or Cancel', a
 	);
 	await page.reload();
 	await panel.getByRole( 'button', { name: 'Continue optimizing' } ).click();
-	await expect(
-		panel.locator( '.open-optimizer-panel__summary' )
-	).toContainText( 'Optimized:', { timeout: 180000 } );
+	await waitForOptimized( panel );
 	const state = wpJson(
 		`echo wp_json_encode( OpenOptimizer\\Media\\State::get( ${ id } ) );`
 	);

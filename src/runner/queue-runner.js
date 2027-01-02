@@ -10,6 +10,7 @@
  */
 import { restApi } from './api';
 import { initialState, maxWorkers as deviceMax, step } from './worker-count';
+import { createHints } from './hints';
 import { CLOSED, runItem, statusOf } from './item';
 import { createPool } from './pool';
 import { browserSupport } from './support';
@@ -57,6 +58,7 @@ export function createQueueRunner( {
 	let updated = false; // The server speaks another REST protocol: stopped until the page reloads.
 	let run = new AbortController(); // Aborted by stop(); renewed by start().
 	let encodeMs = 0;
+	const hints = createHints();
 
 	let state = {
 		status: 'stopped',
@@ -239,6 +241,7 @@ export function createQueueRunner( {
 				api,
 				support,
 				maxUploadBytes,
+				hints,
 				signal,
 			} );
 		const task = support.supported

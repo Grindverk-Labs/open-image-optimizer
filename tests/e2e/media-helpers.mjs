@@ -180,10 +180,19 @@ export async function optimize( panel ) {
 	await expect(
 		panel.locator( '.open-optimizer-panel__progress' )
 	).toContainText( 'Optimizing' );
+	await waitForOptimized( panel );
+}
+
+/**
+ * Waits for a panel's whole job. The summary shows after the first file, and
+ * the largest files come last.
+ *
+ * @param {import('@playwright/test').Locator} panel
+ */
+export async function waitForOptimized( panel ) {
 	await expect(
 		panel.locator( '.open-optimizer-panel__summary' )
 	).toContainText( 'Optimized:', { timeout: 180000 } );
-	// The summary updates per file; wait for the whole job.
 	await expect(
 		panel.getByRole( 'button', { name: 'Cancel optimization' } )
 	).toHaveCount( 0, { timeout: 180000 } );

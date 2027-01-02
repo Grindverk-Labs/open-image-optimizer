@@ -239,9 +239,11 @@ final class JobRepository {
 
 	/**
 	 * Leases up to `$count` claimable items, in priority order: the user's own
-	 * jobs, plus unowned jobs for managers. Two runners can't lease the same
-	 * item: the UPDATE only takes rows whose lease is free. It checks the job
-	 * again too, so a job paused or taken over since the SELECT isn't leased.
+	 * jobs, plus unowned jobs for managers. An image's small files come first:
+	 * finding their quality is quick, and its large files start from that. Two
+	 * runners can't lease the same item: the UPDATE only takes rows whose lease
+	 * is free. It checks the job again too, so a job paused or taken over since
+	 * the SELECT isn't leased.
 	 *
 	 * @param int  $user_id Runner's user.
 	 * @param bool $manager Whether the user may claim unowned jobs.
@@ -258,7 +260,7 @@ final class JobRepository {
 		$now       = self::now();
 		$ids       = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND {$in_run} AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
+				"SELECT i.id FROM {$items} i JOIN {$jobs} j ON j.id = i.job_id WHERE ( j.owner_id = %d OR j.owner_id = %d ) AND j.status IN ({$claimable}) AND {$in_run} AND i.status = 'queued' AND ( i.lease_expires IS NULL OR i.lease_expires < %s ) ORDER BY j.priority, j.id, i.width * i.height, i.id LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table names and escaped status lists.
 				$user_id,
 				$manager ? 0 : $user_id,
 				$now,
@@ -281,7 +283,7 @@ final class JobRepository {
 				$manager ? 0 : $user_id
 			)
 		);
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = BINARY %s ORDER BY id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$items} WHERE lease_token = BINARY %s ORDER BY job_id, width * height, id", $token ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Table name.
 		$rows = array_map( array( self::class, 'decode_item' ), $rows );
 		foreach ( array_unique( array_column( $rows, 'job_id' ) ) as $job_id ) {
 			self::transition( (int) $job_id, array( 'queued' ), 'running' );

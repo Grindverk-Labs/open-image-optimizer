@@ -3,7 +3,7 @@
  * derived from it. Prints JSON lines: time, then bytes and score per file.
  *
  *   npx rolldown notes/measurements/perceptual/scheme.mjs --platform node --format esm --dir <work>/scheme
- *   METRIC=<work>/metric.wasm node <work>/scheme/scheme.js <folder> 00 01 ...
+ *   node <work>/scheme/scheme.js <folder> 00 01 ...
  *
  * The folder holds <id>-300.jpg, -768, -1024, -1536 and -2560, made by
  * WordPress's image editor at its default quality.

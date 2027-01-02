@@ -17,7 +17,7 @@ SSIMULACRA2 scores a copy against its source: 100 is identical, 90 visually loss
   agreement with the C++ original on ordinary 8-bit images. We didn't run the C++ original ourselves.
 - **Our change:** it did one arithmetic step in software, because plain WebAssembly SIMD lacks it. Multiplying and then
   adding instead is 7 times faster (425 to 58 ms on a 0.59 MP test image). Scores changed by 0.07 points (median) and
-  1.3 at most, in 96 comparisons. `metric/build.sh` makes the build; it is 179 KB, about 56 KB compressed.
+  1.3 at most, in 96 comparisons. `src/codecs/ssimulacra2/build.sh` makes the build; it is 153 KB.
 - **Speed:** about the same in Chromium 159, Firefox 159 and WebKit 27.2. Per megapixel: prepare the source 0.06 s, score
   0.1 s. For comparison, encoding takes about 0.15 s (JPEG) and 0.1 s (WebP).
 - **Memory:** about 107 MB per megapixel. A whole 24 MP photo would need about 2.6 GB, so large images can't be scored whole.
@@ -102,6 +102,36 @@ Proposed levels: full target up to 768 px, falling evenly (by doubling of width)
 The same 1600x900 file took WebKit about 5 s to encode in November (`notes/stage-8.md`). Here it took 0.19 s, against
 0.16 s in Chromium, both in a worker. Repeat this with the plugin in real Safari. If it holds, remove the Safari warning.
 
+## What was built (step 1.2)
+
+`src/worker/levels.js` and `src/worker/search.js`. Each file now has its own search, as the plan first said, instead of one
+search at 1024 px. Files of one image are handled separately, maybe by different browsers, and this is more accurate.
+
+- **Try, encode, check:** the real encode is scored, and redone if it is more than 2.5 points off. Images over a
+  megapixel are scored on nine areas cut from the real encode. Encoding a cut-out by itself misled the search for WebP
+  by up to 15 points.
+- **Small files first:** the next size starts from what the last one found. Without that, the default level takes 1.8 times as long instead of
+  1.5.
+- **Steeper for large images:** 14 points lower each time the longest side doubles over 768 px, at most 30, and never
+  under a score of 40 or an encoder quality of 20. At 2560 px that is 24 points, not 15.
+
+On 17 photos (80 files) against today's fixed numbers, encoding in Node (`search.mjs`):
+
+| Level | Encoding time | Download, browsers with WebP | JPEG only | Kept files more than 3 points under |
+|---|---|---|---|---|
+| Nearly no visible loss | 1.5 | -36% | -51% | 0 of 126 |
+| Detectable | 1.3 | -52% | -64% | 2 of 147 |
+| Slightly blurry | 1.3 | -61% | -70% | 7 of 141 |
+
+- **Small files hardly shrink at the default level:** 768 px files even grow by 6% in browsers with WebP, because today's
+  WebP scores under 80 there. All of the saving comes from 1024 px and up.
+- **The gain depends on the drop for large images.** With one score for all sizes, the default level would be larger than
+  today. That drop is the maintainer's judgment by eye, not something the score proves.
+- Lossy PNG has no search. Its encoder gets 90, 70 or 55, which gave three photos scores of about 81, 68 and 58.
+- **24 MP photo:** works, in 10.6 s instead of 7.5 s, with a peak of 1.35 GB instead of 1.0 GB (in Node).
+- No file was more than 7 points under its target, at any level.
+- Not measured yet: a whole bulk run, a 24 MP photo in the browsers, graphics with this search, and real Safari.
+
 ## Decisions
 
 1. **Search:** yes (maintainer, 2027-01-01), described as "every image gets the same visible quality".
@@ -113,6 +143,5 @@ The same 1600x900 file took WebKit about 5 s to encode in November (`notes/stage
 
 ## Running it again
 
-`metric/build.sh <work>` builds the metric. The comments in `scheme.mjs`, `grid.mjs` and `viewed.mjs` say how
-to run them. The photos stay
-out of the repo.
+The comments in `search.mjs`, `scheme.mjs`, `grid.mjs` and `viewed.mjs` say how to run them, from the plugin's root. The
+photos stay out of the repo.

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CodecError } from '../../src/codecs';
 import { inspect } from '../../src/formats/inspect';
+import { targetScore } from '../../src/worker/levels';
 import { optimize } from '../../src/worker/pipeline';
 import { SAMPLES, fixture, sample } from './fixtures';
 import { nodeCodecs } from './node-codecs';
@@ -105,6 +106,77 @@ describe( 'optimize with real codecs', () => {
 	} );
 } );
 
+describe( 'with a quality level', () => {
+	it( 'finds the quality of a JPEG and its WebP version', async () => {
+		const sizes = [];
+		for ( const level of [ 'high', 'low' ] ) {
+			const result = await optimize(
+				photo( 'jpg' ),
+				{ level, targets: [ 'webp' ] },
+				codecs
+			);
+			expect( result ).toMatchObject( {
+				outcome: 'optimized',
+				notes: [],
+				encoding: { mime: 'image/jpeg', lossy: true },
+				versions: { webp: { encoding: { lossy: true }, notes: [] } },
+			} );
+			const target = targetScore( level, 1600, 900 );
+			for ( const { quality, score } of [
+				result.encoding,
+				result.versions.webp.encoding,
+			] ) {
+				expect( Number.isInteger( quality ) ).toBe( true );
+				expect( score ).toBeGreaterThanOrEqual( target - 2.5 );
+				// Better than asked only where the search goes no lower.
+				expect( score <= target + 2.5 || quality === 20 ).toBe( true );
+			}
+			sizes.push( result.outputBytes );
+		}
+		expect( sizes[ 1 ] ).toBeLessThan( sizes[ 0 ] );
+	} );
+
+	it( 'applies to lossy WebP and PNG, and leaves lossless files lossless', async () => {
+		const level = { level: 'high' };
+		const webpFile = await optimize( photo( 'webp' ), level, codecs );
+		expect( webpFile.encoding.score ).toBeGreaterThan( 50 );
+
+		const lossless = await optimize(
+			fixture( 'lossless.webp' ),
+			level,
+			codecs
+		);
+		expect( lossless.encoding ).toEqual( {
+			mime: 'image/webp',
+			lossy: false,
+			quality: null,
+		} );
+
+		const png = await optimize(
+			fixture( 'rgb8.png' ),
+			{ ...level, pngLossy: true },
+			codecs
+		);
+		expect( png.encoding.quality ).toBe( 90 );
+	} );
+
+	it( 'still optimizes when nothing can be scored, and notes it', async () => {
+		const result = await optimize(
+			photo( 'jpg' ),
+			{ level: 'high' },
+			{
+				...codecs,
+				scorer: async () => {
+					throw new Error( 'no SIMD' );
+				},
+			}
+		);
+		expect( result.outcome ).toBe( 'optimized' );
+		expect( result.encoding ).not.toHaveProperty( 'score' );
+		expect( result.notes ).toEqual( [ 'quality not measured: no SIMD' ] );
+	} );
+} );
+
 describe( 'versions in another format (WebP)', () => {
 	const webp = { targets: [ 'webp' ] };
 
@@ -187,7 +259,7 @@ describe( 'versions in another format (WebP)', () => {
 		);
 		new DataView( source.buffer ).setUint16( sof + 7, 16400 );
 		const same = {
-			jpeg: async ( bytes ) => bytes,
+			jpeg: async () => source,
 			decode: async () => null,
 		};
 		const result = await optimize( source, webp, same );
@@ -336,7 +408,10 @@ describe( 'skips', () => {
 
 	it( 'never returns a larger file', async () => {
 		const source = fixture( 'orient-1.jpg' );
-		const bigger = { jpeg: async () => fixture( 'progressive.jpg' ) };
+		const bigger = {
+			...codecs,
+			jpeg: async () => fixture( 'progressive.jpg' ),
+		};
 		const result = await optimize( source, {}, bigger );
 		expect( result ).toMatchObject( {
 			outcome: 'skipped',
@@ -361,7 +436,7 @@ describe( 'failures', () => {
 
 	it( 'reports codec failures by stage', async () => {
 		const broken = {
-			jpeg: async () => {
+			decode: async () => {
 				throw new CodecError(
 					'decode-failed',
 					new Error( 'bad huffman' )
@@ -377,7 +452,8 @@ describe( 'failures', () => {
 	} );
 
 	it( 'rejects output with different dimensions', async () => {
-		const resized = { jpeg: async () => photo( 'jpg' ) }; // 1600×900, not 64×48.
+		// 1600×900, not 64×48.
+		const resized = { ...codecs, jpeg: async () => photo( 'jpg' ) };
 		const result = await optimize( fixture( 'orient-1.jpg' ), {}, resized );
 		expect( result ).toMatchObject( {
 			outcome: 'failed',
