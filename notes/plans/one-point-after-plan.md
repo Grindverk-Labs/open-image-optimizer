@@ -5,11 +5,7 @@ Version 1.x features:
 
 
 ## Perceptual-target
-- Implement option switch to use Perceptual-target encoding instead of arbitrary quality settings for the lossy formats.
-- How would this effect our preview/compare panel?
-- How do we keep it under control in terms of time?
-- How do we deal with memory (RAM) requirements for large images?
-
+Moved into 1.0 (2026-12-31): see [Plan to 1.0](./one-point-zero.md), phase 1.
 
 ## Animated GIFs
 Should this be its own plugin?
