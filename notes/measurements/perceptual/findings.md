@@ -1,7 +1,7 @@
 # Perceptual target: what we measured (plan step 1.1)
 
-Status: measured 2027-01-01. The maintainer approved the search and the new size limit the same day. The scores behind
-the three levels are still open (see the end). Nothing ships from here.
+Status: measured 2027-01-01. The maintainer approved the search and the new size limit the same day. The names and the default
+level were approved too, with the note that large images can go lower still. Nothing ships from here.
 
 ## Short answer
 
@@ -107,9 +107,9 @@ The same 1600x900 file took WebKit about 5 s to encode in November (`notes/stage
 1. **Search:** yes (maintainer, 2027-01-01), described as "every image gets the same visible quality".
 2. **Size limit:** replaced (maintainer, 2027-01-01) by "smaller in total than today at the default level, and no file
    more than 7 points under its target". The target is the one for that file's size.
-3. **Levels:** the maintainer wants three, by how much loss is acceptable: nearly no visible loss, detectable, slightly
-   blurry, with large images going lower than thumbnails. The scores above are a proposal, **not yet approved**. The
-   default level is open too.
+3. **Levels** (maintainer, 2027-01-01): nearly no visible loss (the default), detectable, slightly blurry. Targets 80, 70
+   and 60. "We're probably still too conservative at large sizes", so the drop for large images becomes steeper than in
+   the table above. Step 1.2 sets it, as one number that is easy to change.
 
 ## Running it again
 
