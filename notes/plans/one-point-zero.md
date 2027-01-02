@@ -1,6 +1,6 @@
 # Plan to 1.0: perceptual target, then UI and messages
 
-Status: draft, 2026-12-31, for the maintainer's approval. Written against `origin/main` at 74d19f3 (PR #156).
+Status: merged 2027-01-01 (PR #157). Phase 0 is done. Step 1.1 is measured and waits for the maintainer's decisions.
 
 Goal: you choose how good images should look, and the plugin finds the smallest file that gets there, image by image,
 in the browser. Then every screen, message and the readme are reworked around that. AVIF stays after 1.0.
@@ -29,6 +29,7 @@ in the browser. Then every screen, message and the readme are reworked around th
 ## Phase 1: perceptual target
 
 **1.1 Measure first, ship nothing.** A script and a short findings note, on the sample photos and real thumbnails.
+Measured 2027-01-01: see [the findings](../measurements/perceptual/findings.md).
 
 - Metric: SSIMULACRA2 is the first choice. It follows human judgment better than plain SSIM, which our November 2026
   measurements called crude. Plain SSIM is the fallback.
