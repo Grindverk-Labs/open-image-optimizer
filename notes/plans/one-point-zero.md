@@ -1,6 +1,7 @@
 # Plan to 1.0: perceptual target, then UI and messages
 
-Status: merged 2027-01-01 (PR #157). Phase 0 is done. Step 1.1 is measured and waits for the maintainer's decisions.
+Status: merged 2027-01-01 (PR #157). Phase 0 is done. Step 1.1 is measured and the search is
+approved. The scores behind the three levels wait for the maintainer.
 
 Goal: you choose how good images should look, and the plugin finds the smallest file that gets there, image by image,
 in the browser. Then every screen, message and the readme are reworked around that. AVIF stays after 1.0.
@@ -12,11 +13,15 @@ in the browser. Then every screen, message and the readme are reworked around th
 - The name is final: Open Image Optimizer, slug `open-image-optimizer`. It says what the plugin does, and the longer
   form avoids conflicts.
 - The UI phase may merge, move or drop screens, not only reword them.
+- From step 1.1 (2027-01-01): build the search, with SSIMULACRA2. The levels say how much loss is acceptable: nearly no
+  visible loss, detectable, slightly blurry. Large images may go lower than thumbnails.
+- The size limit is now: smaller in total than today at the default level, and no file more than 7 points under its
+  target. It replaces "smaller at equal or better scores".
 - WordPress.org submission happens after phase 1, so the review wait overlaps with phase 2.
 
 ## Still open
 
-- **Which quality metric do we ship?** Decided from the measurements in step 1.1.
+- **The scores behind the three levels, and the default level.** Proposal in the findings of step 1.1.
 
 ## Phase 0: start clean (done 2026-12-31)
 

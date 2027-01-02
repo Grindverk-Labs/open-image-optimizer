@@ -1,6 +1,7 @@
 # Perceptual target: what we measured (plan step 1.1)
 
-Status: measured 2027-01-01, waiting for the maintainer's decisions (at the end). Nothing ships from here.
+Status: measured 2027-01-01. The maintainer approved the search and the new size limit the same day. The scores behind
+the three levels are still open (see the end). Nothing ships from here.
 
 ## Short answer
 
@@ -55,6 +56,31 @@ offset per size. It doesn't carry over to full-size camera originals (up to 21 p
 - **Graphics vary most.** Red text on blue scores 68 as JPEG and 62 as WebP today. WebP can't get it past 72.
 - WebP's sharper colour option didn't help, and its slower method saves only 3 to 4%.
 
+## Large images can go lower
+
+The maintainer's idea: a large image hides more loss than a thumbnail, so one score for every size is wrong. The
+measurement agrees. A 2560 px file is usually shown smaller than its pixels or on a dense screen, so we also scored each
+file at half its width and height (`viewed.mjs`, 16 photos and a graphic, 80 files). Middle scores for JPEG at 2560 px:
+
+| JPEG quality | 40 | 50 | 60 | 70 |
+|---|---|---|---|---|
+| Pixel for pixel | 54 | 61 | 66 | 72 |
+| Seen at half size | 73 | 77 | 79 | 83 |
+
+Proposed levels: full target up to 768 px, falling evenly (by doubling of width) to 15 points lower at 2560 px and above.
+
+| Level | Target up to 768 px | At 2560 px | Same, seen at half size | Download, browsers with WebP | JPEG only |
+|---|---|---|---|---|---|
+| Nearly no visible loss | 80 | 65 | 80 | -20% | -42% |
+| Detectable | 70 | 55 | 73 | -44% | -58% |
+| Slightly blurry | 60 | 45 | 67 | -58% | -68% |
+
+- Without the drop, 80 everywhere would make downloads in browsers with WebP 23% larger than today.
+- These are the sizes a perfect search would reach. The quick search needs new offsets, and qualities well below its
+  present floor of 50 (20 to 45 is common at the lowest level).
+- The cost: someone who views a large image pixel for pixel, such as a photographer's visitors, sees the lower score.
+- The names are working names. Phase 2 settles the wording.
+
 ## Proposed limits from the plan
 
 | Limit | Result |
@@ -76,14 +102,16 @@ offset per size. It doesn't carry over to full-size camera originals (up to 21 p
 The same 1600x900 file took WebKit about 5 s to encode in November (`notes/stage-8.md`). Here it took 0.19 s, against
 0.16 s in Chromium, both in a worker. Repeat this with the plugin in real Safari. If it holds, remove the Safari warning.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **Go ahead with the search?** Recommended: yes, sold as "every image gets the same visible quality".
-2. **Levels.** Recommended start: 70, 75 (default) and 80. Look at the worst files by eye first.
-3. **The size limit.** Recommended: replace it with "smaller in total than today at the default level, and no file more
-   than 7 points under its target".
+1. **Search:** yes (maintainer, 2027-01-01), described as "every image gets the same visible quality".
+2. **Size limit:** replaced (maintainer, 2027-01-01) by "smaller in total than today at the default level, and no file
+   more than 7 points under its target". The target is the one for that file's size.
+3. **Levels:** the maintainer wants three, by how much loss is acceptable: nearly no visible loss, detectable, slightly
+   blurry, with large images going lower than thumbnails. The scores above are a proposal, **not yet approved**. The
+   default level is open too.
 
 ## Running it again
 
-`metric/build.sh <work>` builds the metric. The comments in `scheme.mjs` and `grid.mjs` say how to run them. The photos stay
+`metric/build.sh <work>` builds the metric. The comments in `scheme.mjs`, `grid.mjs` and `viewed.mjs` say how to run them. The photos stay
 out of the repo.
