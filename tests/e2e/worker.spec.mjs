@@ -139,38 +139,38 @@ test.describe( 'codec worker in the browser', () => {
 	test.describe( 'real samples', () => {
 		test.skip( ! SAMPLES, 'Set OO_SAMPLE_IMAGES to run real photos.' );
 
-		test( 'every sample gets the expected outcome', async ( { page } ) => {
-			const expected = {
-				'giphy.gif': 'unsupported-format',
-				'portraits-of-modern-dairy-bT1brkJbOgQ-unsplash.jpg':
-					'too-many-pixels',
-			};
-			for ( const name of fs
-				.readdirSync( SAMPLES )
-				.filter( ( f ) => /\.(jpe?g|png|webp|gif)$/i.test( f ) ) ) {
+		const names = SAMPLES
+			? fs
+					.readdirSync( SAMPLES )
+					.filter( ( f ) => /\.(jpe?g|png|webp|gif)$/i.test( f ) )
+					.sort()
+			: [ 'photos' ];
+		for ( const name of names ) {
+			test( name, async ( { page } ) => {
 				const source = new Uint8Array(
 					fs.readFileSync( path.join( SAMPLES, name ) )
 				);
+				const { format, megapixels } = inspect( source );
 				const result = await run( page, source );
-				if ( expected[ name ] ) {
-					expect( result.reason, name ).toBe( expected[ name ] );
-					continue;
+				if ( ! [ 'jpeg', 'png', 'webp' ].includes( format ) ) {
+					expect( result.reason ).toBe( 'unsupported-format' );
+					return;
 				}
-				expect( result.outcome, name ).toBe( 'optimized' );
-				expect( result.outputDisplay, name ).toEqual(
+				if ( megapixels > OPTIONS.limits.maxMegapixels ) {
+					expect( result.reason ).toBe( 'too-many-pixels' );
+					return;
+				}
+				expect( result.outcome ).toBe( 'optimized' );
+				expect( result.outputDisplay ).toEqual(
 					await displaySize( page, source )
 				);
 				if ( name.startsWith( 'PXL_' ) ) {
-					expect(
-						inspect(
-							new Uint8Array(
-								Buffer.from( result.output, 'base64' )
-							)
-						).gainMap,
-						name
-					).toBe( true );
+					const output = new Uint8Array(
+						Buffer.from( result.output, 'base64' )
+					);
+					expect( inspect( output ).gainMap ).toBe( true );
 				}
-			}
-		} );
+			} );
+		}
 	} );
 } );
